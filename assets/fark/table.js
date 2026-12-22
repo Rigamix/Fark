@@ -42,17 +42,72 @@ const FarkTable=(()=>{
     _gbModalOpen('<div class="fk-faces" role="dialog" aria-label="Transmute">'+
       '<div class="fk-ribbon">Choose a face</div>'+tray(faces.slice(0,3))+tray(faces.slice(3))+
       '<button type="button" class="fk-cancel" aria-label="Leave unchanged" onclick="'+cancel+'"></button></div>');
-    // Sample the actual atlas, including material, wild face and enchant.
-    // A second collection of 3D chips would unmount the settled match dice.
-    document.querySelectorAll('#gbModalHost .fk-face').forEach((button,i)=>{
-      _stargazerFacePreview(button,d,i+1);
-      const top=button.querySelector('canvas');
-      if(!top)return;
-      const lip=document.createElement('canvas');
-      lip.width=128;lip.height=30;lip.className='fk-lip';lip.setAttribute('aria-hidden','true');
-      lip.getContext('2d').drawImage(top,0,3,128,13,0,0,128,30);
-      button.appendChild(lip);
-    });
+    const buttons=[...document.querySelectorAll('#gbModalHost .fk-face')];
+    try{if(renderChoices(d,buttons))return;}catch(e){console.warn('Die preview unavailable',e);}
+    buttons.forEach((button,i)=>{button.replaceChildren();_stargazerFacePreview(button,d,i+1);});
+  }
+  // One offscreen pass for all six poses. Share the table's geometry, light rig
+  // and material atlas without moving a live die or changing its physics state.
+  function renderChoices(d,buttons){
+    const dx=window.D3X,T=window.THREE,live=dx?._dieOfChip?.(d.el);
+    if(!live?.obj||!dx.ready||dx.fail||!T)return false;
+    const renderer=dx.renderer,size=192,w=3*size,h=2*size,span=1.58;
+    const stage=new T.Scene(),camera=new T.OrthographicCamera(-span*1.5,span*1.5,span,-span,.1,40);
+    camera.position.z=12;
+    for(const light of dx.scene.children)if(light.isLight){
+      const copy=light.clone();
+      if(copy.name==='fkBounce')copy.intensity*=.35;
+      if(copy.isAmbientLight)copy.intensity*=.82;
+      stage.add(copy);
+    }
+    const materials=[];
+    const target=new T.WebGLRenderTarget(w,h,{depthBuffer:true,stencilBuffer:false});
+    target.texture.encoding=renderer.outputEncoding;
+    const previous=renderer.getRenderTarget();
+    try{
+      // Build lightweight mesh instances. Cloning the match root would copy live
+      // animation data and the dimmed atlas for a different value.
+      const model=new T.Group();
+      const copy=(src,parent,outline)=>{
+        const out=outline||src.userData.outline;
+        const obj=src.isMesh?new T.Mesh(src.geometry,src.material):new T.Group();
+        obj.position.copy(src.position);obj.quaternion.copy(src.quaternion);obj.scale.copy(src.scale);
+        if(src.isMesh&&!out){
+          const m=src.material;
+          if(m.userData.liveMap&&m.map!==m.userData.liveMap){
+            obj.material=m.clone();materials.push(obj.material);obj.material.map=m.userData.liveMap;
+          }
+        }
+        parent.add(obj);src.children.forEach(child=>copy(child,obj,out));
+      };
+      copy(live.obj.children[0],model,false);
+      if(live.obj.userData.out)copy(live.obj.userData.out,model,true);
+      for(let i=0;i<6;i++){
+        const obj=model.clone(true);
+        obj.position.set((i%3-1)*span,(i<3 ? .5:-.5)*span,0);
+        obj.quaternion.copy(dx._isoQ(i+1,64,true));
+        obj.quaternion.premultiply(new T.Quaternion().setFromEuler(new T.Euler(0,[-.27,-.22,-.26][i%3],.10)));
+        stage.add(obj);
+      }
+      const data=new Uint8Array(w*h*4);
+      renderer.setRenderTarget(target);renderer.clear();renderer.render(stage,camera);
+      renderer.readRenderTargetPixels(target,0,0,w,h,data);
+      if(!data.some((value,index)=>index%4===3&&value))return false;
+      // WebGL's origin is bottom left. Convert once, then cut out each pose.
+      const sheet=document.createElement('canvas');sheet.width=w;sheet.height=h;
+      const ctx=sheet.getContext('2d'),pixels=ctx.createImageData(w,h);
+      for(let y=0;y<h;y++)pixels.data.set(data.subarray(y*w*4,(y+1)*w*4),(h-1-y)*w*4);
+      ctx.putImageData(pixels,0,0);
+      buttons.forEach((button,i)=>{
+        const view=document.createElement('canvas');view.width=view.height=size;
+        view.className='fk-cube';view.setAttribute('aria-hidden','true');
+        view.getContext('2d').drawImage(sheet,(i%3)*size,(i<3?0:size),size,size,0,0,size,size);
+        button.appendChild(view);
+      });
+      return true;
+    }finally{
+      renderer.setRenderTarget(previous);target.dispose();materials.forEach(m=>m.dispose());
+    }
   }
   // One foreground clock for transient clips. No game callbacks on completion.
   let frame=0,last=0,clips=[];
