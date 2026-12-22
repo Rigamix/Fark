@@ -22,7 +22,7 @@ const FarkTable=(()=>{
   function record(game,kind,actor,payload,anchor){
     const log=logs.get(game);
     if(!log||game._endMatchFired)return null;
-    const event=freeze({id:log.next++,turn:game.turnNum,roll:game.turnRollCount,actor,kind,data:clone(payload)});
+    const event=freeze({id:log.next++,turn:game.turnNum,roll:actor==='o'?(game._oRollNum||0):game.turnRollCount,actor,kind,data:clone(payload)});
     log.rows.push(event);
     if(log.rows.length>64)log.rows.shift();
     try{present(game,event,anchor);}catch(e){console.warn('Table cue',kind,e);}
@@ -109,51 +109,43 @@ const FarkTable=(()=>{
       renderer.setRenderTarget(previous);target.dispose();materials.forEach(m=>m.dispose());
     }
   }
-  // One foreground clock for transient clips. No game callbacks on completion.
-  let frame=0,last=0,clips=[];
   const host=()=>document.getElementById('screen-match');
-  const quiet=()=>S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const quiet=()=>_quietMotion();
   function unpin(){document.getElementById('wardPin')?.remove();}
   function clear(){
-    cancelAnimationFrame(frame);frame=last=0;
-    clips.forEach(c=>c.node.remove());clips=[];unpin();
+    _cues.clear();unpin();
+    window._fkAmberChip=window._fkAmberWrap=null;
   }
-  function tick(now){
-    frame=0;
-    const dt=last&&!document.hidden?Math.max(0,now-last):0;last=now;
-    clips=clips.filter(c=>{
-      if(c.owner===G&&!G._endMatchFired&&c.node.isConnected&&c.time<c.duration){
-        c.time+=dt;
-        try{if(c.paint(Math.min(c.time,c.duration))!==false)return true;}catch(e){console.warn('Cue frame',e);}
-      }
-      c.node.remove();return false;
-    });
-    if(clips.length)frame=requestAnimationFrame(tick);else last=0;
-  }
-  document.addEventListener('visibilitychange',()=>{last=0;});
   function clip(owner,node,duration,paint){
     node.classList.add('fk-cue');host().appendChild(node);
-    clips.push({owner,node,time:0,duration,paint});
-    if(!frame)frame=requestAnimationFrame(tick);
+    _cues.play({duration,valid:()=>owner===G&&!owner._endMatchFired&&node.isConnected,
+      paint,cleanup:()=>node.remove()});
   }
   const center=r=>[r.left+r.width/2,r.top+r.height/2];
-  function flight(game,el,kind,label){
-    const a=_effectBounds(el),b=_effectBounds(document.querySelector('.tokPImg'));
-    if(!a||!b)return;
-    const [x,y]=center(a),[u,v]=center(b),node=document.createElement('div');
+  function flight(game,el,kind,label,actor){
+    const rival=actor==='o',root=host(),r=root.getBoundingClientRect();
+    const a=_effectBounds(el)||_effectBounds(document.querySelector(rival?'#oppDiceRow':'#playerDiceRow'));
+    if(!a||!r.width||!r.height)return;
+    const [x,y]=center(a),node=document.createElement('div');
     node.className='fk-flight '+kind;node.textContent=label;
     const still=quiet();
     clip(game,node,1140,t=>{
-      const s=still?1:Math.min(1,t/530),f=1-(1-s)**2,r=host().getBoundingClientRect();
-      node.style.left=(x+(u-90-x)*f-r.left)+'px';
-      node.style.top=(y+(v+38-y)*f-32*Math.sin(s*Math.PI)-r.top)+'px';
+      const b=_effectBounds(document.getElementById(rival?'oScore':'pScore'))||
+        _effectBounds(document.querySelector(rival?'.tokOImg':'.tokPImg'));
+      if(!b)return false;
+      const [u,v]=center(b),box=root.getBoundingClientRect();
+      const s=still?1:Math.min(1,t/530),f=1-(1-s)**2;
+      const px=(x-r.left)/r.width*(1-f)+(u-box.left)/box.width*f;
+      const py=(y-r.top)/r.height*(1-f)+(v+b.height/2+18-box.top)/box.height*f;
+      node.style.left=Math.max(32,Math.min(root.clientWidth-32,px*root.clientWidth))+'px';
+      node.style.top=(py*root.clientHeight-32*Math.sin(s*Math.PI))+'px';
       node.style.opacity=Math.min(1,(1140-t)/200);
     });
   }
   function present(game,e,anchor){
     if(e.kind==='transmute')return trick(game,e,anchor);
     if(e.kind==='hot'&&Ferrand.active)window.DLG?.hide();
-    if(e.kind==='tithe')flight(game,anchor,'gold','+'+e.data.gold+'g');
+    if(e.kind==='tithe')flight(game,anchor,'gold','+'+e.data.gold+'g',e.actor);
     if(e.kind==='ward'){
       unpin();
       const pin=document.createElement('div');pin.id='wardPin';
@@ -161,7 +153,7 @@ const FarkTable=(()=>{
       document.getElementById('raceWrap').appendChild(pin);
     }
     if(e.kind==='saved'){
-      unpin();flight(game,document.getElementById('keptTotal')||host(),'ward','+'+e.data.points);
+      unpin();flight(game,document.getElementById(e.actor==='o'?'oppTotal':'keptTotal'),'ward','+'+e.data.points,e.actor);
     }
 
   }
@@ -171,8 +163,9 @@ const FarkTable=(()=>{
     if(quiet())return;
     const word=document.querySelector(hot?'.hot-word':'.bust-word');
     if(!word)return;
+    if(hot)return FarkHearth.start(game,word,FarkCues.outcome(true).word);
     const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
-    const length=hot?1000:970;
+    const length=970;
     clip(game,canvas,length,t=>{
       const rect=canvas.getBoundingClientRect(),density=Math.min(devicePixelRatio,2);
       const w=Math.round(rect.width*density),h=Math.round(rect.height*density);
@@ -181,8 +174,7 @@ const FarkTable=(()=>{
       c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
       c.translate(w/2,(r.top+r.height/2-rect.top)*density);c.scale(s*density,s*density);
       c.lineJoin='round';
-      if(hot)FarkInk.hearth(c,t,Math.min(126,r.width/s/2));
-      else FarkInk.impact(c,t);
+      FarkInk.impact(c,t);
     });
     // Keep the lettering legible even when a cloud crosses the first letter.
     word.before(canvas);

@@ -214,6 +214,7 @@ html.fkSA #gbSheet,html.fkSA #peekSheet{padding-bottom:env(safe-area-inset-botto
 .bank-flip-result b{display:block;font-size:clamp(27px,8cqw,38px);margin-top:3px}
 .bank-flip-result span{font-size:.55em;font-weight:normal;margin-left:.35em}
 .bank-flip.reduced .bank-flip-coin{animation:none;transform:rotateY(var(--coin-end))}
+#screen-match.coin-reading :is(#statusTop,#statusBot,#turnExtra,.card-trig-label){visibility:hidden!important}
 @keyframes bank-coin-toss{0%{transform:translateY(20px) rotateY(0deg) rotateZ(-12deg) scale(.8)}42%{transform:translateY(-28px) rotateY(540deg) rotateZ(9deg) scale(1)}82%{transform:translateY(4px) rotateY(1000deg) rotateZ(-4deg)}100%{transform:translateY(0) rotateY(var(--coin-end)) rotateZ(0)}}
 
 /* ─── TOP BAR ─── */
@@ -4820,7 +4821,7 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 
 /* HOT DICE overlay (matches YOUR TURN / BUST style) */
 #hot-ov{position:fixed;inset:0;z-index:8950;pointer-events:none;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden}
-#hot-ov.flash{visibility:visible;animation:hFlash 1.1s ease-out forwards}
+#hot-ov.flash{visibility:visible;animation:hFlash 1.38s ease-out forwards}
 #hot-ov::before{content:'';position:absolute;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at 50% var(--impact-y,48%),#ffd07855 0%,#e4762728 24%,#6c2b0712 52%,transparent 76%);mix-blend-mode:screen}
 #hot-ov.flash::before{animation:hearthPulse 1.05s ease-out both}
 @keyframes hFlash{0%,82%{opacity:1}100%{opacity:0}}
@@ -11017,7 +11018,15 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/turns.js?v=3"></script>
 <script src="assets/fark/rolls.js?v=1"></script>
 <script src="assets/fark/ink.js?v=1"></script>
-<script src="assets/fark/table.js?v=4"></script>
+<script src="assets/fark/hearth.js?v=1"></script>
+<script src="assets/fark/cues.js?v=1"></script>
+<script>
+const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelector(
+  '#matchMenuPanel.on,#bank-summary-ov.show,#quit-ov.show,#gbSettings,#peekScrim.on,#bossPeekPanel.on')});
+document.addEventListener('visibilitychange',()=>_cues.resetTime());
+function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
+</script>
+<script src="assets/fark/table.js?v=5"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/table.css?v=4">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
@@ -15206,7 +15215,16 @@ function famLog(msg,color){
   if(msg===undefined||msg===null||msg==='')return;
   const screen=typeof _currentScreen==='undefined'?null:_currentScreen;
   const game=screen==='match'?G:null;
-  _famQ.push({m:String(msg),c:color||'gold',screen,game,scope:game&&_activeTurn(game)});
+  if(game){
+    if(_bankScene)return;
+    const epoch=_statusEpoch;
+    const valid=_tableValid();
+    _cues.play({track:'notice',serial:true,limit:2,duration:950,
+      valid:()=>valid()&&epoch===_statusEpoch&&!_bankScene,
+      start:()=>_writeStatus(String(msg),color||'gold')});
+    return;
+  }
+  _famQ.push({m:String(msg),c:color||'gold',screen});
   /* A STORM MUST NOT BECOME A BACKLOG. A hot-dice chain can fire a dozen
      announcements in a second; making the player sit through all of them in
      sequence is worse than dropping the middle. Keep the newest, because the
@@ -15340,6 +15358,7 @@ CFX.steady_hand={
            back rather than eat the tap and leave them outlined */
         if(inst.charges<=0)return;
         inst.charges--;try{famRenderRow();}catch(e){}
+        _familyCue('p',inst.id,G.pF.indexOf(inst));
         G.phase='rolling';setBtns(false,false);
         /* .selected is what the glow is DRAWN from, so clearing d.sel alone left
            the die wearing a gold ring while the model and the preview had it
@@ -15351,7 +15370,7 @@ CFX.steady_hand={
            famTableChanged, whose _steadyDisarm strips this very class.
            Marking first drew the ring and erased it in the same tick. */
         try{if(d.el){d.el.classList.add('cardmark');
-          setTimeout(function(){if(d.el)d.el.classList.remove('cardmark');},900);}}catch(e){}
+          _cues.play({duration:900,cleanup:()=>d.el?.classList.remove('cardmark')});}}catch(e){}
         /* P535: RE-DERIVE. `free` was captured when the CARD WAS USED and this
            runs when the player taps a die - an unbounded gap, not a timer, and
            use() changes no phase so removers stay legal throughout. A
@@ -15603,36 +15622,54 @@ CFX.encore={
    owner. The rival arms it through famUse('o') at turn start when
    trailing (the lever in _npcArmActives); the bespoke finOpp flip is
    deleted in this patch. */
-var _bankFlipView=null;
+var _bankScene=null;
 function _clearBankFlip(){
-  if(!_bankFlipView)return;
-  clearTimeout(_bankFlipView.reveal);clearTimeout(_bankFlipView.remove);
-  _bankFlipView.el.remove();_bankFlipView=null;
+  _bankScene=null;
+  document.getElementById('screen-match')?.classList.remove('coin-reading');
 }
-function _showBankFlip(result){
-  _clearBankFlip();
-  var screen=document.getElementById('screen-match'),match=G;
-  if(!screen||!match||!screen.classList.contains('active'))return;
-  var reduced=!!(S&&S.settings&&S.settings.reducedMotion)||!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
-  var flipMs=reduced?0:650,holdMs=reduced?900:1700;
-  match._bankFlipUntil=performance.now()+holdMs;
-  var el=document.createElement('div');el.className='bank-flip '+(result.won?'win':'loss')+(reduced?' reduced':'');
-  el.style.setProperty('--coin-end',result.won?'1080deg':'1260deg');el.dataset.owner=result.owner;
-  var owner=document.createElement('small');owner.textContent=result.owner==='o'?((match.rung&&match.rung.name)||'Their')+' flip':'Your flip';el.appendChild(owner);
-  var stage=document.createElement('div');stage.className='bank-flip-stage';stage.setAttribute('aria-hidden','true');
-  stage.innerHTML='<div class="bank-flip-shadow"></div><div class="bank-flip-coin"><img class="bank-flip-face" src="Art/Assets/Icons/optimized/coin_opt.webp" alt=""><img class="bank-flip-face bank-flip-back" src="Art/Assets/Icons/optimized/coin_02_opt.webp" alt=""></div>';el.appendChild(stage);
-  var outcome=document.createElement('div');outcome.className='bank-flip-result';outcome.setAttribute('aria-hidden','true');
-  var label=document.createElement('strong');label.textContent=result.won?'DOUBLED':result.tier===3?'A QUARTER LOST':result.tier===2?'A THIRD LOST':'HALF LOST';
-  var amount=document.createElement('b');amount.textContent='+'+Math.max(0,Math.round(result.total)).toLocaleString();
-  var saved=document.createElement('span');saved.textContent='saved';amount.appendChild(saved);outcome.appendChild(label);outcome.appendChild(amount);el.appendChild(outcome);screen.appendChild(el);
-  var view=_bankFlipView={el:el,match:match};
-  function reveal(){
-    if(_bankFlipView!==view)return;
-    if(G!==match||!screen.classList.contains('active')){_clearBankFlip();return;}
-    outcome.removeAttribute('aria-hidden');outcome.setAttribute('role','status');el.classList.add('revealed');
+function _presentFlips(match,flips,onReveal){
+  const screen=document.getElementById('screen-match'),scene=_bankScene={match,hidden:true};
+  screen.classList.add('coin-reading');
+  const reduced=_quietMotion(),{reveal,hold}=FarkCues.coin(reduced);
+  function expose(){
+    if(scene!==_bankScene||!scene.hidden||G!==match)return;
+    scene.hidden=false;
+    updHUD();
+    onReveal();
   }
-  if(flipMs)view.reveal=setTimeout(reveal,flipMs);else reveal();
-  view.remove=setTimeout(function(){if(_bankFlipView===view)_clearBankFlip();},holdMs);
+  flips.forEach((result,index)=>{
+    const final=index===flips.length-1;
+    let el,outcome,toss,shown=false;
+    _cues.play({track:'center',serial:true,duration:hold,
+      valid:()=>_bankScene===scene&&G===match&&!match._endMatchFired&&screen.classList.contains('active'),
+      start(){
+        el=document.createElement('div');el.className='bank-flip '+(result.won?'win':'loss')+(reduced?' reduced':'');
+        el.style.setProperty('--coin-end',result.won?'1080deg':'1260deg');el.dataset.owner=result.owner;
+        var owner=document.createElement('small');owner.textContent=result.owner==='o'?((match.rung&&match.rung.name)||'Their')+' flip':'Your flip';el.appendChild(owner);
+        var stage=document.createElement('div');stage.className='bank-flip-stage';stage.setAttribute('aria-hidden','true');
+        stage.innerHTML='<div class="bank-flip-shadow"></div><div class="bank-flip-coin"><img class="bank-flip-face" src="Art/Assets/Icons/optimized/coin_opt.webp" alt=""><img class="bank-flip-face bank-flip-back" src="Art/Assets/Icons/optimized/coin_02_opt.webp" alt=""></div>';el.appendChild(stage);
+        outcome=document.createElement('div');outcome.className='bank-flip-result';outcome.setAttribute('aria-hidden','true');
+        var label=document.createElement('strong');label.textContent=result.won?'DOUBLED':result.tier===3?'A QUARTER LOST':result.tier===2?'A THIRD LOST':'HALF LOST';
+        var amount=document.createElement('b');amount.textContent='+'+Math.max(0,Math.round(result.total)).toLocaleString();
+        var saved=document.createElement('span');saved.textContent='saved';amount.appendChild(saved);outcome.appendChild(label);outcome.appendChild(amount);el.appendChild(outcome);screen.appendChild(el);
+        toss=stage.querySelector('.bank-flip-coin').getAnimations?.()[0];
+        toss?.pause();
+      },
+      paint(t){
+        if(toss&&!shown)toss.currentTime=Math.min(reveal,t);
+        if(t<reveal||shown)return;
+        shown=true;
+        outcome.removeAttribute('aria-hidden');outcome.setAttribute('role','status');el.classList.add('revealed');
+        if(final)expose();
+      },
+      cleanup(reason){
+        el?.remove();
+        if(!final||_bankScene!==scene)return;
+        try{if(reason==='error')expose();}finally{_clearBankFlip();}
+        if(G===match&&reason==='done')_updateCardGlints();
+      }
+    });
+  });
 }
 
 CFX.double_or_nothing={
@@ -15648,7 +15685,7 @@ CFX.double_or_nothing={
 
 };
 /* Presentation owns a deadline, never the score or another random draw. */
-function _bankFlipDelay(ms){return Math.max(ms,Math.ceil(((G&&G._bankFlipUntil)||0)-performance.now()));}
+
 function _bankFlipReceipt(ev,base,parts){
   var total=base,flips=ev._bankFlips||[];
   flips.forEach(function(f){total+=f.delta;parts.push({name:'Double or Nothing',source:'double_or_nothing',pts:f.delta,won:f.won,tier:f.tier,base:f.base});});
@@ -15758,6 +15795,8 @@ function famRenderRow(){
                           onclick:"npcOppTap('"+cid+"')"});
   });
   hostO.innerHTML=ho;
+  const oppSlots=(G?.oF||[]).flatMap((inst,i)=>famDef(inst.id)?[i]:[]);
+  hostO.querySelectorAll('.fcv:not(.npccard)').forEach((el,i)=>{el.dataset.slot=oppSlots[i];});
   /* P748: THE RIVAL'S ARMED CARD GLOWS THE SAME WAY. It was a gold
      drop-shadow on .fcv.armed in #famRowO - the same 3D-transformed row,
      so just as clipped and just as invisible on a phone. Denis: the
@@ -15985,7 +16024,7 @@ function _famDragInit(el,i){
     try{_haptic([12,30,12]);}catch(err){}
     try{spawnCardBurst(el);}catch(err){}
     el.classList.add('card-fired');
-    setTimeout(function(){el.classList.remove('card-fired');},650);
+      _cueAnimation(el,650,()=>el.classList.remove('card-fired'));
     try{famUse(idx);}catch(err){}
   }
   el.addEventListener('mousedown',start);
@@ -16027,7 +16066,7 @@ function _fxEl(t){
 }
 /* the shared emitter: a spray of the game's own diamonds off an element */
 function _fxSpray(el,col,count,opts){
-  if(!el||typeof FX==='undefined'||!FX.emit)return;
+  if(_quietMotion()||!el||typeof FX==='undefined'||!FX.emit)return;
   var r=_effectBounds(el);if(!r)return;if(!(r.width>0))return;
   opts=opts||{};
   var cx=r.left+r.width/2, cy=r.top+r.height/2;
@@ -16055,8 +16094,16 @@ function _fxSpray(el,col,count,opts){
    is also why the target is a DESCRIPTOR and not an element: a descriptor
    can be resolved again after the rebuild, an element cannot. */
 function cardFx(kind,target,opts){
-  var f=function(){_cardFxNow(kind,target,opts||{});};
-  if(window.requestAnimationFrame)requestAnimationFrame(f);else setTimeout(f,16);
+  _cues.later(0,()=>_cardFxNow(kind,target,opts||{}),_tableValid());
+}
+function _fxLater(el,fn,ms){
+  if(_currentScreen!=='match')return setTimeout(fn,ms);
+  const valid=_tableValid();
+  return _cues.later(ms,fn,()=>valid()&&!!el?.isConnected);
+}
+function _trackEffect(el,animation,duration){
+  animation.pause();
+  _cues.play({duration,valid:()=>el.isConnected,paint(t){animation.currentTime=t;},cleanup:()=>animation.cancel()});
 }
 function _cardFxNow(kind,target,opts){
   opts=opts||{};
@@ -16067,8 +16114,9 @@ function _cardFxNow(kind,target,opts){
   /* the class is removed first so a repeat of the same verb re-triggers the
      animation rather than being swallowed as "already applied" */
   function beat(cls,ms){
+    if(_quietMotion())return;
     el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);
-    setTimeout(function(){el.classList.remove(cls);},ms);
+    _cueAnimation(el,ms,()=>el.classList.remove(cls));
   }
   try{
     if(kind==='hit'){
@@ -16334,7 +16382,7 @@ function famUse(i,actor){
      existing caller is unchanged. */
   actor=actor||'p';
   if(!_turns.accepts(actor)||_cardBlocked(actor))return;
-  if(actor==='p'&&!_famCanPlay(i))return;
+  if(actor==='p'&&(_bankScene||!_famCanPlay(i)))return;
   var list=(actor==='o')?(G&&G.oF):(G&&G.pF);
   if(!list?.[i]||list[i].broken)return;
   /* (Confession's seal retired with the rule) */
@@ -16347,14 +16395,7 @@ function famUse(i,actor){
     inst.charges--;
     /* Rebuild first: a source card from the old row is already detached. */
     famRenderRow();
-    try{
-      var _fxRow=document.getElementById(actor==='o'?'famRowO':'famRowP');
-      var _fxIndex=actor==='o'?i:list.slice(0,i).filter(function(c){var d=famDef(c.id);return d&&d.fam!=='tavern';}).length;
-      var _fxCards=_fxRow&&_fxRow.querySelectorAll('.fcv');
-      var _fxCard=_fxCards&&_fxCards[_fxIndex];
-      if(_fxCard&&_fxCard.dataset.cid!==inst.id)_fxCard=null;
-      if(_fxCard&&window.FKFX)FKFX.play(inst.id,_fxCard);
-    }catch(e){}
+  _familyCue(actor,inst.id,i);
   }
 }
 /* ── draft v2 (brief §4) ── */
@@ -17714,6 +17755,21 @@ var JADE_MAGIC=(function(){
   function point(el){
     var r=_effectBounds(el);return r?{x:r.left+r.width/2,y:r.top+r.height/2,r:Math.max(24,Math.min(64,r.width/2)),hull:r.hull}:null;
   }
+  function submit(j){
+    // D3X remains the pose source. The shared clock owns lifetime and pause.
+    if(j.kind==='burst'){
+      const sparks=jobs.filter(k=>k.kind==='burst');
+      if(sparks.length>=6)sparks[0].cancel();
+    }
+    j.start=_cues.now();jobs.push(j);
+    j.cancel=_cues.play({duration:j.duration,valid:()=>G===j.match&&!G._endMatchFired,
+      cleanup(){
+        const index=jobs.indexOf(j);if(index>=0)jobs.splice(index,1);
+        if(!jobs.length)clear();
+      }});
+    if(!frame)frame=requestAnimationFrame(tick);
+    return true;
+  }
   function clear(){
     if(frame)cancelAnimationFrame(frame);frame=0;jobs=[];
     if(canvas)canvas.remove();canvas=null;x=null;surface=null;
@@ -17823,8 +17879,8 @@ var JADE_MAGIC=(function(){
     if(!reduced)for(var i=0;i<(shatter?32:54);i++){var angle=shatter?rand()*Math.PI*2:-Math.PI/2+(rand()-.5)*1.3,speed=shatter?65+rand()*115:65+rand()*105;
       motes.push({angle:angle,spin:(rand()-.5)*8,dx:(rand()-.5)*rect.width*(shatter?.25:.75),dy:(rand()-.5)*rect.height*(shatter?.2:.25),vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-(shatter?40:0),delay:rand()*(shatter?.08:.18),size:shatter?4+rand()*7:2+rand()*3.5});
     }
-    ensure();jobs.push({kind:'burst',style:style,color:c,match:G,sources:[s],motes:motes,reduced:reduced,start:performance.now(),duration:reduced?450:shatter?1150:1600});
-    if(jobs.length>3)jobs.shift();if(!frame)frame=requestAnimationFrame(tick);return true;
+    ensure();return submit({kind:'burst',style:style,color:c,match:G,sources:[s],motes:motes,reduced:reduced,duration:reduced?450:shatter?1150:1600});
+
   }
   /* Light follows a completed settlement; it never owns or delays the points. */
   function drawTravel(j,t){
@@ -17852,13 +17908,13 @@ var JADE_MAGIC=(function(){
     var seed=(++serial*2654435761)>>>0;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     if(!reduced)for(var i=0;i<(steal?22:8);i++)motes.push({delay:rand()*.25,size:2+rand()*2,sway:(rand()-.5)*14,lift:(rand()-.5)*12});
     ensure();var control=steal?{x:(from.x+to.x)/2,y:Math.max(from.y,to.y)+95}:{x:Math.min(surface.right-25,Math.max(surface.left+25,to.x)),y:from.y-45};
-    jobs.push({kind:'travel',style:style,color:steal?[225,174,246]:[255,218,137],match:G,sources:[from],to:to,control:control,motes:motes,reduced:reduced,start:performance.now(),duration:reduced?550:1050});
-    if(jobs.length>3)jobs.shift();if(!frame)frame=requestAnimationFrame(tick);return true;
+    return submit({kind:'travel',style:style,color:steal?[225,174,246]:[255,218,137],match:G,sources:[from],to:to,control:control,motes:motes,reduced:reduced,duration:reduced?550:1050});
+
   }
   function bankLight(side,amount,status){
     if(!(amount>0)||status!=='banked')return false;
     var source=document.getElementById(side==='o'?'oppDiceRow':'keptTotal');
-    if(!point(source))source=document.getElementById('playerDiceRow');
+    if(!point(source))source=document.getElementById(side==='o'?'oppDiceRow':'playerDiceRow');
     return travel(source,document.getElementById(side==='o'?'oScore':'pScore'),'bank');
   }
   function stolenLight(owner){
@@ -17891,8 +17947,8 @@ var JADE_MAGIC=(function(){
     var reduced=!!(S&&S.settings&&S.settings.reducedMotion)||!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
     var seed=(++serial*2654435761)>>>0;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     sources.forEach(function(s){if(!reduced)for(var i=0;i<(style==='encore'?14:26);i++)s.motes.push({angle:rand()*Math.PI*2,delay:rand()*.16,size:1.8+rand()*2.4});});
-    ensure();jobs.push({kind:'diceLight',style:style,color:style==='encore'?[143,168,255]:green,match:G,sources:sources,reduced:reduced,start:performance.now(),duration:reduced?500:1250});
-    if(jobs.length>3)jobs.shift();if(!frame)frame=requestAnimationFrame(tick);return true;
+    ensure();return submit({kind:'diceLight',style:style,color:style==='encore'?[143,168,255]:green,match:G,sources:sources,reduced:reduced,duration:reduced?500:1250});
+
   }
   function drawAtmosphere(j,t){
     if(j.kind==='diceLight'){drawDiceLight(j,t);return;}
@@ -17927,21 +17983,22 @@ var JADE_MAGIC=(function(){
     var seed=(++serial*2654435761)>>>0;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     var reduced=!!(S&&S.settings&&S.settings.reducedMotion)||!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),motes=[];
     if(!reduced)for(var i=0;i<(kind==='fire'?48:32);i++)motes.push({angle:rand()*Math.PI*2,pos:rand(),lift:45+rand()*90,delay:rand()*.18,size:1.8+rand()*2.2});
-    ensure();jobs.push({kind:kind,outline:outline,elements:elements,color:c,actor:actor,match:G,sources:[s],motes:motes,reduced:reduced,start:performance.now(),duration:reduced?550:kind==='fire'?1650:1250});
-    if(jobs.length>3)jobs.shift();if(!frame)frame=requestAnimationFrame(tick);return true;
+    ensure();return submit({kind:kind,outline:outline,elements:elements,color:c,actor:actor,match:G,sources:[s],motes:motes,reduced:reduced,duration:reduced?550:kind==='fire'?1650:1250});
+
   }
   function sync(){if(!jobs.length)return;if(frame)cancelAnimationFrame(frame);tick(performance.now(),true);}
   function tick(now,posed){
     frame=0;
     /* WebGL owns moving geometry. Paint after that frame, with a standalone fallback. */
     if(!posed&&window.D3X&&D3X.ready&&D3X.on&&D3X.mount&&D3X.mount.isConnected){frame=requestAnimationFrame(tick);return;}var screen=document.getElementById('screen-match');
-    if(document.hidden||!screen||!screen.classList.contains('active')){clear();return;}
-    jobs=jobs.filter(function(j){return j.match===G&&!G._endMatchFired&&now-j.start<j.duration;});
+    if(!screen||!screen.classList.contains('active')){clear();return;}
+    now=_cues.now();
     if(!jobs.length){clear();return;}ensure();x.clearRect(surface.left,surface.top,surface.width,surface.height);x.globalCompositeOperation='lighter';
     jobs.forEach(function(j){
       var t=(now-j.start)/j.duration,envelope=Math.sin(Math.PI*Math.min(1,t*1.3));
       if(j.kind){drawAtmosphere(j,t);return;}
-      var target=point(document.getElementById('keptTotal'))||point(document.getElementById('keptRow'));
+      var target=point(document.getElementById(j.actor==='o'?'oppTotal':'keptTotal'))||
+        point(document.getElementById(j.actor==='o'?'oScore':'pScore'));
       var card=point(document.querySelector((j.actor==='o'?'#famRowO':'#famRowP')+' .fcv[data-cid="'+j.card+'"]'));
       if(card)glow(card,card.r*2.1,green,Math.max(0,Math.sin(Math.PI*t))*.38,true);
       j.sources.forEach(function(s){
@@ -17973,11 +18030,11 @@ var JADE_MAGIC=(function(){
     var seed=(++serial*2654435761)>>>0;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     var reduced=!!(S&&S.settings&&S.settings.reducedMotion)||!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
     sources.forEach(function(s){s.motes=[];if(!reduced)for(var i=0;i<30;i++)s.motes.push({angle:rand()*Math.PI*2,radius:.35+rand()*1.4,lift:35+rand()*65,delay:rand()*.2,size:1.8+rand()*2.8,sway:(rand()-.5)*65,warm:rand()<.3,star:i%7===0});});
-    ensure();jobs.push({match:G,actor:ev.actor,card:bloom?'bloom':'cultivate',sources:sources,start:performance.now(),duration:reduced?550:1450,reduced:reduced});
-    if(jobs.length>3)jobs.shift();if(!frame)frame=requestAnimationFrame(tick);return true;
+    ensure();return submit({match:G,actor:ev.actor,card:bloom?'bloom':'cultivate',sources:sources,duration:reduced?550:1450,reduced:reduced});
+
   }
-  window.addEventListener('resize',clear);document.addEventListener('visibilitychange',function(){if(document.hidden)clear();});
-  return {play:play,clear:clear,sync:sync,burst:burst,turnDice:turnDice,bank:bankLight,steal:stolenLight,fuse:function(ev){return atmosphere('fire','#ff9947',ev);},shield:function(color){return atmosphere('shield',color);}};
+  window.addEventListener('resize',()=>{if(canvas)ensure();});
+  return {play:play,clear:clear,sync:sync,burst:burst,turnDice:turnDice,bank:bankLight,steal:stolenLight,fuse:function(ev){return atmosphere('fire','#ff9947',ev);},shield:function(color,owner){return atmosphere('shield',color,{owner});}};
 })();
 function famCommitBonus(selD,pts,actor,resolved,preview){
   if(!G)return pts;
@@ -18356,12 +18413,12 @@ function famApplyRollForces(preflight){
       if(_vt2>=2&&G.pool.length>1)_spots.push(G.pool[G.pool.length-1]);
       _spots.forEach(function(sd){
         if(!sd||!sd.el)return;
-        var r=sd.el.getBoundingClientRect();if(!(r.width>0))return;
+          var r=_effectBounds(sd.el);if(!r)return;
         var g=document.createElement('div');
         g.className='vang-float';g.textContent='\u25C6 PAYS';
         g.style.left=(r.left+r.width/2)+'px';g.style.top=(r.top+r.height/2)+'px';
         document.body.appendChild(g);
-        setTimeout(function(){if(g.parentNode)g.remove();},2600);
+          _cueAnimation(g,2600,()=>g.remove());
       });
     }
   }catch(e){}
@@ -18375,6 +18432,7 @@ function famFoolsGold(free){
   var inst=famInst('fools_gold_f');
   if(!inst||inst.charges<=0)return false;
   inst.charges--;try{famRenderRow();}catch(e){}
+  _familyCue('p',inst.id,G.pF.indexOf(inst));
   famLog("FOOL'S GOLD — EVERYTHING REROLLS");
   /* P901: it says everything rerolls and nothing showed it. */
   free.forEach(function(d){
@@ -18481,7 +18539,7 @@ CFX.transmute={
         if(!_turnCurrent(scope,false)||!G._transArmed||!_playerCanAct('die')||!G.pool.includes(d)||d.committed||d._frozen)return;
         G._transArmed=false;
         try{d.el.classList.add('cardmark');
-          setTimeout(function(){if(d.el)d.el.classList.remove('cardmark');},900);}catch(e){}
+          _cues.play({duration:900,cleanup:()=>d.el?.classList.remove('cardmark')});}catch(e){}
         free.forEach(function(q){if(q.el){q.el.classList.remove('break-target');q.el.onclick=function(){toggleDie(q);};}});
         if(inst.charges<=0)return;
         window._transDie=d;window._transInst=inst;window._transScope=scope;
@@ -18507,6 +18565,7 @@ function _transPick(f){
   try{FarkTable.transmute(G,d,from,source,inst.charges);}catch(e){console.warn('Transmute cue',e);}
   famLog('TRANSMUTED TO '+f);
   try{refreshSelUI();}catch(e){}try{famRenderRow();}catch(e){}
+  _familyCue('p',inst.id,G.pF.indexOf(inst));
 }
 CFX.powder_keg={
   canUse:function(){return G&&G.phase==='choosing';},
@@ -18601,7 +18660,7 @@ CFX.sacrifice={
     if(d.el){try{spawnShards(d.el,'#3a3a52');}catch(e){}
       try{if(window.D3X&&D3X.shatter)D3X.shatter(d.el);}catch(e){}
       d.el.classList.add('die-shatter');
-      (function(el){setTimeout(function(){if(el&&el.parentNode)el.remove();},360);})(d.el);}
+      const el=d.el;_cues.play({duration:360,cleanup:()=>el.remove()});}
     /* P513: the decrement that used to sit here is gone - the one below does
        it too, so a single sacrificed die was costing TWO lanes. P504 added
        that one without noticing this one. */
@@ -19165,9 +19224,9 @@ var FKFX={
     var _d=(window.D3X&&D3X.dice&&D3X._byChip)?D3X._byChip(el):null;
     if(_d&&_d.phys&&_d.obj&&_d.obj.visible){D3X._fxMark(_d,'glow',col,ms||500);return;}
     if(!el||!el.animate)return;
-    try{el.animate([{filter:'drop-shadow(0 0 0 transparent)'},
+    try{_trackEffect(el,el.animate([{filter:'drop-shadow(0 0 0 transparent)'},
       {filter:'drop-shadow(0 0 '+(size*2)+'px '+col+') brightness(1.16)'},
-      {filter:'drop-shadow(0 0 2px transparent)'}],{duration:ms||500,easing:'ease-out'});}catch(e){}
+       {filter:'drop-shadow(0 0 2px transparent)'}],{duration:ms||500,easing:'ease-out'}),ms||500);}catch(e){}
   },
   _flash:function(el){
     /* P883: this appends a white div at z-index 8, and on the match screen the
@@ -19181,8 +19240,8 @@ var FKFX={
         +'pointer-events:none;z-index:8;transition:opacity 90ms ease-out';
       if(getComputedStyle(el).position==='static')el.style.position='relative';
       el.appendChild(f);
-      requestAnimationFrame(function(){f.style.opacity='0';});
-      setTimeout(function(){f.remove();},150);
+      f.style.transition='none';
+      _cues.play({duration:150,paint(t){f.style.opacity=.8*Math.max(0,1-t/90);},cleanup:()=>f.remove()});
     }catch(e){}
   },
   _beam:function(el,col,ms){
@@ -19204,9 +19263,9 @@ var FKFX={
         +'opacity:0;transition:opacity '+Math.round((ms||600)/3)+'ms ease-out';
       if(getComputedStyle(el).position==='static')el.style.position='relative';
       el.appendChild(b);
-      requestAnimationFrame(function(){b.style.opacity='1';});
-      setTimeout(function(){b.style.opacity='0';},(ms||600)*0.55);
-      setTimeout(function(){b.remove();},(ms||600)+220);
+      b.style.transition='none';
+      const life=ms||600;
+      _cues.play({duration:life,paint(t){b.style.opacity=Math.max(0,Math.min(1,t*3/life,(.9-t/life)*3));},cleanup:()=>b.remove()});
     }catch(e){}
   },
   /* motion: standalone props, so the row's own transforms survive.
@@ -19239,7 +19298,7 @@ var FKFX={
         return;
       }
       if(!el.animate)return;
-      el.animate(keys.map(function(k){
+      _trackEffect(el,el.animate(keys.map(function(k){
         /* P881: the clamp is for a chip _byChip missed. D3X hides a die whose
            computed opacity is <= .02, so an instrument that fades through
            zero would delete it. No instrument authors `op` today; this keeps
@@ -19248,7 +19307,7 @@ var FKFX={
         return {offset:k.o,translate:(k.dx||0)+'px '+(k.dy||0)+'px',
           scale:String(k.sc===undefined?1:k.sc),rotate:(k.rt||0)+'deg',
           opacity:op,easing:k.e||'ease-out'};
-      }),{duration:keys[keys.length-1].t||500});
+      }),{duration:keys[keys.length-1].t||500}),keys[keys.length-1].t||500);
     }catch(e){}
   },
   /* THE FAMILIES. c = colour, P = power (1..3). */
@@ -19257,13 +19316,13 @@ var FKFX={
       self._motion(el,[{o:0,sc:1},{o:.18,sc:.95,rt:-2,e:'ease-in'},{o:.35,sc:.93,rt:2},
         {o:.6,sc:.93,rt:-1},{o:1,sc:1,rt:0,e:'cubic-bezier(.3,1.4,.4,1)'},]);
       self.snd('set',P);
-      setTimeout(function(){self._spray(el,c,5+2*P,{speed:28,g:170,size:10,spread:0.6});},140);
+      _fxLater(el,function(){self._spray(el,c,5+2*P,{speed:28,g:170,size:10,spread:0.6});},140);
     },
     PAY:function(el,c,P,self){
       self.snd('chime',P);
       self._spray(el,c,10+5*P,{speed:50,g:-16,size:7,spread:1.2});
       self._glow(el,c,6+2*P,500);
-      if(P>=2)setTimeout(function(){self._beam(el,c,700);},60);
+      if(P>=2)_fxLater(el,function(){self._beam(el,c,700);},60);
     },
     COIN:function(el,c,P,self){
       self.snd('coin',P);self._spray(el,c,6+3*P,{speed:90,g:60,size:6,spread:0.9});
@@ -19271,29 +19330,29 @@ var FKFX={
     STRIKE:function(el,c,P,self){
       self._flash(el);self.snd('thud',P);
       self._motion(el,[{o:0},{o:.25,dx:-7,e:'ease-in'},{o:.5,dx:7},{o:.75,dx:-3},{o:1,dx:0,t:240}]);
-      setTimeout(function(){self._spray(el,c,10+4*P,{speed:70,g:220,size:6,spread:2.6});},20);
-      setTimeout(function(){self._spray(el,'#7a6a55',6+2*P,{speed:20,g:-8,size:12,spread:2.8});},80);
+      _fxLater(el,function(){self._spray(el,c,10+4*P,{speed:70,g:220,size:6,spread:2.6});},20);
+      _fxLater(el,function(){self._spray(el,'#7a6a55',6+2*P,{speed:20,g:-8,size:12,spread:2.8});},80);
     },
     TRANSFORM:function(el,c,P,self){
       self.snd('shimmer',P);
       self._motion(el,[{o:0},{o:.5,rt:180,sc:1.08},{o:1,rt:360,sc:1,t:620,e:'cubic-bezier(.3,1.4,.4,1)'}]);
-      setTimeout(function(){self._spray(el,c,12+4*P,{speed:55,g:-10,size:6,spread:3});},150);
+      _fxLater(el,function(){self._spray(el,c,12+4*P,{speed:55,g:-10,size:6,spread:3});},150);
     },
     FATE:function(el,c,P,self){
       self.snd('bell',P);self._glow(el,c,8+2*P,900);self._beam(el,c,1000);
-      setTimeout(function(){self._glow(el,'#ffffff',4,300);},250);
-      setTimeout(function(){self._glow(el,c,3,300);},500);
+      _fxLater(el,function(){self._glow(el,'#ffffff',4,300);},250);
+      _fxLater(el,function(){self._glow(el,c,3,300);},500);
     },
     BREAK:function(el,c,P,self){
       self._flash(el);self.snd('crack',P);
-      setTimeout(function(){self._spray(el,c,22+6*P,{speed:110,g:180,size:6,spread:3});},40);
-      setTimeout(function(){self._spray(el,'#5a5248',8+2*P,{speed:16,g:-6,size:13,spread:3});},90);
+      _fxLater(el,function(){self._spray(el,c,22+6*P,{speed:110,g:180,size:6,spread:3});},40);
+      _fxLater(el,function(){self._spray(el,'#5a5248',8+2*P,{speed:16,g:-6,size:13,spread:3});},90);
     },
     ARM:function(el,c,P,self){
       self.snd('drum',P);
       self._motion(el,[{o:0,sc:1},{o:.23,sc:1.08,e:'cubic-bezier(.3,1.4,.4,1)'},{o:.5,sc:1},
         {o:.73,sc:1.05},{o:1,sc:1,t:600}]);
-      setTimeout(function(){self._glow(el,c,5+2*P,400);},120);
+      _fxLater(el,function(){self._glow(el,c,5+2*P,400);},120);
     },
     LEDGER:function(el,c,P,self){self.snd('scratch',P);}
   },
@@ -19351,7 +19410,7 @@ var FKFX={
      built on that work. Quiet on purpose: moment 3 is the payoff, and this one
      only has to say "there it is". */
   landed:function(el,ink){
-    if(!this.on||!el)return false;
+    if(_quietMotion()||!this.on||!el)return false;
     var c=ink||'#d8b054';
     try{
       this.snd('shimmer',1,1.35);
@@ -19366,7 +19425,7 @@ var FKFX={
     if(!m)return false;
     var fn=this.fam[m.f];
     if(!fn)return false;
-    try{fn(el,m.c,m.p,this);}catch(e){}
+    if(!_quietMotion())try{fn(el,m.c,m.p,this);}catch(e){}
     return true;
   }
 };
@@ -25806,7 +25865,8 @@ function _breakDie(d){
        Break had nothing. The die's own material colour. */
     try{spawnShards(d.el,_dieSparkCol(d.el));}catch(e3){}
     d.el.classList.add('die-shatter');var _w=d.el.parentElement;
-    setTimeout(function(){try{(_w||d.el).remove();}catch(e){}},420);}}catch(e){}
+    const removed=_w||d.el;
+    _cues.play({duration:420,cleanup:()=>removed.remove()});}}catch(e){}
   try{SFX.err&&SFX.err();}catch(e){}
   var trg=!_hushed&&fam&&BREAK_TRIGGERS[fam];
   if(trg){try{famLog(trg.msg);}catch(e){}try{trg.fire();}catch(e){}}
@@ -26685,9 +26745,10 @@ var D3X={
     var d=null;this.dice.forEach(function(q){if(q.chip===el)d=q;});
     if(!d||d.burst||!window.THREE)return;
     _dsDirty();/* P686: the shadow tracks the burst instead of outliving it */
-    d.burst={t0:performance.now(),
+    d.burst={t0:_cues.now(),
       ax:new THREE.Vector3(Math.random()-0.5,Math.random()-0.5,Math.random()-0.5)
            .normalize()};
+    _cues.play({duration:this.BURST.ms});
   },
   /* One impact, independent impulse/contact tapes. Randomness is local to
      this visual event and never consumes the game's face-roll generator. */
@@ -26788,9 +26849,12 @@ var D3X={
       if(br){
         br.style.transition='none';br.classList.add('on');
         /* P800/P801: lives through the scatter, eased back per Denis */
-        setTimeout(function(){
-          br.style.transition='opacity .55s ease-out';br.classList.remove('on');
-        },150);
+        _cues.play({key:'bust-light',duration:700,
+          paint(t){if(t>=150&&br.classList.contains('on')){
+            br.style.transition='opacity .55s ease-out';br.classList.remove('on');
+          }},
+          cleanup(){br.classList.remove('on');}
+        });
       }
     }catch(e){}
     return kicked;
@@ -26812,24 +26876,18 @@ var D3X={
     if(!ls.length)return false;
     var red=new THREE.Color(B.col);
     ls.forEach(function(l){if(!l.userData._bcBase)l.userData._bcBase=l.color.clone();});
-    var t0=performance.now();
-    var step=function(){
-      var t=performance.now()-t0;
+    _cues.play({key:'bust-flare',duration:B.holdMs+B.outMs,paint(t){
       var k=t<B.holdMs?1:Math.max(0,1-(t-B.holdMs)/B.outMs);
       var m=k*B.mix;
       ls.forEach(function(l){
         var b=l.userData._bcBase;
         l.color.setRGB(b.r*(1-m)+red.r*m,b.g*(1-m)+red.g*m,b.b*(1-m)+red.b*m);
       });
-      if(t<B.holdMs+B.outMs)requestAnimationFrame(step);
-      else ls.forEach(function(l){if(l.userData._bcBase)l.color.copy(l.userData._bcBase);});
-    };
-    step();/* the first frame IS the impact - no waiting on rAF */
-    requestAnimationFrame(step);
+    },cleanup(){ls.forEach(l=>l.color.copy(l.userData._bcBase));}});
     return true;
   },
   _burstPose:function(d){
-    var B=this.BURST,t=(performance.now()-d.burst.t0)/B.ms;
+    var B=this.BURST,t=(_cues.now()-d.burst.t0)/B.ms;
     if(t<0)t=0;
     if(t>=1){d.obj.visible=false;return;}
     /* up fast to the peak, then down the far side steeply - a break, not a
@@ -26959,8 +27017,10 @@ var D3X={
     /* the instrument's OWN duration. SET 500 (no t, so the DOM path's
        default), ARM 600, TRANSFORM 620, STRIKE 240, moment 2 200 - all of
        which used to collapse to one global number. */
-    d.nudge={t0:performance.now(),ms:(last&&last.t)||500,
+    d.nudge={t0:_cues.now(),ms:(last&&last.t)||500,
              keys:keys,w:(d.w0||60),sc:1};
+    const nudge=d.nudge;
+    _cues.play({duration:nudge.ms,cleanup:()=>{if(d.nudge===nudge)d.nudge=null;this._shDirty=true;}});
     this._shDirty=true;
   },
   /* one-line health check for a browser that is showing the wrong dice */
@@ -28439,9 +28499,12 @@ var D3X={
     if(tag)this.FX_MARKS=(this.FX_MARKS||[]).filter(function(mk){
       return !(mk.d===d&&mk.tag===tag);
     });
-    (this.FX_MARKS||(this.FX_MARKS=[])).push(
-      {d:d,kind:kind,ink:ink||'#ffffff',t0:performance.now(),
-       ms:life,delay:delay||0,env:E,tag:tag||null});
+    const mark={d,kind,ink:ink||'#ffffff',t0:_cues.now(),ms:life,delay:delay||0,env:E,tag:tag||null};
+    (this.FX_MARKS||(this.FX_MARKS=[])).push(mark);
+    _cues.play({duration:life+mark.delay,cleanup:()=>{
+      const i=this.FX_MARKS.indexOf(mark);
+      if(i>=0)this.FX_MARKS.splice(i,1);
+    }});
     return true;
   },
   /* the beat's alpha at `now`, which is the only thing `delay` and `env`
@@ -28521,7 +28584,7 @@ var D3X={
     var cv=document.getElementById('stCanvas'),i,d;
     /* P883: expire first, and drop any beat whose die has gone - a mark that
        outlived its die would paint over an empty seat. */
-    var _now=performance.now();
+    var _now=_cues.now();
     var beats=this.FX_MARKS=(this.FX_MARKS||[]).filter(function(mk){
       /* the delay is part of the life, or a staggered beat expires before it
          is due and never paints at all */
@@ -30037,7 +30100,7 @@ var D3X={
     });
     this.dice.forEach(function(d){var R=d.roll;
       if(R&&R._drawn&&d.obj.visible&&R._playClock&&R._playClock.t0===null)R._playClock.t0=now;
-      var k=d.kick;if(k&&k._drawn&&d.obj.visible&&k._playClock&&k._playClock.t0===null)k._playClock.t0=now;
+      var k=d.kick;if(k&&k._drawn&&d.obj.visible&&k._playClock&&k._playClock.t0===null)k._playClock.t0=_cues.now();
       var a=d.anim;if(a&&a._drawn&&d.obj.visible&&a.t0===null){a.t0=now;a.last=now;}
     });
     this.dice.forEach(function(d){var R=d.roll;if(R&&R._playClock)R.t0=R._playClock.t0;var k=d.kick;if(k&&k._playClock)k.t0=k._playClock.t0;});
@@ -31106,14 +31169,14 @@ var D3X={
           d.obj.visible=true;d.obj.scale.setScalar(1);
           d.obj.position.set(d.phys.x,d.phys.y,d.phys.z);
           d.obj.quaternion.copy(d.phys.q);
-          if(d.kick)D3X._kickPose(d,performance.now());
+          if(d.kick)D3X._kickPose(d,_cues.now());
           /* P881: the nudge rides on top of the kick, same as the kick rides
              on the frozen pose. Damped sine so it returns to exactly where it
              started - an effect must not leave a settled die displaced, since
              the position is what the hit box and the shadow are read from. */
           var _nsc=1;
           if(d.nudge){
-            var _nt=(performance.now()-d.nudge.t0)/(d.nudge.ms||D3X.NUDGE.ms||260);
+            var _nt=(_cues.now()-d.nudge.t0)/(d.nudge.ms||D3X.NUDGE.ms||260);
             if(_nt>=1){d.nudge=null;D3X._shDirty=true;}
             else{
               var _nv=D3X._nudgeAt(d.nudge,_nt);
@@ -32690,6 +32753,7 @@ function _bankQuoteAmount(q){
   return num(q.amount)+(q.held?' held':'');
 }
 function showBankPreview(){
+  if(_bankScene?.hidden)return;
   if(G&&G._bankFlipReceipt&&G._bankFlipReceipt.turn===G.turnNum&&G._pTurnBanked>0){showBankSummary('p');return;}
   if(!G)return;var q=_bankQuote(),panel=document.getElementById('bankSummaryPanel'),list=document.getElementById('bankSummaryList');if(!panel||!list)return;
   panel.classList.remove('side-o');panel.classList.add('side-p');
@@ -32938,7 +33002,12 @@ function _statusCls(m,c){
   var n=(m==null?0:String(m).length);
   return 'status-msg '+(c||'')+(n>44?' sm-xlong':(n>26?' sm-long':''));
 }
+var _statusEpoch=0;
 function setStatusMsg(m,c){
+  _statusEpoch++;
+  _writeStatus(_bankScene?'':m,c);
+}
+function _writeStatus(m,c){
   const isOpp=G&&G.phase==='opp';
   const topEl=document.getElementById('statusTop'),botEl=document.getElementById('statusBot');
   if(isOpp){topEl.textContent=m;topEl.className=_statusCls(m,c);botEl.textContent='';botEl.className='status-msg';}
@@ -32980,8 +33049,10 @@ function updHUD(){
   var pEl=document.getElementById('pScore');
   var oEl=document.getElementById('oScore');
   var tpEl=document.getElementById('turnPts');
-  _tweenScore(pEl,G.pPts);
-  _tweenScore(oEl,G.oPts);
+  if(!_bankScene?.hidden){
+    _tweenScore(pEl,G.pPts);
+    _tweenScore(oEl,G.oPts);
+  }
   tpEl.textContent=G.turnPts>0?'+'+G.turnPts.toLocaleString():'';
   /* THE LONG ROAD wants an absolute gap, not a fraction of target: the
      brief says 2,000 behind and a tier-7 target would make 50% mean 8,500. */
@@ -33023,6 +33094,7 @@ function updHUD(){
   /* onto the PAINTED band, not the whole clip - see the geometry note in
      docs/PROTO_NOTES.md. f=0 must still show bare bar, so the floor is the
      26.82% that gets the clip edge to where the art actually starts. */
+  if(_bankScene?.hidden)return;
   var _pf=Math.max(0,Math.min(1,G.target?G.pPts/G.target:0));
   var _of=Math.max(0,Math.min(1,G.target?G.oPts/G.target:0));
   /* P579: THE FILLS STOP AT THE SHIELD, they no longer run under it. Measured
@@ -33123,72 +33195,69 @@ function refreshKeptTray(){
      kept-pile dim applies */
   try{t.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});}catch(e){}
 }
+// Resolve by owner and slot at playback. A card row can be rebuilt on every spend.
+function _liveCard(actor,id,slot){
+  const p=actor==='p',row=document.getElementById(p?'famRowP':'famRowO');
+  const candidates=[...(row?.querySelectorAll('.fcv')||[]),
+    ...document.querySelectorAll(p?'#playerCards .mcard':'#oppCards .mcard')];
+  return candidates.find(el=>el.dataset.cid===id&&(slot==null||el.dataset.slot===String(slot))&&
+    !el.classList.contains('facedown')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+}
+function _tableValid(){
+  const owner=G,scope=owner&&_activeTurn(owner);
+  return ()=>!!owner&&G===owner&&!owner._endMatchFired&&scope===_activeTurn(owner);
+}
+function _familyCue(actor,id,slot){
+  _cues.later(0,()=>{
+    const el=_liveCard(actor,id,slot);
+    if(el&&window.FKFX)FKFX.play(id,el);
+  },_tableValid());
+}
 function triggerCard(cardId,msg,isPlayer,persist){
-  const barId=isPlayer?'playerCards':'oppCards';
-  const bar=document.getElementById(barId);
-  let mc=bar?bar.querySelector('.mcard[data-cid="'+cardId+'"]'):null;
-  /* P670: the rival's cards are .fcv in the family row now, and this
-     function used to no-op silently when the selector missed - every NPC
-     trigger flash would simply have vanished with the bar. The flash on a
-     .fcv is P666's own fx-pulse, not a second system. */
-  /* P675: "until triggered", second half. Firing reveals the card: mark it,
-     rebuild the row so the face is up, THEN locate the flash target - the
-     order matters, or the pulse lands on the discarded face-down element. */
   if(!isPlayer&&typeof _npcHandHidden==='function'&&_npcHandHidden()&&!_npcCardRevealed(cardId)
      &&G&&(G.oCards||[]).indexOf(cardId)>=0){
     (G._npcRevealed=G._npcRevealed||{})[cardId]=true;
     try{famRenderRow();}catch(e){}
   }
-  const row=document.getElementById(isPlayer?'famRowP':'famRowO');
-  const fcv=(!mc&&row)?row.querySelector('.fcv[data-cid="'+cardId+'"]'):null;
-  /* P614: the `isInZone` suppression is gone with the zone. It existed to
-     stop a card that had been PARKED from playing its trigger flash, and to
-     reparent the floating effect label into #activateZone. Nothing is parked
-     now - a spent card sits in its own slot - so every card that fires plays
-     the flash in place, which is what the redesign wants. */
-  SFX.cardTrigger();
-  if(mc){
-    mc.classList.remove('card-trigger');void mc.offsetWidth;
-    mc.classList.add('card-trigger');
-    setTimeout(function(){mc.classList.remove('card-trigger');},750);
-  }else if(fcv){
-    fcv.classList.remove('fx-pulse');void fcv.offsetWidth;
-    fcv.classList.add('fx-pulse');
-    setTimeout(function(){fcv.classList.remove('fx-pulse');},720);
-  }
-  /* Clear any existing persistent label for this card */
-  document.querySelectorAll('.card-trig-label[data-cid="'+cardId+'"]').forEach(e=>e.remove());
-  /* P614: the bar, always. This used to pick #activateZone when the card was
-     parked there - and removing the `isInZone` declaration above without
-     removing these two uses left them referencing an undeclared variable,
-     i.e. a ReferenceError on the first card that fired. The parse gate
-     cannot see that: the file parses fine and the path only runs in play.
-     Caught by grepping for the identifier after the edit, not by the gate. */
-  /* P670: the label anchors to whichever element the card actually is - the
-     legacy .mcard in its bar, or the .fcv in the family row. */
-  const anchor=mc||fcv;
-  const labelParent=mc?bar:row;
-  if(anchor&&labelParent){
-    const lbl=document.createElement('div');
-    lbl.className='card-trig-label'+(isPlayer?'':' opponent')+(persist?' persist':'');
-    lbl.dataset.cid=cardId;
-    lbl.textContent=msg;
-    const cr=anchor.getBoundingClientRect(),br=labelParent.getBoundingClientRect();
-    lbl.style.left=(cr.left-br.left+cr.width/2)+'px';
-    if(isPlayer){
-      lbl.style.top=(cr.top-br.top-10)+'px';
-    }else{
-      lbl.style.top=(cr.bottom-br.top+4)+'px';
-    }
-    labelParent.appendChild(lbl);
-    if(!persist)setTimeout(function(){lbl.remove();},3000);
-  }
-  // Grey out NPC card if now exhausted
-  if(!isPlayer)setTimeout(_updateNpcCardVisuals,800);
+  const actor=isPlayer?'p':'o',root=document.getElementById('screen-match');
+  const key='label:'+actor+':'+cardId,valid=_tableValid();
+  let label,pulse,cls;
+  const duration=persist?Infinity:1050;
+  const quiet=_quietMotion();
+  _cues.play({key,track:persist?key:'cards:'+actor,serial:true,limit:2,duration,valid,
+    start(){
+      pulse=_liveCard(actor,cardId);
+      if(!pulse)return;
+      SFX.cardTrigger();
+      cls=pulse.classList.contains('fcv')?'fx-pulse':'card-trigger';
+      if(!quiet){pulse.classList.remove(cls);void pulse.offsetWidth;pulse.classList.add(cls);}
+      if(!msg)return;
+      label=document.createElement('div');
+      label.className='card-trig-label'+(isPlayer?'':' opponent')+(persist?' persist':'');
+      label.dataset.cid=cardId;label.dataset.owner=actor;
+      label.textContent=msg;
+      label.style.cssText='animation:none;transform:translate(-50%,-50%);max-width:94%;white-space:normal;text-align:center;width:max-content';
+      root.appendChild(label);
+    },
+    paint(t){
+      if(!pulse)return false;
+      if(!label)return t<720;
+      const r=_effectBounds(_liveCard(actor,cardId)),box=root.getBoundingClientRect();
+      if(!r||!label.isConnected||!box.width||!box.height)return false;
+      const w=root.clientWidth,h=root.clientHeight;
+      const edge=label.offsetWidth/2+5,half=label.offsetHeight/2+4;
+      const x=(r.left+r.width/2-box.left)*w/box.width;
+      const drift=quiet?0:Math.min(10,t/30);
+      const y=((isPlayer?r.top:r.bottom)-box.top)*h/box.height+(isPlayer?-1:1)*(half+drift);
+      label.style.left=Math.max(edge,Math.min(w-edge,x))+'px';
+      label.style.top=Math.max(half,Math.min(h-half,y))+'px';
+      label.style.opacity=Math.min(1,(duration-t)/180);
+    },
+    cleanup(){label?.remove();if(pulse&&cls)pulse.classList.remove(cls);}
+  });
+  if(!isPlayer)_cues.later(800,_updateNpcCardVisuals,valid);
 }
-function clearCardLabel(cardId){
-  document.querySelectorAll('.card-trig-label[data-cid="'+cardId+'"]').forEach(e=>e.remove());
-}
+function clearCardLabel(cardId){_cues.stop('label:p:'+cardId);}
 /* P670: ONE EXHAUSTION TRUTH. _updateNpcCardVisuals read usedOnce and
    npcUseActive read npcActiveUses - two fields, two verdicts, and the gap
    went live the moment the row started rebuilding every turn: a rebuild
@@ -33337,14 +33406,14 @@ var FX=(function(){
   var sheets={};      /* name -> {img,fw,fh,frames,cols,fps,ready} */
   var sprites=[];     /* live sprite playbacks */
 
-  function _reduced(){ try{ return !!(S&&S.settings&&S.settings.reducedMotion); }catch(e){ return false; } }
+  function _reduced(){try{return _quietMotion();}catch(e){return false;}}
 
   function _ensure(){
     if(canvas) return;
     canvas=document.createElement('canvas');
     canvas.id='fxLayer';
     canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;'+
-      'pointer-events:none;z-index:9500;image-rendering:pixelated';
+      'pointer-events:none;z-index:9500;image-rendering:auto';
     (document.body||document.documentElement).appendChild(canvas);
     ctx=canvas.getContext('2d');
     _resize();
@@ -33366,10 +33435,13 @@ var FX=(function(){
   function _start(){
     if(running) return;
     running=true; lastT=0;
-    requestAnimationFrame(_tick);
+    if(_currentScreen==='match'){
+      _cues.play({duration:Infinity,paint:t=>_tick(t,true),
+        cleanup(){running=false;FX.clear();}});
+    }else requestAnimationFrame(_tick);
   }
 
-  function _tick(t){
+  function _tick(t,sequenced=false){
     if(!lastT) lastT=t;
     var dt=(t-lastT)/1000; lastT=t;
     if(dt>0.032) dt=0.032;   /* clamp catch-up frames */
@@ -33441,8 +33513,9 @@ var FX=(function(){
       anyAlive=true;
     }
 
-    if(anyAlive){ requestAnimationFrame(_tick); }
-    else { running=false; ctx.clearRect(L,T,W,H); }
+    if(sequenced)return anyAlive;
+    if(anyAlive)requestAnimationFrame(_tick);
+    else{running=false;ctx.clearRect(L,T,W,H);}
   }
 
   /* P664: THE GAME'S OWN SPARKLE SHAPES, transcribed from the clip-path
@@ -33586,7 +33659,7 @@ function _dieSparkCol(el){
    the die's material colour, rotating - the same silhouettes as everywhere
    else in the new engine. */
 function spawnPixelSparks(el,count){
-  if(!el||!count)return;
+  if(!el||!count||_quietMotion())return;
   var rect=_effectBounds(el);if(!rect)return;
   if(!(rect.width>0))return;
   var cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
@@ -33740,32 +33813,18 @@ function spawnSawdust(el,count){
 }
 function spawnPop(txt,anchorEl){
   if(txt&&txt[0]==='+')SFX.coins();
-  let x,y;
-  if(anchorEl&&anchorEl.getBoundingClientRect){
-    /* Center above the anchor element (e.g. an affected die for Cutpurse,
-       Sticky Fingers, palms). User wanted all per-die effect badges to
-       sit above the die instead of always lefting at the score HUD. */
-    const r=anchorEl.getBoundingClientRect();
-    x=Math.round(r.left+r.width/2);
-    y=Math.round(r.top-4);
-  } else {
-    /* Default: anchor at the player-score X, dice-row Y. Used for
-       generic non-die popups (kept-tray-anchored bonuses, etc.). */
-    const pScoreEl=document.getElementById('pScore');
-    const diceRow=document.getElementById('playerDiceRow');
-    const diceArea=document.getElementById('diceArea');
-    const scoreRect=pScoreEl?pScoreEl.getBoundingClientRect():null;
-    const rowRect=diceRow?diceRow.getBoundingClientRect():(diceArea||document.body).getBoundingClientRect();
-    x=scoreRect?Math.round(scoreRect.left+scoreRect.width/2):60;
-    y=rowRect?Math.round(rowRect.top+rowRect.height/2):200;
-  }
+  const root=document.getElementById('screen-match'),box=root.getBoundingClientRect();
+  const r=_effectBounds(anchorEl)||_effectBounds(document.getElementById('keptTotal'))||
+    _effectBounds(document.getElementById('pScore'));
+  if(!r||!box.width)return;
+  const x=r.left+r.width/2,y=r.top<box.top+95?r.bottom+52:r.top-4;
   const d=document.createElement('div');d.className='spop';d.textContent=txt;
   d.style.left=x+'px';
   d.style.top=Math.max(44,Math.min(innerHeight-55,y))+'px';
   document.body.appendChild(d);
   var pw=d.getBoundingClientRect().width;
-  d.style.left=Math.max(pw/2+8,Math.min(innerWidth-pw/2-8,x))+'px';
-  setTimeout(()=>d.remove(),1250);
+  d.style.left=Math.max(box.left+pw/2+8,Math.min(box.right-pw/2-8,x))+'px';
+  _cueAnimation(d,1250,()=>d.remove());
 }
 /* RETIRED (playtest): the big "+N" used to fly from the dice row up to the
    player's score. The count-up on the flag now carries that beat on its own,
@@ -33785,22 +33844,17 @@ function _tweenScore(el,to){
      cancel-and-restart on each call reset the tween before it could advance
      a single step, so the number sat at its old value and then snapped. */
   if(el._tw&&el._to===to)return;
-  var from=parseInt(String(el.textContent||'0').replace(/[^0-9-]/g,''),10);
-  if(!isFinite(from))from=to;
-  if(from===to){if(el._tw){cancelAnimationFrame(el._tw);el._tw=0;}
-    el._to=to;el.textContent=to.toLocaleString();return;}
-  if(el._tw)cancelAnimationFrame(el._tw);
+  const from=parseInt(String(el.textContent||'0').replace(/[^0-9-]/g,''),10);
+  if(el._tw)el._tw();
   el._to=to;
-  var t0=null,dur=Math.min(750,200+Math.abs(to-from)*0.55);
-  var step=function(now){
-    if(t0===null)t0=now;
-    var k=Math.min(1,(now-t0)/dur);
-    var e=1-Math.pow(1-k,3);/* ease-out: fast off the mark, settles gently */
-    el.textContent=Math.round(from+(to-from)*e).toLocaleString();
-    if(k<1)el._tw=requestAnimationFrame(step);
-    else{el._tw=0;el.textContent=to.toLocaleString();}
-  };
-  el._tw=requestAnimationFrame(step);
+  if(!Number.isFinite(from)||from===to||_quietMotion()){
+    el.textContent=to.toLocaleString();return;
+  }
+  const duration=Math.min(750,200+Math.abs(to-from)*.55);
+  el._tw=_cues.play({duration,
+    paint(t){el.textContent=Math.round(from+(to-from)*(1-(1-t/duration)**3)).toLocaleString();},
+    cleanup(reason){el._tw=null;if(reason==='done')el.textContent=to.toLocaleString();}
+  });
 }
 /* ── Big bank celebration ── */
 function _bankCelebrate(amount){
@@ -33809,13 +33863,17 @@ function _bankCelebrate(amount){
   /* the gold glow that lived here is gone - see the note where bankGlow was */
   /* Score number bounce */
   const sc=document.getElementById('pScore');
-  if(sc){sc.classList.remove('bank-pop');void sc.offsetWidth;sc.classList.add('bank-pop');setTimeout(()=>sc.classList.remove('bank-pop'),550);}
+  if(sc&&!_quietMotion()){
+    sc.classList.add('bank-pop');
+    _cueAnimation(sc,550,()=>sc.classList.remove('bank-pop'));
+  }
 }
 /* ── Bust impact: vignette + table shake + scatter ── */
 /* P716: THE SHIELD. A save reads as protection AROUND THE ROW, not a
    bust: one bloom ring over the dice row (the orphaned Silver shieldFire
    look re-homed row-wide, no emoji - P684's rule), an FX diamond ring
    pushed outward, SFX.shield - in the saver's own colour. */
+function _shieldBeat(){return _quietMotion()?750:1250;}
 function _bustShieldFX(color){
   try{if(JADE_MAGIC.shield(color))try{SFX.shield&&SFX.shield();}catch(e){}}catch(e){}
 }
@@ -33843,13 +33901,13 @@ function _amberRide(el,o){
       }
       return;
     }
-    if((t||0)<40)setTimeout(function(){_try((t||0)+1);},60);
+    if((t||0)<40)_fxLater(el,()=>_try((t||0)+1),60);
   })(0);
 }
 function _amberReturnWhenSettled(){
   var chip=window._fkAmberChip,wrap=window._fkAmberWrap;
   if(!chip||!chip.isConnected){window._fkAmberChip=window._fkAmberWrap=null;return;}
-  var t0=performance.now(),started=false;
+  var t0=_cues.now(),started=false;
   var wait=function(){
     var rolling=false;
     try{
@@ -33863,16 +33921,19 @@ function _amberReturnWhenSettled(){
        the roll to start (2s grace, in case physics is off), THEN wait
        for it to end. */
     if(rolling)started=true;
-    var elapsed=performance.now()-t0;
-    if(!started&&elapsed<2000){setTimeout(wait,60);return;}
-    if(started&&rolling&&elapsed<9000){setTimeout(wait,80);return;}
+    const elapsed=_cues.now()-t0;
+    if(chip!==window._fkAmberChip||!chip.isConnected)return;
+    if((!started&&elapsed<2000)||(started&&rolling&&elapsed<9000)){
+      _fxLater(chip,wait,started?80:60);return;
+    }
     /* P744: the die is a REAL die in its lane now - there is nothing to
        move back. The wrap branch stays for the 2D fallback's tray chip. */
     try{
       if(wrap){wrap.style.transition='translate .45s cubic-bezier(.3,1.35,.4,1),scale .45s cubic-bezier(.3,1.35,.4,1)';
         wrap.style.translate='0 0';wrap.style.scale='1';}
     }catch(e){}
-    setTimeout(function(){
+    _fxLater(chip,function(){
+      if(window._fkAmberChip!==chip)return;
       try{
         var dd=window.D3X&&D3X._dieOfChip&&D3X._dieOfChip(chip);
         if(dd&&D3X.amberShell)D3X.amberShell(dd,false);
@@ -33886,17 +33947,74 @@ function _amberReturnWhenSettled(){
   };
   wait();
 }
+// Only seek animations owned by this effect. Never pause the table or the 3D renderer.
+function _cueAnimation(el,duration,cleanup,tree=false){
+  let animations=[];
+  try{
+    animations=(el.getAnimations?.({subtree:tree})||[]).filter(a=>
+      el.id==='screen-match'?a.animationName==='tableThump':
+      el.id==='diceArea'?a.animationName==='bustTableShake':
+      el.id==='pScore'?['pxScorePop','bankPulse'].includes(a.animationName):
+      el.classList.contains('fcv')?['fxShake','fxPulse','cardFired'].includes(a.animationName):true);
+    for(const a of animations){a.pause();a.currentTime=0;}
+  }catch(e){animations=[];}
+  _cues.play({duration,valid:()=>el.isConnected,
+    paint(t){for(const a of animations)a.currentTime=t;},
+    cleanup(){cleanup();for(const a of animations)a.cancel();}
+  });
+}
+function _outcomeWord(ov,hot){
+  _alignOverlayWord(ov.querySelector(hot?'.hot-word':'.bust-word'));
+  ov.classList.remove('flash');void ov.offsetWidth;ov.classList.add('flash');
+  _cueAnimation(ov,FarkCues.outcome(hot).word,()=>ov.classList.remove('flash'),true);
+  try{FarkTable.outcome(G,hot);}catch(e){}
+}
+function _playBust(){
+    var _bustRow=document.getElementById('playerDiceRow');
+    if(_bustRow){
+      Array.prototype.forEach.call(_bustRow.querySelectorAll('.die'),function(el){
+        el.style.transform='';
+        el.style.boxShadow='';
+        el.style.transition='';
+        el.style.filter='';
+        el.style.opacity='';
+        el.classList.remove('selected','combo-glow','eff-glow-gold','eff-glow-green','eff-glow-red','eff-glow-blue');
+        el.classList.add('bust');
+        if(el._d3)D3.draw(el._d3);
+      });
+    }
+    _outcomeWord(document.getElementById('bust-ov'),false);
+    try{SFX.bust();Haptic.bust();}catch(e){}
+    try{var _kr=document.getElementById('keptRow');
+      if(_kr)_kr.classList.add('bust-wipe');
+      var _ktt=document.getElementById('keptTotal');
+      if(_ktt)_ktt.classList.add('bust-wipe');}catch(e){}
+    try{var _kt=document.getElementById('keptTray');
+      if(_kt){_kt.classList.add('bust-wipe');
+        _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});
+    _cues.play({duration:900,cleanup(){
+      _kt.classList.remove('bust-wipe');
+      _kt.querySelectorAll('.die').forEach(el=>{if(el._d3)D3.draw(el._d3);});
+    }});}}catch(e){}
+    _bustImpact();
+    if(window.DLG)DLG.trigger('PLAYER_BUST');
+}
 function _bustImpact(){
-  try{FarkTable.outcome(G,false);}catch(e){}
+
 
   setStatusMsg('','');
-  var table=document.getElementById('screen-match');if(table){table.classList.remove('table-thump');void table.offsetWidth;table.classList.add('table-thump');setTimeout(function(){table.classList.remove('table-thump');},450);}/* The throw is over; leave the impact word clear. */
+  const table=document.getElementById('screen-match');
+  if(table&&!_quietMotion()){
+    table.classList.add('table-thump');
+    _cueAnimation(table,450,()=>table.classList.remove('table-thump'),true);
+  }
   const area=document.getElementById('diceArea');
-  area.classList.remove('bust-shake');void area.offsetWidth;
-  area.classList.add('bust-shake');
-  setTimeout(()=>area.classList.remove('bust-shake'),500);
+  if(!_quietMotion()){
+    area.classList.add('bust-shake');
+    _cueAnimation(area,500,()=>area.classList.remove('bust-shake'));
+  }
   const vig=document.getElementById('bustVignette');
-  if(vig){vig.classList.remove('flash');void vig.offsetWidth;vig.classList.add('flash');setTimeout(()=>vig.classList.remove('flash'),750);}
+  if(vig){vig.classList.add('flash');_cueAnimation(vig,750,()=>vig.classList.remove('flash'));}
   /* Scatter dice with CSS animation */
   const row=document.getElementById('playerDiceRow');
   if(row)row.querySelectorAll('.die').forEach(el=>{el.classList.add('scatter');if(el._d3)D3.draw(el._d3);});
@@ -33958,15 +34076,13 @@ function showHot(){
      line that says why. The rule is asked of the rule system now, and the cap
      comes from the rule's own record. */
   if(window.DLG&&G&&_ruleActive('drill_order','p')&&(G.turnRollCount||0)>=_drillMax()){
-    setTimeout(function(){try{DLG.show("Hot dice. Even my drill can't halt that. Roll it, recruit.");}catch(e){}},650);
+    _playerLater(function(){try{DLG.show("Hot dice. Even my drill can't halt that. Roll it, recruit.");}catch(e){}},650);
   }
   const ov=document.getElementById('hot-ov');
-  _alignOverlayWord(ov.querySelector('.hot-word'));
-  try{FarkTable.outcome(G,true);}catch(e){}
-  ov.classList.remove('flash');void ov.offsetWidth;ov.classList.add('flash');
+  _outcomeWord(ov,true);
   /* A firm word beat, fanfare and the character's response celebrate the sweep. */
-  if(!(S&&S.settings&&S.settings.reducedMotion)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){['farkHeatNoise','farkHeatAmount'].forEach(function(id){var a=document.getElementById(id);if(a&&a.beginElement)a.beginElement();});}
-  setTimeout(()=>ov.classList.remove('flash'),1180);
+
+
 }
 function flashEdict(emoji){
   /* Shake the ⚡ skill icon in the HUD */
@@ -33977,14 +34093,14 @@ function flashEdict(emoji){
   fl.style.cssText='position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:80px;opacity:0;animation:edictFlash .8s ease-out forwards';
   fl.textContent=emoji||'⚡';
   document.body.appendChild(fl);
-  setTimeout(function(){fl.remove();},900);
+  _cueAnimation(fl,900,()=>fl.remove());
   SFX.bust&&SFX.bust();
 }
 function flashYourTurn(){
   const ov=document.getElementById('turn-ov');
   _alignOverlayWord(ov.querySelector('.turn-word'));
   ov.classList.remove('flash');void ov.offsetWidth;ov.classList.add('flash');
-  setTimeout(()=>ov.classList.remove('flash'),950);
+  _cueAnimation(ov,950,()=>ov.classList.remove('flash'),true);
 }
 
 /* ═══════ TURN FLOW ═══════ */
@@ -34889,7 +35005,7 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
       famApplyRollForces(true);/* Hot dice uses the same synchronous face resolution. */
       SFX.roll(hotN);
       _closePlayerThrow(480);
-    },700);
+    },FarkCues.outcome(true).impact);
     return;
   }
   _turns.beginRoll('p');G.phase='rolling';setBtns(false,false);setStatusMsg('ROLLING...','active');
@@ -35159,7 +35275,7 @@ function _afterRollImpl(){
           var _shEl=d.el;
           /* 420, not 360: the chip is what keeps the mesh registered, so it
              has to outlive the 300ms burst. */
-          setTimeout(function(){if(_shEl&&_shEl.parentNode)_shEl.remove();},420);
+          _cues.play({duration:420,cleanup:()=>_shEl?.remove()});
         }
         /* By SEAT, through the shared path. indexOf(d.mat) removed the first
            die of that material - not necessarily the one that shattered - and
@@ -35168,8 +35284,8 @@ function _afterRollImpl(){
            the wrong entry out of the persisted run. Match-only: the die is
            back next match. */
         d._shatterLane=(d.lane!==undefined?d.lane:-1);
-        triggerCard('obsidian',_odt.name+' SHATTERED +'+_ob,true);
-        spawnPop('+'+_ob+' SHATTER');
+          // Shatter is anchored to the die. It has no card to reveal.
+        spawnPop('+'+_ob+' SHATTER',d.el);
         updHUD();
         try{refreshKeptTray();}catch(e){}
       }
@@ -35442,7 +35558,7 @@ function _afterRollImpl(){
       try{
         var _da=document.getElementById('diceArea');
         if(_da){_da.classList.remove('bust-shake');void _da.offsetWidth;_da.classList.add('bust-shake');
-          setTimeout(function(){_da&&_da.classList.remove('bust-shake');},460);}
+          _cueAnimation(_da,460,()=>_da.classList.remove('bust-shake'));}
       }catch(e){}
       _playerLater(function(){refreshKeptTray();updHUD();},260);
       
@@ -35511,7 +35627,7 @@ function _showDieEffects(selDice,effects){
     pop.className='die-eff-pop '+color;
     pop.textContent=label;
     el.appendChild(pop);
-    setTimeout(function(){pop.remove();},1150);
+    _cueAnimation(pop,1150,()=>pop.remove());
     // Add glow
     /* P896: THE SITE THAT DECIDED THE ROSTER SHAPE. `color` is chosen from
        the effect's TYPE two dozen lines up - gold for a triple bonus, green
@@ -35846,10 +35962,10 @@ function _bustConsequences(actor,lost){
   }
   try{_updatePlayerCardVisuals();_updateNpcCardVisuals();}catch(e){}
 }
-function _creditRescue(actor,id,points,dice=[]){
+function _creditRescue(actor,id,points,dice=[],deferCue=false){
   if(!(points>0))return;
   G[actor+'Pts']+=points;
-  FarkTable.record(G,'saved',actor,{points,source:id});
+  if(!deferCue)FarkTable.record(G,'saved',actor,{points,source:id});
   _bsRecordBank(actor,points,'banked',[],dice.length?[{pts:points,dice,parts:[{name:_bsName(id),pts:points}]}]:[],
     actor==='p'?G.turnNum:G.oppTurnCount,dice.length?[]:[{name:id==='safety_net'?'Safety Net':id==='thick_skin'&&G[actor+'Cards'].includes('aegis')?'Thick Skin + Aegis':_bsName(id),source:id,pts:points}]);
 }
@@ -36005,7 +36121,7 @@ function _afterRowSettle(sel,beat,fn){
   const done=_turnCallback(scope,fn,false);
   (function poll(){
     if(!_turnCurrent(scope,false)||scope.roll!==ticket)return;
-    const visible=!document.hidden;
+    const visible=!_cues.paused();
     const stage=landing(performance.now(),visible,visible&&_rowSettled(sel));
     if(stage==='land'){done();return;}
     if(stage==='recover'){
@@ -36192,7 +36308,7 @@ function doBust(){
         if(G.pPts>=G.target){endMatch(true);return;}
         endPTurn();
       }catch(e){}
-    },900);
+    },_shieldBeat());
     return;
   }
   /* Ward returned above having paid these itself. Everything from here down
@@ -36255,7 +36371,7 @@ function doBust(){
         },1100);
         });
       },520);
-    },1000);
+    },_shieldBeat());
     return;
   }
   /* Thick Skin: first bust, bank half turn pts.
@@ -36268,40 +36384,21 @@ function doBust(){
     _clearTurnPot();/* P855: the sacrifice slice dies with the pot - a
        bust-save banks half the turn and used to leave the tally full */
     /* Apply bust class to all visible dice in the row */
-    (function(){var _r=document.getElementById('playerDiceRow');if(_r)Array.prototype.forEach.call(_r.querySelectorAll('.die'),function(el){el.style.opacity='';el.style.filter='';el.classList.add('bust');if(el._d3)D3.draw(el._d3);});})();
     G.safeTurnStreak=0;_turnScoreClear();updHUD();refreshKeptTray();setBtns(false,false);
-    /* Full bust feedback: red overlay word, screen shake, vignette, SFX */
-    var _tsBov=document.getElementById('bust-ov');
-    if(_tsBov){_alignOverlayWord(_tsBov.querySelector('.bust-word'));_tsBov.classList.add('flash');setTimeout(function(){_tsBov.classList.remove('flash');},1300);}
-    try{SFX.bust&&SFX.bust();}catch(e){}
-    try{Haptic.bust&&Haptic.bust();}catch(e){}
-    /* the scored dice die with the turn: grey them out for the bust beat
-       before clearRow takes them away */
-    try{var _kr=document.getElementById('keptRow');
-      if(_kr)_kr.classList.add('bust-wipe');
-      var _ktt=document.getElementById('keptTotal');
-      if(_ktt)_ktt.classList.add('bust-wipe');}catch(e){}
-    try{var _kt=document.getElementById('keptTray');
-      if(_kt){_kt.classList.add('bust-wipe');
-        _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});
-        setTimeout(function(){_kt.classList.remove('bust-wipe');
-          _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});},900);}}catch(e){}
-    _bustImpact();
-    if(window.DLG)DLG.trigger('PLAYER_BUST');
-    _playerLater(function(){try{_bustShieldFX('#ffd98a');}catch(e){}},1000);/* P716: bust lands, the card catches it (B1) */
-    /* Save fires AFTER the bust beat (~1s) so the relief reads clearly */
+    _playBust();
+    _creditRescue('p',rescue.cid,_tsSaved,[],true);
     _playerLater(function(){
-      _creditRescue('p',rescue.cid,_tsSaved);
-      spawnPop('+'+_tsSaved+' '+rescue.label);
+      try{_bustShieldFX('#ffd98a');}catch(e){}
+      FarkTable.record(G,'saved','p',{points:_tsSaved,source:rescue.cid});
       triggerCard(rescue.cid,'SAVED '+_tsSaved,true);
       setStatusMsg(rescue.label+' SAVED '+_tsSaved+'!','gold');
       updHUD();
-    },1000);
+    },FarkCues.outcome(false).word);
     /* Then end the turn after the save flash — unless the saved half just
        won the match (Thick Skin can push pPts past the target). */
     _playerLater(function(){_turnTableClear();
       if(G.pPts>=G.target){endMatch(true);return;}
-      endPTurn();},2200);
+      endPTurn();},FarkCues.outcome(false).word+1250);
     return;
   }
 
@@ -36411,33 +36508,7 @@ function doBust(){
        Cutpurse palm, or persistent frozen-die preview, leaving a visible die
        that was never touched by the bust pass. Iterating the row guarantees
        every die the player sees grays out together. */
-    var _bustRow=document.getElementById('playerDiceRow');
-    if(_bustRow){
-      Array.prototype.forEach.call(_bustRow.querySelectorAll('.die'),function(el){
-        el.style.transform='';
-        el.style.boxShadow='';
-        el.style.transition='';
-        el.style.filter='';
-        el.style.opacity='';
-        el.classList.remove('selected','combo-glow','eff-glow-gold','eff-glow-green','eff-glow-red','eff-glow-blue');
-        el.classList.add('bust');
-        if(el._d3)D3.draw(el._d3);
-      });
-    }
-    var _bov=document.getElementById('bust-ov');_alignOverlayWord(_bov.querySelector('.bust-word'));_bov.classList.add('flash');SFX.bust();Haptic.bust();
-    /* the scored dice die with the turn: grey them out for the bust beat
-       before clearRow takes them away */
-    try{var _kr=document.getElementById('keptRow');
-      if(_kr)_kr.classList.add('bust-wipe');
-      var _ktt=document.getElementById('keptTotal');
-      if(_ktt)_ktt.classList.add('bust-wipe');}catch(e){}
-    try{var _kt=document.getElementById('keptTray');
-      if(_kt){_kt.classList.add('bust-wipe');
-        _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});
-        setTimeout(function(){_kt.classList.remove('bust-wipe');
-          _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});},900);}}catch(e){}
-    _bustImpact();
-    if(window.DLG)DLG.trigger('PLAYER_BUST');
+    _playBust();
     /* No status-msg 'BUST' — the large bust-ov overlay covers it */
     /* Fire NPC card animations AFTER bust overlay appears */
     updHUD();
@@ -36445,7 +36516,7 @@ function doBust(){
        pools were deleted with OPP_DIALOGUE and Denis ruled the call
        sites out rather than revived (trait reactions cover the beat). */
     /* Keep the word visible through its longer letter animation and fade. */
-    _playerLater(()=>document.getElementById('bust-ov').classList.remove('flash'),1300);
+
     _playerLater(()=>{_turnTableClear();
       /* Bust-save credits (Loose Thread, Safety Net, Aegis) can push the
          player to/past the target. Check the win HERE — after every bust
@@ -36453,7 +36524,7 @@ function doBust(){
          a turn it can use to win a match the player already crossed the
          line on. Mirrors Second Wind's check. */
       if(G.pPts>=G.target){endMatch(true);return;}
-      endPTurn();},1300);
+      endPTurn();},FarkCues.outcome(false).word);
   },20);
 }
 
@@ -36490,7 +36561,7 @@ function _applyCommitBonuses(selDice,pts,cards,resolved,preview,actor='p'){
     G._bsFamily?.[actor]?.parts.push({name:_bsName(op.source),source:op.source,pts:op.amount});
     const label=op.source.replace(/_/g,' ').toUpperCase();
     _noticeCard(op.source,label+' +'+op.amount,player);
-    if(!['hot_hand','perfect_storm'].includes(op.source))_noticePop('+'+op.amount+' '+label);
+    if(!_liveCard(actor,op.source)&&!['hot_hand','perfect_storm'].includes(op.source))_noticePop('+'+op.amount+' '+label);
   }
   if(!player)return pts;
   if(G._vowDoubleActive){pts*=2;if(!preview)G._vowDoubleActive=false;_noticePop('VOW x2');}
@@ -36534,7 +36605,14 @@ function _settleBank(actor,base,rolls){
     }
   }
   const parts=r.parts.filter(x=>!x.saved&&x.source!=='double_or_nothing').map(x=>({name:x.name,pts:x.amount,source:x.source}));
-  if(flips.length)_bankFlipReceipt({actor,_bankFlips:flips},flips[0].base,parts);
+  if(flips.length){
+    _bankFlipReceipt({actor,_bankFlips:flips},flips[0].base,parts);
+    _presentFlips(G,flips,()=>{
+      if(p&&credited){if(total>0)_bankCelebrate(total);_bankFeedback();}
+      _patronBankCue(actor,total,status);
+      if(!p&&credited&&total>=600&&window.DLG)DLG.trigger('OPP_BIG_BANK');
+    });
+  }
   if(base>0){
     const moments=p?input.keeps.map(k=>k.memory||{pts:k.pts,parts:[],dice:k.dice||[]}):input.keeps;
     const gap=base-moments.reduce((n,m)=>n+(m.pts||0),0);
@@ -36552,27 +36630,36 @@ function _settleBank(actor,base,rolls){
       if(x.source==='bounty_board'){_updateBountyHUD();_showHandicapFlash('+'+x.amount+' BOUNTY!','','#c0a050');continue;}
       const sign=x.amount>0?'+':'';
       if(['pickpocket','reprisal'].includes(x.source))JADE_MAGIC.steal(actor);
-      if(famDef(x.source))famLog(x.name.toUpperCase()+' '+sign+x.amount);
-      else if(getCard(x.source)||getNpcCard(x.source))triggerCard(x.source,sign+x.amount,x.side==='p');
+      if(famDef(x.source)||getCard(x.source)||getNpcCard(x.source))triggerCard(x.source,sign+x.amount,(x.side||actor)==='p');
     }
     for(const c of r.cues){
-      if(famDef(c.id))famLog(_bsName(c.id).toUpperCase()+' — '+c.label);
-      else triggerCard(c.id,c.label,c.side==='p');
+      triggerCard(c.id,c.label,(c.side||actor)==='p');
     }
-    for(const flip of flips)_showBankFlip(flip);
+
     if(status==='refused'){_flashTellRule();if(p){SFX.bust();Haptic.bust();}}
     if(base>0){
       if(status!=='empty'&&!flips.length)JADE_MAGIC.bank(actor,total,status);
-      _patronBankCue(actor,total,status);
-      if(p&&credited&&total>0){_bankCelebrate(total);if(!flips.length)spawnBankPop(total);}
-      if(!p&&credited&&total>=600&&window.DLG)DLG.trigger('OPP_BIG_BANK');
+      if(!flips.length){
+        _patronBankCue(actor,total,status);
+        if(p&&credited&&total>0){_bankCelebrate(total);spawnBankPop(total);}
+        if(!p&&credited&&total>=600&&window.DLG)DLG.trigger('OPP_BIG_BANK');
+      }
       const msg=status==='empty'?'NOTHING BANKED':held?total.toLocaleString()+' HELD ON THE TAB':r.note?r.note.toUpperCase():
         (p?'':G.rung.name+' ')+'BANKED '+total.toLocaleString();
-      setStatusMsg(msg,credited?(p?'gold':'active'):'red');
+      setStatusMsg(flips.length?'':msg,credited?(p?'gold':'active'):'red');
     }
     famRenderRow();
   }catch(err){console.warn('Bank presentation',err);}
   return r;
+}
+function _bankFeedback(){
+  if(G.pPts<G.target)SFX.bank();
+  Haptic.bank();
+  const score=document.getElementById('pScore');
+  if(score&&!_quietMotion()&&!score.classList.contains('bank-pop')){
+    score.classList.add('score-bank-pop');
+    _cueAnimation(score,240,()=>score.classList.remove('score-bank-pop'));
+  }
 }
 
 function _forcedCashOut(){
@@ -36710,10 +36797,8 @@ function handleBank(){
   const _bankRefused=settlement.status!=='banked';
   G.phase='yielding';
   if(!_bankRefused){
-    if(G.pPts<G.target)SFX.bank();
-    Haptic.bank();G._consecutiveBusts=0;
-    const score=document.getElementById('pScore');
-    if(score){score.classList.remove('score-bank-pop');void score.offsetWidth;score.classList.add('score-bank-pop');score.addEventListener('animationend',()=>score.classList.remove('score-bank-pop'),{once:true});}
+    G._consecutiveBusts=0;
+    if(!settlement.flips.length)_bankFeedback();
   }
   _turnScoreClear();G.numDice=6;
   /* Feat tracking */
@@ -36749,8 +36834,8 @@ function handleBank(){
        above already stripped the class it tested. Latch on the fact, then
        re-run the label so the class comes back. */
     G._bankedToWin=true;try{_refreshBankLabel();}catch(e){}
-    _finishAfter(true,_bankFlipDelay(700));return;}
-  if(G.oPts>=G.target){_finishAfter(false,_bankFlipDelay(700));return;}
+    _finishAfter(true,700);return;}
+  if(G.oPts>=G.target){_finishAfter(false,700);return;}
   showYieldButton();
 }
 
@@ -36773,11 +36858,11 @@ function showYieldButton(){
 
   var _g=G;
   const hasResponse=G.pCards.some(id=>canActivateCard(id)&&_glintReady(id));
-  _playerLater(function(){if(G===_g&&G&&G.phase==='yielding')handleYield();},_bankFlipDelay(hasResponse?2300:900));
+  _afterCenter(_activeTurn(G),()=>{if(G===_g&&G.phase==='yielding')handleYield();},hasResponse?2300:900,false,hasResponse?2300:0);
 }
 function handleYield(){
   var _owner=_activeTurn(G);
-  if(!_owner||_owner.actor!=='p'||G.phase!=='yielding'||!_turnCurrent(_owner,false))return;
+  if(_bankScene||!_owner||_owner.actor!=='p'||G.phase!=='yielding'||!_turnCurrent(_owner,false))return;
   SFX.nav();
   /* P728's latch moved to handleBank's win check (P819) - reading the
      class here was dead: the tail setBtns stripped it first, and a
@@ -36818,7 +36903,13 @@ function restoreRollButton(){
 /* Turn ownership is transient: saves restore a checkpoint, not callbacks.
    A callback may run once, only while its match and turn still own the table. */
 const _turns=FarkTurns.create(()=>G);
-const {_activeTurn,_beginTurn,_turnCurrent,_finishTurn,_turnCallback,_turnLater}=_turns;
+const {_activeTurn,_beginTurn,_turnCurrent,_finishTurn,_turnCallback}=_turns;
+function _turnLater(scope,fn,ms,allowed){
+  return _cues.later(ms,_turnCallback(scope,fn,allowed),()=>_turnCurrent(scope,allowed));
+}
+function _afterCenter(scope,fn,ms,allowed,tail=0){
+  return _cues.after('center',ms,_turnCallback(scope,fn,allowed),()=>_turnCurrent(scope,allowed),tail);
+}
 const _resolveHandback=FarkTurns.handback;
 function _saveTurnBoundary(next){
   G._goldAtTurnStart=S?.run?.gold??null;
@@ -36834,7 +36925,7 @@ function _finishAfter(win,ms){
   if(!_turnCurrent(scope,true)||scope.resultPending)return;
   scope.resultPending=true;G._rollLocked=true;
   _saveTurnBoundary(win?'won':'lost');
-  _turnLater(scope,()=>endMatch(win),ms,true);
+  _afterCenter(scope,()=>endMatch(win),ms,true);
 }
 function _handBackOrCap(){
   var scope=_activeTurn(G);
@@ -36851,14 +36942,14 @@ function _handBackOrCap(){
     overtime:'DEAD EVEN AT THE CAP — ONE MORE ROUND ('+G._otRounds+'/3)',
     extra:'FALLING STAR — '+(G.rung?G.rung.name:'THE RIVAL')+' GOES AGAIN'};
   if(decision.message)setStatusMsg(messages[decision.message],decision.message==='extra'?'red':'gold');
-  var _flipReading=_bankFlipDelay(0)>0;
+  var _flipReading=_cues.busy('center');
   if(decision.next==='player'&&!_flipReading)flashYourTurn();
-  if(decision.next==='end'){_finishAfter(decision.win,_bankFlipDelay(_oppDelay(decision.delay)));return;}
-  _turnLater(scope,function(){
+  if(decision.next==='end'){_finishAfter(decision.win,_oppDelay(decision.delay));return;}
+  _afterCenter(scope,function(){
     if(decision.next==='player'&&_flipReading)flashYourTurn();
     if(decision.next==='opponent')runOppTurn();
     else{setTurnMode(false);startPTurn();}
-  },_bankFlipDelay(_oppDelay(decision.delay)),true);
+  },_oppDelay(decision.delay),true);
 }
 function endPTurn(){
   var _pScope=_activeTurn(G);
@@ -36967,21 +37058,15 @@ function endPTurn(){
     var _lcTgt=document.getElementById('targetScore');
     if(_lcTgt){
       _lcTgt.classList.add('lc-dropping');
-      var _lcFrom=_lcOldTarget,_lcTo=G.target,_lcSteps=12,_lcStep=0;
-      var _lcInterval=setInterval(function(){
-      if(!_turnCurrent(_pScope,true)){clearInterval(_lcInterval);return;}
-      _lcStep++;
-        var t=_lcStep/_lcSteps;
-        var ease=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;/* easeInOutQuad */
-        var val=Math.round(_lcFrom+(_lcTo-_lcFrom)*ease);
-        _lcTgt.textContent=val.toLocaleString();
-      },50);
-      setTimeout(function(){
-        clearInterval(_lcInterval);
-      if(!_turnCurrent(_pScope,true))return;
-      _lcTgt.textContent=G.target.toLocaleString();
-        _lcTgt.classList.remove('lc-dropping');
-      },650);
+      const from=_lcOldTarget,to=G.target;
+      _cues.play({key:'last-call',duration:650,valid:()=>_turnCurrent(_pScope,true),
+        paint(ms){
+          const t=_quietMotion()?1:Math.min(1,ms/600);
+          const ease=t<.5?2*t*t:1-((-2*t+2)**2)/2;
+          _lcTgt.textContent=Math.round(from+(to-from)*ease).toLocaleString();
+        },
+        cleanup(){_lcTgt.classList.remove('lc-dropping');}
+      });
     }
     /* Check if anyone now crosses the lowered target */
     if(G.pPts>=G.target){_finishAfter(true,700);return;}
@@ -37251,13 +37336,20 @@ function _openingFaces(actor,row,roll,ghost,streak){
     roll,ghost,streak,warm:cards.includes('warm_hands'),thumb:cards.includes('gamblers_thumb'),
     loaded:cards.includes('loaded_deck')&&_archCountIn(cards,'sharp')>=3
   },()=>_matchRandom('effects'),FarkBank.hotStreak);
-  const cues=new Set();
-  for(const {die,val,source} of edits){
+  for(const {die,val} of edits){
     delete die._keg;die.val=val;
     if(player)reDrawDieFace(die);
+  }
+  if(player)_presentOpening(actor,edits);
+  return edits;
+}
+function _presentOpening(actor,edits){
+  const player=actor==='p',cues=new Set();
+  for(const {die,val,source} of edits){
+    if(die.val!==val)continue;
     const ink=source==='gamblers_thumb'?'green':source==='gamblers_ghost'?'blue':'red';
     if(die.el){
-      _dieBeat(die.el,'rim',D3X.BEAT_INK[ink],player?700:_oppDelay(700));
+      _dieBeat(die.el,'rim',D3X.BEAT_INK[ink],700);
       if(player)spawnPixelSparks(die.el,4);
     }
     cues.add(source);
@@ -37268,7 +37360,7 @@ function runOppTurn(){
   var _oppScope=_beginTurn(G,'o');if(!_oppScope)return;
   G._bsOppCommits=[];
   function _oppLater(fn,ms){return _turnLater(_oppScope,fn,ms,false);}
-  function _oppFinishLater(fn,ms){return _turnLater(_oppScope,fn,_bankFlipDelay(ms),true);}
+  function _oppFinishLater(fn,ms){return _turnLater(_oppScope,fn,ms,true);}
   /* P875: THE PATRON IS ABOUT TO THROW. This is the head of runOppTurn, which
      runs exactly once per rival turn - its internal step() is what loops per
      roll - so the beat cannot double-fire. The player's idle clock is stopped
@@ -37576,7 +37668,7 @@ function runOppTurn(){
        to the TOP strip while G.phase==='opp', which is where the player is
        already looking during a rival turn. */
     try{setStatusMsg(((G&&G.rung&&G.rung.name)||'RIVAL').toUpperCase()+' IS ROLLING…','active');}catch(e){}
-    _openingFaces('o',G.oppDice,oppRollNum,ghost,streak);
+    const opening=_openingFaces('o',G.oppDice,oppRollNum,ghost,streak);
     G._oGhostDieNext=G._oHotStreakReady=false;
     /* Keep the rival's established precedence: Sleight follows the other
        preselected faces. Every result is final before a detached host adopts. */
@@ -37591,6 +37683,7 @@ function runOppTurn(){
        and scored over dice that were still tumbling. See _afterOppSettle. */
     _afterOppSettle(_turnCallback(_oppScope,()=>{
       if(!_turns.claimRoll(ticket))return;
+      _presentOpening('o',opening);
       G.oppDice.forEach(d=>{if(d.el){
         settleDie(d.el);
         if(G._lanternActive)d.el.classList.add('die-blind');
@@ -37622,10 +37715,11 @@ function runOppTurn(){
             try{if(window.D3X&&D3X.shatter)D3X.shatter(_obD.el);}catch(e){}
             try{spawnObsidianBurst(_obD.el);}catch(e){}
             try{_obD.el.classList.add('die-shatter');}catch(e){}
-          (function(el){const wrap=el.closest('.die-wrap')||el;setTimeout(()=>wrap.remove(),420);})(_obD.el);
+            const wrap=_obD.el.closest('.die-wrap')||_obD.el;
+            _cues.play({duration:420,cleanup:()=>wrap.remove()});
           }
           try{SFX.coinExplode&&SFX.coinExplode();}catch(e){}
-          triggerCard('obsidian',(G.rung&&G.rung.name||'RIVAL')+' SHATTERED +'+_obAmt,false);
+          if(_obD.el)spawnPop('+'+_obAmt+' SHATTER',_obD.el);
           setStatusMsg((G.rung&&G.rung.name||'RIVAL')+' — OBSIDIAN SHATTERS +'+_obAmt,'red');
           try{updHUD();}catch(e){}
         }
@@ -37662,14 +37756,14 @@ function runOppTurn(){
                 if(_fgD){_fgD._fogDim=true;try{D3X._settleDim(_fgD);}catch(e2){}}
               }
               if(_fgChip){
-                var _fgR=_fgChip.getBoundingClientRect();
-                if(_fgR.width>0){
+              const _fgR=_effectBounds(_fgChip);
+              if(_fgR){
                   var _fgTag=document.createElement('div');
                   _fgTag.className='fog-float';_fgTag.textContent='\u2601';
                   _fgTag.style.left=(_fgR.left+_fgR.width/2)+'px';
                   _fgTag.style.top=(_fgR.top+_fgR.height/2)+'px';
                   document.body.appendChild(_fgTag);
-                  setTimeout(function(){if(_fgTag.parentNode)_fgTag.remove();},3200);
+                _cueAnimation(_fgTag,3200,()=>_fgTag.remove());
                 }
               }
             }catch(e){}
@@ -37783,9 +37877,10 @@ function runOppTurn(){
         const plan=_rescuePlan('o',oppBank,'dead',cap);
         if(plan){
           FarkRescues.apply(G,plan);oppBank=plan.points;
+          try{JADE_MAGIC.shield('#ffd98a','o');}catch(e){}
           triggerCard(plan.cid,plan.label,false);
           famFire('bustSaved',{actor:'o',src:plan.cid});
-          _oppLater(()=>plan.bankOnly?finOpp(oppBank):_oResumeAfterBustSave(),_oppDelay(900));return;
+          _oppLater(()=>plan.bankOnly?finOpp(oppBank):_oResumeAfterBustSave(),_shieldBeat());return;
         }
         const rescue=_rescuePlan('o',oppBank,'bust');
         if(!rescue){_oppBustOut();return;}
@@ -37795,14 +37890,15 @@ function runOppTurn(){
         G._rsOppStreak=0;G._rsOppMultiplier=1;G._oVowArmed=G._oAllInArmed=false;
         FarkTable.record(G,'bust','o',{atRisk:oppBank});
         famFire('bust',{actor:'o',lost:oppBank});
+        try{JADE_MAGIC.shield('#ffd98a','o');}catch(e){}
         triggerCard(rescue.cid,rescue.label,false);
         if(rescue.kind==='roll'){
           npcUseActive('second_wind');
           const mats=[0,1,2].map(i=>G.matchOppDice?.[i]||'bone'),vals=mats.map(m=>rollFace(m));
           rescue.points=_scoreRollBest(vals,G.oCards,0,{crowsLuck:false,crowsLuckRemaining:0},mats).total||0;
           rescue.dice=vals.map((val,i)=>({val,mat:mats[i]}));
-          _oppLater(()=>_oppShowRescueRoll({vals,mats},()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);}),_oppDelay(900));
-        }else _oppLater(()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);},_oppDelay(900));
+          _oppLater(()=>_oppShowRescueRoll({vals,mats},()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);}),_shieldBeat());
+        }else _oppLater(()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);},_shieldBeat());
       }
       function _oppBustOut(){
         /* THE OPPONENT'S bust SEAM. At the TOP, before Aegis - Aegis can hand
@@ -37844,7 +37940,7 @@ function runOppTurn(){
         if(G._lanternActive)G._lanternActive=false;
         if(window.DLG)DLG.trigger('OPP_BUST');
         _oppLater(function(){_oppAllDice().forEach(d=>{if(d.el){d.el.classList.add('opp-scatter');if(d.el._d3)D3.draw(d.el._d3);}});},_oppDelay(120));
-        _oppLater(function(){clearRow('oppDiceRow');finOpp(0);},_oppDelay(900));
+        _oppLater(function(){clearRow('oppDiceRow');finOpp(0);},Math.max(720,_oppDelay(900)));
       }
 
       /* Player-armed Quick Hands: swap opp's TWO highest scoring dice down
@@ -37984,7 +38080,7 @@ function runOppTurn(){
         setStatusMsg(G.rung.name+': DOUBLE DOWN! '+oppBank+' — REROLLING','red');
         /* Visual: scatter committed dice */
         G.oppDice.forEach(function(d){if(d.el){d.el.classList.add('opp-scatter');if(d.el._d3)D3.draw(d.el._d3);}});
-        _oppLater(function(){clearRow('oppDiceRow');G.oppDice=[];left=_oFullHand;_oppLater(step,_oppDelay(200));},_oppDelay(900));return;
+        _oppLater(function(){clearRow('oppDiceRow');G.oppDice=[];left=_oFullHand;_oppLater(step,_oppDelay(200));},Math.max(720,_oppDelay(900)));return;
       }
 
       /* P632: the hesitation beat goes in the pause that was ALREADY here -
@@ -38094,13 +38190,13 @@ function runOppTurn(){
     const clear=()=>{clearRow('oppDiceRow');G.oppDice=[];};
     if(reveal)_oppFinishLater(clear,_oppDelay(600));else clear();
     if(G.oPts>=G.target){
-      if(window.DLG)DLG.trigger('OPP_WINS');
-      _finishAfter(false,_bankFlipDelay(3000));return;
+      if(window.DLG)_afterCenter(_oppScope,()=>DLG.trigger('OPP_WINS'),0,true);
+      _finishAfter(false,3000);return;
     }
-    if(G.pPts>=G.target){_finishAfter(true,_bankFlipDelay(700));return;}
+    if(G.pPts>=G.target){_finishAfter(true,700);return;}
     if(G._handicap==='sudden_death'&&G.turnNum>G._suddenDeathTurns){
       const win=G.pPts+(G._tabHeldPlayer||0)>=G.oPts+(G._tabHeldOpp||0);
-      _finishAfter(win,_bankFlipDelay(700));return;
+      _finishAfter(win,700);return;
     }
     _npcEndOfTurnActives();
     _handBackOrCap();
@@ -39010,6 +39106,7 @@ function _bsRenderMemory(b){
   return html+'</div></details>';
 }
 function showBankSummary(side){
+  if(_bankScene?.hidden)return;
   side=side==='o'?'o':'p';if(!G)return;
   var panel=document.getElementById('bankSummaryPanel'),list=document.getElementById('bankSummaryList');if(!panel||!list)return;
   panel.classList.remove('side-p','side-o');panel.classList.add('side-'+side);
@@ -40465,7 +40562,7 @@ function reDrawDieFace(d,rollOptions){
 
 /* ═══════ ACTIVE CARD EFFECTS ═══════ */
 function activateCard(cardId){
-  if(!canActivateCard(cardId))return;
+  if(_bankScene||!canActivateCard(cardId))return;
   if(!_glintReady(cardId)){setStatusMsg('NO TARGET YET','red');return;}
   if(cardId==='second_wind'&&G.activeCardState.secondWindActive)return;
   markActiveCardUsed(cardId);
