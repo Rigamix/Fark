@@ -173,72 +173,19 @@ const FarkTable=(()=>{
     if(!word)return;
     const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
     const length=hot?1000:970;
-    const start=performance.now();
-    const ink=(fill,edge='#471e0d',width=1.6)=>{
-      c.fillStyle=fill;c.fill();c.strokeStyle=edge;c.lineWidth=width;c.stroke();
-    };
-    function flame(x,y,h,w,bend){
-      c.beginPath();c.moveTo(x-w,y);
-      c.bezierCurveTo(x-w*1.4,y-h*.45,x+w*.25,y-h*.43,x+bend,y-h);
-      c.bezierCurveTo(x+w*.4+bend,y-h*.79,x+w*1.6,y-h*.38,x+w,y);
-      c.quadraticCurveTo(x,y+w*.9,x-w,y);
-    }
     clip(game,canvas,length,t=>{
-      t=Math.max(t,performance.now()-start);if(t>length)return false;
-      const rect=host().getBoundingClientRect(),density=Math.min(devicePixelRatio,2);
+      const rect=canvas.getBoundingClientRect(),density=Math.min(devicePixelRatio,2);
       const w=Math.round(rect.width*density),h=Math.round(rect.height*density);
       if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;}
-      const r=word.getBoundingClientRect(),p=t/length,s=rect.width/390;
+      const r=word.getBoundingClientRect(),s=host().getBoundingClientRect().width/390;
       c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
       c.translate(w/2,(r.top+r.height/2-rect.top)*density);c.scale(s*density,s*density);
       c.lineJoin='round';
-      const spread=Math.min(126,r.width/s/2);
-      if(hot){
-        // Double-painted tongues above the iron, darkest at the outer edge.
-        for(let i=0;i<14;i++){
-          const f=(p-i*.023)/.63;if(f<=0||f>=1)continue;
-          const x=(i/13-.5)*spread*1.88,bend=8*Math.sin(f*7+i),k=Math.sin(Math.PI*f);
-          const height=k*(17+12*Math.cos(i*2.4)+17*Math.sin(5*f+i)**2);
-          const y=-17-k*5;
-          c.globalAlpha=Math.min(1,3*k);
-          flame(x,y,height,9*k,bend);ink('#dc501c','#782509',1.3);
-          flame(x,y,height*.75,6.5*k,bend*.6);c.fillStyle='#ffac2e';c.fill();
-          flame(x,y,height*.43,4.4*k,bend*.4);c.fillStyle='#fff6ad';c.fill();
-        }
-      }else{
-        for(const dir of [-1,1]){
-          c.save();c.scale(dir,1);
-          const f=Math.max(0,(t-105)/395);
-          if(f<1){
-            const k=Math.sin(f*Math.PI),x=spread+9+24*f;
-            c.globalAlpha=k;
-            for(let j=-1;j<=1;j++){
-              c.save();c.translate(x,6+j*13);c.rotate(j*.72);
-              c.beginPath();c.moveTo(0,0);c.lineTo((40-10*Math.abs(j))*k,-6);
-              c.lineTo((35-10*Math.abs(j))*k,3);c.closePath();ink('#ffca73');c.restore();
-            }
-          }
-          c.restore();
-        }
-      }
-      for(let i=0;i<(hot?28:22);i++){
-        const z=(i*.618034)%1,f=(p-(hot ? .4*z:.13+.12*z))/(.48+.27*z);
-        if(f<0||f>=1)continue;
-        const dir=i%2?1:-1;
-        c.save();c.globalAlpha=Math.min(1,6*f,(1-f)*3);
-        if(hot){
-          c.translate((z-.5)*spread*2+dir*16*f+6*Math.sin(9*f+i),-14-f*(47+59*((i*.37)%1)));
-          c.rotate(.45*Math.cos(i+f*8));c.beginPath();c.ellipse(0,0,1.2+z,3+z*3,0,0,Math.PI*2);
-          ink(i%3?'#ffc655':'#fffcc9','#db601e',1);
-        }else{
-          const d=(i*.37)%1;
-          c.translate(dir*(24+d*58+f*(44+93*z)),22-(56+d*75)*f+151*f*f);
-          c.rotate(i+dir*f*9);c.beginPath();c.moveTo(-7*z,-3);c.lineTo(9*z,-2);
-          c.lineTo(3*z,3);c.lineTo(-5*z,2);c.closePath();ink(i%2?'#c98445':'#f7c980');
-        }
-        c.restore();
-      }
+      if(hot)FarkInk.hearth(c,t,Math.min(126,r.width/s/2));
+      else FarkInk.impact(c,t);
     });
+    // Keep the lettering legible even when a cloud crosses the first letter.
+    word.before(canvas);
   }
   function pipFlick(c,box,age,count){
     // Old pips lift like ebony studs, then drop out of frame.
@@ -283,13 +230,7 @@ const FarkTable=(()=>{
       const dest=_effectBounds(el);if(!dest)return;
       if(!fixed&&origin&&t<340){
         const [x,y]=center(origin),[u,v]=center(dest);
-        ctx.lineCap='round';ctx.shadowColor='#ffe29b';ctx.shadowBlur=11;
-        for(let i=0;i<24;i++){
-          const s=(t-i*6)/210;if(s<0||s>1)continue;
-          const bend=Math.sin(Math.PI*s);
-          ctx.fillStyle='rgba(255,231,157,'+(1-i/24)+')';ctx.beginPath();
-          ctx.arc(x+(u-x)*s+28*bend,y+(v-y)*s-24*bend,3.4-i*.12,0,Math.PI*2);ctx.fill();
-        }
+        FarkInk.flourish(ctx,x,y,u,v,t/210);
       }
       ctx.shadowBlur=0;
       if(!fixed&&t<770&&e.data.from!==e.data.die.val)pipFlick(ctx,dest,t-180,e.data.from);
@@ -302,20 +243,11 @@ const FarkTable=(()=>{
         const f=(age-(fixed?0:i*385))/930;
         if(f<0||f>=1)return;
         if(!strikes.has(i)){strikes.add(i);SFX._tone(i?664:498,'sine',.052,.006,.16);}
-        const tint=i?'#ffd280':'#aaffcf';
-        ctx.shadowBlur=12;ctx.shadowColor=tint;ctx.strokeStyle=tint;
-        ctx.lineJoin='round';ctx.lineWidth=2.8;
-        ctx.globalAlpha=fixed ? .85:Math.min(1,f*9,(1-f)*2.3);
         group.lanes.forEach(lane=>{
           const d=game.pool.find(x=>_laneOf(x)===lane);
-          const box=_effectBounds(d?.el);if(!box)return;
-          const [cx,cy]=center(box),k=fixed?1.09:1.06+.12*f;
-          ctx.beginPath();
-          box.hull.forEach(([x,y],j)=>ctx[j?'lineTo':'moveTo'](cx+(x-cx)*k,cy+(y-cy)*k));
-          ctx.closePath();ctx.stroke();
-          ctx.fillStyle=tint+'29';ctx.fill();
+          const box=_effectBounds(d?.el);
+          if(box)FarkInk.halo(ctx,box,f,12+lane*17,!i,fixed);
         });
-        ctx.globalAlpha=1;
       });
       if(!fixed&&isFerrand&&paired)startle(ctx,age-365);
       if(!reacted&&age>345&&isFerrand&&paired){
