@@ -31,13 +31,31 @@ function _turnLater(scope,fn,ms,allowFinished){
   return setTimeout(_turnCallback(scope,fn,allowFinished),ms);
 }
 
+// Each throw gets a new identity within its turn. Duplicate renderer
+// notifications and late work for an older throw cannot advance the count.
+function beginRoll(actor){
+  if(!accepts(actor))return;
+  const scope=_activeTurn(current());
+  if(scope.settled||scope.closing)return;
+  const roll={number:(scope.roll?.number||0)+1,claimed:false};
+  scope.roll=roll;
+  return roll;
+}
+function ownsRoll(roll){
+  const scope=_activeTurn(current());
+  return !!roll&&_turnCurrent(scope,false)&&scope.roll===roll&&!scope.settled&&!scope.closing;
+}
+function claimRoll(roll){
+  if(!ownsRoll(roll)||roll.claimed)return false;
+  roll.claimed=true;return true;
+}
 function accepts(actor){
   const scope=_activeTurn(current());
   return _turnCurrent(scope,false)&&scope.actor===actor;
 }
 function canAct(action){
   const g=current();
-  if(!accepts('p')||g._rollLocked||g._palmAnimating||g._bankedToWin)return false;
+  if(!accepts('p')||g._rollLocked||g._palmAnimating||g._bankedToWin||g._pyrePickerOpen)return false;
   switch(action){
     case 'roll':return g.phase==='idle'||g.phase==='choosing'||(g.phase==='gamblers_eye'&&!!g._gamblersEyeActive);
     case 'bank':return g.phase==='idle'||g.phase==='choosing';
@@ -46,7 +64,7 @@ function canAct(action){
     default:return false;
   }
 }
-return Object.freeze({canAct,_beginTurn,_activeTurn,_turnCurrent,_finishTurn,_turnCallback,_turnLater,accepts});
+return Object.freeze({beginRoll,ownsRoll,claimRoll,canAct,_beginTurn,_activeTurn,_turnCurrent,_finishTurn,_turnCallback,_turnLater,accepts});
 }
 /* Pure handoff decision. Apply its changes before scheduling presentation;
    no delayed callback re-decides the winner from mutable global scores. */
@@ -85,15 +103,21 @@ _snakeOilActive _snakeOilUses _fenceActive
 _gritUses _isUsed _thickSkinUsed _bankCount _beggarsBowlUsed _turncoatArmed _oBeggarsUsed
 _oAbTypes _abTypes _oCompoundMult _playerWritArmed _silverTongueUsed _badRepUsed _bbHits
 _bountyBustLastTurn _hotStreakReady _oHotStreakReady _oLoBankCount _oBbHits _oTurncoatArmed _oMartyrUsed _oIsUsed _oThickSkinUsed
-_oStakesRisingNext _oGrudgeStack _grudgeStack _rsBankStreak _rsOppStreak _rsMultiplier _rsOppMultiplier`.split(/\s+/);
+_oStakesRisingNext _oGrudgeStack _grudgeStack _rsBankStreak _rsOppStreak _rsMultiplier _rsOppMultiplier
+_firstStrikeOpen _bossFirstEnc _pTurnPts _oGhostDieNext _oEnchArr
+_pTurnBanked _pTurnBankedTurn _lastBankForDlg _bustSavedThisTurn _bankHeldNow _turnScoreBase _bankFlipReceipt`.split(/\s+/);
 function copy(from,to){
   for(const k of fields)if(Object.prototype.hasOwnProperty.call(from,k)&&from[k]!==undefined)
     to[k]=JSON.parse(JSON.stringify(from[k]));
   return to;
 }
+const phases=['ready','player','opponent','yielding','won','lost'];
 function snapshot(g,next){
-  if(!['ready','player','opponent'].includes(next))throw Error('Unknown turn boundary');
+  if(!phases.includes(next))throw Error('Unknown turn boundary');
   const b={version:1,next,state:copy(g,{})};
+  if(['yielding','won','lost'].includes(next)){
+    b.rolls=g.turnRollCount||0;b.reason=g._endReason||null;
+  }
   if(next==='ready'){
     b.pot=g._turnBonusPot||0;
     b.penalty=Math.max(0,g.matchDice.length-g.numDice-(g._famPreserveAtTurnStart?1:0));
@@ -101,8 +125,12 @@ function snapshot(g,next){
   return b;
 }
 function restore(g,b){
-  if(b?.version!==1||!['ready','player','opponent'].includes(b.next))return;
+  if(b?.version!==1||!phases.includes(b.next))return;
   copy(b.state||{},g);
+  if(['yielding','won','lost'].includes(b.next)){
+    g.turnRollCount=Number.isSafeInteger(b.rolls)&&b.rolls>=0?b.rolls:0;
+    if(b.reason)g._endReason=b.reason;
+  }
   if(b.next==='ready')g._readyTurn={pot:Number.isFinite(b.pot)?b.pot:0,penalty:Number.isInteger(b.penalty)?Math.max(0,b.penalty):0};
   return b.next;
 }
