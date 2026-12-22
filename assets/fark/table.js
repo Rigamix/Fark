@@ -163,7 +163,7 @@ const FarkTable=(()=>{
     if(e.kind==='saved'){
       unpin();flight(game,document.getElementById('keptTotal')||host(),'ward','+'+e.data.points);
     }
-    if(Ferrand.active)Ferrand.react(game,e);
+
   }
   // A hot iron throws sparks upward. A fist on oak throws chips sideways.
   // All motion uses real visible time and deterministic cosmetic variation.
@@ -252,7 +252,7 @@ const FarkTable=(()=>{
       if(!fixed&&isFerrand&&paired)startle(ctx,age-365);
       if(!reacted&&age>345&&isFerrand&&paired){
         reacted=true;_patronCue('caught');
-        window.DLG?.show(Ferrand.active?'Two triples. Dare you roll again?':'Two sets? I saw that five.');
+        window.DLG?.show(Ferrand.active?'Two triples. Dare you roll again?':'Two sets? I saw you turn that die.');
       }
     });
   }

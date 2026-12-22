@@ -4828,10 +4828,10 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 .hot-word{font-family:'Uncial Antiqua',serif;font-weight:bold;text-transform:uppercase;font-size:clamp(34px,10.5vw,64px);letter-spacing:.025em;line-height:1.45;white-space:nowrap;opacity:0;
   color:#f8c867;filter:drop-shadow(0 3px 0 #3a1e0b) drop-shadow(0 6px 6px #130a06bb)}
 #hot-ov.flash .hot-word{opacity:1}
-.hot-word .beat-letter{background:linear-gradient(0deg,#4f352b 0%,#854c30 18%,#ca592a 31%,#ff963b 42%,#fff0a7 52%,#ffc65e 65%,#c47235 83%,#f1d391 100%);background-size:100% 310%;background-position:50% 0%;background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hot-word .beat-letter{color:inherit}
 #hot-ov.flash .beat-letter{animation:metalHeat 1.05s ease-out both,heatLift 1.05s ease-out both;animation-delay:calc(var(--i)*14ms)}
 #hot-ov.flash .hot-letters{display:inline-block;filter:url(#farkHeatWarp)}
-@keyframes metalHeat{0%{background-position:50% 0%;filter:brightness(.65)}28%{background-position:50% 35%;filter:brightness(1.3) drop-shadow(0 0 4px #ff702a88)}50%{background-position:50% 76%;filter:brightness(1.2) drop-shadow(0 0 6px #ff9e4188)}77%,100%{background-position:50% 100%;filter:brightness(1)}}
+@keyframes metalHeat{0%{color:#c35a2e}35%{color:#ffefbc}100%{color:#ffbd57}}
 @keyframes heatLift{0%{opacity:0;transform:translateY(15px) scale(.85)}20%{opacity:1;transform:translateY(-5px) scale(1.07)}42%{transform:translateY(1px) skewX(-2deg)}60%{transform:translateY(-2px) skewX(1.5deg)}78%{opacity:1;transform:translateY(0) skewX(0)}100%{opacity:0;transform:translateY(-9px) scale(1.02)}}
 
 body.reduced-motion #bust-ov.flash,body.reduced-motion #hot-ov.flash{animation:vigFade .65s ease-out forwards}
@@ -11011,10 +11011,12 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 </div>
 
 <script src="assets/fark/score.js?v=1"></script>
+<script src="assets/fark/rules.js?v=1"></script>
+<script src="assets/fark/turns.js?v=1"></script>
 <script src="assets/fark/ink.js?v=1"></script>
-<script src="assets/fark/table.js?v=3"></script>
-<script src="assets/fark/ferrand.js?v=1"></script>
-<link rel="stylesheet" href="assets/fark/table.css?v=3">
+<script src="assets/fark/table.js?v=4"></script>
+<script src="assets/fark/ferrand.js?v=2"></script>
+<link rel="stylesheet" href="assets/fark/table.css?v=4">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/models/dice/ench_icons.js"></script>
@@ -12116,7 +12118,7 @@ function hideRenownInfo(){
 }
 
 /* ── Mid-match save / resume ── */
-function saveMatchState(){
+function saveMatchState(next='ready'){
   /* Never snapshot a practice match, and never re-create the snapshot after
      endMatch already settled the outcome (a ghost startPTurn from an
      uncancelled timer used to resurrect S.pendingMatch and offer RESUME on a
@@ -12125,9 +12127,10 @@ function saveMatchState(){
   S.pendingMatch={
     tableDress:{seed:G._propSeed||0,id:G._propSet||null},
     tableLog:FarkTable.snapshot(G),openingDraws:G._opening?.draws,
-    ferrandReply:Ferrand.active&&G.phase==='opp',
+    boundary:FarkTurns.snapshot(G,next),
+    ferrandReply:Ferrand.active&&next==='opponent',
     bankHistory:_bsHistorySnapshot(),
-    randomState:_copyMatchRandom(G._random),randomReady:G.phase==='idle',
+    randomState:_copyMatchRandom(G._random),randomReady:next==='ready',
     rungId:G.rung.id,rungName:G.rung.name,
     /* P539: gold and the Hair of the Dog charge AS THEY WERE AT THE START OF
        THIS TURN. Every other field here is match state; these two are the
@@ -12324,8 +12327,10 @@ featState:{
   };
   save();
 }
+var _queuedResume=null;
 function resumeMatch(){
-  var snap=S&&S.pendingMatch;if(!snap)return;
+  const pending=S&&S.pendingMatch;if(!pending||pending===_queuedResume)return;
+  const snap=JSON.parse(JSON.stringify(pending));_queuedResume=pending;
   /* P720: warm the 3D stack NOW - a resumed turn rolls almost on arrival,
      and the first roll used to pay script-load + first-solve right while
      the player was trying to tap (Denis: "couldn't click anything"). */
@@ -12338,7 +12343,11 @@ function resumeMatch(){
     else _stampSeatIdentity(snap.rung,(snap.seatIdx!=null)?snap.seatIdx:0,!!snap.sealRule,null);
   }catch(e){}
   SFX.nav();
-  setTimeout(function(){showScreen('match',{
+  setTimeout(function(){
+    if(_queuedResume!==pending)return;
+    _queuedResume=null;
+    if(S.pendingMatch!==pending)return;
+    showScreen('match',{
     rungId:snap.rungId,rung:snap.rung||null,
     isBoss:!!snap.isBoss,isGauntlet:!!snap.isGauntlet,handicap:snap.handicap||null,
     sealRule:snap.sealRule||null,/* P540 */
@@ -12890,7 +12899,7 @@ document.addEventListener('visibilitychange',function(){
   }catch(e){}
   /* If mid-match, re-render dice effects and scoring display */
   if(_currentScreen==='match'&&typeof G!=='undefined'&&G.pool&&G.phase==='choosing'){
-    refreshSelUI();
+    _layoutTable();
     drawAllMatchBtns();
   }
   if(_currentScreen==='tier'){drawAllTierBtns();}
@@ -15104,70 +15113,16 @@ function _famInit(){
 /* Commit recipes describe conditions and numeric operations. They do not own
    growth, charges, animation or bank/bust settlement. The scoring boundary
    still combines all multipliers before all additions, independent of slots. */
-var FAM_COMMIT_RECIPES={
-  bloom:{rules:[{when:[{fact:'jadePattern',is:true}],op:'add',amount:{parameter:'p'},reason:'Jade in a scoring pattern'}]},
-  short_fuse:{rules:[{when:[{fact:'rollCount',atLeast:{parameter:'lit',fallback:3}}],op:'multiply',amount:{parameter:'p',fallback:2},reason:'Ignition roll reached'}]},
-  vanguard_f:{fallbackTier:3,tiers:{
-    1:[{when:[{fact:'hitFirst',is:true}],op:'add',amount:200,reason:'First position scores'}],
-    2:[{when:[{fact:'hitFirst',is:true}],op:'add',amount:350,reason:'First position scores'},
-       {when:[{fact:'hitLast',is:true}],op:'add',amount:350,reason:'Last position scores'}],
-    3:[{when:[{fact:'bothEnds',is:true}],op:'add',amount:1200,reason:'Both positions score'},
-       {when:[{fact:'oneEnd',is:true}],op:'add',amount:350,reason:'One end scores'}]
-  }}
-};
-function _commitRecipeNumber(value,context){
-  if(typeof value==='object'&&value){
-    var params=context.parameters||{},name=value.parameter;
-    if(typeof name!=='string'||!Object.prototype.hasOwnProperty.call(params,name)){
-      if(value.fallback===undefined)throw Error('Missing recipe parameter');
-      value=value.fallback;
-    }else{
-      var row=params[name],n=Array.isArray(row)?row[(context.tier||1)-1]:undefined;
-      /* Existing tier parameters use their fallback when absent or zero. */
-      value=(value.fallback!==undefined)?(n||value.fallback):n;
-    }
-  }
-  if(!Number.isFinite(value)||value<0)throw Error('Invalid recipe value');
-  return value;
-}
-function _planCommitRecipe(recipe,context){
-  if(!recipe||!context)throw Error('Missing commit recipe context');
-  var rules=recipe.rules;
-  if(recipe.tiers){
-    var tier=Object.prototype.hasOwnProperty.call(recipe.tiers,context.tier)?context.tier:recipe.fallbackTier;
-    rules=recipe.tiers[tier];
-  }
-  if(!Array.isArray(rules))throw Error('Missing recipe rules');
-  var add=0,multiply=1,operations=[];
-  rules.forEach(function(rule){
-    if(!rule||!['add','multiply'].includes(rule.op)||!Array.isArray(rule.when))throw Error('Invalid recipe operation');
-    var amount=_commitRecipeNumber(rule.amount,context),matches=true;
-    if(rule.op==='multiply'&&amount===0)throw Error('Invalid recipe multiplier');
-    rule.when.forEach(function(condition){
-      if(!condition||!Object.prototype.hasOwnProperty.call(context.facts||{},condition.fact))throw Error('Unknown recipe fact');
-      var actual=context.facts[condition.fact];
-      if(Object.prototype.hasOwnProperty.call(condition,'is')){
-        if(typeof condition.is!=='boolean'||typeof actual!=='boolean'||condition.atLeast!==undefined)throw Error('Invalid recipe condition');
-        if(actual!==condition.is)matches=false;
-      }else if(condition.atLeast!==undefined){
-        if(!Number.isFinite(actual))throw Error('Invalid numeric recipe fact');
-        if(actual<_commitRecipeNumber(condition.atLeast,context))matches=false;
-      }else throw Error('Missing recipe comparison');
-    });
-    if(!context.mine||!matches)return;
-    if(rule.op==='add')add+=amount;else multiply*=amount;
-    operations.push(Object.freeze({source:context.source,op:rule.op,amount:amount,reason:rule.reason||''}));
-  });
-  if(!Number.isFinite(add)||!Number.isFinite(multiply))throw Error('Recipe overflow');
-  return Object.freeze({add:add,multiply:multiply,operations:Object.freeze(operations)});
-}
-function _runCommitRecipe(ev){
+// Only family recipes are auto-dispatched by famFire. Flat card bonuses run later.
+var FAM_COMMIT_RECIPES=Object.freeze(Object.fromEntries(['short_fuse','bloom','vanguard_f','cultivate'].map(id=>[id,FarkRules.recipes[id]])));
+const _planCommitRecipe=FarkRules.plan;
+function _runCommitRecipe(ev,extraFacts){
   if(!ev.mine)return Object.freeze({add:0,multiply:1,operations:Object.freeze([])});
   var id=ev.me.id,recipe=Object.prototype.hasOwnProperty.call(FAM_COMMIT_RECIPES,id)&&FAM_COMMIT_RECIPES[id];
   if(!recipe)throw Error('Unknown commit recipe');
   var def=famDef(id)||{},plan=_planCommitRecipe(recipe,{
     source:id,mine:!!ev.mine,tier:ev.me.tier,parameters:def,
-    facts:{jadePattern:!!((ev.isTriple||ev.isStraight)&&(ev.jade||[]).length),
+    facts:{...extraFacts,jadePattern:!!((ev.isTriple||ev.isStraight)&&(ev.jade||[]).length),
       hitFirst:!!ev.hitFirst,hitLast:!!ev.hitLast,bothEnds:!!(ev.hitFirst&&ev.hitLast),oneEnd:!!ev.hitFirst!==!!ev.hitLast,
       rollCount:ev.owner==='p'?(G.turnRollCount||0):(G._oRollNum||0)}
   });
@@ -15274,7 +15229,9 @@ function _fxMine(ev){return !!(ev&&ev.mine&&ev.owner==='p');}
    (tamper's `live` is not dice at all - it is the opponent's unbroken CARDS.) */
 function famLog(msg,color){
   if(msg===undefined||msg===null||msg==='')return;
-  _famQ.push({m:String(msg),c:color||'gold'});
+  const screen=typeof _currentScreen==='undefined'?null:_currentScreen;
+  const game=screen==='match'?G:null;
+  _famQ.push({m:String(msg),c:color||'gold',screen,game,scope:game&&_activeTurn(game)});
   /* A STORM MUST NOT BECOME A BACKLOG. A hot-dice chain can fire a dozen
      announcements in a second; making the player sit through all of them in
      sequence is worse than dropping the middle. Keep the newest, because the
@@ -15283,7 +15240,12 @@ function famLog(msg,color){
   if(!_famQTimer)_famQStep();
 }
 function _famQStep(){
-  var it=_famQ.shift();
+  let it;
+  while((it=_famQ.shift())){
+    if(it.screen!==_currentScreen)continue;
+    if(it.game&&(it.game!==G||G._endMatchFired||it.scope!==_activeTurn(G)))continue;
+    break;
+  }
   if(!it){_famQTimer=null;return;}
   _famAnnounce(it.m,it.c);
   /* backed up? speak faster, so a queue never reads as lag */
@@ -15392,7 +15354,7 @@ CFX.steady_hand={
   use:function(inst){
     var free=(G.pool||[]).filter(function(d){return !d.committed&&!d._frozen;});
     if(!free.length)return false;
-    G._steadyArmed=true;
+    _transDisarm();G._steadyArmed=true;
     try{setStatusMsg('STEADY HAND — TAP THE DIE TO REROLL','gold');}catch(e){}
     /* P856 (Denis): the ARM marks nothing - the status line above says
        TAP THE DIE TO REROLL, and marking every candidate was noise. The
@@ -15401,7 +15363,7 @@ CFX.steady_hand={
       if(!d.el)return;
       d.el.classList.add('break-target');/* affordance only - no outline */
       d.el.onclick=function(){
-        if(!G._steadyArmed)return;
+        if(!G?._steadyArmed||!_playerCanAct('die')||!G.pool.includes(d)||!G.pF.includes(inst)||inst.broken)return;
         G._steadyArmed=false;
         free.forEach(function(q){if(q.el){q.el.classList.remove('break-target');q.el.onclick=function(){toggleDie(q);};}});
         /* disarm first, THEN bill: a card with nothing left must hand the dice
@@ -15811,7 +15773,7 @@ function famRenderRow(){
   var hostA=document.getElementById('famAux');
   if(!hostA){hostA=document.createElement('div');hostA.id='famAux';ms.appendChild(hostA);}
   /* player: the painted cards, worn at your table edge */
-  var hp='';
+  var hp='',slots=[];
   (G&&G.pF||[]).forEach(function(inst,i){
     var d=famDef(inst.id);if(!d)return;
     if(d.fam==='tavern')return;/* run-domain cards: nothing to track at the table (brief §3) */
@@ -15827,13 +15789,14 @@ function famRenderRow(){
       ||(inst.id==='ill_omen'&&G&&!!G._famIllOmen)
       ||(inst.id==='sleight'&&G&&!!G._famSleight);/* P830: the rival's armed sleight already shows - the player's now does too */
     var cls=(spent?' spent':'')+((inst.state.armed||_live)?' armed':'');
+    slots.push(i);
     hp+=famCardArt(inst.id,inst.tier,{cls:cls.trim(),onclick:'famCardTap('+i+')',
       uses:(d.kind==='active'&&inst.charges>0)?inst.charges:undefined});/* P727 */
   });
   hostP.innerHTML=hp;
   /* P657: the row is rebuilt on every change, so the gesture is bound here
      rather than once - _famDragInit is idempotent per element. */
-  try{[].forEach.call(hostP.querySelectorAll('.fcv'),function(el,ix){_famDragInit(el,ix);});}catch(e){}
+  hostP.querySelectorAll('.fcv').forEach((el,ix)=>{el.dataset.slot=slots[ix];_famDragInit(el,slots[ix]);});
   /* opponent: their cards face-down on their own side of the table, on flat
      family colour until painted backs exist. Armed actives rise with a red
      glow one roll ahead, and flip face-up when they fire (brief §6). */
@@ -15963,7 +15926,7 @@ function _famWhyNot(inst){
   return '';
 }
 function _famCanPlay(i){
-  if(!G||!G.pF||!G.pF[i])return false;
+  if(!_turns.canAct('card')||!G.pF?.[i]||G.pF[i].broken||_vgDragState)return false;
   if(_diceRowInMotion('#playerDiceRow'))return false;
   /* P743: a spent card cannot even start a drag - it is out of uses and
      the hand says so */
@@ -15979,7 +15942,7 @@ function _famDragInit(el,i){
     if(e&&e.button!==undefined&&e.button!==0)return;
     /* one drag at a time - a second finger must not steal an airborne card,
        the same rule P615 had to add to the legacy row */
-    if(_famDrag&&_famDrag.live&&_famDrag.el!==el)return;
+    if(_famDrag||e.touches?.length>1)return;
     var t=e.touches?e.touches[0]:e;
     /* P658: EVERYTHING THAT NEEDS LAYOUT IS READ ONCE, HERE. Reading the
        card's rect and the threshold on every move meant three forced layouts
@@ -15996,7 +15959,17 @@ function _famDragInit(el,i){
     el.classList.toggle('fcv-cant',!!_why0);
     _famDrag={el:el,i:i,x0:t.clientX,y0:t.clientY,live:false,
               cy0:r0.top+r0.height/2,line:_famThresholdY(),
-              dx:0,dy:0,armed:false,why:_why0||''};
+              dx:0,dy:0,armed:false,why:_why0||'',card:G.pF[i],scope:_activeTurn(G),
+              controller:new AbortController()};
+    const {signal}=_famDrag.controller;
+    const cancel=()=>end(null,true);
+    _famDrag.cancel=cancel;
+    document.addEventListener(e.touches?'touchmove':'mousemove',move,{passive:false,signal});
+    document.addEventListener(e.touches?'touchend':'mouseup',end,{signal});
+    document.addEventListener('touchcancel',cancel,{signal});
+    document.addEventListener('visibilitychange',cancel,{signal});
+    document.addEventListener('touchstart',ev=>{if(ev.touches.length>1)cancel();},{signal});
+    for(const event of ['blur','resize','pagehide'])window.addEventListener(event,cancel,{signal});
   }
   function move(e){
     if(!_famDrag||_famDrag.el!==el)return;
@@ -16061,10 +16034,13 @@ function _famDragInit(el,i){
     }
     if(e.cancelable)e.preventDefault();
   }
-  function end(){
+  function end(e,cancelled=false){
     if(!_famDrag||_famDrag.el!==el)return;
-    var live=_famDrag.live,idx=_famDrag.i;_famDrag=null;
-    var armed=el.classList.contains('armed');
+    const drag=_famDrag,live=drag.live,idx=drag.i;_famDrag=null;
+    drag.controller.abort();
+    const armed=!cancelled&&live&&drag.armed&&el.isConnected&&_turnCurrent(drag.scope,false)
+      &&_famCanPlay(idx)&&G.pF[idx]===drag.card&&!_famWhyNot(drag.card);
+    if(live||cancelled)el._ignoreClickUntil=performance.now()+450;
     el.classList.remove('fcv-drag','armed','fcv-blocked','fcv-cant');
     el.style.removeProperty('--arm');
     try{if(window.D3X&&D3X.cardGlow)D3X.cardGlow('drag',null,0);}catch(e){}
@@ -16075,7 +16051,7 @@ function _famDragInit(el,i){
     /* P750: whatever the row wanted to say while the hand was busy, it
        says now - one rebuild, after the gesture, not none. */
     if(_famRowDirty){_famRowDirty=0;setTimeout(function(){
-      if(!(_famDrag&&_famDrag.live))famRenderRow();},0);}
+      if(_turnCurrent(drag.scope,true)&&!_famDrag)famRenderRow();},0);}
     if(!live)return;/* a tap - famCardTap's onclick still has it */
     if(!armed)return;/* released short of the line, or blocked - nothing
       fires and nothing apologises: the reason was already on screen */
@@ -16094,11 +16070,9 @@ function _famDragInit(el,i){
   }
   el.addEventListener('mousedown',start);
   el.addEventListener('touchstart',start,{passive:true});
-  document.addEventListener('mousemove',move);
-  document.addEventListener('touchmove',move,{passive:false});
-  document.addEventListener('mouseup',end);
-  document.addEventListener('touchend',end);
-  document.addEventListener('touchcancel',end);
+  el.addEventListener('click',e=>{
+    if(el._ignoreClickUntil>performance.now()){e.stopImmediatePropagation();e.preventDefault();}
+  },true);
 }
 /* ═══════ CARD EFFECT FEEDBACK ═══════
    FOUR VERBS FOR TWENTY-THREE CARDS. Audited before it was written: 19 of the
@@ -16290,7 +16264,8 @@ function _cardFocusToggle(el,o){
   }
 }
 function famCardTap(i){
-  if(Ferrand.active&&G?.phase==='choosing'&&G.pF?.[i]?.id==='transmute'&&G.pF[i].charges&&!G._transArmed){famUse(i,'p');return;}
+  const card=G?.pF?.[i];
+  if(Ferrand.active&&card?.id==='transmute'&&_famCanPlay(i)&&!_famWhyNot(card)&&!G._transArmed){famUse(i,'p');return;}
   if(!G||!G.pF||!G.pF[i])return;
   var inst=G.pF[i],d=famDef(inst.id);if(!d)return;
   var col=(FAMILIES[d.fam]||{}).color||'#f0c860';
@@ -16306,7 +16281,7 @@ function famCardTap(i){
   var _sv=(typeof FAM_SHORT!=='undefined')?FAM_SHORT[inst.id]:null;
   if(_sv&&_sv.join)_sv=_sv[inst.tier-1]||_sv[0];
   var _body=_sv||famRuleText(d,inst.tier);
-  _cardFocusToggle(document.querySelectorAll('#famRowP .fcv')[i],{
+  _cardFocusToggle(document.querySelector('#famRowP .fcv[data-slot="'+i+'"]'),{
     title:d.name.toUpperCase(),/* P673: the card's own pip carries the tier */
     sub:sub,body:_body,col:col});
 }
@@ -16438,9 +16413,10 @@ function famUse(i,actor){
      just the actor being different". 'p' is the default so every
      existing caller is unchanged. */
   actor=actor||'p';
-  if(actor==='p'&&_diceRowInMotion('#playerDiceRow'))return;
+  if(!_turns.accepts(actor))return;
+  if(actor==='p'&&!_famCanPlay(i))return;
   var list=(actor==='o')?(G&&G.oF):(G&&G.pF);
-  if(!list||!list[i])return;
+  if(!list?.[i]||list[i].broken)return;
   /* (Confession's seal retired with the rule) */
   var inst=list[i],d=famDef(inst.id),fx=CFX[inst.id];
   if(!d||d.kind!=='active'||!fx||!fx.use)return;
@@ -17483,10 +17459,10 @@ var NPC_MAX_GIVE=500;
    {pick, bank, base} or null. */
 function _npcDecide(freeD,total,bank,ctx){
   if(!freeD||!freeD.length)return null;
-  if(!total||total<=0)return null;/* bust: there is nothing to keep */
+  if(!(total>0)&&!ctx?.cards?.includes('anchor'))return null;
   ctx=ctx||{};
   var cands;
-  try{ cands=_legalKeeps(freeD,'o',bank||0,ctx.cards); }catch(e){ return null; }
+  cands=_legalKeeps(freeD,'o',bank||0,ctx.cards,ctx.row||freeD,ctx.scoreContext);
   if(!cands||!cands.length)return null;
   /* P760: PRICE EVERY CANDIDATE ONCE - pts + survival x expected gain,
      off the same measured table combo already used. Hot dice (left 0)
@@ -17532,9 +17508,9 @@ function _npcDecide(freeD,total,bank,ctx){
 }
 /* the live-match wrapper: same behaviour P760 shipped, one caller of
    the core */
-function _oppChooseFrom(freeD,total,bank){
+function _oppChooseFrom(freeD,total,bank,scoreContext){
   if(typeof G!=='undefined'&&G)G._oPlannedBank=null;/* P760: never stale */
-  var ctx={
+  var ctx={scoreContext,row:G?.oppDice||freeD,
     cards:(typeof G!=='undefined'&&G&&G.oCards)||[],
     rung:(typeof G!=='undefined'&&G)?G.rung:null,
     evTable:null,/* the core falls back to the live table */
@@ -17714,27 +17690,21 @@ function _npcChooseKeep(keeps,rung,ctx){/* P772: ctx carries evTable/hotHand for
   return pick||keeps[0];
 }
 
-/* P533 - IS THIS SELECTION A LEGAL KEEP? ONE ANSWER, NOT FOUR.
-   Four separately-written predicates answered this from the same inputs and
-   two of them disagreed. Driven live: score -1, handleRoll and _legalKeeps
-   refused, the button gate and handleBank accepted - so the ROLL button lit
-   and the ROLL press then refused the same selection, with an empty status
-   line. A lit button that does nothing and says nothing.
-   The rule the disagreement was about is not a guess: 25072-25089 records the
-   forgiving reading being removed for a measured +80.5 win-rate points
-   [77.95, 82.69], and that removal reached one of the four sites.
-   anchorLegal is a PARAMETER because the sites legitimately differ: handleRoll
-   holds _anchorDie as a flag beside the bonus, while the preview folds the 600
-   into pts before testing and so must pass false. Inventing an anchor term for
-   the preview would dark the button for a keep the commit accepts - the same
-   defect mirrored. */
-function _keepIsLegal(pts,iconCount,anchorLegal){
-  if(typeof pts!=='number'||!isFinite(pts))return false;
-  if(pts<0)return false;
-  if(pts>0)return true;
-  return !!((iconCount||0)>0||anchorLegal);
+
+function _planKeep(split,actor='p',cards=effectiveCards(),locked=G.kept.reduce((a,k)=>a+k.pts,0),row,scoreContext){
+  const player=actor==='p';
+  return FarkRules.keep({...split,actor,cards,locked,row:row||(player?G.pool:[]),
+    context:player?_pCrowsForScore():scoreContext,
+    resolve:resolveSelection});
 }
-function _legalKeeps(free,actor,locked,cardsOverride){/* P772 */
+function _commitKeep(plan,cards){
+  if(!plan.legal)throw Error('Illegal keep');
+  if(!plan.pts)return 0;
+  _pCrowsCommit(plan.result.context);
+  if(plan.anchor){triggerCard('anchor','ANCHOR +600',true);spawnPop('+600 ANCHOR');}
+  return _applyCommitBonuses(plan.result.dice,plan.pts,cards,plan.result,false);
+}
+function _legalKeeps(free,actor,locked,cardsOverride,row,scoreContext){
   var out=[];
   var n=(free||[]).length; if(!n) return out;
   var _lkO=(actor==='o');
@@ -17761,25 +17731,11 @@ function _legalKeeps(free,actor,locked,cardsOverride){/* P772 */
      that silently degraded the SIM's chooser to null on a page with no
      live match. The try/catch above _npcDecide ate it - 65 calls, 65
      nulls, found only because the onPick tap measured zero picks. */
-  for(var m=1;m<(1<<n);m++){
-    var sel=[];
-    for(var i=0;i<n;i++) if(m&(1<<i)) sel.push(free[i]);
+  for(const sel of FarkRules.selections(free)){
     var sp=(typeof _splitIcons==='function')?_splitIcons(sel):{rest:sel,icons:[]};
-    var rest=sp.rest||sel;
-    var ctx={};
-    try{ ctx=(!_lkO&&typeof _pCrowsForScore==='function')?(_pCrowsForScore()||{}):{}; }catch(e){ ctx={}; }
-    try{ if(!_lkO&&typeof _bookendsEligible==='function') ctx._bookendsEligible=_bookendsEligible(sel); }catch(e){}
-    var pts=0,resolved=null;
-    if(rest.length){
-      try{ resolved=resolveSelection(rest.map(function(d){return d.val;}),cards,locked,ctx,
-             rest.map(function(d){return d.mat;}),
-             rest.map(function(d){return d.ench||null;}));pts=resolved.total;resolved.dice=rest; }catch(e){ pts=0; }
-    }
-    if(rest.length===0&&(sp.icons||[]).length) pts=0;
-    if(!_keepIsLegal(pts,(sp.icons||[]).length,false)) continue;/* P533 */
-    /* P492: shape travels with the candidate so a persona can ask what KIND of
-       hand it is, not just what it scores. Same derivation famCommitBonus uses. */
-    if(!resolved){resolved=_resolveDiceSelection(rest,actor,cards,locked,ctx);}
+    var plan=_planKeep(sp,actor,cards,locked,row||(_lkO?free:G.pool),scoreContext);
+    if(!plan.legal)continue;
+    var pts=plan.pts,resolved=plan.result;
     var _sh=resolved.hand;
     /* P499/P500: does this keep DROP part of a set? Any face the roll holds
        three or more of is a made set, and leaving any of it behind is the
@@ -18107,14 +18063,15 @@ var JADE_MAGIC=(function(){
   return {play:play,clear:clear,sync:sync,burst:burst,turnDice:turnDice,bank:bankLight,steal:stolenLight,fuse:function(ev){return atmosphere('fire','#ff9947',ev);},shield:function(color){return atmosphere('shield',color);}};
 })();
 function famCommitBonus(selD,pts,actor,resolved,preview){
+  if(!G)return pts;
   /* P479 - SEAT-AWARE. Both sides derive the commit payload here rather than
      each writing its own copy; two derivations of "is this a straight" would be
      free to drift, which is what five of tonight's findings turned out to be. */
   var _cAct=(actor==='o')?'o':'p', _cIsO=(_cAct==='o');
-  var _cFam=_cIsO?G.oF:G.pF;
+
   var _cRow=(_cIsO?G.oppDice:G.pool)||[];
   if(!preview&&G){if(!G._bsFamily)G._bsFamily={};delete G._bsFamily[_cAct];}
-  if(!G||!_cFam||!_cFam.length||pts<=0)return pts;
+  if(pts<=0)return pts;
   var _bsBase=pts,_bsGrowthBefore=preview?0:((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0);
   var inst;
   /* P492: one derivation, shared with _legalKeeps. This block used to compute
@@ -18145,14 +18102,11 @@ function famCommitBonus(selD,pts,actor,resolved,preview){
             jade:_jadeDice,wildJade:_wildJade,scoredJade:_scoredJade,resolved:resolved,preview:!!preview,hitFirst:hitFirst,hitLast:hitLast};
   var _cadd=famFire('commit',_cev);
   pts=Math.round(pts*(_cev._mul||1))+_cadd;
-  /* relic commit effects */
-  var _palm=_cRow.filter(function(d){return d.mat==='finnicks_palm';})[0];
-  if(_palm){
-    var pi=_cRow.indexOf(_palm),adj=0;
-    selD.forEach(function(d){var di=_cRow.indexOf(d);if(Math.abs(di-pi)===1)adj+=100;});
-    if(adj>0){pts+=adj;if(!preview)_famPop('+'+adj+' THE PALM',_palm.el);}
+  for(const {op,die} of FarkRules.relics(_cRow,selD,_dieEffect)){
+    pts+=op.amount;
+    _cev._bsEffects.push(op);
+    if(!preview)try{_famPop('+'+op.amount+' '+_bsName(op.source).toUpperCase(),die.el);}catch(e){console.warn('Relic cue',e);}
   }
-  if(selD.some(function(d){return d.mat==='whispers_fang';})){pts+=200;if(!preview)_famPop('+200 THE FANG',selD.find(function(d){return d.mat==='whispers_fang';}).el);}
   if(!preview)_bsFamilyMemory(_cAct,selD,_bsBase,pts,_cev,((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0)-_bsGrowthBefore);
   if(!preview)try{JADE_MAGIC.play(_cev,((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0)-_bsGrowthBefore);}catch(e){}
   return pts;
@@ -18570,7 +18524,7 @@ CFX.cultivate={
     var scored=ev.scoredJade||[],wild=ev.wildJade||[];
     var arr=(ev.owner==='p'?G._cultArr:G._oCultArr)||[],grown=0;
     scored.forEach(function(d){if(Number.isInteger(d.lane)&&d.lane>=0)grown+=(arr[d.lane]||0);});
-    if(grown)ev.add(grown);
+    if(grown)_runCommitRecipe(ev,{grown:true,growth:grown});
     if(ev.preview)return;
     wild.forEach(function(d){
       var L=d.lane;if(!Number.isInteger(L)||L<0)return;
@@ -18599,20 +18553,21 @@ CFX.transmute={
   use:function(inst){
     var free=G.pool.filter(function(d){return !d.committed&&!d._frozen;});
     if(!free.length)return false;
-    G._transArmed=true;
+    const scope=_activeTurn(G);
+    _steadyDisarm();G._transArmed=true;
     if(Ferrand.active)window.DLG?.hide();
     try{setStatusMsg('TRANSMUTE — TAP THE DIE TO CHANGE','gold');}catch(e){}
     free.forEach(function(d){
       if(!d.el)return;
       d.el.classList.add('break-target');/* P856: affordance only */
       d.el.onclick=function(){
-        if(!G._transArmed)return;
+        if(!_turnCurrent(scope,false)||!G._transArmed||!_playerCanAct('die')||!G.pool.includes(d)||d.committed||d._frozen)return;
         G._transArmed=false;
         try{d.el.classList.add('cardmark');
           setTimeout(function(){if(d.el)d.el.classList.remove('cardmark');},900);}catch(e){}
         free.forEach(function(q){if(q.el){q.el.classList.remove('break-target');q.el.onclick=function(){toggleDie(q);};}});
         if(inst.charges<=0)return;
-        window._transDie=d;window._transInst=inst;
+        window._transDie=d;window._transInst=inst;window._transScope=scope;
         FarkTable.picker(d);
       };
     });
@@ -18621,10 +18576,12 @@ CFX.transmute={
 };
 function _transPick(f){
   var d=window._transDie,inst=window._transInst;
-  window._transDie=null;window._transInst=null;
+  const scope=window._transScope;
+  window._transDie=null;window._transInst=null;window._transScope=null;
+  if(!_turnCurrent(scope,false))return;
   f=parseInt(f,10);
   if(!d||!inst||!(f>=1&&f<=6)||inst.charges<=0)return;
-  if(!G||G._endMatchFired||G.phase!=='choosing'||!G.pool.includes(d)||d.committed||d._frozen||!G.pF.includes(inst))return;
+  if(!_turns.accepts('p')||G.phase!=='choosing'||!G.pool.includes(d)||d.committed||d._frozen||inst.broken||!G.pF.includes(inst)||_diceRowInMotion('#playerDiceRow'))return;
   const from=d.val,source=FarkTable.source('transmute');
   inst.charges--;
   _setDieVal(d,f);d.sel=false;
@@ -18666,14 +18623,8 @@ CFX.powder_keg={
     try{SFX.roll();}catch(e){}
     famLog('POWDER KEG — THE WHOLE TABLE BLOWS');
     /* each _setDieVal above fired the R1 void */
-    var free=G.pool.slice();
-    setTimeout(function(){
-      /* P535: RE-DERIVE INSIDE THE TIMEOUT. `free` was G.pool.slice() taken
-         500ms ago and removers stay legal in that window - the keg, unlike
-         Encore, sets no phase guard, and sacrifice was measured taking a die
-         mid-window while this still scored it: busted:false over a table with
-         no scorer. Encore's identical-looking line is NOT this bug; its
-         phase='rolling' blocks every remover for the length of its window. */
+    G.phase='rolling';setBtns(false,false);
+    _afterRowSettle('#playerDiceRow',140,function(){
       var free2=(G.pool||[]).filter(function(d){return !d.committed&&!d._shattered;});
       var fv=free2.map(function(d){return d.val;}),fm=free2.map(function(d){return d.mat;});
       var cc={};fv.forEach(function(v){cc[v]=(cc[v]||0)+1;});
@@ -18681,7 +18632,7 @@ CFX.powder_keg={
       if(!anyScoring(fv,effectiveCards(),fm,free2)){if(_tryBustSave(free2))return;_delayedDoBust(free2);return;}
       free2.forEach(function(d){if(d.el)d.el.onclick=function(){toggleDie(d);};});/* P535 */
       G.phase='choosing';try{refreshSelUI();}catch(e){}
-    },500);
+    });
     return true;
   }
 };
@@ -24283,24 +24234,16 @@ function _resolveDiceSelection(selD,actor,cards,locked,context){
     ds.map(function(d){return d.mat;}),ds.map(function(d){return d.ench||null;}));
   r.dice=ds;r.icons=split.icons;return r;
 }
+// The same positional and brand rules decide whether a keep exists.
 function anyScoring(vals,cards,dieMats,dice){
-  if(scoreRoll(vals,cards||[],0,{},dieMats).total>0)return true;
-  /* A branded face is a legal keep worth nothing, so a roll showing one is
-     NOT a bust - without this the icon could never fire on the roll that
-     would matter most. `dice` is passed explicitly rather than read off
-     G.pool: several callers probe hypothetical subsets. */
-  return !!(dice&&dice.some(_dieIsIcon));
+  if(!dice)return scoreRoll(vals,cards||[],0,{},dieMats).total>0;
+  if(dice.some(_dieIsIcon))return true;
+  return _hasScoringKeep(dice,cards);
 }
-/* BOOKENDS player-side eligibility: true only when the selection contains
-   BOTH actual row-end dice (G.pool first/last) and they match — the card text
-   is "leftmost and rightmost dice in your ROLL". Stamped onto the scoring
-   context by every player selection path; scoreRoll skips its positional
-   check when the stamp says false. */
-function _bookendsEligible(selDice){
-  if(!G||!G.pool||G.pool.length<2)return false;
-  var L=G.pool[0],R=G.pool[G.pool.length-1];
-  return !!(L&&R&&L!==R&&!L.committed&&!R.committed&&L.val===R.val&&
-    selDice.indexOf(L)>=0&&selDice.indexOf(R)>=0);
+function _hasScoringKeep(dice,cards){
+  for(const rest of FarkRules.selections(dice))
+    if(_planKeep({rest,icons:[]},'p',cards).legal)return true;
+  return false;
 }
 /* ANCHOR bust rescue: with Anchor equipped, the position-last die showing a 6
    is always committable for 600 — so a roll containing it is never a bust,
@@ -26310,11 +26253,11 @@ function _playerLater(fn,ms){
 function _enchRollM(mat,ench){var f=_enchFaces(mat,ench);return f[Math.floor(_diceRandom()*f.length)];}
 function _rollD(d){return _enchRollM(d.mat,d.ench||null);}
 function famQuicksilver(){
-  if(!G||G.phase!=='choosing'||G._endMatchFired)return;
+  if(!_playerCanAct('die'))return;
   if(G._qsTurn===G.turnNum){famLog('QUICKSILVER — ONCE PER TURN');return;}
   var d=(G.pool||[]).filter(function(x){return x.ench&&x.ench.t==='quicksilver'&&!x.committed&&!x._frozen;})[0];
   if(!d)return;
-  G._qsTurn=G.turnNum;
+  G._qsTurn=G.turnNum;G.phase='rolling';setBtns(false,false);
   _paintQuick();
   /* P684 recorded this reroll as invisible - "the face just changed" - and
      the spray it added is the only thing that ever marked it. In quicksilver's
@@ -26324,10 +26267,15 @@ function famQuicksilver(){
   /* P684: the free reroll was invisible - the face just changed */
   try{if(d.el&&typeof _fxSpray==='function')_fxSpray(d.el,'#eef4fb',10,{speed:75,g:50,size:6,spread:2.6});}catch(eQ){}
   famLog('QUICKSILVER — IT ROLLS ALONE, FREE');
-  var free=G.pool.filter(function(x){return !x.committed&&!x._frozen;});
-  var fv=free.map(function(x){return x.val;}),fm=free.map(function(x){return x.mat;});
-  if(!anyScoring(fv,effectiveCards(),fm,free)){if(!_tryBustSave(free))_delayedDoBust(free);return;}
-  try{refreshSelUI();}catch(e){}try{famRenderRow();}catch(e){}
+  if(d.el)d.el.classList.remove('selected');
+  _afterRowSettle('#playerDiceRow',140,function(){
+    const free=G.pool.filter(x=>!x.committed&&!x._shattered);
+    if(!anyScoring(null,effectiveCards(),null,free)){
+      if(!_tryBustSave(free))_delayedDoBust(free);
+      return;
+    }
+    G.phase='choosing';refreshSelUI();famRenderRow();
+  });
 }
 function rollFace(mat){
   /* _rollTable, not dt.faces: this is the NPC's only roller and the player's
@@ -33402,7 +33350,12 @@ function _placeTurnText(){
   var _mw=(zone.getBoundingClientRect().width)||430;
   var _tl=document.getElementById('throwLine');
   var _rowTop=_tl?_tl.getBoundingClientRect().top:rr.top;
-  if(_rowTop)hiY=_rowTop-_mw*0.223;
+  // Let the live hand, message height and throw line define the available band.
+  const far=document.getElementById('famRowO');
+  const floor=far?.childElementCount?far.getBoundingClientRect().bottom:0;
+  const tall=Math.max(top.offsetHeight,bot.offsetHeight);
+  const reserve=Math.min(_mw*.223,Math.max(_mw*.075,_rowTop-floor-tall-2*_STACK_GAP));
+  if(_rowTop)hiY=_rowTop-reserve;
   /* P683: a fixed reserve below the throw line instead of chasing the tag
      rects - same datum the top strip anchors to (it measured constant
      through 15s of live rolling), sized to clear the per-die tag band. */
@@ -34488,7 +34441,11 @@ function effectiveCards(){
    silently (no error, no effect). Wrap in try/catch for older browsers. */
 function _haptic(ms){try{if(navigator.vibrate&&(!S||!S.settings||S.settings.haptics!==false))navigator.vibrate(ms);}catch(e){}}
 
+function _playerCanAct(action){
+  return _turns.canAct(action)&&!_vgDragState&&!_famDrag?.live&&!_diceRowInMotion('#playerDiceRow');
+}
 function toggleDie(d){
+  if(!_playerCanAct('die')||!G.pool.includes(d))return;
   /* P585: BEFORE the early return, which is what made this tap dead - a cast
      brand is `committed`, so every tap on it did nothing at all. famLog goes
      through the announce queue, so this cannot be overwritten by another effect
@@ -34498,11 +34455,7 @@ function toggleDie(d){
     try{_haptic(8);}catch(e){}
     return;
   }
-  if(G.phase!=='choosing'||d.committed||_diceRowInMotion('#playerDiceRow'))return;
-  /* Block selection while a Pickpocket palm animation is in flight — a
-     click landing during the 650ms animation could select a die that's
-     about to be palmed (or another die in a stale state). */
-  if(G._palmAnimating)return;
+  if(d.committed)return;
   d.sel=!d.sel;
   d.el.classList.toggle('selected',d.sel);
   if(d.el._d3)D3.draw(d.el._d3);
@@ -34514,26 +34467,7 @@ function toggleDie(d){
   if(d.sel){
     /* Check if the current selection actually scores before any VFX */
     var selD=G.pool.filter(function(x){return x.sel&&!x.committed;});
-    /* P543: icons are withheld from the maths here for the same reason as at
-       commit and in the preview - the engine must never see a die it would
-       happily score. This was the only LIVE site handing scoreSelection the
-       raw selection; the five others (_legalKeeps, handleRoll, refreshSelUI,
-       handleBank, _markLoneCast) all split. A branded 1 therefore fired the
-       scoring flourish, the commit sound and the heavier haptic, and then
-       refreshSelUI - the very next thing this function does - previewed 0.
-       Feedback only: `pts` here has ONE consumer, the if(pts>0) VFX branch,
-       and writes nothing to G and nothing to the DOM.
-       _bookendsEligible stays on the FULL selection, matching refreshSelUI,
-       handleRoll and _legalKeeps. The 6th ench argument is added because every
-       other splitting site passes it and because the preview and both commit
-       paths already compute exactly this - so the flourish cannot now
-       disagree with the number the player is shown. */
-    var _tdScore=_splitIcons(selD).rest;
-    var _tdCtx=_pCrowsForScore()||{};_tdCtx._bookendsEligible=_bookendsEligible(selD);
-    var pts=_tdScore.length?scoreSelection(_tdScore.map(function(x){return x.val;}),effectiveCards(),
-      G.kept.reduce(function(a,k){return a+k.pts;},0),_tdCtx,
-      _tdScore.map(function(x){return x.mat;}),
-      _tdScore.map(function(x){return x.ench||null;})):0;
+      var pts=_planKeep(_splitIcons(selD)).pts;
     if(pts>0){
       /* count: committed tray dice + currently selected */
       var n=(G.kept?G.kept.length:0)+selD.length;
@@ -34584,6 +34518,8 @@ function toggleDie(d){
 function startPTurn(){
   var _pScope=_beginTurn(G,'p');if(!_pScope)return;
   G._turnScoreBase=G.pPts||0;G._bankFlipReceipt=null;
+  const ready=G._readyTurn;delete G._readyTurn;
+  G._famPreserveAtTurnStart=null;
   /* P927: STAMPED ON ENTRY so the rebuild below can tell "left over from last
      turn" - which is fine and is what the rebuild is for - from "set during
      THIS startPTurn, above the rebuild" - which is the bug that has now hit
@@ -34710,7 +34646,7 @@ function startPTurn(){
     var _tabRel=G._tabHeldPlayer;G._tabHeldPlayer=0;
     G.pPts+=_tabRel;_bsReleaseHeld('p');updHUD();
     spawnPop('+'+_tabRel.toLocaleString()+' OFF THE TAB');triggerCard('the_tab','+'+_tabRel.toLocaleString()+' OFF THE TAB',false);
-    if(G.pPts>=G.target){setTimeout(function(){endMatch(true);},700);return;}
+    if(G.pPts>=G.target){G._bankedToWin=true;_playerLater(function(){endMatch(true);},700);return;}
   }
   /* Safety reset: if a Finnick's Palm / Pickpocket animation crashed
      mid-flight last turn, the lock would soft-block roll/bank/tap/
@@ -34754,15 +34690,16 @@ function startPTurn(){
      (matches card description "your next turn starts with +300 turn points
      already on the table"). Tracked in G._turnBonusPot so it survives
      commit overwrites of G.turnPts and gets folded into the bank total. */
-  _clearTurnPot();/* P855 */
-  if(G._stakesRisingNext&&G.pCards.includes('stakes_rising')){
+  _clearTurnPot();
+  if(ready){G.turnPts=G._turnBonusPot=ready.pot;G.numDice=Math.max(1,G.numDice-ready.penalty);}
+  if(!ready&&G._stakesRisingNext&&G.pCards.includes('stakes_rising')){
     G._stakesRisingNext=false;
     G._turnBonusPot=300;
     G.turnPts=300;
     triggerCard('stakes_rising','+300 START',true);
   }
   /* Loan repayment: dock 200 from total at the start of each of the next 5 turns */
-  if(G._loanRemaining&&G._loanRemaining>0){
+  if(!ready&&G._loanRemaining>0){
     var _lnPay=Math.min(200,G.pPts);
     G.pPts=Math.max(0,G.pPts-200);
     G._loanRemaining--;
@@ -34786,12 +34723,12 @@ function startPTurn(){
      That comment ends "anything added below that clears the row belongs ABOVE
      this block"; the reciprocal - anything the rebuild would overwrite belongs
      BELOW the rebuild - is the half that was never written down. It is now. */
-  if(G&&G._oTarPit>0){
+  if(!ready&&G._oTarPit>0){
     G._oTarPit--;G.numDice=Math.min(G.numDice||6,5);
     famLog('TAR PIT — YOU ROLL '+G.numDice);
   }
   /* NPC-armed Whisper's Hex: reduce player's dice count this turn */
-  if(G._npcHexArmed){G._npcHexArmed=false;G.numDice=Math.max(3,G.numDice-1);triggerCard('whispers_hex',G.rung.name+" HEX — YOU HAVE "+G.numDice+" DICE",false);try{famFire('cardHit',{actor:'p',src:'whispers_hex'});}catch(e){}}
+  if(!ready&&G._npcHexArmed){G._npcHexArmed=false;G.numDice=Math.max(3,G.numDice-1);triggerCard('whispers_hex',G.rung.name+" HEX — YOU HAVE "+G.numDice+" DICE",false);famFire('cardHit',{actor:'p',src:'whispers_hex'});}
   /* Sudden Death: update display round at start of player turn (after NPC finishes) */
   if(G._handicap==='sudden_death')G._sdDisplayRound=G.turnNum;
   G._echoArmed=false;G._echoReady=false;
@@ -34842,7 +34779,7 @@ function startPTurn(){
     G._pvLane=(typeof _fp.lane==='number')?_fp.lane:null;
     G.kept=[{vals:[_fp.val],mat:_fp.mat||'bone',pts:_fp.pts+(_fp.crack||0),
              dice:[{val:_fp.val,mat:_fp.mat||'bone',ench:_fp.ench||null,lane:(typeof _fp.lane==='number')?_fp.lane:null}]}];
-    G.turnPts=G.kept[0].pts;
+    G.turnPts=G.kept[0].pts+(G._turnBonusPot||0);
     /* ONE FEWER THAN THE LOADOUT, not a hardcoded five. A player whose loadout
        is already down a die to Break has five, and would have been handed five
        back - paying nothing for the preserve. */
@@ -35121,32 +35058,7 @@ function startPTurn(){
 }
 
 function handleRoll(){
-  if(_diceRowInMotion('#playerDiceRow'))return;
-  var _owner=_activeTurn(G);
-  if(!_owner||_owner.actor!=='p'||!_turnCurrent(_owner,false))return;
-  /* Race guard: the roll button can stay visually clickable for a few ms
-     between turn handoffs, letting a frantic-tapping player fire a roll
-     DURING the NPC's turn (G.phase==='opp'). That puts both turns into
-     the same dice state and corrupts the match. Bail immediately if
-     phase isn't a player phase. Also bail if the dice are mid-roll
-     (phase==='rolling') so a second tap can't queue up a re-roll
-     before the first settles. */
-  if(!G||G.phase==='opp'||G.phase==='rolling'||G.phase==='yielding')return;
-  /* The match is over. Every scheduled caller already checks this (the
-     bust-save's 1.7s timer, Double Down's 450ms) but neither handler did, and
-     endMatch leaves G.phase alone - _endMatchFired is the flag the rest of the
-     file agrees on. */
-  if(G._endMatchFired)return;
-  /* Auto-roll lock: a bust-save (_runSave) and Double Down set phase='idle'
-     then schedule handleRoll after a delay. 'idle' is normally rollable, so
-     without this flag a manual ROLL tap during that 0.6–1.7s window fires a
-     second roll on top of the queued one. The scheduled callback clears the
-     flag right before it rolls, so only the manual tap is blocked. */
-  if(G._rollLocked)return;
-  /* Block roll while a die-mutating active is mid-animation (Finnick's
-     Palm). Without this, hitting ROLL during the 840 ms swap re-rolls
-     the target die mid-flip and leaves it in a broken visual state. */
-  if(G._palmAnimating)return;
+  if(!_playerCanAct('roll'))return;
   G._anyPlayerRoll=true;
   /* P734: a preserved die parked in amber comes home once THIS throw
      settles - scheduled here so the wait is on the dice, not a timer */
@@ -35272,79 +35184,9 @@ function handleRoll(){
       try{setStatusMsg('THAT SEAT IS ALREADY MARKED','gold');}catch(e){}
       try{famLog('THE SPOT IS TAKEN \u2014 THE BRAND KEEPS ITS FACE');}catch(e){}
     }
-    var _selVals=_scoreDice.map(d=>d.val);var _selMats=_scoreDice.map(d=>d.mat);var _selEnch=_scoreDice.map(d=>d.ench||null);const locked=G.kept.reduce((a,k)=>a+k.pts,0);const cards=effectiveCards();
-    /* ── ANCHOR pre-processing ──
-       Position-last die showing a 6, when committed, gets a +150 bonus.
-       Implementation: first check if the 6 is already consumed by normal scoring
-       (triple of 6s, etc). If YES → keep normal selection, add +150 on top.
-       If NO  → remove the 6 from scoring pool, treat it as a lone 150.
-       Either way the 6 is marked committed via selDice, and total pts include +150. */
-    var _anchorDie=null,_anchorPts=0,_anchorIdx=-1;
-    if(cards.includes('anchor')){
-      var _dLast=G.pool[G.pool.length-1];
-      if(_dLast&&_dLast.val===6){
-        _anchorIdx=selDice.indexOf(_dLast);
-        if(_anchorIdx>=0)_anchorDie=_dLast;
-      }
-    }
-    const selVals=_selVals,selMats=_selMats; // downstream compat (G.kept.push)
-    var _scoreVals,_scoreMats;
-    let pts;
-    var _cw=_pCrowsForScore()||{};
-    /* Bookends is ROW-positional — stamp eligibility computed from the actual
-       row ends so scoreRoll can't fire it on an arbitrary selected pair. */
-    _cw._bookendsEligible=_bookendsEligible(selDice);
-    if(_anchorDie){
-      /* Probe: is the 6 used by normal scoring (e.g. triple)? */
-      var _probe=scoreRoll(_selVals,cards,locked,{_bookendsEligible:_cw._bookendsEligible},_selMats);
-      if(_probe.used&&_probe.used[_anchorIdx]){
-        /* 6 is consumed by pattern → keep full selection, just stack +150 */
-        pts=scoreSelection(_selVals,cards,locked,_cw,_selMats);
-        _anchorPts=600;
-      }else{
-        /* 6 not used → remove it from scoring pool so commit accepts, treat as lone 150.
-           The anchor die was the row-last die, so the remainder can't be a
-           legal bookends pair. */
-        _cw._bookendsEligible=false;
-        _scoreVals=_selVals.filter(function(_,i){return i!==_anchorIdx;});
-        _scoreMats=_selMats.filter(function(_,i){return i!==_anchorIdx;});
-        pts=_scoreVals.length?scoreSelection(_scoreVals,cards,locked,_cw,_scoreMats):0;
-        _anchorPts=600;
-      }
-    }else{
-      var _rollResolved=resolveSelection(_selVals,cards,locked,_cw,_selMats,_selEnch);
-      pts=_rollResolved.total;
-    }
-    /* Reject if base scoring returned -1 (unused dice) OR returned 0 without
-       anchor firing - unless the selection carries an icon, which is a legal
-       keep worth nothing by design. */
-    if(_scoreDice.length===0&&_iconSel.length)pts=0;
-    /* THE SWEEP LIVED HERE: `if(pts<0&&_iconSel.length)pts=0;`, removed.
-       _selVals is built from _splitIcons(selDice).rest, so it is ALREADY the
-       non-icon half - which means pts<0 says THAT half is illegal on its own,
-       and forgiving it accepted the whole selection. One branded die therefore
-       legalised committing every other die on the table for nothing, emptying
-       the pool and triggering hot dice: +250 and a fresh six.
-       Measured by the run-level sim at +80.5 win-rate points [77.95, 82.69] on
-       a 900g loadout, and worth the same to a fully RANDOM agent - a dominant
-       solved strategy rather than a skill.
-       It cited AUDIT_RESOLUTIONS #18, "commit accepts and scores the non-icon
-       part", but #18 is already satisfied by the line above: an icon-ONLY
-       selection is pinned to zero and accepted, which is the legal zero keep
-       that rule is about. #18 says SCORE the non-icon part, not forgive it when
-       it does not score. #42 rules the wider reading out by name - "the wide
-       reading hands every icon-holder a free, unconditional discard", the same
-       shape as old Silver and the 2/3/4/6 branding exploit.
-       An icon-only keep is still legal and still banks zero. A brand dragged
-       into a dead selection no longer drags six dice through with it. */
-    if(!_keepIsLegal(pts,_iconSel.length,_anchorDie)){/* P533 */SFX.err();setStatusMsg('NO SCORE — TRY AGAIN','red');return;}
-    pts+=_anchorPts;
-    _pCrowsCommit(_rollResolved?_rollResolved.context:_cw);/* selection accepted → spend the NPC's Crow's Luck charge if a straight was downgraded */
-    if(_anchorDie){triggerCard('anchor','ANCHOR +600',true);spawnPop('+600 ANCHOR');}
-    /* Per-commit card bonuses (Vanguard/Sequence/Flanks/Hot Hand/Perfect
-       Storm/Triple Hunter/Tempting Fate/Vow/Echo) — extracted into
-       _applyCommitBonuses, shared with handleBank's selection commit. */
-    pts=_applyCommitBonuses(_scoreDice,pts,cards,_rollResolved);
+    const cards=effectiveCards(),plan=_planKeep(_sp,'p',cards),selVals=plan.values,_rollResolved=plan.result;
+    if(!plan.legal){SFX.err();setStatusMsg('NO SCORE — TRY AGAIN','red');return;}
+    let pts=_commitKeep(plan,cards);
     /* THE UNIVERSAL RULE: each icon banks nothing and fires instead. Fired
        here, after the points for the rest of the selection are settled, so
        nothing an icon does can be mistaken for a score. */
@@ -36225,14 +36067,7 @@ function _markLoneCast(){
   var free=G.pool.filter(function(d){return !d.committed;});
   var lone=false;
   if(free.length&&!free.some(function(d){return d.sel;})){
-    try{
-      /* WITHOUT the branded dice. A brand banks zero, so counting its own 1 or
-         5 as a score made the row look alive and the pulse never fired on the
-         very rows it exists for. */
-      var _plain=free.filter(function(d){return !_dieIsIcon(d);});
-      lone=scoreRoll(_plain.map(function(d){return d.val;}),effectiveCards(),0,{},
-                     _plain.map(function(d){return d.mat;})).total<=0;
-    }catch(e){lone=false;}
+      lone=free.some(_dieIsIcon)&&!_hasScoringKeep(free.filter(d=>!_dieIsIcon(d)),effectiveCards());
   }
   free.forEach(function(d){
     var on=lone&&_dieIsIcon(d);
@@ -36365,7 +36200,37 @@ function _oppHoldKept(){
   });
   G.oppDice=[];
 }
+// Reposition existing score labels after browser chrome changes. Replaying
+// refreshSelUI here would retrigger card previews, sounds and combo reactions.
+const _scoreLayouts=new WeakMap();
+function _rememberLabels(actor,draw,args){
+  if(!G)return;
+  _scoreLayouts.set(G,{actor,draw,args,scope:_activeTurn(G)});
+}
+function _layoutTable(){
+  const el=document.getElementById('screen-match');
+  if(!el?.offsetWidth||!G||G._endMatchFired)return;
+  const item=_scoreLayouts.get(G);
+  if(item&&_turnCurrent(item.scope,false)&&document.getElementById(item.actor==='p'?'selTotal':'oppTotal'))
+    item.draw(...item.args);
+  _placeTurnText();
+}
+(function(){
+  let frame;
+  function schedule(){
+    cancelAnimationFrame(frame);
+    frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(_layoutTable);});
+  }
+  const match=document.getElementById('screen-match');
+  if(match&&window.ResizeObserver){
+    const observer=new ResizeObserver(schedule);
+    for(const el of [match,document.getElementById('famRowO'),document.getElementById('throwLine')])if(el)observer.observe(el);
+  }
+  window.addEventListener('resize',schedule);
+  window.visualViewport?.addEventListener('resize',schedule);
+})();
 function _renderOppTags(rollPts,justKept,result){
+  _rememberLabels('o',_renderOppTags,[rollPts,justKept,result]);
   document.querySelectorAll('.oppTag').forEach(function(e){e.remove();});
   var tot=document.getElementById('oppTotal');
   var row=document.getElementById('oppDiceRow');
@@ -36419,6 +36284,8 @@ function _renderOppTags(rollPts,justKept,result){
   try{_placeTurnText();}catch(e){}
 }
 function _renderSelTags(selD,total,valid,result,scorers){
+  if(selD.length)_rememberLabels('p',_renderSelTags,[selD,total,valid,result,scorers]);
+  else if(G)_scoreLayouts.delete(G);
   document.querySelectorAll('.selTag').forEach(function(e){e.remove();});
   var tot=document.getElementById('selTotal');
   if(!selD.length){if(tot)tot.remove();return;}
@@ -36499,40 +36366,10 @@ function refreshSelUI(){
      the engine must never see a die it would happily score. Without this a
      branded 1 previewed as +100 and then banked nothing. */
   const _pvSplit=_splitIcons(selD),_scoreD=_pvSplit.rest,_pvIcons=_pvSplit.icons;
-  const selV=_scoreD.map(d=>d.val);const selMats=_scoreD.map(d=>d.mat);const _pvEnch=_scoreD.map(d=>d.ench||null);const locked=G.kept.reduce((a,k)=>a+k.pts,0);const cards=effectiveCards();
+  const selV=_scoreD.map(d=>d.val),locked=G.kept.reduce((a,k)=>a+k.pts,0),cards=effectiveCards();
   if(!selV.length&&!_pvIcons.length){G.turnPts=locked+(G._turnBonusPot||0);updHUD();setBtns(false,locked>0||(G._turnBonusPot||0)>0);setStatusMsg('','');_renderSelTags([],0,true);_clearDieEffects();return;}
-  /* Bookends row-eligibility stamp (see handleRoll) — preview must agree
-     with the commit/bank paths. */
-  var _beE=_bookendsEligible(selD);
-  var _srCtx=_pCrowsForScore()||{};_srCtx._bookendsEligible=_beE;
-  const _sr=resolveSelection(selV,cards,locked,_srCtx,selMats,_pvEnch);
-  /* Legality, pattern facts and die effects come from the chosen scoring pass. */
-  let pts=_sr.total;
-  /* ANCHOR preview: mirror handleRoll's commit pre-processing so the
-     documented "lone last-row 6 commits for 600" is actually offerable.
-     Without this the preview showed NO SCORE and dead buttons for a
-     selection the commit path accepts. */
-  if(cards.includes('anchor')){
-    var _aLast=G.pool[G.pool.length-1];
-    var _aIdx=(_aLast&&_aLast.val===6)?selD.indexOf(_aLast):-1;
-    if(_aIdx>=0){
-      var _aProbe=scoreRoll(selV,cards,locked,{_bookendsEligible:_beE},selMats);
-      if(_aProbe.used&&_aProbe.used[_aIdx]){ if(pts>0)pts+=600; }
-      else{
-        var _aVals=selV.filter(function(_,i){return i!==_aIdx;});
-        var _aMats=selMats.filter(function(_,i){return i!==_aIdx;});
-        var _aPts=_aVals.length?scoreSelection(_aVals,cards,locked,{_bookendsEligible:false},_aMats):0;
-        if(_aPts>=0&&(_aPts+600)>pts)pts=_aPts+600;
-      }
-    }
-  }
-  /* an icon-only selection is legal and worth zero */
-  const _selHasIcon=_pvIcons.length>0;
-  if(!selV.length&&_selHasIcon)pts=0;
-  /* P533: was `pts>0||_selHasIcon`, which lit the button for a negative total
-     whenever a brand was in the selection - and the press then refused it.
-     The anchor is already folded into pts above, so false is correct here. */
-  const ok=_keepIsLegal(pts,_pvIcons.length,false);
+  const plan=_planKeep(_pvSplit,'p',cards,locked),_sr=plan.result,ok=plan.legal;
+  let pts=plan.pts;
   if(ok&&pts>0)pts=_applyCommitBonuses(_scoreD,pts,cards,_sr,true);
   G.turnPts=locked+(pts>0?pts:0)+(G._turnBonusPot||0);updHUD();
   /* P683: the bottom gold number IS the live turn total now - written here
@@ -37294,64 +37131,29 @@ function doBust(){
    these (Vanguard, Sequence, Flanks, Hot Hand, Perfect Storm, Triple Hunter,
    Aldric's Vow doubling, The Echo), silently shorting the turn's final
    selection vs. the printed card text. Returns the adjusted pts. */
-function _applyCommitBonuses(selDice,pts,cards,resolved,preview){
+function _applyCommitBonuses(selDice,pts,cards,resolved,preview,actor='p'){
+  const player=actor==='p';
   function _noticeCard(){if(!preview)triggerCard.apply(null,arguments);}
-  function _noticePop(){if(!preview)spawnPop.apply(null,arguments);}
-  function _noticeClear(){if(!preview)clearCardLabel.apply(null,arguments);}
-
-  pts=famCommitBonus(selDice,pts,'p',resolved,preview);
-  /* POSITION-BASED CARD BONUSES (Vagabond synergy) — positions are read from
-     G.pool (roll order, stable across commits). */
-  var rowLen=G.pool.length;
-  /* VANGUARD: leftmost die (pool index 0), when committed as a 1 or 5, +300 */
-  if(cards.includes('vanguard')){
-    var d0=G.pool[0];
-    if(d0&&selDice.indexOf(d0)>=0&&(d0.val===1||d0.val===5)){
-      pts+=300;_noticeCard('vanguard','VANGUARD +300',true);_noticePop('+300 VANGUARD');
-    }
+  function _noticePop(){if(!preview&&player)spawnPop.apply(null,arguments);}
+  pts=famCommitBonus(selDice,pts,actor,resolved,preview);
+  const chainKey=player?'_hotHandChain':'_oHotHandChain';
+  const hunterKey=player?'_tripleHunterFiredThisTurn':'_oTripleHunterFiredThisTurn';
+  const extra=FarkRules.extras(player?G.pool:G.oppDice,selDice,cards,{
+    armed:!player||!!G._sequenceArmedThisRoll&&(!Array.isArray(S?.run?.cards)||S.run.cards.includes('sequence')),
+    chain:G[chainKey]||0,hunted:!!G[hunterKey]
+  });
+  if(player&&!preview&&extra.sequence)G._sequenceArmedThisRoll=false;
+  for(const op of extra.ops){
+    pts+=op.amount;
+    if(preview)continue;
+    if(op.source==='triple_hunter')G[hunterKey]=true;
+    if(op.source==='hot_hand')G[chainKey]=extra.chain;
+    G._bsFamily?.[actor]?.parts.push({name:_bsName(op.source),source:op.source,pts:op.amount});
+    const label=op.source.replace(/_/g,' ').toUpperCase();
+    _noticeCard(op.source,label+' +'+op.amount,player);
+    if(!['hot_hand','perfect_storm'].includes(op.source))_noticePop('+'+op.amount+' '+label);
   }
-  /* SEQUENCE: on the FIRST commit of this roll, whole row strictly ±1 run. */
-  var _sequenceEquipped=cards.includes('sequence')&&(!S||!S.run||!Array.isArray(S.run.cards)||S.run.cards.includes('sequence'));
-  if(_sequenceEquipped&&G._sequenceArmedThisRoll){
-    if(!preview)G._sequenceArmedThisRoll=false;
-    if(rowLen>=3){
-      var vals=G.pool.map(function(d){return d.val;});
-      var asc=true,desc=true;
-      for(var i=1;i<rowLen;i++){
-        if(vals[i]-vals[i-1]!==1)asc=false;
-        if(vals[i-1]-vals[i]!==1)desc=false;
-      }
-      if(asc||desc){pts+=1500;_noticeCard('sequence','SEQUENCE +1500',true);_noticePop('+1500 SEQUENCE');}
-    }
-  }
-  /* FLANKS (tin): selection includes BOTH row-end dice → +200. */
-  if(cards.includes('flanks')&&rowLen>=2){
-    var _fL=G.pool[0],_fR=G.pool[rowLen-1];
-    if(_fL&&_fR&&_fL!==_fR&&selDice.indexOf(_fL)>=0&&selDice.indexOf(_fR)>=0){
-      pts+=200;_noticeCard('flanks','FLANKS +200',true);_noticePop('+200 FLANKS');
-    }
-  }
-  /* HOT HAND (tin): chain bonus per commit within a turn — +75, +150, +225… */
-  if(cards.includes('hot_hand')){
-    var _nextHotHand=(G._hotHandChain||0)+1;if(!preview)G._hotHandChain=_nextHotHand;
-    var _hhBonus=_nextHotHand*75;
-    pts+=_hhBonus;_noticeCard('hot_hand','HOT HAND +'+_hhBonus,true);
-  }
-  /* PERFECT STORM (tin): committing 5+ scoring dice in one selection: +400 */
-  if(cards.includes('perfect_storm')&&selDice.length>=5){
-    pts+=400;_noticeCard('perfect_storm','PERFECT STORM +400',true);
-  }
-  /* TRIPLE HUNTER (silver): first triple of each turn → +500. */
-  if(cards.includes('triple_hunter')&&!G._tripleHunterFiredThisTurn){
-    var _thCount={};selDice.forEach(function(d){_thCount[d.val]=(_thCount[d.val]||0)+1;});
-    var _thFired=false;for(var _thF in _thCount){if(_thCount[_thF]>=3){_thFired=true;break;}}
-    if(_thFired){
-      if(!preview)G._tripleHunterFiredThisTurn=true;
-      pts+=500;
-      _noticeCard('triple_hunter','TRIPLE HUNTER +500',true);
-      _noticePop('+500 HUNTER');
-    }
-  }
+  if(!player)return pts;
   if(G._vowDoubleActive){pts*=2;if(!preview)G._vowDoubleActive=false;_noticePop('VOW x2');}
   /* The Echo: previous roll scored → this selection gets +35% */
   if(G._echoReady&&G.pCards.includes('the_echo')){var _echoB=Math.floor(pts*0.35);if(_echoB>0){pts+=_echoB;_noticePop('+'+_echoB+' ECHO');_noticeCard('the_echo','ECHO +'+_echoB,true);}if(!preview)G._echoReady=false;}
@@ -37511,27 +37313,7 @@ function _oppFxDrain(){
   }
 
 function handleBank(){
-  if(_diceRowInMotion('#playerDiceRow'))return;
-  var _owner=_activeTurn(G);
-  if(!_owner||_owner.actor!=='p'||!_turnCurrent(_owner,false))return;
-  /* Phase guard, mirroring handleRoll. Banking is only legal during the
-     player's decision phases — without this, a tap during an auto-roll
-     window (Double Down's 450ms doubling, a bust-save's 1.7s delay) banked
-     points the player should have been risking, and a tap during the NPC
-     turn could corrupt the turn machine. _rollLocked covers those scheduled
-     windows explicitly. */
-  if(!G||G.phase==='opp'||G.phase==='rolling'||G.phase==='yielding')return;
-  /* The match is over. Every scheduled caller already checks this (the
-     bust-save's 1.7s timer, Double Down's 450ms) but neither handler did, and
-     endMatch leaves G.phase alone - _endMatchFired is the flag the rest of the
-     file agrees on. */
-  if(G._endMatchFired)return;
-  if(G._rollLocked)return;
-  /* Same defense as handleRoll: don't bank while a die-mutating active
-     is mid-animation (Finnick's Palm). Banking commits selected dice
-     and ends the turn — doing that mid-swap traps the player in a
-     state where the swap was visually mid-flight when the turn ended. */
-  if(G&&G._palmAnimating)return;
+  if(!_playerCanAct('bank'))return;
   const selD=G.pool.filter(d=>d.sel&&!d.committed);
   /* this press fired brands and banked nothing - the CAST case. Read below,
      after the total is known, because nothing else distinguishes it. */
@@ -37542,36 +37324,11 @@ function handleBank(){
        ALWAYS scored - 100 points banked and the effect fired, which is both
        halves of the universal rule broken at once. */
     const _bkSplit=_splitIcons(selD),_bkScore=_bkSplit.rest;
-    const selV=_bkScore.map(d=>d.val);const selMats=_bkScore.map(d=>d.mat);const _bkEnch=_bkScore.map(d=>d.ench||null);const locked=G.kept.reduce((a,k)=>a+k.pts,0);const cards=effectiveCards();
-    var _cw=_pCrowsForScore()||{};
-    /* Bookends row-eligibility stamp (see handleRoll) */
-    _cw._bookendsEligible=_bookendsEligible(_bkScore);
-    var _bankResolved=resolveSelection(selV,cards,locked,_cw,selMats,_bkEnch);
-    let pts=_bankResolved.total;
-    /* ANCHOR mirror (see handleRoll's pre-processing): a selection containing
-       the last-row 6 is valid via the +600 anchor bonus even when base
-       scoring rejects it — the preview offers it, so BANK must accept it. */
-    var _bkAnchorFired=false;
-    if(cards.includes('anchor')){
-      var _bkLast=G.pool[G.pool.length-1];
-      var _bkIdx=(_bkLast&&_bkLast.val===6)?selD.indexOf(_bkLast):-1;
-      if(_bkIdx>=0){
-        var _bkProbe=scoreRoll(selV,cards,locked,{_bookendsEligible:_cw._bookendsEligible},selMats);
-        if(_bkProbe.used&&_bkProbe.used[_bkIdx]){
-          if(pts>0){pts+=600;_bkAnchorFired=true;}
-        }else{
-          _cw._bookendsEligible=false;/* remainder excludes the row-last die */
-          var _bkVals=selV.filter(function(_,i){return i!==_bkIdx;});
-          var _bkMats=selMats.filter(function(_,i){return i!==_bkIdx;});
-          var _bkBase=_bkVals.length?scoreSelection(_bkVals,cards,locked,_cw,_bkMats):0;
-          if(_bkBase>=0){pts=_bkBase+600;_bkAnchorFired=true;}
-        }
-      }
-    }
-    var _bkIcons=_bkSplit.icons;
-    if(_bkScore.length===0&&_bkIcons.length)pts=0;
-    if(_keepIsLegal(pts,_bkIcons.length,false)){/* P533: rejects pts<0, which
-      this accepted and then laundered to zero a few lines below */
+    const cards=effectiveCards(),plan=_planKeep(_bkSplit,'p',cards),selV=plan.values;
+    const _bankResolved=plan.result,_bkIcons=_bkSplit.icons;
+    if(!plan.legal)return;
+    {
+      let pts=_commitKeep(plan,cards);
       /* NAME THE BRAND THAT FIRED (#44). A mixed keep banks its scorers AND
          spends an icon; the pop showed only the number, so the brand went off
          silently inside a total. Same "visible at the moment it happens" rule
@@ -37629,15 +37386,8 @@ function handleBank(){
         }
         G._breakThenBank=false;/* nothing to break - fall through and bank once */
       }
-      /* P533: unreachable now that the gate above rejects a negative total.
-         Kept as a backstop rather than removed - a banked negative would be
-         worse than a redundant line. If it ever fires, the gate regressed. */
-      if(pts<0)pts=0;
-      _pCrowsCommit(_bkAnchorFired?_cw:_bankResolved.context);/* banked straight downgraded by NPC's Crow's Luck → spend a charge */
-      if(_bkAnchorFired){triggerCard('anchor','ANCHOR +600',true);spawnPop('+600 ANCHOR');}
-      /* Per-commit card bonuses — same helper as the ROLL commit path.
-         handleBank used to skip all of them (Vanguard, Hot Hand, etc.). */
-      pts=_applyCommitBonuses(_bkScore,pts,cards,_bkAnchorFired?null:_bankResolved);
+
+
       var _cfBank=false;
       if(false&&selD.some(function(d){return d.cursed;})){_cfBank=true;pts=Math.floor(pts/2);spawnPop('💀 −HALF');try{SFX.err&&SFX.err();}catch(e){}}
       selD.forEach(d=>{_dsDirty();d.committed=true;d._frozen=false;if(d.el){d.el.classList.remove('selected','die-frozen');d.el.classList.add('committed');d.el.onclick=null;if(d.el._d3)D3.draw(d.el._d3);}});
@@ -38048,7 +37798,7 @@ function handleBank(){
        re-run the label so the class comes back. */
     G._bankedToWin=true;try{_refreshBankLabel();}catch(e){}
     _playerLater(()=>endMatch(true),_bankFlipDelay(700));return;}
-  if(G.oPts>=G.target){_playerLater(()=>endMatch(false),_bankFlipDelay(700));return;}
+  if(G.oPts>=G.target){G.phase='yielding';_playerLater(()=>endMatch(false),_bankFlipDelay(700));return;}
   showYieldButton();
 }
 
@@ -38114,56 +37864,15 @@ function restoreRollButton(){
    its answer turn — a leader can't stall-bank the clock out mid-round. */
 /* Turn ownership is transient: saves restore a checkpoint, not callbacks.
    A callback may run once, only while its match and turn still own the table. */
-var _turnScopes=new WeakMap(),_turnOwners=new WeakMap();
-function _activeTurn(state){return state&&_turnScopes.get(state);}
-function _beginTurn(state,actor){
-  if(!state||state._endMatchFired||!['p','o'].includes(actor))return null;
-  var previous=_activeTurn(state);
-  if(previous&&!previous.finished)return null;
-  var scope={actor:actor,sequence:previous?previous.sequence+1:1,finished:false,handback:false};
-  _turnScopes.set(state,scope);_turnOwners.set(scope,state);return scope;
-}
-function _turnCurrent(scope,allowFinished){
-  return !!(scope&&G&&!G._endMatchFired&&_turnOwners.get(scope)===G&&
-    _activeTurn(G)===scope&&(allowFinished||!scope.finished));
-}
-function _finishTurn(scope){
-  if(!_turnCurrent(scope,false))return false;
-  scope.finished=true;return true;
-}
-function _turnCallback(scope,fn,allowFinished){
-  var used=false;
-  return function(){
-    if(used||!_turnCurrent(scope,allowFinished))return;
-    used=true;return fn.apply(this,arguments);
-  };
-}
-function _turnLater(scope,fn,ms,allowFinished){
-  return setTimeout(_turnCallback(scope,fn,allowFinished),ms);
-}
-/* Pure handoff decision. Apply its changes before scheduling presentation;
-   no delayed callback re-decides the winner from mutable global scores. */
-function _resolveHandback(state,cap){
-  var changes={},message='',next='player',win=null,delay=800;
-  if((state.pTurns||0)>=cap&&(state.oTurns||0)>=cap&&state.pPts<state.target&&state.oPts<state.target){
-    if(state.pPts>state.oPts){
-      changes._endReason='cap';message='higher';next='end';win=true;delay=900;
-    }else if(state.pPts<state.oPts){
-      if(!state._finalAnswerUsed){changes._finalAnswerUsed=true;message='lastWord';}
-      else{message='tableTurns';next='end';win=false;delay=900;}
-    }else{
-      changes._otRounds=(state._otRounds||0)+1;
-      if(changes._otRounds>3){message='decided';next='end';win=true;delay=900;}
-      else message='overtime';
-    }
-    // Cap wins and the trailing player's answer precede a rival bonus turn.
-    if(state.pPts!==state.oPts||next==='end')
-      return Object.freeze({next:next,win:win,delay:delay,message:message,changes:Object.freeze(changes)});
-  }
-  if(state._oExtraTurn&&state.pPts<state.target&&state.oPts<state.target){
-    changes._oExtraTurn=false;message='extra';next='opponent';delay=1100;
-  }
-  return Object.freeze({next:next,win:win,delay:delay,message:message,changes:Object.freeze(changes)});
+const _turns=FarkTurns.create(()=>G);
+const {_activeTurn,_beginTurn,_turnCurrent,_finishTurn,_turnCallback,_turnLater}=_turns;
+const _resolveHandback=FarkTurns.handback;
+function _saveTurnBoundary(next){
+  G._goldAtTurnStart=S?.run?.gold??null;
+  G._hotdAtTurnStart=!!S?.run?._hotdNext;
+  if(G.npcCardState)G._ptcAtTurnStart=G.npcCardState.playerTurnCount;
+  G._famPreserveAtTurnStart=G._famPreserve||null;
+  try{saveMatchState(next);}catch(err){console.error('Could not save turn',err);}
 }
 function _handBackOrCap(){
   var scope=_activeTurn(G);
@@ -38174,6 +37883,7 @@ function _handBackOrCap(){
   }
   var decision=_resolveHandback(G,G.turnCap||TURN_CAP_PATRON);
   Object.assign(G,decision.changes);
+  if(decision.next!=='end')_saveTurnBoundary(decision.next);
   var messages={higher:'THE CAP — YOU HOLD THE HIGHER TALLY!',lastWord:'THE CAP — LAST WORD IS YOURS',
     tableTurns:'THE CAP — THE TABLE TURNS',decided:'THE CAP HOLDS — IT IS DECIDED',
     overtime:'DEAD EVEN AT THE CAP — ONE MORE ROUND ('+G._otRounds+'/3)',
@@ -38191,6 +37901,8 @@ function _handBackOrCap(){
 function endPTurn(){
   var _pScope=_activeTurn(G);
   if(!_pScope||_pScope.actor!=='p'||!_finishTurn(_pScope))return;
+  _famDrag?.cancel();_vgDragCancel();
+  window._transDie=window._transInst=window._transScope=null;
   restoreRollButton();
   try{_renderSelTags([],0,true);}catch(e){}
   /* THE PLAYER'S TURN VALUE, captured before the very next statement destroys
@@ -38254,19 +37966,7 @@ function endPTurn(){
       'without startPTurn and the reset was skipped.');
   FarkTable.unpin();
   G.phase='opp';G.turnPts=0;G.kept=[];G.numDice=6;G.turnNum++;
-  /* P692: THE POST-BANK BOUNDARY. The only snapshot used to be the next
-     startPTurn - a full round away - so a banked turn evaporated on any
-     exit during the rival's animation. The four turn-start anchors are
-     re-stashed first, so the snapshot's replay contract holds: 'turn
-     start' is simply 'the moment after the bank'. Cost measured at 0.03ms
-     on a 5KB payload - free. */
-  try{
-    G._goldAtTurnStart=(S&&S.run&&typeof S.run.gold==='number')?S.run.gold:null;
-    G._hotdAtTurnStart=!!(S&&S.run&&S.run._hotdNext);
-    if(G.npcCardState)G._ptcAtTurnStart=G.npcCardState.playerTurnCount;
-    G._famPreserveAtTurnStart=G._famPreserve||null;
-    saveMatchState();
-  }catch(e){}
+
   /* THE rivalTurn SEAM, MIRRORED. finOpp fires {actor:'p', pts:<rival scored>}
      so the PLAYER's cards see the rival's turn resolve. This is the inverse:
      {actor:'o', pts:<player scored>}, so a BOSS-held card sees ITS rival's
@@ -38325,7 +38025,7 @@ function endPTurn(){
   /* Sudden Death check removed from endPTurn — opponent must finish their turn first.
      The check lives in finOpp() after opponent banks/busts. */
   if(G._fExtraTurn&&G.pPts<G.target&&G.oPts<G.target){
-    G._fExtraTurn=false;
+    G._fExtraTurn=false;_saveTurnBoundary('player');
     setStatusMsg('FALLING STAR — YOU GO AGAIN','gold');
     /* P826: the ruled 'loud, unmissable' beat - a starburst over the
        table alongside the turn flash (the FX canvas sits above all). */
@@ -38351,7 +38051,7 @@ function endPTurn(){
      reply - not turns off the books. Same decided-match guard as Falling Star:
      no bonus turn once the match is already over. */
   if(G._extraTurn>0&&G.pPts<G.target&&G.oPts<G.target){
-    G._extraTurn--;
+    G._extraTurn--;_saveTurnBoundary('player');
     try{setStatusMsg('STARSTONE — THE TABLE IS STILL YOURS','gold');famLog('AN EXTRA TURN');}catch(e){}
     flashYourTurn();_turnLater(_pScope,()=>{setTurnMode(false);startPTurn();},900,true);
     return;
@@ -38364,6 +38064,7 @@ function endPTurn(){
     var _capWin=G.pPts>G.oPts;_turnLater(_pScope,function(){endMatch(_capWin);},900,true);
     return;
   }
+  _saveTurnBoundary('opponent');
   setBtns(false,false);updHUD();refreshKeptTray();setTurnMode(true);
   setStatusMsg((G&&G.rung?G.rung.name:'RIVAL')+"'S TURN...",'active');
   _turnLater(_pScope,runOppTurn,_oppDelay(1050),true);
@@ -38641,7 +38342,7 @@ function runOppTurn(){
   /* OPENING SHOT mirror for NPC: count dice kept on oppRollNum===1 only. */
   G._oFirstRollKept=0;
   /* TRIPLE HUNTER NPC mirror: one fire per turn. */
-  G._oTripleHunterFiredThisTurn=false;
+  G._oTripleHunterFiredThisTurn=false;G._oHotHandChain=0;
   /* ── Phase 1 NPC bank-bonus mirrors: per-turn trackers ── */
   G._oTurnTriples={};/* twin_flames: face → true */
   G._oTurnComboTypes={};/* the_collector: triple/straight/single1/single5 → true */
@@ -38853,18 +38554,20 @@ function runOppTurn(){
        let the persona re-pick. This was copied five times; hoisted here
        it reads oppBank and crowsCtx at call time. */
     var _oppResolved=null;
+    // Evaluate each candidate against the same unspent charges. Fog remains
+    // attached to the hidden seat when a rescue or disruption changes a face.
     function _oppRescore(){
-      var _f=G.oppDice.filter(function(d){return !d.kept;});
-      var _r=_scoreRollBest(
-        _f.map(function(d){return d.val;}),G.oCards,oppBank,crowsCtx,
-        _f.map(function(d){return d.mat;}),
-        _f.map(function(d){return d.ench||null;}));
-      var _t=_r.total,_u=_r.used;
-      var _p=_oppChooseFrom(_f,_t,oppBank);
-      _oppResolved=_p?_p.resolved:null;
-      if(_p){_t=_p.pts;_u=_f.map(function(d){return _p.sel.indexOf(d)>=0;});}
-      return {total:_t,used:_u};
+      const free=G.oppDice.filter(d=>!d.kept);
+      const visible=free.filter(d=>!_hiddenThisRoll.has(d));
+      const ctx={...crowsCtx,crowsLuckFiredThisRoll:false};
+      const raw=_scoreRollBest(visible.map(d=>d.val),G.oCards,oppBank,{...ctx},
+          visible.map(d=>d.mat),visible.map(d=>d.ench||null));
+      const pick=_oppChooseFrom(visible,raw.total,oppBank,ctx);
+      const kept=pick?pick.sel:visible.filter((d,i)=>raw.used[i]);
+      _oppResolved=pick?.resolved||null;
+      return {total:pick?pick.pts:raw.total,used:free.map(d=>kept.includes(d))};
     }
+    const _hiddenThisRoll=new Set();
     /* P567 (D22): THE LITERAL IS GONE. This was `oppRollNum>=3` against a
        player side that derived its cap from the rule's record, so a retune
        would have capped the two sides differently under one rule. */
@@ -39157,40 +38860,8 @@ function runOppTurn(){
            the opposite reading; the ruling settles it the other way. */
         _lmSpend('_fog');
       }
-      crowsCtx.crowsLuckFiredThisRoll=false;
-      var{total,used,context:newCtx}=_scoreRollBest(_fogV,G.oCards,oppBank,crowsCtx,_fogM,_fogE);/* P762 */crowsCtx=newCtx||crowsCtx;
-      /* P491 - PUT THE HIDDEN SEAT BACK. `used` came from the spliced array,
-         so it was one short, while the snare check and the keep loop both
-         index it with positions from the FULL free list - every index at or
-         above the fogged seat was off by one and the rival kept the wrong
-         dice. Measured: free [1,2,5,1,3,5] with seat 2 fogged kept [1,5,3]
-         instead of [1,1,5], holding a die that scored nothing.
-         Re-expanding here rather than compensating at each read site, because
-         `used` is REASSIGNED five times below from full-length arrays and
-         shifting those would recreate the bug. false is correct, not a
-         filler: the rival cannot see that seat, so it never keeps it. */
-      /* P945: reinsert ASCENDING, so each index is correct at the moment it is
-         used - the mirror of the descending splice-out above. */
-      if(_fogCuts.length&&used&&used.length<fV.length)
-        _fogCuts.forEach(function(ix){used.splice(ix,0,false);});
-      /* P494 - THE PERSONA CHOOSES, from the seats it can SEE.
-         Fog hides one seat from the rival's reckoning, so the candidates are
-         enumerated over the VISIBLE dice only. Choosing over the full list
-         would hand the chooser the very die the tell exists to hide, which
-         would cancel FOG without anything announcing it.
-         The hidden die is simply absent from pick.sel, so its entry in the mask
-         is false with no special case - and `used` is built against _oFree, the
-         full list, which is what the keep loop indexes. Placed after the
-         re-expansion above so both are talking about the same indices. */
-      var _oVis=_fogCuts.length
-        ?_oFree.filter(function(d,i){return _fogCuts.indexOf(i)<0;}):_oFree;
-      var _oPick=_oppChooseFrom(_oVis,total,oppBank);
-      _oppResolved=_oPick?_oPick.resolved:null;
-      if(_oPick){
-        total=_oPick.pts;
-        used=_oFree.map(function(d){return _oPick.sel.indexOf(d)>=0;});
-      }
-      if(crowsCtx.crowsLuckFiredThisRoll)triggerCard('crows_luck',"CROW'S LUCK — STRAIGHT DOWNGRADED",true);
+      _fogCuts.forEach(i=>_hiddenThisRoll.add(_oFree[i]));
+      var {total,used}=_oppRescore();
       /* SNARE: their die in the marked seat is halved once if it scores
          during this turn. The mark then clears whether it fired or not -
          "until it fires" tested at 97.7% inside six turns, which is not a
@@ -39501,13 +39172,7 @@ function runOppTurn(){
           setStatusMsg((_rkCardId==='crown_authority'?'CROWN AUTHORITY':'BLESSED DICE')+' — '+G.rung.name+"'S KEPT DICE REROLLED!",'gold');
         }
       }
-      /* THE OPPONENT'S commit SEAM - eight of eight. The rival's selection is
-         final here and not one line earlier: the player-armed reroll above can
-         un-keep every die and zero `total`, so committing before it would raise
-         a selection the player then destroyed.
-         Same function the player commits through, with actor 'o' - the payload
-         is derived once rather than twice. */
-      if(_oSel.length&&total>0){ try{ total=famCommitBonus(_oSel,total,'o',_oppResolved); }catch(e){} }
+
       /* P760: the 'strategic dice keeping' release block is DELETED.
          It was a second chooser re-litigating the persona's pick with
          its own randomness; it broke straights (its comment promised
@@ -39567,79 +39232,17 @@ function runOppTurn(){
           triggerCard('snake_oil','SNAKE OIL — NEXT ROLL 0!',true);
         }
       }
-      /* ── POSITION-CARD NPC PARITY ──
-         FLANKS / VANGUARD / SEQUENCE resolve for the player inside
-         _positionBonuses, which needs row-position context that scoreRoll
-         doesn't have. These blocks mirror those three for the NPC so the
-         cards behave identically no matter who holds them (the NPC can
-         pick them up via npcWonCards even if not in its base pool).
-         G.oppDice is this roll's full row — cleared each step — so [0] is
-         the leftmost die, [last] the rightmost, and the whole array is
-         the NPC's equivalent of the player's uncommitted row. */
-      /* FLANKS (tin): NPC kept BOTH flank dice this roll → +200. */
-      if(G.oCards.includes('flanks')&&G.oppDice.length>=2){
-        var _oFL=G.oppDice[0],_oFR=G.oppDice[G.oppDice.length-1];
-        if(_oFL&&_oFR&&_oFL!==_oFR&&_oFL.kept&&_oFR.kept){
-          total+=200;/* folded into oppBank by the oppBank+=total line below */
-          triggerCard('flanks','FLANKS +200',false);
+      // The final selection is known only after the last possible slip.
+      _oSel=G.oppDice.filter(d=>d.kept);
+      if(_oSel.length&&total>0){
+        const ctx=_oppResolved?.context;
+        if(ctx?.crowsLuckFiredThisRoll){
+          crowsCtx.crowsLuckRemaining=ctx.crowsLuckRemaining;
+          if(ctx.crowsLuckUsed!==undefined)crowsCtx.crowsLuckUsed=ctx.crowsLuckUsed;
+          triggerCard('crows_luck',"CROW'S LUCK — STRAIGHT DOWNGRADED",true);
         }
-      }
-      /* VANGUARD (tin): NPC's leftmost die, kept and showing 1 or 5 → +300. */
-      if(G.oCards.includes('vanguard')&&G.oppDice.length>=1){
-        var _oVg=G.oppDice[0];
-        if(_oVg&&_oVg.kept&&(_oVg.val===1||_oVg.val===5)){
-          total+=300;
-          triggerCard('vanguard','VANGUARD +300',false);
-        }
-      }
-      /* SEQUENCE (gold): NPC's whole row this roll is a strict ±1 run
-         (ascending or descending) → +1500. One roll = one score for the
-         NPC, so this naturally fires once per roll like the player's. */
-      if(G.oCards.includes('sequence')&&G.oppDice.length>=3){
-        var _oSeqV=G.oppDice.map(function(d){return d.val;});
-        var _oAsc=true,_oDesc=true;
-        for(var _osi=1;_osi<_oSeqV.length;_osi++){
-          if(_oSeqV[_osi]-_oSeqV[_osi-1]!==1)_oAsc=false;
-          if(_oSeqV[_osi-1]-_oSeqV[_osi]!==1)_oDesc=false;
-        }
-        if(_oAsc||_oDesc){
-          total+=1500;
-          triggerCard('sequence','SEQUENCE +1500',false);
-        }
-      }
-      /* ANCHOR (silver): NPC's rightmost die showing a 6 scores 600 as a
-         lone single. If scoreRoll didn't already consume that 6 (it never
-         scores a lone 6), force-keep it so the row state stays correct.
-         Resolved here — after every re-score path (quick_hands /
-         slippery_table) — so the bonus can't be recomputed away. Known
-         minor gap vs the player's ANCHOR: it can't rescue a roll that
-         scored nothing else, since the NPC bust path resolves earlier. */
-      if(G.oCards.includes('anchor')&&G.oppDice.length>=1){
-        var _oAnD=G.oppDice[G.oppDice.length-1];
-        if(_oAnD&&_oAnD.val===6){
-          if(!_oAnD.kept){
-            _oAnD.kept=true;
-            if(_oAnD.el){_oAnD.el.style.outline='2px solid var(--green)';_oAnD.el.style.outlineOffset='0px';}
-          }
-          total+=600;
-          triggerCard('anchor','ANCHOR +600',false);
-        }
-      }
-      /* TRIPLE HUNTER (silver) — NPC parity. First triple of the NPC's
-         turn earns +500. Counted from the kept dice this roll: if any
-         face appears 3+ times in the kept set, a triple just fired.
-         G._oTripleHunterFiredThisTurn gates one per turn (reset at NPC
-         turn start). */
-      if(G.oCards.includes('triple_hunter')&&!G._oTripleHunterFiredThisTurn){
-        var _othKept=G.oppDice.filter(function(d){return d.kept;});
-        var _othCount={};_othKept.forEach(function(d){_othCount[d.val]=(_othCount[d.val]||0)+1;});
-        var _othFired=false;
-        for(var _othF in _othCount){if(_othCount[_othF]>=3){_othFired=true;break;}}
-        if(_othFired){
-          G._oTripleHunterFiredThisTurn=true;
-          total+=500;
-          triggerCard('triple_hunter','TRIPLE HUNTER +500',false);
-        }
+        if(_oppResolved?.anchor)triggerCard('anchor','ANCHOR +600',false);
+        total=_applyCommitBonuses(_oSel,total,G.oCards,_oppResolved,false,'o');
       }
       /* the "+N" is on the table now, over the dice that earned it - what
          the table cannot show is what they are sitting on */
@@ -40318,6 +39921,8 @@ function _spawnCoinParticles(coinEl,goldAmt,gravDir){
   }
 }
 function endMatch(win){
+  if(!G||G._endMatchFired)return;
+  G._endMatchFired=true;
   /* P708: an omen still armed when the match ends judged nothing - the
      charge comes home. Self-guarding: the flag nulls right here. */
   try{
@@ -40338,8 +39943,7 @@ function endMatch(win){
      etc.) and end up calling endMatch twice — duplicating SFX.win()/lose()
      and the entire end-overlay animation chain. Player feedback:
      "Victory screen audio repeats several times". */
-  if(G&&G._endMatchFired)return;
-  if(G)G._endMatchFired=true;
+
   FarkTable.clear();
   if(Ferrand.active){Ferrand.finish(win);return;}
   try{_patronCueClear();}catch(e){}
@@ -41060,7 +40664,7 @@ function _bsMiniDie(val,mat){
 /* Avatar memories are presentation snapshots. Never used to calculate a score. */
 function _bsEscape(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function _bsNum(n){return Number.isFinite(n)?n:0;}
-function _bsName(id){var d=famDef(id)||(typeof getCard==='function'&&getCard(id));return d&&d.name||'A little magic';}
+function _bsName(id){var d=famDef(id)||getCard(id)||DICE_MAP[id];return d&&d.name||'A little magic';}
 function _bsFamilyMemory(actor,sel,base,total,ev,growth){
   var effects=(ev&&ev._bsEffects)||[],parts=[{name:'Dice & their magic',pts:base}],mul=1;
   var multipliers=effects.filter(function(e){return e.op==='multiply';});
@@ -41193,6 +40797,8 @@ function matchMenuHome(){
   closeMatchMenu();
   /* Resume starts at the last safe turn boundary. End the live timer chain so
      a hidden match cannot keep rolling over the menu. No loss is recorded. */
+  _famDrag?.cancel();_vgDragCancel();
+  window._transDie=window._transInst=window._transScope=null;
   if(G)G._endMatchFired=true;
   try{if(window.DLG)DLG.hide();}catch(e){}
   showScreen('menu');
@@ -43391,6 +42997,7 @@ function initMatchScreen(data){
      what saveMatchState/resumeMatch already round-trip, so nothing new has
      to be plumbed - the hand died on this one line. */
   const pCards=(params.pCards||[]).filter(Boolean);
+  if(!params._resumeData){
   if(pCards.includes('plague_wind'))rung.agg=Math.max(0.1,rung.agg-0.25);
   if(pCards.includes('jesters_mask'))rung.chaotic=true;
   if(pCards.includes('serpents_whisper'))rung.minBank=rung.minBank+300;
@@ -43399,7 +43006,7 @@ function initMatchScreen(data){
   if(pCards.includes('sawdust'))rung._sawdust=true;
   if(pCards.includes('short_pour'))rung._shortPour=true;
   if(pCards.includes('the_jinx'))rung._jinx=true;
-
+  }
   G=newG(rung,pCards,params.oCards||[],params.pStake,params.oStake);
   var _savedRandom=_copyMatchRandom(params._resumeData&&params._resumeData.randomState);
   G._random=_savedRandom||_newMatchRandom();
@@ -43545,6 +43152,7 @@ function initMatchScreen(data){
   /* ── Resume: overwrite fresh G with saved mid-match state ── */
   if(params._resumeData){
     var rd=params._resumeData;
+    G._pendingStartBonuses=[];
     /* P539: rewind the run-scoped pair before anything else, because the
        replayed turn is about to earn them again. Guarded on the field being
        present so a snapshot written before this patch resumes unchanged
@@ -43616,7 +43224,7 @@ function initMatchScreen(data){
       G._bountyBankStreak=0;
     }
   }
-  if(G._handicap==='mirror_match'){
+  if(!params._resumeData&&G._handicap==='mirror_match'){
     /* Swap dice arrays — patron._mirrorOppDice has patron's original dice for player */
     if(G.rung._mirrorOppDice){
       G.matchDice=[...G.rung._mirrorOppDice];
@@ -43666,7 +43274,7 @@ function initMatchScreen(data){
      the stash too. */
   if(params&&params._resumeData){
     var _rdFt=params._resumeData._fairTrade;
-    G._fairTrade=(_rdFt&&typeof _rdFt.lane==='number')?{lane:_rdFt.lane,was:_rdFt.was,borrowed:_rdFt.borrowed}:null;
+    G._fairTrade=(_rdFt&&typeof _rdFt.lane==='number')?{..._rdFt}:null;
     /* and the Trade ledger. matchDice and _enchArr above already carry the swap
        itself; this is the record of what to hand back, without which a match
        resumed mid-swap would end with the two loadouts still crossed. */
@@ -43747,6 +43355,7 @@ var _rdTs=params._resumeData._tradeSwaps;
        So each live mark is re-stamped for the rival's NEXT turn, which is what
        the mark has always meant. Dead marks are dropped rather than carried:
        they hold no lane and answer no question. */
+    var resumeNext=FarkTurns.restore(G,params._resumeData.boundary);
     var _rdLM=params._resumeData._laneMark;
     if(_rdLM&&typeof _rdLM==='object'){
       var _lmOut={},_lmBase=(G.oppTurnCount||0)+1;
@@ -43774,6 +43383,7 @@ var _rdTs=params._resumeData._tradeSwaps;
   }
   /* ── Apply patron Tell (signature passive rule) ── */
   _applyTellAndSleeve();
+  if(params._resumeData?.tellState)Object.assign(G._tellState,params._resumeData.tellState);
   /* P607: the match-start rank greeting is gone with the rest of the ladder.
      This one fired on EVERY match once renown hit 40, so leaving it would
      have kept announcing a rank the game no longer shows anywhere. */
@@ -43931,8 +43541,9 @@ var _rdTs=params._resumeData._tradeSwaps;
   if(params._resumeData&&G&&G._isBoss){
     try{if(typeof _setMusicLayer==='function')_setMusicLayer('boss');}catch(e){}
   }
-  if(Ferrand.active&&params._resumeData?.ferrandReply){
-    G.pTurns=1;G.phase='opp';setTurnMode(true);setBtns(false,false);
+  if(resumeNext==='opponent'||(!resumeNext&&Ferrand.active&&params._resumeData?.ferrandReply)){
+    if(!resumeNext)G.pTurns=1;
+    G.phase='opp';setTurnMode(true);setBtns(false,false);updHUD();
     setTimeout(()=>{if(G===_introMatch&&!G._endMatchFired)runOppTurn();},450);
     return;
   }
@@ -48401,7 +48012,7 @@ function _vgRowInfo(){
           mount:D3X.mount?D3X.mount.getBoundingClientRect():null};
 }
 function _startVagabondDrag(die){
-  if(_vgDragState)return;
+  if(_vgDragState||_famDrag||!_turns.accepts('p')||G.phase!=='choosing'||_diceRowInMotion('#playerDiceRow'))return;
   var info=_vgRowInfo();if(!info)return;
   var me=null;
   info.dice.forEach(function(d){if(d.chip===die)me=d;});
@@ -48463,18 +48074,21 @@ function _startVagabondDrag(die){
       try{_haptic(6);}catch(e){}
     }
   };
-  var onEnd=function(){
-    if(!_vgDragState)return;
+  const drag=_vgDragState,scope=_activeTurn(G);
+  const controller=drag.controller=new AbortController(),{signal}=controller;
+  const cancel=()=>{if(_vgDragState===drag)_vgDragCancel();};
+  function onEnd(e){
+    if(_vgDragState!==drag)return;
+    if(!_turnCurrent(scope,false)||G.phase!=='choosing'||e.touches?.length||
+        drag.order.some(d=>!G.pool.some(p=>p.el===d.chip&&!p.committed&&!p._frozen)))return cancel();
     window._dragEndedAt=Date.now();
     _commitVagabondDrag();
-  };
-  _vgDragState.onMove=onMove;_vgDragState.onEnd=onEnd;
-  document.addEventListener('pointermove',onMove,{passive:false});
-  document.addEventListener('pointerup',onEnd,{passive:true,once:true});
-  document.addEventListener('pointercancel',onEnd,{passive:true,once:true});
-  document.addEventListener('touchmove',onMove,{passive:false});
-  document.addEventListener('touchend',onEnd,{passive:true,once:true});
-  document.addEventListener('touchcancel',onEnd,{passive:true,once:true});
+  }
+  for(const type of ['pointermove','touchmove'])document.addEventListener(type,onMove,{passive:false,signal});
+  for(const type of ['pointerup','touchend'])document.addEventListener(type,onEnd,{signal});
+  for(const type of ['pointercancel','touchcancel','visibilitychange'])document.addEventListener(type,cancel,{signal});
+  document.addEventListener('touchstart',e=>{if(e.touches.length>1)cancel();},{signal});
+  for(const type of ['blur','resize','pagehide'])window.addEventListener(type,cancel,{signal});
 }
 /* P835b: THE ONE CANCELLER. Three activation paths carried identical
    copies nulling the state through clone/srcEl - fields this drag
@@ -48483,7 +48097,7 @@ function _startVagabondDrag(die){
 function _vgDragCancel(){
   var _st=(typeof _vgDragState!=='undefined')?_vgDragState:null;
   if(!_st)return;
-  _vgDragState=null;
+  _vgDragState=null;_st.controller?.abort();
   try{
     if(_st.raf)cancelAnimationFrame(_st.raf);
     if(_st.onMove){document.removeEventListener('pointermove',_st.onMove,{passive:false});
@@ -48495,7 +48109,7 @@ function _vgDragCancel(){
 }
 function _commitVagabondDrag(){
   var st=_vgDragState;if(!st)return;
-  _vgDragState=null;
+  _vgDragState=null;st.controller?.abort();
   if(st.raf)cancelAnimationFrame(st.raf);
   document.removeEventListener('pointermove',st.onMove,{passive:false});
   document.removeEventListener('touchmove',st.onMove,{passive:false});

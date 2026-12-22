@@ -95,14 +95,5 @@ const Ferrand=(()=>{
     if(!fled){if(won)SFX.win();else SFX.lose();}
     invite(true);
   }
-  function react(game,event){
-    if(event.kind==='throw'&&event.roll===1){
-      const hand=game.pool.slice();
-      _afterRowSettle('#playerDiceRow',150,()=>{
-        if(game!==G||game.phase!=='choosing'||game.turnRollCount!==1||game._transArmed||!game.pF[0]?.charges)return;
-        if(hand.some(d=>d.val===5))window.DLG?.show(S.ferrandLast?.trick?'That green card again?':'One card. One face. Choose wisely.');
-      });
-    }
-  }
-  return Object.freeze({active,seed,lead,invite,finish,react});
+  return Object.freeze({active,seed,lead,invite,finish});
 })();

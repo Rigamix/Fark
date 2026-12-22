@@ -1,0 +1,157 @@
+// Pure scoring decisions. Inputs are snapshots or borrowed read-only dice.
+// No timers, UI, random draws, charges or game globals belong here.
+const FarkRules=(()=>{
+'use strict';
+function bonus(fact,amount,reason){
+  return {rules:[{when:[{fact,is:true}],op:'add',amount,reason}]};
+}
+const recipes={
+  cultivate:bonus('grown',{fact:'growth'},'Stored Jade growth'),
+  palm_adjacent:bonus('adjacent',{fact:'palmPoints'},'Kept beside the Palm'),
+  fang:bonus('kept',200,'Kept the Fang'),
+  vanguard:bonus('lead',300,'Leading one or five'),
+  sequence:bonus('sequence',1500,'Consecutive row'),
+  flanks:bonus('ends',200,'Both ends kept'),
+  hot_hand:bonus('kept',{fact:'chainPoints'},'Consecutive keeps'),
+  perfect_storm:bonus('large',400,'Five or more dice'),
+  triple_hunter:bonus('triple',500,'First natural triple'),
+  bloom:{rules:[{when:[{fact:'jadePattern',is:true}],op:'add',amount:{parameter:'p'},reason:'Jade in a scoring pattern'}]},
+  short_fuse:{rules:[{when:[{fact:'rollCount',atLeast:{parameter:'lit',fallback:3}}],op:'multiply',amount:{parameter:'p',fallback:2},reason:'Ignition roll reached'}]},
+  vanguard_f:{fallbackTier:3,tiers:{
+    1:[{when:[{fact:'hitFirst',is:true}],op:'add',amount:200,reason:'First position scores'}],
+    2:[{when:[{fact:'hitFirst',is:true}],op:'add',amount:350,reason:'First position scores'},
+       {when:[{fact:'hitLast',is:true}],op:'add',amount:350,reason:'Last position scores'}],
+    3:[{when:[{fact:'bothEnds',is:true}],op:'add',amount:1200,reason:'Both positions score'},
+       {when:[{fact:'oneEnd',is:true}],op:'add',amount:350,reason:'One end scores'}]
+  }}
+};
+function _commitRecipeNumber(value,context){
+  if(typeof value==='object'&&value){
+    if(typeof value.fact==='string')return numeric(context.facts[value.fact]);
+    var params=context.parameters||{},name=value.parameter;
+    if(typeof name!=='string'||!Object.prototype.hasOwnProperty.call(params,name)){
+      if(value.fallback===undefined)throw Error('Missing recipe parameter');
+      value=value.fallback;
+    }else{
+      var row=params[name],n=Array.isArray(row)?row[(context.tier||1)-1]:undefined;
+      value=n??value.fallback;
+    }
+  }
+  return numeric(value);
+}
+function numeric(value){
+  if(!Number.isFinite(value)||value<0)throw Error('Invalid recipe value');
+  return value;
+}
+function plan(recipe,context){
+  if(!recipe||!context)throw Error('Missing commit recipe context');
+  var rules=recipe.rules;
+  if(recipe.tiers){
+    var tier=Object.prototype.hasOwnProperty.call(recipe.tiers,context.tier)?context.tier:recipe.fallbackTier;
+    rules=recipe.tiers[tier];
+  }
+  if(!Array.isArray(rules))throw Error('Missing recipe rules');
+  var add=0,multiply=1,operations=[];
+  rules.forEach(function(rule){
+    if(!rule||!['add','multiply'].includes(rule.op)||!Array.isArray(rule.when))throw Error('Invalid recipe operation');
+    var amount=_commitRecipeNumber(rule.amount,context),matches=true;
+    if(rule.op==='multiply'&&amount===0)throw Error('Invalid recipe multiplier');
+    rule.when.forEach(function(condition){
+      if(!condition||!Object.prototype.hasOwnProperty.call(context.facts||{},condition.fact))throw Error('Unknown recipe fact');
+      var actual=context.facts[condition.fact];
+      if(Object.prototype.hasOwnProperty.call(condition,'is')){
+        if(typeof condition.is!=='boolean'||typeof actual!=='boolean'||condition.atLeast!==undefined)throw Error('Invalid recipe condition');
+        if(actual!==condition.is)matches=false;
+      }else if(condition.atLeast!==undefined){
+        if(!Number.isFinite(actual))throw Error('Invalid numeric recipe fact');
+        if(actual<_commitRecipeNumber(condition.atLeast,context))matches=false;
+      }else throw Error('Missing recipe comparison');
+    });
+    if(!context.mine||!matches)return;
+    if(rule.op==='add')add+=amount;else multiply*=amount;
+    operations.push(Object.freeze({source:context.source,op:rule.op,amount:amount,reason:rule.reason||''}));
+  });
+  if(!Number.isFinite(add)||!Number.isFinite(multiply))throw Error('Recipe overflow');
+  return Object.freeze({add:add,multiply:multiply,operations:Object.freeze(operations)});
+}
+
+function freeze(o){
+  if(o&&typeof o==='object'){Object.values(o).forEach(freeze);Object.freeze(o);}
+  return o;
+}
+freeze(recipes);
+
+function relics(row,dice,effect){
+  const hits=[];
+  for(const [i,d] of row.entries()){
+    const e=effect(d);
+    if(!e||!['palm_adjacent','fang'].includes(e.mechanic))continue;
+    const neighbors=[row[i-1],row[i+1]].filter(x=>x&&dice.includes(x)).length;
+    const facts={kept:dice.includes(d),adjacent:neighbors>0,palmPoints:neighbors*(e.amount??100)};
+    for(const op of plan(recipes[e.mechanic],{source:d.mat,mine:true,facts}).operations)
+      hits.push({op,die:d});
+  }
+  return hits;
+}
+
+// Consume once-per-roll flags only in the caller, after a legal commit.
+function extras(row,dice,cards,state){
+  const first=row[0], last=row[row.length-1], chain=state.chain+1;
+  const sequence=state.armed&&cards.includes('sequence');
+  const step=row.length>1?row[1].val-first.val:0;
+  const facts={
+    lead:dice.includes(first)&&[1,5].includes(first.val),
+    sequence:sequence&&row.length>=3&&Math.abs(step)===1&&row.every((d,i)=>d.val===first.val+i*step),
+    ends:first!==last&&dice.includes(first)&&dice.includes(last),
+    kept:dice.length>0, chainPoints:chain*75, large:dice.length>=5,
+    triple:!state.hunted&&dice.some(d=>dice.filter(x=>x.val===d.val).length>=3)
+  };
+  const ops=[];
+  for(const source of ['vanguard','sequence','flanks','hot_hand','perfect_storm','triple_hunter']){
+    if(cards.includes(source))ops.push(...plan(recipes[source],{source,mine:true,facts}).operations);
+  }
+  return {ops,sequence,chain};
+}
+
+// Score the entire selection first. Anchor can rescue only the physical last
+// die. Remove it only if the full hand failed, retaining all other indices.
+function keep({rest,icons=[],row=[],actor,cards,locked,context,resolve}){
+  const dice=rest.slice(), last=row[row.length-1];
+  const anchor=['p','o'].includes(actor)&&cards.includes('anchor')&&last?.val===6&&dice.includes(last);
+  if(anchor&&dice[dice.length-1]!==last){dice.splice(dice.indexOf(last),1);dice.push(last);}
+  const values=dice.map(d=>d.val);
+  if(row.length){
+    const first=row[0];
+    context={...context,_bookendsEligible:first!==last&&dice.includes(first)&&dice.includes(last)&&first.val===last.val};
+  }
+  function score(ds,ctx){
+    return resolve(ds.map(d=>d.val),cards,locked,{...ctx},ds.map(d=>d.mat),ds.map(d=>d.ench||null));
+  }
+  let result=score(dice,context);
+  if(anchor&&!result.valid){
+    result=score(dice.slice(0,-1),{...context,_bookendsEligible:false});
+    if(result.valid){
+      const h=result.hand,index=dice.length-1;
+      h.faces.push(6);h.resolvedFaces.push(6);h.usedIndices.push(index);
+      h.counts[6]=(h.counts[6]||0)+1;
+      let run=1;while(h.counts[6-run])run++;
+      h.runLen=Math.max(run,h.runLen);
+      result.used.push(true);
+      result.singleAwards=[...(result.singleAwards||[]),{index,points:600}];
+    }else result=score(dice,context);
+  }
+  result.dice=dice;
+  result.anchor=!!(anchor&&result.valid);
+  const pts=result.valid?result.total+(anchor?600:0):-1;
+  const legal=Number.isFinite(pts)&&(pts>0||(pts===0&&icons.length>0));
+  return {result,values,anchor,pts,legal};
+}
+// At most 63 subsets for the standard six dice. Try singles first, stop
+// at the first legal keep for bust checks. AI may request all candidates.
+function* selections(free){
+  for(let mask=1;mask<2**free.length;mask++)
+    yield free.filter((_,i)=>mask&(1<<i));
+}
+return Object.freeze({recipes,plan,keep,extras,relics,selections});
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;
