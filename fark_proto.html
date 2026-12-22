@@ -11020,13 +11020,21 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/ink.js?v=1"></script>
 <script src="assets/fark/hearth.js?v=1"></script>
 <script src="assets/fark/cues.js?v=1"></script>
+<script src="assets/fark/marks.js?v=1"></script>
+<script>
+// A failed artwork request must never interrupt a keep, reroll or payment.
+if(typeof FarkMarks==='undefined'){
+  const skipMark=()=>false;
+  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,snuffed:skipMark};
+}
+</script>
 <script>
 const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelector(
   '#matchMenuPanel.on,#bank-summary-ov.show,#quit-ov.show,#gbSettings,#peekScrim.on,#bossPeekPanel.on')});
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=5"></script>
+<script src="assets/fark/table.js?v=6"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/table.css?v=4">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
@@ -15301,7 +15309,8 @@ CFX.slow_cook={
     var rc=(ev.rollNum!=null)?ev.rollNum:(G.turnRollCount||0);
     if(rc>=3){ev.me.state.acc=(ev.me.state.acc||0)+ev.P;
       try{famRenderRow();}catch(e){}/* P825: the simmer chip tracks live */
-      if(ev.owner==='p')_famPop('+'+ev.P+' SLOW COOK','slow_cook');}},
+    FarkMarks.card(ev.owner,'slow_cook');
+    if(ev.owner==='p')_famPop('+'+ev.P+' SLOW COOK','slow_cook');}},
 
   turnStart:function(ev){if(ev.mine)ev.me.state.acc=0;},
   bust:function(ev){if(ev.mine)ev.me.state.acc=0;}
@@ -15378,7 +15387,7 @@ CFX.steady_hand={
            scoring dice that were already gone. A bust means "no legal keep on
            the table" - the table as it is now. */
         _afterRowSettle('#playerDiceRow',140,function(){
-        try{famLog('STEADY HAND — '+d.val);}catch(e){}
+          FarkMarks.play('steady',d.el,{duration:760});
         var _sfree=(G.pool||[]).filter(function(x){return !x.committed&&!x._shattered;});
         var fv=_sfree.map(function(x){return x.val;}),fm=_sfree.map(function(x){return x.mat;});
         if(!anyScoring(fv,effectiveCards(),fm,_sfree)&&!_anchorRescues(effectiveCards())){_resolveDeadRoll(_sfree);return;}
@@ -15542,7 +15551,8 @@ function _familyBustBurn(ev,flag,present){
    so two Retorts never bounce forever. Only the bust hook owns bust payment. */
 function _retortPay(ev,reason){
   _familyScore(ev,'loss',ev.P,reason,false,function(outcome){
-  if(ev.owner==='p'){famLog('RETORT — THEY LOSE '+outcome.actual);
+    if(outcome.actual)FarkMarks.card(ev.owner,'retort');
+    if(ev.owner==='p'){famLog('RETORT — THEY LOSE '+outcome.actual);
     cardFx('steal',{myCard:'retort'},{to:{score:'o'},color:'#c4404f'});}
   else{setStatusMsg('THEIR RETORT — YOU LOSE '+outcome.actual,'red');
     cardFx('steal',{oppCard:'retort'},{to:{score:'p'},color:'#c4404f'});}
@@ -16014,17 +16024,8 @@ function _famDragInit(el,i){
     if(!live)return;/* a tap - famCardTap's onclick still has it */
     if(!armed)return;/* released short of the line, or blocked - nothing
       fires and nothing apologises: the reason was already on screen */
-    /* P658: THE GAME'S OWN FIRE, not new effects. All four of these were
-       written for the legacy row's activation in P617/P619 and none of them
-       knows or cares which row the card came from. The plume goes BEFORE the
-       effect for the same reason it does there: a card that rebuilds the row
-       as part of its own effect still gets its beat off the element the
-       player was holding. */
-    try{SFX.cardFire();}catch(err){try{SFX.nav();}catch(e2){}}
-    try{_haptic([12,30,12]);}catch(err){}
-    try{spawnCardBurst(el);}catch(err){}
-    el.classList.add('card-fired');
-      _cueAnimation(el,650,()=>el.classList.remove('card-fired'));
+    // Only a committed use gets the card's effect. Targeting can still be cancelled.
+    try{_haptic(12);}catch(err){}
     try{famUse(idx);}catch(err){}
   }
   el.addEventListener('mousedown',start);
@@ -18029,7 +18030,7 @@ var JADE_MAGIC=(function(){
     var sources=(dice||[]).slice(0,6).map(function(d){return point(d.el);}).filter(Boolean);if(!sources.length)return false;
     var seed=(++serial*2654435761)>>>0;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     var reduced=!!(S&&S.settings&&S.settings.reducedMotion)||!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
-    sources.forEach(function(s){s.motes=[];if(!reduced)for(var i=0;i<30;i++)s.motes.push({angle:rand()*Math.PI*2,radius:.35+rand()*1.4,lift:35+rand()*65,delay:rand()*.2,size:1.8+rand()*2.8,sway:(rand()-.5)*65,warm:rand()<.3,star:i%7===0});});
+    sources.forEach(function(s){s.motes=[];if(!reduced)for(var i=0;i<9;i++)s.motes.push({angle:rand()*Math.PI*2,radius:.35+rand()*1.4,lift:35+rand()*65,delay:rand()*.2,size:1.8+rand()*2.8,sway:(rand()-.5)*65,warm:rand()<.3,star:i%7===0});});
     ensure();return submit({match:G,actor:ev.actor,card:bloom?'bloom':'cultivate',sources:sources,duration:reduced?550:1450,reduced:reduced});
 
   }
@@ -18079,10 +18080,16 @@ function famCommitBonus(selD,pts,actor,resolved,preview){
   for(const {op,die} of FarkRules.relics(_cRow,selD,_dieEffect)){
     pts+=op.amount;
     _cev._bsEffects.push(op);
-    if(!preview)try{_famPop('+'+op.amount+' '+_bsName(op.source).toUpperCase(),die.el);}catch(e){console.warn('Relic cue',e);}
+    if(!preview)try{
+      _famPop('+'+op.amount,die.el);
+      FarkMarks.play(FarkMarks.materials[op.source],die.el);
+    }catch(e){console.warn('Relic cue',e);}
   }
   if(!preview)_bsFamilyMemory(_cAct,selD,_bsBase,pts,_cev,((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0)-_bsGrowthBefore);
-  if(!preview)try{JADE_MAGIC.play(_cev,((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0)-_bsGrowthBefore);}catch(e){}
+  if(!preview){
+    FarkMarks.commit(_cev);
+    try{JADE_MAGIC.play(_cev,((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0)-_bsGrowthBefore);}catch(e){}
+  }
   return pts;
 }
 /* == THE `commit` HOOK ================================================
@@ -18305,12 +18312,12 @@ function _famLaneRecords(){
 }
 function _famRefloatGhosts(){
   try{
-    var byLane={};(G&&G.pool||[]).forEach(function(d){if(d.el&&!d.committed)byLane[d.lane]=d;});
+    var byLane={};(G&&G.pool||[]).forEach(function(d){if(d.el)byLane[d.lane]=d;});
     _famLaneGhosts().forEach(function(g){
       if(!g.isConnected)return;
       var d=byLane[+g.dataset.lane];
-      if(!d){if(g.parentNode)g.remove();return;}
-      var r=d.el.getBoundingClientRect();if(!(r.width>0))return;
+      if(!d||(d.committed&&g.classList.contains('peek-float'))){g.remove();return;}
+      var r=_effectBounds(d.el);if(!r)return;
       g.style.left=(r.left+r.width/2)+'px';g.style.top=(g.classList.contains('peek-float')?r.top-8:r.top+r.height/2)+'px';
     });
   }catch(e){}
@@ -18368,7 +18375,7 @@ function famApplyRollForces(preflight){
     if(G._oSleight&&G.phase!=='opp'&&(G.turnRollCount||0)===0){
       G._oSleight=false;
       free.forEach(function(d){d.val=_rollD(d);});
-      famLog('SLEIGHT — YOUR ROLL COMES BACK DIFFERENT');
+      if(owner.roll)owner.roll.sleight=true;
     }
   }
   if(G._famPeekVals&&G._famPeekVals.length){
@@ -18398,7 +18405,7 @@ function famApplyRollForces(preflight){
     /* P827: the pull lands ON the pulled die - spawnPop has always taken
        an anchor (P-note at its head); _famPop just never passed one. */
     try{spawnPop('HONEYTRAP \u2192 '+G._famHoneyVal,d0.el);}catch(e){_famPop('HONEYTRAP \u2192 '+G._famHoneyVal);}
-    try{_fxSpray(d0.el,'#e8b040',12,{speed:70,g:60,size:6,spread:2.2});}catch(e){}
+    FarkMarks.play('honeycomb',d0.el);
   }
   _clearRollForces();/* P556 - spent by this roll either way */
   /* P827: VANGUARD AIMS - as the roll settles, the paying end spots wear
@@ -18413,12 +18420,7 @@ function famApplyRollForces(preflight){
       if(_vt2>=2&&G.pool.length>1)_spots.push(G.pool[G.pool.length-1]);
       _spots.forEach(function(sd){
         if(!sd||!sd.el)return;
-          var r=_effectBounds(sd.el);if(!r)return;
-        var g=document.createElement('div');
-        g.className='vang-float';g.textContent='\u25C6 PAYS';
-        g.style.left=(r.left+r.width/2)+'px';g.style.top=(r.top+r.height/2)+'px';
-        document.body.appendChild(g);
-          _cueAnimation(g,2600,()=>g.remove());
+        FarkMarks.play('pennant',sd.el,{duration:1400,follow:()=>sd.el});
       });
     }
   }catch(e){}
@@ -18477,7 +18479,7 @@ CFX.fools_gold_f={
     _familyBustBurn(ev,'burn',function(outcome){
       if(outcome.actual<=0)return;
       famLog("FOOL'S GOLD BURNS "+outcome.actual+' MORE FROM YOUR BANK');
-      cardFx('hit',{row:'score'},{color:'#e8c874'});
+      FarkMarks.play('debt',document.getElementById('pScore'));
       _famPop('-'+outcome.actual+" FOOL'S GOLD",'fools_gold_f');
       try{updHUD();}catch(e){}
     });}
@@ -18583,7 +18585,7 @@ CFX.powder_keg={
       /* P824: the spec's one demand - every die VISIBLY detonates, the
          signal that kept dice are back in play. Same shards sacrifice's
          shatter proved visible over the 3D dice. */
-      if(d.el)try{spawnShards(d.el,'#7a2f1a');}catch(e){}
+      if(d.el)FarkMarks.play('blast',d.el,{duration:690,delay:36*G.pool.indexOf(d)});
       if(d.el){d.el.classList.remove('committed','selected','die-frozen');}
     });
     /* P518: a MAX, not an assignment. This was G.numDice=G.pool.length, and
@@ -18657,7 +18659,7 @@ CFX.sacrifice={
     if(!free.length||!(G.matchDice&&G.matchDice.length>1))return false;
     var d=free[free.length-1];
     d._shattered=true;
-    if(d.el){try{spawnShards(d.el,'#3a3a52');}catch(e){}
+    if(d.el){FarkMarks.play('sacrifice',d.el);
       try{if(window.D3X&&D3X.shatter)D3X.shatter(d.el);}catch(e){}
       d.el.classList.add('die-shatter');
       const el=d.el;_cues.play({duration:360,cleanup:()=>el.remove()});}
@@ -18784,7 +18786,7 @@ CFX.stargazer={
       window._pkGhosts=[];
       free.forEach(function(d,i){
         if(!d.el)return;
-        var r=d.el.getBoundingClientRect();if(!(r.width>0))return;
+        const r=_effectBounds(d.el);if(!r)return;
         var g=document.createElement('div');
         g.className='peek-float';
         g.setAttribute('role','img');
@@ -18954,9 +18956,11 @@ CFX.honeytrap={
         window._htMarks=[];
         (G.pool||[]).forEach(function(d){
           if(d.val!==pairVal||!(d.sel||d.committed)||!d.el)return;
-          var r=d.el.getBoundingClientRect();if(!(r.width>0))return;
+          var r=_effectBounds(d.el);if(!r)return;
+          FarkMarks.play('honeycomb',d.el);
           var g=document.createElement('div');
-          g.className='honey-float';g.textContent='\uD83C\uDF6F';
+          g.className='honey-float';
+          g.innerHTML='<svg viewBox="0 0 30 23" width="26" height="20" aria-label="Honeytrap"><path fill="#ef9927" stroke="#753506" stroke-width="2" d="M2 12l6-4 6 4v7l-6 3-6-3zM14 12l6-4 6 4v7l-6 3-6-3zM8 2l6-2 6 2v6l-6 4-6-4z"/><path stroke="#fff0ab" stroke-width="2" d="M5 14l3-2m9 2 3-2M11 5l3-1"/></svg>';
           g.dataset.lane=String(d.lane);/* P844: refloat key */
           g.style.left=(r.left+r.width/2)+'px';g.style.top=(r.top+r.height/2)+'px';
           document.body.appendChild(g);window._htMarks.push(g);
@@ -18979,19 +18983,20 @@ CFX.ill_omen={
     var _armed=_meP?G._famIllOmen:G._oIllOmen;
     if(!_armed)return;
     var _ioT=_armed.tier||1,_ioP=famDef('ill_omen').p[_ioT-1]||[0,0];
+    FarkMarks.card(ev.owner,'ill_omen');
     if(ev.pts<=0){
       var take=Math.min(_ioP[0],Math.max(0,_meP?G.oPts:G.pPts));
       if(_meP){G.oPts-=take;G.pPts+=take;
         G._featOmenTrue=true;/* OMENS TRUE */
         famLog('THE OMEN LANDS — YOU TAKE '+take);
-        cardFx('steal',{myCard:'ill_omen'},{to:{score:'p'}});
+        if(take)JADE_MAGIC.steal('p');
         if(take)try{famFire('cardHit',{actor:'o',src:'ill_omen'});}catch(e){}/* P814 */}
       else{G.pPts-=take;G.oPts+=take;
         famLog('THEIR OMEN LANDS — THEY TAKE '+take);
         if(take)try{famFire('cardHit',{actor:'p',src:'ill_omen'});}catch(e){}}
     }else{
       if(_meP){G.oPts+=_ioP[1];famLog('THE OMEN MISSES — THEY GAIN '+_ioP[1]);
-        cardFx('hit',{myCard:'ill_omen'});}
+        FarkMarks.play('coin',document.getElementById('oScore'));}
       else{G.pPts+=_ioP[1];famLog('THEIR OMEN MISSES — YOU GAIN '+_ioP[1]);}
     }
     if(_meP)G._famIllOmen=null;else G._oIllOmen=null;
@@ -19022,14 +19027,11 @@ CFX.tamper={
     live.sort(function(a,b){return b.tier-a.tier;});
     var tgt=live[0];tgt.broken=true;tgt.charges=0;
     famLog('TAMPERED — THEIR '+famDef(tgt.id).name.toUpperCase()+' IS BROKEN FOR THE NIGHT');
-    if(inst.tier===3){var st=Math.min(300,G.oPts);G.oPts-=st;G.pPts+=st;_famPop('+300 LIFTED','tamper');try{updHUD();}catch(e){}}
+    if(inst.tier===3){var st=Math.min(300,G.oPts);G.oPts-=st;G.pPts+=st;if(st)_famPop('+'+st+' LIFTED','tamper');try{updHUD();}catch(e){}}
     try{famRenderRow();}catch(e){}
-    /* P666: the card Denis named - it shakes as it breaks, then stays grey.
-       AFTER famRenderRow, not before: the row rebuilds its innerHTML, so a
-       class put on the old element is thrown away with it. The rebuilt card
-       already carries `broken` from inst.broken, so the grey is there when
-       the shake starts and stays after it ends. */
-    cardFx('hit',{oppCard:tgt.id});
+    // The broken card is already grey in the rebuilt row. Tear it in place.
+    const broken=_liveCard('o',tgt.id,G.oF.indexOf(tgt));
+    FarkMarks.play('tear',broken,{card:true,actor:'o'});
     return true;
   }
 };
@@ -19100,7 +19102,7 @@ CFX.preserve={
       });
       if(!_kd)return false;
       G._ovDie={val:_kd.val,mat:_kd.mat||'bone',ench:_kd.ench||null,lane:_kd.lane};
-      if(_kd.el)_amberRide(_kd.el,{spray:true});
+      if(_kd.el){_amberRide(_kd.el,{spray:false});FarkMarks.play('honey',_kd.el);}
       setStatusMsg((G.rung&&G.rung.name||'RIVAL')+' TRAPS A DIE IN AMBER FOR NEXT TURN','red');
       return true;
     }
@@ -19174,7 +19176,7 @@ CFX.preserve={
       var _kr2=document.getElementById('keptRow');
       var _cands=(!_hit&&_kr2)?[].slice.call(_kr2.querySelectorAll('.die')):[];
       _cands.forEach(function(el){if(!_hit&&el._trueVal===found)_hit=el;});
-      if(_hit)_amberRide(_hit,{spray:true});/* P763: the one rider */
+      if(_hit){_amberRide(_hit,{spray:false});FarkMarks.play('honey',_hit);}
       SFX.bank&&SFX.bank();
     }catch(e){}
     famLog('PRESERVED — A '+found+' WAITS IN AMBER FOR NEXT TURN');
@@ -24340,8 +24342,7 @@ var ENCH_ICONS={
          inherited that job - was arming in total silence. Its only other
          caller is gone. */
       try{SFX.shield&&SFX.shield();}catch(e){}
-      try{famLog('WARD — A BUST WILL ONLY TAKE HALF');}catch(e){}
-      try{setStatusMsg('WARDED — A BUST COSTS HALF','gold');}catch(e){}
+      try{setStatusMsg(G._wardBoost?'WARD — TWO THIRDS SAFE':'WARD — HALF SAFE','gold');}catch(e){}
     }},
 
   /* Marks the PLAYER's own lane. Resolves against the opponent's VERY NEXT
@@ -24638,7 +24639,7 @@ function _tradePaint(d,mat,ench){
        still undefined at this instant either way. */
     if(window.D3_MATCH===false)try{reDrawDieFace(d);}catch(e){}
     if(!old.classList.contains('committed'))nu.onclick=function(){toggleDie(d);};
-    try{spawnPixelSparks(nu,8);}catch(e){}
+    // The swap mark uses the original chip's projected position.
   }catch(e){}
 }
 /* Legacy saves patched individual dice mid-turn. New games checkpoint the
@@ -24823,20 +24824,22 @@ function _iconFire(d,side){
      not have covered them and why the brief refused to let Code guess. BREAK
      and TRADE stay off the list explicitly: nothing coherent exists for
      doubling a die-destruction or a one-time swap. */
-  /* P684: 6 of 7 icon enchants fired with ZERO visual (census). One spray
-     at the shared resolver covers them all, in the enchant's own ink. */
-  /* P735: the brand's own family speaks - tithe pays in coin, ward
-     encloses, snuff breaks - replacing the one generic spray P684 gave
-     all seven. The spray survives as the fallback for an unlisted id. */
-  try{
-    var _played=false;
-    if(d&&d.el&&window.FKFX)_played=FKFX.play('ench:'+d.ench.t,d.el);
-    if(!_played&&d&&d.el&&typeof _fxSpray==='function')
-      _fxSpray(d.el,def.ink||'#ffd98a',12,{speed:85,g:70,size:7,spread:2.4});
-  }catch(eV){}
+  // Resolve first. Refusals and an already armed Ward have no new reward.
+  // Trade replaces the chip and clears d.ench during fire. Capture both first.
+  const source=d.el,brand=d.ench.t,lane=_laneOf(d),swaps=G._tradeSwaps?.length||0,ward=G._wardArmed;
+  const origin=FarkMarks.capture(source);
   var mult=(def.doubles&&_kindredActive())?2:1;
-  try{def.fire({die:d,side:side||'p',lane:_laneOf(d),mult:mult});}
-  catch(e){try{console.error('icon '+d.ench.t,e);}catch(e2){}}
+  let applied=false;
+  try{
+    def.fire({die:d,side:side||'p',lane,mult});
+    applied=brand==='trade'?(G._tradeSwaps?.length||0)>swaps:
+      brand==='ward'?!ward&&G._wardArmed:true;
+  }catch(e){console.error('Icon',brand,e);}
+  if(applied&&window.FKFX?.on){
+    FarkMarks.play(FarkMarks.brands[brand],source,{origin});
+    const sound={snare:'set',snuff:'scratch',fog:'shimmer',trade:'set',break:'thud',tithe:'coin'};
+    if(sound[brand]&&!_quietMotion())FKFX.snd(sound[brand],1);
+  }
   /* ZERO HOUR: keeping any icon face ends the acting side's turn. Reads
      _ruleActive, not G._tell - the direct read is exactly why the rule
      worked as a badge and was dead through a sleeve and a sealed seat. */
@@ -25856,6 +25859,7 @@ function _breakDie(d){
   /* off the table for the rest of the MATCH, not the run: the die is back,
      fully restored, at the start of the next one. The flag is vestigial -
      see _removeDieAt. */
+  const fracture=FarkMarks.capture(d.el);
   _removeDieAt(lane,{permanent:true});
   try{if(d.el){
     /* the class alone animates a box nobody can see - see D3X.shatter */
@@ -25863,7 +25867,7 @@ function _breakDie(d){
     /* P684: the flagship enchant destroyed a die with NO burst at all -
        counted in the census: obsidian shatter had one, Sacrifice had one,
        Break had nothing. The die's own material colour. */
-    try{spawnShards(d.el,_dieSparkCol(d.el));}catch(e3){}
+    FarkMarks.play('glass',d.el,{material:d.mat,origin:fracture});
     d.el.classList.add('die-shatter');var _w=d.el.parentElement;
     const removed=_w||d.el;
     _cues.play({duration:420,cleanup:()=>removed.remove()});}}catch(e){}
@@ -26196,7 +26200,7 @@ function famQuicksilver(){
   if(d.el)_dieReroll(d.el,D3X.BEAT_INK.quicksilver);
   _setDieVal(d,_rollD(d));d.sel=false;/* P846: the R1 gap no card list could cover */
   /* P684: the free reroll was invisible - the face just changed */
-  try{if(d.el&&typeof _fxSpray==='function')_fxSpray(d.el,'#eef4fb',10,{speed:75,g:50,size:6,spread:2.6});}catch(eQ){}
+  FarkMarks.play('mercury',d.el,{follow:()=>d.el,duration:1050});
   famLog('QUICKSILVER — IT ROLLS ALONE, FREE');
   if(d.el)d.el.classList.remove('selected');
   _afterRowSettle('#playerDiceRow',140,function(){
@@ -33210,7 +33214,13 @@ function _tableValid(){
 function _familyCue(actor,id,slot){
   _cues.later(0,()=>{
     const el=_liveCard(actor,id,slot);
-    if(el&&window.FKFX)FKFX.play(id,el);
+    if(id==='double_or_nothing'||!el||!window.FKFX||!FKFX.on)return;
+    if(!FarkMarks.card(actor,id,slot))FKFX.play(id,el);
+    else if(!_quietMotion()){
+      const sound={powder_keg:'thud',sacrifice:'crack',steady_hand:'set',transmute:'shimmer',
+        encore:'bell',stargazer:'bell',tamper:'scratch',fools_gold_f:'coin',ill_omen:'drum'};
+      FKFX.snd(sound[id]||'set',1);
+    }
   },_tableValid());
 }
 function triggerCard(cardId,msg,isPlayer,persist){
@@ -33774,8 +33784,8 @@ function spawnShards(el,color){
    for the rest of the match; it should land like it. */
 /* P684: same glass-and-ember palette, the game's shapes - dark diamonds with
    ember stars in them instead of 32 flat squares. */
-function spawnObsidianBurst(el){
-  try{if(JADE_MAGIC.burst(el,'#ee914f','obsidian'))return;}catch(e){}
+function spawnObsidianBurst(el,material){
+  if(FarkMarks.play('glass',el,{duration:1180,material}))return;
   if(!el)return;
   var r=el.getBoundingClientRect();if(!(r.width>0))return;
   var cx=r.left+r.width/2, cy=r.top+r.height/2;
@@ -33823,7 +33833,18 @@ function spawnPop(txt,anchorEl){
   d.style.top=Math.max(44,Math.min(innerHeight-55,y))+'px';
   document.body.appendChild(d);
   var pw=d.getBoundingClientRect().width;
-  d.style.left=Math.max(box.left+pw/2+8,Math.min(box.right-pw/2-8,x))+'px';
+  const center=Math.max(box.left+pw/2+8,Math.min(box.right-pw/2-8,x));
+  d.style.left=center+'px';
+  // Keep simultaneous payouts legible, including two relics on adjacent lanes.
+  const occupied=[...document.querySelectorAll('.spop')].filter(el=>el!==d)
+    .map(el=>({x:parseFloat(el.style.left),y:parseFloat(el.style.top),w:el.offsetWidth,h:el.offsetHeight}));
+  let top=parseFloat(d.style.top);
+  for(let i=0;i<occupied.length;i++){
+    const hit=occupied.find(o=>Math.abs(o.x-center)<(pw+o.w)/2+5&&Math.abs(o.y-top)<Math.max(o.h,d.offsetHeight)+3);
+    if(!hit)break;
+    top=hit.y-d.offsetHeight-5;
+  }
+  d.style.top=Math.max(44,top)+'px';
   _cueAnimation(d,1250,()=>d.remove());
 }
 /* RETIRED (playtest): the big "+N" used to fly from the dice row up to the
@@ -35182,6 +35203,10 @@ function _afterRollImpl(){
   var _owner=_activeTurn(G);
   if(!_owner||_owner.actor!=='p'||!_turnCurrent(_owner,false))return;
   /* Sleight and Stargazer were resolved before the initial flight. */
+  if(_owner.roll?.sleight){
+    FarkMarks.card('o','sleight');
+    famLog('SLEIGHT — YOUR ROLL COMES BACK DIFFERENT');
+  }
   if(typeof famApplyRollForces==='function'&&G&&G.phase!=='opp')famApplyRollForces();
   /* P813: THIS roll's ordinal - the rival seam's semantics (it fires
      after its counter advances; this one fires before it, and passed
@@ -35269,7 +35294,7 @@ function _afterRollImpl(){
              out and left its shards hanging in the air. The class stays for
              the flat fallback. */
           try{if(window.D3X&&D3X.shatter)D3X.shatter(d.el);}catch(e){}
-          try{spawnObsidianBurst(d.el);}catch(e){}
+          try{spawnObsidianBurst(d.el,d.mat);}catch(e){}
           try{SFX.coinExplode&&SFX.coinExplode();}catch(e){}
           d.el.classList.add('die-shatter');
           var _shEl=d.el;
@@ -36267,7 +36292,8 @@ function doBust(){
          return k.mat==='whispers_fang'||
            (k.dice||[]).some(function(dd){return dd&&dd.mat==='whispers_fang';});})||
        (G.pool||[]).some(function(d){return d.committed&&d.mat==='whispers_fang';})){
-      G.pPts=Math.max(0,(G.pPts||0)-200);
+    if(G.pPts>0)FarkMarks.play('fang',document.getElementById('pScore'));
+    G.pPts=Math.max(0,(G.pPts||0)-200);
       try{famLog('THE FANG BITES - 200 MORE GONE');updHUD();}catch(e){}
     }
   }
@@ -36486,7 +36512,9 @@ function doBust(){
     var recklessPenalty=Math.floor(G.pPts*recklessPctTotal);
     if(recklessPenalty>0&&G.pPts>0){
       G.pPts=Math.max(0,G.pPts-recklessPenalty);
-      spawnPop('−'+recklessPenalty+' BRASS');
+      const brass=G.pool.find(d=>d.mat==='brass'&&d.el?.isConnected)?.el;
+      FarkMarks.play('debt',brass||document.getElementById('pScore'));
+      spawnPop('−'+recklessPenalty+' BRASS',brass);
     }
   }
   G.safeTurnStreak=0;_turnScoreClear();
@@ -36629,10 +36657,16 @@ function _settleBank(actor,base,rolls){
       if(x.source==='double_or_nothing')continue;
       if(x.source==='bounty_board'){_updateBountyHUD();_showHandicapFlash('+'+x.amount+' BOUNTY!','','#c0a050');continue;}
       const sign=x.amount>0?'+':'';
-      if(['pickpocket','reprisal'].includes(x.source))JADE_MAGIC.steal(actor);
+      if(!flips.length&&x.amount)FarkMarks.card(x.side||actor,x.source);
+      if(x.source==='ambrose_weight'&&credited&&x.amount>0&&!flips.length)
+        FarkMarks.play('scales',document.getElementById(p?'pScore':'oScore'));
+      if(x.source==='starstone'&&credited&&x.amount>0&&!flips.length)
+        FarkMarks.play('sky',document.getElementById(p?'pScore':'oScore'));
+      if(['pickpocket','reprisal'].includes(x.source)&&!flips.length)JADE_MAGIC.steal(actor);
       if(famDef(x.source)||getCard(x.source)||getNpcCard(x.source))triggerCard(x.source,sign+x.amount,(x.side||actor)==='p');
     }
     for(const c of r.cues){
+      if(!flips.length)FarkMarks.card(c.side||actor,c.id);
       triggerCard(c.id,c.label,(c.side||actor)==='p');
     }
 
@@ -37077,12 +37111,7 @@ function endPTurn(){
   if(G._fExtraTurn&&G.pPts<G.target&&G.oPts<G.target){
     G._fExtraTurn=false;_saveTurnBoundary('player');
     setStatusMsg('FALLING STAR — YOU GO AGAIN','gold');
-    /* P826: the ruled 'loud, unmissable' beat - a starburst over the
-       table alongside the turn flash (the FX canvas sits above all). */
-    try{var _fsAnchor=document.getElementById('hud')||document.body;
-      _fxSpray(_fsAnchor,'#ffd870',30,{speed:230,g:70,size:9,spread:Math.PI*2});
-      _fxSpray(_fsAnchor,'#fff2c0',14,{speed:120,g:40,size:6,spread:Math.PI*2});}catch(e){}
-    _famPop('\u2605 FALLING STAR','falling_star');
+    if(!FarkMarks.card('p','falling_star'))FarkMarks.play('meteor',document.getElementById('pScore'));
     flashYourTurn();_turnLater(_pScope,()=>{setTurnMode(false);startPTurn();},900,true);
     return;
   }
@@ -37350,7 +37379,7 @@ function _presentOpening(actor,edits){
     const ink=source==='gamblers_thumb'?'green':source==='gamblers_ghost'?'blue':'red';
     if(die.el){
       _dieBeat(die.el,'rim',D3X.BEAT_INK[ink],700);
-      if(player)spawnPixelSparks(die.el,4);
+      FarkMarks.play(({gamblers_thumb:'polish',gamblers_ghost:'mist',hot_streak:'fuse'})[source],die.el);
     }
     cues.add(source);
   }
@@ -37572,7 +37601,10 @@ function runOppTurn(){
     function finishSnare(hits=[]){
       if(!snares.length)return;
       for(const m of hits){
-        _lmHit(m.lane);famLog('THE SNARE BITES — '+(m.x2?'HALVED TWICE':'HALVED'));
+        _lmHit(m.lane);
+        const caught=G.oppDice.find(d=>d.lane===m.lane);
+        FarkMarks.play('rope',caught?.el);
+        famLog('THE SNARE BITES — '+(m.x2?'HALVED TWICE':'HALVED'));
       }
       _lmSpend('_snare');snares.length=0;
     }
@@ -37660,7 +37692,7 @@ function runOppTurn(){
       if(_htFresh.length){
         var _htD=_htFresh[0];_htD.val=G._oHoneyVal;
 
-        setStatusMsg(G.rung.name+': HONEYTRAP → '+G._oHoneyVal,'red');
+        var honeyValue=_htD.val;
       }
       G._oHoneyVal=null;
     }
@@ -37675,7 +37707,7 @@ function runOppTurn(){
     if(G._famSleight&&oppRollNum===1){
       G._famSleight=false;
       G.oppDice.filter(function(d){return !d.kept;}).forEach(function(d){d.val=rollFace(d.mat);});
-      setStatusMsg('SLEIGHT — THEIR ROLL COMES BACK DIFFERENT','gold');
+      ticket.sleight=true;
     }
     G.oppDice.filter(function(d){return !d.kept;}).forEach(_famStampRollFace);
     /* was setTimeout(..., _oppDelay(1100)) - a fixed guess at the throw's
@@ -37684,6 +37716,15 @@ function runOppTurn(){
     _afterOppSettle(_turnCallback(_oppScope,()=>{
       if(!_turns.claimRoll(ticket))return;
       _presentOpening('o',opening);
+      if(_htD&&_htD.val===honeyValue){
+        FarkMarks.play('honeycomb',_htD.el);
+        setStatusMsg(G.rung.name+': HONEYTRAP → '+honeyValue,'red');
+      }
+      if(ticket.sleight){
+        FarkMarks.card('p','sleight');
+        setStatusMsg('SLEIGHT — THEIR ROLL COMES BACK DIFFERENT','gold');
+      }
+      if(oppRollNum===1&&_snuffLanes.length)for(const lane of _snuffLanes)FarkMarks.snuffed(lane);
       G.oppDice.forEach(d=>{if(d.el){
         settleDie(d.el);
         if(G._lanternActive)d.el.classList.add('die-blind');
@@ -37713,7 +37754,7 @@ function runOppTurn(){
           G.oppDice.splice(_obI,1);
           if(_obD.el){
             try{if(window.D3X&&D3X.shatter)D3X.shatter(_obD.el);}catch(e){}
-            try{spawnObsidianBurst(_obD.el);}catch(e){}
+            try{spawnObsidianBurst(_obD.el,_obD.mat);}catch(e){}
             try{_obD.el.classList.add('die-shatter');}catch(e){}
             const wrap=_obD.el.closest('.die-wrap')||_obD.el;
             _cues.play({duration:420,cleanup:()=>wrap.remove()});
@@ -37755,17 +37796,7 @@ function runOppTurn(){
                 for(var _fk=0;_fk<D3X.dice.length;_fk++)if(D3X.dice[_fk].chip===_fgChip){_fgD=D3X.dice[_fk];break;}
                 if(_fgD){_fgD._fogDim=true;try{D3X._settleDim(_fgD);}catch(e2){}}
               }
-              if(_fgChip){
-              const _fgR=_effectBounds(_fgChip);
-              if(_fgR){
-                  var _fgTag=document.createElement('div');
-                  _fgTag.className='fog-float';_fgTag.textContent='\u2601';
-                  _fgTag.style.left=(_fgR.left+_fgR.width/2)+'px';
-                  _fgTag.style.top=(_fgR.top+_fgR.height/2)+'px';
-                  document.body.appendChild(_fgTag);
-                _cueAnimation(_fgTag,3200,()=>_fgTag.remove());
-                }
-              }
+              FarkMarks.play('mist',_fgChip,{duration:1250});
             }catch(e){}
           });
         }
@@ -46564,6 +46595,7 @@ function _commitVagabondDrag(){
      once after the glide settles. */
   try{_famRefloatGhosts();}catch(e){}
   setTimeout(function(){try{_famRefloatGhosts();}catch(e){}},350);
+  FarkMarks.play('stride',st.die,{follow:()=>st.die,duration:640});
   try{_haptic(20);}catch(e){}
   try{SFX.commit&&SFX.commit();}catch(e){}
   setStatusMsg('REARRANGED','active');

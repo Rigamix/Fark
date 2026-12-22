@@ -136,9 +136,10 @@ const FarkTable=(()=>{
       const [u,v]=center(b),box=root.getBoundingClientRect();
       const s=still?1:Math.min(1,t/530),f=1-(1-s)**2;
       const px=(x-r.left)/r.width*(1-f)+(u-box.left)/box.width*f;
-      const py=(y-r.top)/r.height*(1-f)+(v+b.height/2+18-box.top)/box.height*f;
+      const dest=(v+b.height/2-box.top)/box.height*root.clientHeight+Math.max(26,node.offsetHeight);
+      const py=(y-r.top)/r.height*(1-f)+dest/root.clientHeight*f;
       node.style.left=Math.max(32,Math.min(root.clientWidth-32,px*root.clientWidth))+'px';
-      node.style.top=(py*root.clientHeight-32*Math.sin(s*Math.PI))+'px';
+      node.style.top=(py*root.clientHeight-16*Math.sin(s*Math.PI))+'px';
       node.style.opacity=Math.min(1,(1140-t)/200);
     });
   }
