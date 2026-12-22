@@ -81,7 +81,11 @@ _consecutiveBusts _oGritUses _arrearsPot _loBankCount _bdBanks _cbInterest _ciMu
 _coinJarBanks _estateBanks _ledgerStack _wardBanks _oBakersCount _oCoinJarBanks
 _oCorvusInterest _oFortuneCount _estateOppBanks _oLedgerTotal _oSafeBankStreak
 _oSafeTurnStreak _oWardCount _hotHandChain _playerGrogsBumpArmed _playerQuickHandsArmed _playerRerollKeptArmed
-_snakeOilActive _snakeOilUses _fenceActive`.split(/\s+/);
+_snakeOilActive _snakeOilUses _fenceActive
+_gritUses _isUsed _thickSkinUsed _bankCount _beggarsBowlUsed _turncoatArmed _oBeggarsUsed
+_oAbTypes _abTypes _oCompoundMult _playerWritArmed _silverTongueUsed _badRepUsed _bbHits
+_bountyBustLastTurn _hotStreakReady _oHotStreakReady _oLoBankCount _oBbHits _oTurncoatArmed _oMartyrUsed _oIsUsed _oThickSkinUsed
+_oStakesRisingNext _oGrudgeStack _grudgeStack _rsBankStreak _rsOppStreak _rsMultiplier _rsOppMultiplier`.split(/\s+/);
 function copy(from,to){
   for(const k of fields)if(Object.prototype.hasOwnProperty.call(from,k)&&from[k]!==undefined)
     to[k]=JSON.parse(JSON.stringify(from[k]));

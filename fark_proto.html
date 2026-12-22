@@ -11012,7 +11012,9 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 
 <script src="assets/fark/score.js?v=1"></script>
 <script src="assets/fark/rules.js?v=1"></script>
-<script src="assets/fark/turns.js?v=1"></script>
+<script src="assets/fark/bank.js?v=1"></script>
+<script src="assets/fark/rescues.js?v=1"></script>
+<script src="assets/fark/turns.js?v=2"></script>
 <script src="assets/fark/ink.js?v=1"></script>
 <script src="assets/fark/table.js?v=4"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
@@ -13276,15 +13278,7 @@ function _checkBounty(id,G,info){
     default:return false;
   }
 }
-function _bankHasTriple(G){
-  if(!G.kept||!G.kept.length)return false;
-  var vc={};G.kept.forEach(function(k){k.vals.forEach(function(v){vc[v]=(vc[v]||0)+1;});});
-  return Object.values(vc).some(function(c){return c>=3;});
-}
-function _bankDiceUsed(G){
-  if(!G.kept)return 0;
-  var n=0;G.kept.forEach(function(k){n+=k.vals.length;});return n;
-}
+
 function _showHandicapFlash(text,icon,color){
   var existing=document.querySelector('.handicap-flash');
   if(existing)existing.remove();
@@ -13798,7 +13792,7 @@ function _maybeFireCutpurse(){
          bust with the save never offered. */
       /* P858: ONE BEAT, not a 200ms lead-in plus the full 600 - the
          same double-beat P857 removed from the deadRoll route. */
-      if(fv.length===0||!_tryBustSave(fv))_delayedDoBust(fv,400);
+      _resolveDeadRoll(fv,400);
     }
   },650);
   setStatusMsg('PICKPOCKET — DIE PALMED!','red');
@@ -15146,9 +15140,8 @@ function famFire(hook,ev){
      the caller apply `base*mul + delta`, and the answer keeps not caring. _mul starts at 1 so every existing hook
      is unaffected: nothing calls mul() yet. */
   ev=ev||{};ev._delta=0;ev._mul=1;
-  if(hook==='bank')ev._bankFlips=[];
-  if(hook==='commit')ev._recipeOps=[];if(hook==='commit'||hook==='bankBonus')ev._bsEffects=[];
-  ev.add=function(n){ev._delta+=n;if(hook==='commit'||hook==='bankBonus')ev._bsEffects.push({source:ev.me&&ev.me.id,op:'add',amount:n});};
+  if(hook==='commit'){ev._recipeOps=[];ev._bsEffects=[];}
+  ev.add=function(n){ev._delta+=n;if(hook==='commit')ev._bsEffects.push({source:ev.me&&ev.me.id,op:'add',amount:n});};
   ev.mul=function(n){ev._mul*=n;if(hook==='commit')ev._bsEffects.push({source:ev.me&&ev.me.id,op:'multiply',amount:n});};
   /* CLAIM IS A DECISION, NOT A QUANTITY. deadRoll has two outcomes - the turn
      continues or it ends - and encoding that as a number would mean choosing a
@@ -15309,12 +15302,7 @@ CFX.slow_cook={
     if(rc>=3){ev.me.state.acc=(ev.me.state.acc||0)+ev.P;
       try{famRenderRow();}catch(e){}/* P825: the simmer chip tracks live */
       if(ev.owner==='p')_famPop('+'+ev.P+' SLOW COOK','slow_cook');}},
-  bankBonus:function(ev){if(!ev.mine)return;
-    var a=ev.me.state.acc||0;
-    if(a>0){ev.add(a);
-      if(ev.owner==='p')famLog('SLOW COOK +'+a);
-      else setStatusMsg('THEIR POT SIMMERS — +'+a+' SLOW COOK','red');}
-    ev.me.state.acc=0;},
+
   turnStart:function(ev){if(ev.mine)ev.me.state.acc=0;},
   bust:function(ev){if(ev.mine)ev.me.state.acc=0;}
 };
@@ -15363,7 +15351,7 @@ CFX.steady_hand={
       if(!d.el)return;
       d.el.classList.add('break-target');/* affordance only - no outline */
       d.el.onclick=function(){
-        if(!G?._steadyArmed||!_playerCanAct('die')||!G.pool.includes(d)||!G.pF.includes(inst)||inst.broken)return;
+        if(!G?._steadyArmed||!_playerCanAct('die')||!G.pool.includes(d)||d.committed||d._frozen||d._shattered||!G.pF.includes(inst)||inst.broken||_cardBlocked('p'))return;
         G._steadyArmed=false;
         free.forEach(function(q){if(q.el){q.el.classList.remove('break-target');q.el.onclick=function(){toggleDie(q);};}});
         /* disarm first, THEN bill: a card with nothing left must hand the dice
@@ -15392,7 +15380,7 @@ CFX.steady_hand={
         try{famLog('STEADY HAND — '+d.val);}catch(e){}
         var _sfree=(G.pool||[]).filter(function(x){return !x.committed&&!x._shattered;});
         var fv=_sfree.map(function(x){return x.val;}),fm=_sfree.map(function(x){return x.mat;});
-        if(!anyScoring(fv,effectiveCards(),fm,_sfree)){if(!_tryBustSave(_sfree))_delayedDoBust(_sfree);return;}
+        if(!anyScoring(fv,effectiveCards(),fm,_sfree)&&!_anchorRescues(effectiveCards())){_resolveDeadRoll(_sfree);return;}
         G.phase='choosing';
         try{refreshSelUI();}catch(e){}try{famRenderRow();}catch(e){}
         });
@@ -15564,49 +15552,7 @@ CFX.retort={
   bust:function(ev){if(!ev.mine)return;_retortPay(ev,'bust');},
   cardHit:function(ev){if(!ev.mine)return;_retortPay(ev,'cardHit');}
 };
-CFX.reprisal={
-  bank:function(ev){if(!ev.mine)return;
-    var me=ev.owner==='p';
-    /* The bank is already credited; eligibility uses the pre-bank gap. */
-    var trailing=me?G.oPts-(G.pPts-ev.amt)>=1000:G.pPts-(G.oPts-ev.amt)>=1000;
-    if(!trailing)return;
-    _familyScore(ev,'transfer',Math.round(ev.amt*ev.P),'bank.trailing',true,function(outcome){
-    if(outcome.actual>0){
-      try{JADE_MAGIC.steal(ev.owner);}catch(e){}
-      if(me)famLog('REPRISAL TAKES '+outcome.actual+' FROM THEM');
-      else setStatusMsg('THEIR REPRISAL — '+outcome.actual+' TAKEN FROM YOU','red');
-    }
-    });
-    try{updHUD();}catch(e){}
-  }
-};
-CFX.pickpocket={
-  bank:function(ev){if(!ev.mine)return;
-    _familyScore(ev,'transfer',ev.P,'bank',true,function(outcome){
-    if(outcome.actual>0){
-      try{JADE_MAGIC.steal(ev.owner);}catch(e){}
-      if(ev.owner==='p'){famLog('PICKPOCKET LIFTS '+outcome.actual);}
-      else setStatusMsg('THEIR FINGERS — '+outcome.actual+' LIFTED FROM YOU','red');
-    }
-    });
-    try{updHUD();}catch(e){}
-  }
-};
-/* P766 (Q4): SYMMETRIC - a big enough bank buys another turn, either
-   seat. RETUNE FLAG: the rival's half is parity, shipped loud - Denis:
-   measure the difficulty once live, do not assume it either way. */
-CFX.falling_star={
-  bank:function(ev){if(!ev.mine||ev.amt<ev.P)return;
-    if(ev.owner==='p'){
-      if(!G._fExtraTurn){G._fExtraTurn=true;
-        G._featStarChain=(G._featStarChain||0)+1;/* WISH GRANTED */
-        famLog('FALLING STAR — ANOTHER TURN COMES');
-        cardFx('gain',{myCard:'falling_star'});/* P826: the wish is granted ON the card */}
-    }else{
-      if(!G._oExtraTurn){G._oExtraTurn=true;
-        setStatusMsg('FALLING STAR — THEY WILL GO AGAIN','red');}
-    }}
-};
+/* Reprisal, Pickpocket and Falling Star settle together in FarkBank. */
 CFX.encore={
   /* NOT WHILE ITS OWN REROLL IS RESOLVING. use() schedules the scoring check
      500ms out and used to leave the phase at 'choosing' the whole time, so
@@ -15664,7 +15610,7 @@ CFX.encore={
       G._encorePending=false;
       var fv=free.map(function(d){return d.val;}),fm=free.map(function(d){return d.mat;});
       var cards=effectiveCards();
-      if(!anyScoring(fv,cards,fm,free)){if(_tryBustSave(free))return;_delayedDoBust(free);return;}
+      if(!anyScoring(fv,cards,fm,free)&&!_anchorRescues(cards)){_resolveDeadRoll(free);return;}
       free.forEach(function(d){if(d.el)d.el.onclick=function(){toggleDie(d);};});
       G.phase='choosing';refreshSelUI();
     });
@@ -15717,15 +15663,7 @@ CFX.double_or_nothing={
     else famLog('DOUBLE OR NOTHING ARMED — NEXT BANK FLIPS');
     if(actor!=='o')try{_refreshBankLabel();}catch(e){}
     return true;},
-  bank:function(ev){
-    if(!ev.mine||!ev.me.state.armed||ev.credited===false||!(ev.amt>0))return;
-    ev.me.state.armed=false;
-    var won=_matchRandom('effects')<0.5,key=ev.owner==='p'?'pPts':'oPts',before=G[key];
-    if(won)G[key]+=ev.amt;else G[key]=Math.max(0,G[key]-Math.round(ev.amt*ev.P));
-    var outcome={owner:ev.owner,won:won,base:ev.amt,delta:G[key]-before,total:ev.amt+G[key]-before,tier:ev.me.tier||1};
-    (ev._bankFlips||(ev._bankFlips=[])).push(outcome);
-    try{_showBankFlip(outcome);}catch(e){}
-  }
+
 };
 /* Presentation owns a deadline, never the score or another random draw. */
 function _bankFlipDelay(ms){return Math.max(ms,Math.ceil(((G&&G._bankFlipUntil)||0)-performance.now()));}
@@ -15927,7 +15865,7 @@ function _famWhyNot(inst){
 }
 function _famCanPlay(i){
   if(!_turns.canAct('card')||!G.pF?.[i]||G.pF[i].broken||_vgDragState)return false;
-  if(_diceRowInMotion('#playerDiceRow'))return false;
+  if(_diceRowInMotion('#playerDiceRow')||_cardBlocked('p'))return false;
   /* P743: a spent card cannot even start a drag - it is out of uses and
      the hand says so */
   if(G.pF[i].charges<=0)return false;
@@ -16413,7 +16351,7 @@ function famUse(i,actor){
      just the actor being different". 'p' is the default so every
      existing caller is unchanged. */
   actor=actor||'p';
-  if(!_turns.accepts(actor))return;
+  if(!_turns.accepts(actor)||_cardBlocked(actor))return;
   if(actor==='p'&&!_famCanPlay(i))return;
   var list=(actor==='o')?(G&&G.oF):(G&&G.pF);
   if(!list?.[i]||list[i].broken)return;
@@ -17700,6 +17638,7 @@ function _planKeep(split,actor='p',cards=effectiveCards(),locked=G.kept.reduce((
 function _commitKeep(plan,cards){
   if(!plan.legal)throw Error('Illegal keep');
   if(!plan.pts)return 0;
+  if(G.turnRollCount===1)G._firstRollCommitted=(G._firstRollCommitted||0)+plan.values.length;
   _pCrowsCommit(plan.result.context);
   if(plan.anchor){triggerCard('anchor','ANCHOR +600',true);spawnPop('+600 ANCHOR');}
   return _applyCommitBonuses(plan.result.dice,plan.pts,cards,plan.result,false);
@@ -18352,7 +18291,7 @@ function _famRefloatGhosts(){
    _clearRollForces at the roll tail. */
 function _setDieVal(d,v,rollOptions){
   if(!d)return;
-  d.val=v;
+  delete d._keg;d.val=v;
   try{reDrawDieFace(d,rollOptions);}catch(e){}
   try{famTableChanged();}catch(e){}
 }
@@ -18462,7 +18401,7 @@ function famFoolsGold(free){
   /* P901: it says everything rerolls and nothing showed it. */
   free.forEach(function(d){
     if(d.el)_dieReroll(d.el,D3X.BEAT_INK.reroll);
-    d.val=_rollD(d);try{reDrawDieFace(d);}catch(e){}});
+    _setDieVal(d,_rollD(d));d.sel=false;d.el?.classList.remove('selected');});
   var fv=free.map(function(d){return d.val;}),fm=free.map(function(d){return d.mat;});
   if(anyScoring(fv,effectiveCards(),fm,free)){
     _steadyDisarm();G.phase='rolling';setBtns(false,false);
@@ -18581,7 +18520,7 @@ function _transPick(f){
   if(!_turnCurrent(scope,false))return;
   f=parseInt(f,10);
   if(!d||!inst||!(f>=1&&f<=6)||inst.charges<=0)return;
-  if(!_turns.accepts('p')||G.phase!=='choosing'||!G.pool.includes(d)||d.committed||d._frozen||inst.broken||!G.pF.includes(inst)||_diceRowInMotion('#playerDiceRow'))return;
+  if(!_playerCanAct('die')||!G.pool.includes(d)||d.committed||d._frozen||inst.broken||!G.pF.includes(inst)||_cardBlocked('p'))return;
   const from=d.val,source=FarkTable.source('transmute');
   inst.charges--;
   _setDieVal(d,f);d.sel=false;
@@ -18595,14 +18534,15 @@ CFX.powder_keg={
   canUse:function(){return G&&G.phase==='choosing';},
   use:function(inst){
     /* everything rerolls, kept ones included — the turn resets */
-    G.kept=[];
+    G.kept=[];G.turnPts=G._turnBonusPot||0;G._firstRollCommitted=0;
+    refreshKeptTray();updHUD();
     G.pool.forEach(function(d){
       d.committed=false;d._frozen=false;d.sel=false;
       /* P828 puts the keg's explosion opposite encore's starstone, so the keg
          takes the plain reroll gold - and it rerolls the KEPT dice too, which
          is the one thing the card has to say. */
       if(d.el)_dieReroll(d.el,D3X.BEAT_INK.reroll);
-      _setDieVal(d,_rollD(d));
+      _setDieVal(d,_rollD(d));if(inst.tier>=3)d._keg=true;
       /* P824: the spec's one demand - every die VISIBLY detonates, the
          signal that kept dice are back in play. Same shards sacrifice's
          shatter proved visible over the 3D dice. */
@@ -18629,7 +18569,7 @@ CFX.powder_keg={
       var fv=free2.map(function(d){return d.val;}),fm=free2.map(function(d){return d.mat;});
       var cc={};fv.forEach(function(v){cc[v]=(cc[v]||0)+1;});
       if(Object.keys(cc).some(function(v){return cc[v]>=3;}))G._famKegTriple=true;
-      if(!anyScoring(fv,effectiveCards(),fm,free2)){if(_tryBustSave(free2))return;_delayedDoBust(free2);return;}
+      if(!anyScoring(fv,effectiveCards(),fm,free2)&&!_anchorRescues(effectiveCards())){_resolveDeadRoll(free2);return;}
       free2.forEach(function(d){if(d.el)d.el.onclick=function(){toggleDie(d);};});/* P535 */
       G.phase='choosing';try{refreshSelUI();}catch(e){}
     });
@@ -19003,15 +18943,15 @@ CFX.ill_omen={
     if(!_armed)return;
     var _ioT=_armed.tier||1,_ioP=famDef('ill_omen').p[_ioT-1]||[0,0];
     if(ev.pts<=0){
-      var take=Math.min(_ioP[0],_meP?G.oPts:G.pPts);
-      if(_meP){G.oPts-=take;G.pPts+=_ioP[0];
+      var take=Math.min(_ioP[0],Math.max(0,_meP?G.oPts:G.pPts));
+      if(_meP){G.oPts-=take;G.pPts+=take;
         G._featOmenTrue=true;/* OMENS TRUE */
-        famLog('THE OMEN LANDS — YOU TAKE '+_ioP[0]);
+        famLog('THE OMEN LANDS — YOU TAKE '+take);
         cardFx('steal',{myCard:'ill_omen'},{to:{score:'p'}});
-        try{famFire('cardHit',{actor:'o',src:'ill_omen'});}catch(e){}/* P814 */}
-      else{G.pPts-=take;G.oPts+=_ioP[0];
-        famLog('THEIR OMEN LANDS — THEY TAKE '+_ioP[0]);
-        try{famFire('cardHit',{actor:'p',src:'ill_omen'});}catch(e){}/* P814 */}
+        if(take)try{famFire('cardHit',{actor:'o',src:'ill_omen'});}catch(e){}/* P814 */}
+      else{G.pPts-=take;G.oPts+=take;
+        famLog('THEIR OMEN LANDS — THEY TAKE '+take);
+        if(take)try{famFire('cardHit',{actor:'p',src:'ill_omen'});}catch(e){}}
     }else{
       if(_meP){G.oPts+=_ioP[1];famLog('THE OMEN MISSES — THEY GAIN '+_ioP[1]);
         cardFx('hit',{myCard:'ill_omen'});}
@@ -24913,7 +24853,7 @@ function _zeroHourClose(){
     G._rollLocked=false;
     /* the same total handleBank computes, for the same reason */
     var _tp=(G.kept||[]).reduce(function(a,k){return a+(k.pts||0);},0)+(G._turnBonusPot||0);
-    if(_tp>0){try{handleBank();}catch(e){}return;}
+    if(_tp>0){_forcedCashOut();return;}
     try{clearRow('playerDiceRow');}catch(e){}
     G.pool=[];
     try{setBtns(false,false);}catch(e){}
@@ -25962,7 +25902,7 @@ function _breakDie(d){
      target for a turn that is over. The turn reset clears the queue, which
      is what has always happened to a brand that did not fire. */
   if(!_bankNow&&_drainBreakQueue())return;
-  if(_bankNow){var _bkG=G;_playerLater(function(){try{
+  if(_bankNow){G._rollLocked=true;setBtns(false,false);var _bkG=G;_playerLater(function(){try{
     /* A CASH-OUT OF NOTHING IS STILL AN END. handleBank refuses a total of 0
        and returns without ending anything, so breaking a Silver die before
        this turn had banked a point left the turn running with BOTH buttons
@@ -25978,9 +25918,9 @@ function _breakDie(d){
        _zeroHourClose already reasons about, for the same reason, and they
        take the same ghost-timer guard: G is reassigned on a new match, so a
        260ms timer can otherwise land inside one. */
-    if(!G||G!==_bkG||G._endMatchFired)return;
+    if(!G||G!==_bkG||G._endMatchFired)return;G._rollLocked=false;
     var _tp=(G.kept||[]).reduce(function(a,k){return a+(k.pts||0);},0)+(G._turnBonusPot||0);
-    if(_tp>0){handleBank();return;}
+      if(_tp>0){_forcedCashOut();return;}
     try{clearRow('playerDiceRow');}catch(e){}
     G.pool=[];
     try{setBtns(false,false);}catch(e){}
@@ -26271,7 +26211,7 @@ function famQuicksilver(){
   _afterRowSettle('#playerDiceRow',140,function(){
     const free=G.pool.filter(x=>!x.committed&&!x._shattered);
     if(!anyScoring(null,effectiveCards(),null,free)){
-      if(!_tryBustSave(free))_delayedDoBust(free);
+      _resolveDeadRoll(free);
       return;
     }
     G.phase='choosing';refreshSelUI();famRenderRow();
@@ -32380,7 +32320,7 @@ function newG(rung,pCards,oCards,pStake,oStake){
     martyrUsed:false,flintlockFired:false,safeTurnStreak:0,turnRollCount:0,oppTurnCount:0,
     /* Strategic-path tracking (opener cards): counts dice committed on
        roll 1 of each turn for player/NPC, reset in startPTurn/runOppTurn. */
-    _firstRollCommitted:0,_oFirstRollKept:0,_oTurnDiceCommitted:0,
+    _firstRollCommitted:0,_oFirstRollKept:0,
     /* WARDED (gold): one-charge shield against opp disruptions. */
     _wardCharges:pCards.includes('warded')?1:0,
     matchDice:[..._playerDice],
@@ -32774,99 +32714,42 @@ function drawTierBtn(id){
 function drawAllTierBtns(){
   ['tierStandard','tierHandicap','tierBossBtn'].forEach(function(id){drawTierBtn(id);});
 }
-/* What BANK would actually pay, right now. Two things made the old
-   expression - turnPts + _selPts() - promise wins it could not deliver:
-
-   1. It counted the live selection TWICE. refreshSelUI folds the preview
-      points into G.turnPts and only then calls setBtns, so turnPts already
-      includes them; adding _selPts() on top lit BANK TO WIN a whole
-      selection early.
-   2. It ignored the tells that rewrite the bank at the last moment. THE
-      RECKONING zeroes a bank that falls under the rival's last one, so the
-      button could promise a win on a bank of nothing. Steeped goes the
-      other way and was being under-promised.
-
-   The match brief is explicit that BANK must display the exact amount it
-   would bank, rule adjustments included - so the caption reads from this
-   too, not just the win test. */
-/* Read-only bank quote. The large own-card stack is shared with settlement;
-   opponent arithmetic uses BANK_FX/BANK_TAKE. Never run live bank hooks here. */
-function _copyBankPreviewState(s){
-  var q=Object.assign({},s),n=s.npcCardState||{};
-  q.npcCardState=Object.assign({},n,{usedOnce:Object.assign({},n.usedOnce),playerOnce:Object.assign({},n.playerOnce)});
-  q.activeCardState=Object.assign({},s.activeCardState);q._abTypes=Object.assign({},s._abTypes);
-  q.kept=(s.kept||[]).map(function(k){return Object.assign({},k,{vals:(k.vals||[]).slice()});});
-  q.pool=(s.pool||[]).map(function(d){return Object.assign({},d,{committed:d.committed||d.sel});});
-  return q;
+const _bankAPI=()=>({
+  card:getCard,npc:getNpcCard,cap:_useCap,rule:_ruleActive,bounty:_checkBounty,
+  floor:_tellById('last_call')?.minBank||500,regular:S.run?.cards||[],dog:S.run?._hotdNext,
+  power:c=>famDef(c.id)?.p?.[(c.tier||1)-1]||0,
+  name:id=>({rising_stakes:'Rising Stakes',bounty_board:'Bounty',steeped:'Steeped',
+    tin_trio:'Tin Trio',slow_hand:'Slow Hand',mixed_metals:'Mixed Metals',silver_set:'Silver Tongue',
+    hair_of_the_dog:'Hair of the Dog',ambrose_weight:'Ambrose’s Weight',starstone:'Starstone'})[id]||
+    getNpcCard(id)?.name||_bsName(id)
+});
+function _bankPatterns(result,dice){
+  const groups=FarkTable.groups(result,dice);
+  if(!result?.singleAwards)return {groups};
+  return {groups,singles:result.singleAwards.filter(a=>a.points>0).map(a=>dice[a.index]?.val).filter(Boolean)};
+}
+function _bankInput(actor,base,rolls,pending){
+  const p=actor==='p',keeps=p?G.kept.slice():G._bsOppCommits||[];
+  let first=p?G._firstRollCommitted:G._oFirstRollKept;
+  if(pending?.rest.length){
+    const values=pending.rest.map(d=>d.val),plan=_planKeep(pending);
+    if(plan.legal&&plan.pts){
+      keeps.push({vals:values,ss:_starstonePay(pending.rest),..._bankPatterns(plan.result,plan.result.dice)});
+      if(rolls===1)first=(first||0)+values.length;
+    }
+  }
+  return {actor,base,rolls,keeps,first,free:p?G.pool.filter(d=>!d.committed&&!d.sel).length:0};
 }
 function _bankQuote(){
-  var out={amount:0,net:0,heldAmount:0,bankTotal:0,exact:true,min:0,max:0,held:false,refused:false,blocked:false,wouldWin:false,parts:[],note:''};
-  if(!G)return out;
-  var q=_copyBankPreviewState(G),parts=out.parts,base=q.turnPts||0,sel=(G.pool||[]).filter(function(d){return d.sel&&!d.committed;}),split=_splitIcons(sel);
-  function part(name,n){if(n)parts.push({name:name,amount:n});}
-  var locked=q.kept.reduce(function(n,k){return n+(k.pts||0);},0),newPts=base-locked-(q._turnBonusPot||0);
-  if(newPts>0&&split.rest.length)q.kept.push({pts:newPts,vals:split.rest.map(function(d){return d.val;}),ss:_starstonePay(split.rest),dice:split.rest});
-  if(base<=0)return out;
-  part('Dice & their magic',base);
-  var mg=typeof _mendGate==='function'?_mendGate():{blocked:false};
-  if(mg.blocked){out.blocked=true;out.note='Roll again before banking';return out;}
-  // Tithe and Ward change the purse and bust insurance only.
-  if(split.icons.some(d=>!['ward','tithe'].includes(d.ench.t))||q._breakThenBank){out.exact=false;out.min=out.max=null;out.note='After the cast';return out;}
-  if(q._handicap==='bounty_board'||q._handicap==='rising_stakes'){out.exact=false;out.min=out.max=null;out.note='House rule settles on bank';return out;}
-  var own=_ownBankStack(q,base,'',true),total=own.total;q=own.state;part('Card bonuses',total-base);
-  var preTake=total,startP=G.pPts||0,startO=G.oPts||0,aborted=false;
-  function cardP(c){var d=famDef(c.id);return d&&d.p?d.p[(c.tier||1)-1]||0:0;}
-  function hit(state,side){(side==='p'?(G.pF||[]):(G.oF||[])).forEach(function(c){if(c&&!c.broken&&c.id==='retort'){var target=side==='p'?'oPts':'pPts';state[target]=Math.max(0,state[target]-cardP(c));}});}
-  (q.oCards||[]).forEach(function(cid){
-    if(aborted)return;var c=getNpcCard(cid);if(!c||!c.effect)return;var e=c.effect,before=total;
-    if(e.type==='on_player_bank'&&e.mechanic==='steal_pct'){var take=BANK_TAKE.steal_pct(total,e);total-=take;q.oPts+=take;hit(q,'p');}
-    if(e.type==='on_player_bank'&&e.mechanic==='halve_first_bank'&&!q.npcCardState.firstBankDone){total=BANK_FX.halve_first_bank(total,e);hit(q,'p');}
-    if(e.type==='on_player_bank'&&e.mechanic==='halve_big_bank'&&(q.npcCardState.usedOnce[cid]||0)<_useCap(cid)&&total>=(e.threshold||500)){q.npcCardState.usedOnce[cid]=(q.npcCardState.usedOnce[cid]||0)+1;total-=Math.floor(total/2);hit(q,'p');}
-    if(e.type==='once'&&e.mechanic==='steal_low_bank'&&(q.npcCardState.usedOnce[cid]||0)<_useCap(cid)&&total<e.threshold){q.oPts+=total;hit(q,'p');total=0;aborted=true;out.note='Taken by '+c.name;}
-    if(e.type==='once'&&e.mechanic==='challenge'&&q.npcCardState.challengeActive){q.npcCardState.challengeActive=false;if(total<q.npcCardState.challengeThreshold){var penalty=Math.min(q.npcCardState.challengePenalty,(q.pPts||0)+total),fromBank=Math.min(total,penalty);total-=fromBank;q.pPts=Math.max(0,q.pPts-(penalty-fromBank));hit(q,'p');}}
-    part(c.name,total-before);
-  });
-  if(!aborted){
-    (q.oCards||[]).forEach(function(cid){var c=getNpcCard(cid);if(c&&c.effect.mechanic==='periodic_drain'&&q.npcCardState.playerTurnCount>0&&q.npcCardState.playerTurnCount%c.effect.interval===0) {q.pPts=SCORE_DRAIN.periodic_drain(q.pPts,c.effect);hit(q,'p');}});
-    if(q.oCards.includes('cowards_bell')){var cut=Math.ceil(total*.1);total-=cut;part('Coward’s Bell',-cut);if(cut>0)hit(q,'p');}
-    if(q.pCards.includes('the_underdog')&&q.oPts-q.pPts>=1000){total+=200;part('The Underdog',200);}
-    if(q.pCards.includes('turncoat')&&q._turncoatArmed){total+=250;part('Turncoat',250);}
-    var stars=q.kept.reduce(function(n,k){return n+(k.ss||0);},0);total+=stars;part('Starstone',stars);
-    if(q._tell){
-      if(_ruleActive('steeped','p')&&q._tellState&&q._tellState.bonus>0){total+=q._tellState.bonus;part('Steeped',q._tellState.bonus);}
-      if(_ruleActive('reckoning','p')&&q._tellState&&q._tellState.lastNpcBank>0&&total<q._tellState.lastNpcBank){part('The Reckoning',-total);total=0;out.refused=true;out.note='Below their last bank';}
-      var lc=_tellById('last_call'),floor=lc&&lc.minBank||500;
-      if(_ruleActive('last_call','p')&&preTake>0&&preTake<floor){part('Last Call',-total);total=0;out.refused=true;out.note='Last Call needs '+floor.toLocaleString();}
-    }
-    out.held=!!q._tabArmedVsPlayer;
-    if(out.held){out.heldAmount=total;out.note='Held until your next turn';}
-    else{
-      (q.pF||[]).forEach(function(c){if(c&&!c.broken&&c.id==='slow_cook'&&c.state&&c.state.acc>0){total+=c.state.acc;part('Slow Cook',c.state.acc);}});
-      if((q.matchDice||[]).includes('ambrose_weight')&&(q._prevBankAmt||0)>0&&total>q._prevBankAmt){total+=500;part('Ambrose’s Weight',500);}
-      if(!(q._famBankCount||0)&&S&&S.run&&S.run._hotdNext){part('Hair of the Dog',total);total*=2;}
-      q.pPts+=total;
-    }
-  }
-  part('From your saved points',q.pPts-startP-(out.held||aborted?0:total));
-  out.bankTotal=total;
-  var branches=[{pPts:q.pPts,oPts:q.oPts,parts:[]}];
-  if(!aborted&&!out.held){
-    (q.pF||[]).forEach(function(c){
-      if(!c||c.broken)return;var P=cardP(c),next=[];
-      branches.forEach(function(b){
-        if(c.id==='double_or_nothing'&&c.state&&c.state.armed&&total>0&&!out.refused){next.push({pPts:b.pPts+total,oPts:b.oPts,parts:b.parts.slice()},{pPts:Math.max(0,b.pPts-Math.round(total*P)),oPts:b.oPts,parts:b.parts.slice()});out.exact=false;out.note='Double or Nothing';return;}
-        var n=0;if(c.id==='pickpocket')n=P;
-        if(c.id==='reprisal'&&b.oPts-(b.pPts-total)>=1000)n=Math.round(total*P);
-        n=Math.min(b.oPts,Math.max(0,n));if(n){b.pPts+=n;b.oPts-=n;b.parts.push({name:_bsName(c.id),amount:n});var was=b.pPts;hit(b,'o');if(b.pPts!==was)b.parts.push({name:'Their Retort',amount:b.pPts-was});}
-        next.push(b);
-      });branches=next;
-    });
-  }
-  out.min=Math.min.apply(null,branches.map(function(b){return b.pPts-startP;}));out.max=Math.max.apply(null,branches.map(function(b){return b.pPts-startP;}));
-  out.net=out.exact?out.min:null;out.amount=out.held?out.heldAmount:out.min;
-  if(out.exact&&branches[0])branches[0].parts.forEach(function(p){part(p.name,p.amount);});
-  out.wouldWin=!out.held&&!out.blocked&&startP+out.min-(G._sacPot||0)>=G.target;
-  return out;
+  const empty={amount:0,net:0,heldAmount:0,bankTotal:0,exact:true,min:0,max:0,held:false,refused:false,blocked:false,wouldWin:false,parts:[],note:''};
+  if(!G||!(G.turnPts>0))return empty;
+  if(_mendGate().blocked)return {...empty,blocked:true,note:'Roll again before banking'};
+  const split=_splitIcons(G.pool.filter(d=>d.sel&&!d.committed));
+  if(split.icons.some(d=>!['ward','tithe'].includes(d.ench.t))||G._breakThenBank)
+    return {...empty,exact:false,min:null,max:null,note:'After the cast'};
+  const q=FarkBank.quote(G,_bankInput('p',G.turnPts,G.turnRollCount,split),_bankAPI());
+  if(!q.refused)q.parts.unshift({name:'Dice & their magic',amount:G.turnPts});
+  return q;
 }
 function _bankQuoteAmount(q){
   function num(n){return (n<0?'−':'+')+Math.abs(n).toLocaleString();}
@@ -32886,263 +32769,7 @@ function showBankPreview(){
 
 /* Same own-card arithmetic for quote and payout. Dry mode only changes a
    private snapshot; live mode retains counter spending and existing presentation. */
-function _ownBankStack(state,total,bonusMsg,preview){
-  var G=preview?_copyBankPreviewState(state):state;
-  function _noticeCard(){if(!preview)triggerCard.apply(null,arguments);}
-  function _noticePop(){if(!preview)spawnPop.apply(null,arguments);}
-  function _noticeClear(){if(!preview)clearCardLabel.apply(null,arguments);}
-  const totalCommitted=G.kept.reduce((a,k)=>a+k.vals.length,0);
-  if(G.pCards.includes('half_measure')&&totalCommitted===3){total+=400;bonusMsg+=' +400 HALF MEASURE';_noticeCard('half_measure','+400',true);}
-  var _effectiveRollCount=G.turnRollCount;
-  /* The Hearth: bank within first 2 rolls of a turn → +200 (repeats every turn).
-     Was first-roll only at +100, which felt identical to Beggar's Bowl's
-     one-time match starter. Wider window + bigger bonus + different framing
-     (per-turn quick-bank reward) makes them play distinctly. */
-  if(G.pCards.includes('the_hearth')&&_effectiveRollCount<=2){total+=200;bonusMsg+=' +200 HEARTH';_noticeCard('the_hearth','+200',true);}
-  if(G.pCards.includes('thrifty_gambler')&&total>=400&&total<=600){total+=150;bonusMsg+=' +150 THRIFTY';_noticeCard('thrifty_gambler','+150',true);}
-  if(G.pCards.includes('beggars_bowl')&&!G._beggarsBowlUsed){G._beggarsBowlUsed=true;total+=300;bonusMsg+=' +300 BOWL';_noticeCard('beggars_bowl','+300',true);}
-  if(G.pCards.includes('kings_ransom')&&(G.pPts+total-G.oPts)>=3000){total+=1000;bonusMsg+=' +1000 RANSOM';_noticeCard('kings_ransom','+1000',true);}
-  G.safeTurnStreak=(G.safeTurnStreak||0)+1;
-  if(G.pCards.includes('slow_burn')&&G.safeTurnStreak%3===0){total+=300;bonusMsg+=' +300 SLOW BURN';_noticeCard('slow_burn','+300',true);}
-  if(G.pCards.includes('rusty_spur')){
-    G.spurActive=Math.min(3,(typeof G.spurActive==='number'?G.spurActive:0)+1);
-    _noticeCard('rusty_spur','SPUR +1 ('+G.spurActive+'/3)',true);
-  }
-  if(G.pCards.includes('fools_gold')&&total>0&&total%500===0){total+=300;bonusMsg+=" +300 FOOL'S GOLD";_noticeCard('fools_gold','+300',true);}
-  /* The Whetstone: first 3 rolls each turn score +200 extra (matches desc). */
-  if(G.pCards.includes('the_whetstone')){var _wsRolls=Math.min(G.turnRollCount||1,3);var _wsBonus=_wsRolls*250;total+=_wsBonus;bonusMsg+=' +'+_wsBonus+' WHETSTONE';_noticeCard('the_whetstone','+'+_wsBonus,true);}
-  /* Fortune's Wheel: every 3rd bank is doubled */
-  if(G.pCards.includes('fortunes_wheel')){G._bankCount=(G._bankCount||0)+1;if(G._bankCount%3===0){total*=2;bonusMsg+=' x2 FORTUNE';_noticeCard('fortunes_wheel','x2 BANK!',true);}}
-  /* Corvus's Ledger: +75% on next bank after activation */
-  if(G.activeCardState&&G.activeCardState.ledgerActive){
-    /* +100% (doubles bank) — was +75% which felt weak vs Double Down's
-       2× current points. */
-    var ledgerBonus=total;total+=ledgerBonus;
-    bonusMsg+=' +'+ledgerBonus+' LEDGER';_noticeCard('corvus_ledger','x2 LEDGER',true);
-    G.activeCardState.ledgerActive=false;_noticeClear('corvus_ledger');
-  }
-  /* Greedy Hands: banks under 250 are doubled */
-  if(G.pCards.includes('greedy_hands')&&total<=250){total*=2;bonusMsg+=' x2 GREEDY';_noticeCard('greedy_hands','x2 BANK!',true);}
-  /* Tab at the Bar: +60 per Safe-Banker card equipped (this one counts itself) */
-  if(G.pCards.includes('tab_at_bar')){
-    var _tabBonus=_archCount('safeBanker')*60;
-    if(_tabBonus>0){total+=_tabBonus;bonusMsg+=' +'+_tabBonus+' TAB';_noticeCard('tab_at_bar','+'+_tabBonus,true);}
-  }
-  /* Last Orders: 3+ Safe-Banker → every 3rd bank doubled */
-  if(G.pCards.includes('last_orders')&&_archCount('safeBanker')>=3){
-    G._loBankCount=(G._loBankCount||0)+1;
-    if(G._loBankCount%3===0){total*=2;bonusMsg+=' ×2 LAST ORDERS';_noticeCard('last_orders','×2 BANK!',true);}
-  }
-  /* Stakes Rising: bank 500+ → arm bonus for next turn */
-  if(G.pCards.includes('stakes_rising')&&total>=500){
-    G._stakesRisingNext=true;
-    if(!preview&&typeof _updatePlayerCardVisuals==='function')_updatePlayerCardVisuals();
-  }
-  /* The Ledger: persistent stack added to every bank, grows +75 per bank */
-  if(G.pCards.includes('the_ledger')){
-    G._ledgerStack=G._ledgerStack||0;
-    if(G._ledgerStack>0){total+=G._ledgerStack;bonusMsg+=' +'+G._ledgerStack+' LEDGER';_noticeCard('the_ledger','+'+G._ledgerStack,true);}
-    G._ledgerStack+=75;
-  }
-  /* Compound Interest: bank grows multiplier by +5% per bank, capped at 50% */
-  if(G.pCards.includes('compound_interest')){
-    G._ciMult=G._ciMult||0;
-    if(G._ciMult>0){
-      var _ciBonus=Math.floor(total*G._ciMult);
-      if(_ciBonus>0){total+=_ciBonus;bonusMsg+=' +'+_ciBonus+' COMPOUND';_noticeCard('compound_interest','+'+_ciBonus+' ('+(G._ciMult*100|0)+'%)',true);}
-    }
-    G._ciMult=Math.min(0.5,G._ciMult+0.05);
-  }
-  /* The Estate: linear scaling — 1st bank +150, 2nd +250, 3rd +350…
-     (matches desc; was +50 base which contradicted the card text). */
-  if(G.pCards.includes('the_estate')){
-    G._estateBanks=(G._estateBanks||0)+1;
-    var _esBonus=50+G._estateBanks*100;
-    total+=_esBonus;bonusMsg+=' +'+_esBonus+' ESTATE';_noticeCard('the_estate','+'+_esBonus,true);
-  }
-  /* HONOR GUARD (E1): +50 per non-bone die in loadout, capped at +300. */
-  if(G.pCards.includes('honor_guard')&&G.matchDice){
-    var _hgUpgraded=G.matchDice.filter(function(m){return m!=='bone';}).length;
-    var _hgBonus=Math.min(300,_hgUpgraded*50);
-    if(_hgBonus>0){total+=_hgBonus;bonusMsg+=' +'+_hgBonus+' GUARD';_noticeCard('honor_guard','+'+_hgBonus,true);}
-  }
-  /* STANDARD BEARER (E1): +150 per UNIQUE die material in loadout. */
-  if(G.pCards.includes('standard_bearer')&&G.matchDice){
-    var _sbTypes=Object.keys(G.matchDice.reduce(function(o,m){o[m]=1;return o;},{})).length;
-    var _sbBonus=_sbTypes*150;
-    if(_sbBonus>0){total+=_sbBonus;bonusMsg+=' +'+_sbBonus+' BEARER';_noticeCard('standard_bearer','+'+_sbBonus,true);}
-  }
-  /* OPENING SHOT (opener): +75 per scoring die committed on roll 1. The
-     count is captured in handleRoll/commit when turnRollCount===1. */
-  if(G.pCards.includes('opening_shot')){
-    var _osCount=G._firstRollCommitted||0;
-    if(_osCount>0){var _osBonus=_osCount*75;total+=_osBonus;bonusMsg+=' +'+_osBonus+' OPENING';_noticeCard('opening_shot','+'+_osBonus,true);}
-  }
-  /* PROMPT HAND (opener): bank on roll 1 → x1.5. Strict — no rerolls. */
-  if(G.pCards.includes('prompt_hand')&&(G.turnRollCount||0)===1){
-    var _phBonus=Math.floor(total*0.5);total+=_phBonus;
-    bonusMsg+=' x1.5 PROMPT';_noticeCard('prompt_hand','x1.5!',true);
-  }
-  /* THE HARMONY (utility): +250 if 3+ different archetypes equipped. */
-  if(G.pCards.includes('the_harmony')){
-    var _thArchSet={};
-    G.pCards.forEach(function(cid){var c=getCard(cid);if(c&&c.arch)_thArchSet[c.arch]=1;});
-    if(Object.keys(_thArchSet).length>=3){total+=250;bonusMsg+=' +250 HARMONY';_noticeCard('the_harmony','+250',true);}
-  }
-  /* Coin Jar: every 3rd bank earns stacking bonus 200/400/600… */
-  if(G.pCards.includes('coin_jar')){
-    G._coinJarBanks=(G._coinJarBanks||0)+1;
-    if(G._coinJarBanks%3===0){
-      var _cjBonus=200*(G._coinJarBanks/3);
-      total+=_cjBonus;bonusMsg+=' +'+_cjBonus+' COIN JAR';_noticeCard('coin_jar','+'+_cjBonus,true);
-    }
-  }
-  /* ── Boss SIGNATURE passives (Phase 5) ── */
-  /* Mabel's Ward: +200 every bank, +600 on every 3rd bank */
-  if(G.pCards.includes('mabels_ward')){
-    G._wardBanks=(G._wardBanks||0)+1;
-    var _mwBonus=(G._wardBanks%3===0)?600:200;
-    total+=_mwBonus;bonusMsg+=' +'+_mwBonus+' WARD';_noticeCard('mabels_ward','+'+_mwBonus,true);
-  }
-  /* Player-owned Measure Twice: double the player's first bank once
-     per match. Mirror of the NPC path. */
-  G.npcCardState.playerOnce=G.npcCardState.playerOnce||{};
-  G.pCards.forEach(function(cid){
-    var npc=getNpcCard(cid);if(!npc)return;var eff=npc.effect;
-    if(eff&&eff.type==='on_opp_bank'&&eff.mechanic==='double_first_bank'&&(G.npcCardState.playerOnce[cid]||0)<_useCap(cid)){
-      G.npcCardState.playerOnce[cid]=(G.npcCardState.playerOnce[cid]||0)+1;
-      var _mtBefore=total;total=BANK_FX.double_first_bank(total,eff);
-      var _mtGain=total-_mtBefore;
-      bonusMsg+=' +'+_mtGain+' '+npc.name;
-      _noticeCard(cid,npc.name+' ×2!',true);
-    }
-    /* Player-owned Old Partner's Badge: +250 on every bank. Was NPC-only —
-       the boss-reward draft offered the card to the player with a playerDesc
-       promising the effect, but no player-side handler existed. */
-    if(eff&&eff.mechanic==='flat_bonus'&&(eff.amount||0)>0){
-      total=BANK_FX.flat_bonus(total,eff);
-      bonusMsg+=' +'+eff.amount+' '+npc.name;
-      _noticeCard(cid,npc.name+' +'+eff.amount,true);
-    }
-    /* Player-owned The Audit: banking while AHEAD pays +500. Same dead-card
-       gap as the badge above. */
-    /* P774 RULING: 'ahead' counts the incoming bank on both seats -
-       evaluated on the result of the banking action, matching the
-       rival's reading at _oppFxOwnB. */
-    if(eff&&eff.mechanic==='gain_when_ahead'&&(G.pPts+total)>G.oPts){
-      total=BANK_FX.gain_when_ahead(total,eff);
-      bonusMsg+=' +'+(eff.amount||500)+' '+npc.name;
-      _noticeCard(cid,npc.name+' +'+(eff.amount||500),true);
-    }
-  });
-  /* Corvus's Book: each bank adds +75 (or +150 if bank>=1000) to permanent interest */
-  if(G.pCards.includes('corvus_book')){
-    G._cbInterest=G._cbInterest||0;
-    if(G._cbInterest>0){total+=G._cbInterest;bonusMsg+=' +'+G._cbInterest+' BOOK';_noticeCard('corvus_book','+'+G._cbInterest,true);}
-    G._cbInterest+=(total>=1000?150:75);
-  }
-  /* Baker's Dozen: 13th bank of the match earns +1300 (once) */
-  if(G.pCards.includes('bakers_dozen')){
-    G._bdBanks=(G._bdBanks||0)+1;
-    if(G._bdBanks===13){total+=1300;bonusMsg+=' +1300 BAKER\'S DOZEN';_noticeCard('bakers_dozen','+1300 BAKER!',true);}
-  }
-  /* Brutus's Grit: banks of 500+ gain +15% bonus (reduced from +25% — sim
-     showed +25% kept the build at 89% even after capping bust-save to 1). */
-  if(G.pCards.includes('brutus_grit')&&total>=500){
-    var _bgBonus=Math.floor(total*0.15);
-    total+=_bgBonus;bonusMsg+=' +'+_bgBonus+' GRIT';_noticeCard('brutus_grit','+'+_bgBonus,true);
-  }
-  /* The Heir: turn 4+, each turn adds +75 to every bank (cumulative) */
-  if(G.pCards.includes('the_heir')&&G.turnNum&&G.turnNum>3){
-    var _hrBonus=(G.turnNum-3)*75;
-    total+=_hrBonus;bonusMsg+=' +'+_hrBonus+' HEIR';_noticeCard('the_heir','+'+_hrBonus,true);
-  }
-  /* Ambrose's Chalice: if 3 regular slots are same archetype, +250 every bank.
-     Sim originally had +500, which pushed pure builds to 93% win rate — too dominant. */
-  if(G.pCards.includes('ambrose_chalice')){
-    var _acRegular=[];
-    if(S&&S.run&&S.run.cards){
-      for(var _aci=0;_aci<3;_aci++){
-        var _accid=S.run.cards[_aci];
-        if(_accid){var _acc=getCard(_accid);if(_acc&&_acc.arch)_acRegular.push(_acc.arch);}
-      }
-    }
-    if(_acRegular.length===3&&_acRegular[0]===_acRegular[1]&&_acRegular[1]===_acRegular[2]){
-      total+=250;bonusMsg+=' +250 CHALICE';_noticeCard('ambrose_chalice','+250 PURE',true);
-    }
-  }
-  /* Aldric's Banner: each unique combo type ever scored adds +150 to every bank */
-  if(G.pCards.includes('aldrics_banner')){
-    G._abTypes=G._abTypes||{};
-    if(G.kept){
-      G.kept.forEach(function(k){
-        if(k.vals.length>=3){
-          var _allSame=true;for(var _avi=1;_avi<k.vals.length;_avi++)if(k.vals[_avi]!==k.vals[0]){_allSame=false;break;}
-          if(_allSame)G._abTypes.triple=true;
-          else if(k.vals.length>=5)G._abTypes.straight=true;
-        }
-      });
-    }
-    if(G._lastHotDice)G._abTypes.hotdice=true;
-    var _abN=Object.keys(G._abTypes).length;
-    if(_abN>0){
-      var _abBonus=_abN*150;
-      total+=_abBonus;bonusMsg+=' +'+_abBonus+' BANNER';_noticeCard('aldrics_banner','+'+_abBonus+' ('+_abN+' TYPES)',true);
-    }
-  }
-  /* Underdog: behind by 1000+ → +200 */
-  if(G.pCards.includes('underdog')&&(G.oPts-G.pPts)>=1000){total+=200;bonusMsg+=' +200 UNDERDOG';_noticeCard('underdog','+200',true);}
-  /* Chain Lightning: add stacking bonus from consecutive scoring rolls */
-  if(G.pCards.includes('chain_lightning')&&(G._chainCount||0)>0){var _clBonus=(G._chainCount-1)*50;if(_clBonus>0){total+=_clBonus;bonusMsg+=' +'+_clBonus+' CHAIN';_noticeCard('chain_lightning','+'+_clBonus,true);}G._chainCount=0;}
-  /* The Collector: +100 flat bonus if 3+ unique scoring types this turn */
-  if(G.pCards.includes('the_collector')){
-    var _ctTypes={};
-    G.kept.forEach(function(k){
-      if(k.vals.length>=3)_ctTypes.triple=true;
-      if(k.vals.length>=5)_ctTypes.straight=true;
-      k.vals.forEach(function(v){if(v===1&&k.vals.length<3)_ctTypes.single1=true;if(v===5&&k.vals.length<3)_ctTypes.single5=true;});
-    });
-    var _ctCount=Object.keys(_ctTypes).length;
-    if(_ctCount>=3){total+=400;bonusMsg+=' +400 COLLECTOR';_noticeCard('the_collector','+400 ('+_ctCount+' types)',true);}
-  }
-  /* Last Call: if this bank would win the match, +50% */
-  if(G.pCards.includes('closing_bell')&&(G.pPts+total)>=G.target){var _lcBonus=Math.floor(total*0.5);total+=_lcBonus;bonusMsg+=' +'+_lcBonus+' CLOSING BELL';_noticeCard('closing_bell','+'+_lcBonus,true);}
-  /* The Grudge: add accumulated grudge bonus */
-  if(G.pCards.includes('the_grudge')&&(G._grudgeStack||0)>0){var _grBonus=G._grudgeStack;total+=_grBonus;bonusMsg+=' +'+_grBonus+' GRUDGE';_noticeCard('the_grudge','+'+_grBonus,true);G._grudgeStack=0;}
-  /* Hot Streak: track safe turns and prime next roll */
-  if(G.pCards.includes('hot_streak')&&G.safeTurnStreak>=2){G._hotStreakReady=true;}
-  /* High Roller: bank 800+ → +200 */
-  if(G.pCards.includes('high_roller')&&total>=600){total+=400;bonusMsg+=' +400 HIGH ROLLER';_noticeCard('high_roller','+400',true);}
-  /* Blood Tithe: -50 per turn cost */
-  if(G.pCards.includes('blood_tithe')){var _btCost=50;if(G.pCards.includes('the_alchemist')&&G._alchemistActive)_btCost*=2;total-=_btCost;bonusMsg+=' -'+_btCost+' TITHE';_noticeCard('blood_tithe','-'+_btCost,true);}
-  /* Twin Flames: 2 different triples in this turn → +500 */
-  if(G.pCards.includes('twin_flames')){
-    var _tfTriples={};
-    G.kept.forEach(function(k){if(k.vals.length>=3){var _fc={};k.vals.forEach(function(v){_fc[v]=(_fc[v]||0)+1;});for(var _fk in _fc){if(_fc[_fk]>=3)_tfTriples[_fk]=true;}}});
-    if(Object.keys(_tfTriples).length>=2){total+=750;bonusMsg+=' +750 TWIN FLAMES';_noticeCard('twin_flames','+750',true);}
-  }
-  /* The Alchemist: 3+ tin cards → double tin effect bonuses (applied inline above) */
-  /* The Fence: opponent-disruption 25% stronger (applied in runOppTurn/finOpp) */
-  /* All In: if active, double bank; if doesn't win → -500 */
-  if(G.activeCardState&&G.activeCardState.allInActive){
-    G.activeCardState.allInActive=false;_noticeClear('all_in');
-    total*=2;bonusMsg+=' x2 ALL IN';
-    if((G.pPts+total)<G.target){total-=500;bonusMsg+=' -500 FAILED';_noticeCard('all_in','ALL IN FAILED -500',true);}
-    else{_noticeCard('all_in','ALL IN x2!',true);}
-  }
-  /* The Pyre: if burn bonus active, add it */
-  if(G.activeCardState&&G.activeCardState.pyreBonus>0){total+=G.activeCardState.pyreBonus;bonusMsg+=' +'+G.activeCardState.pyreBonus+' PYRE';G.activeCardState.pyreBonus=0;}
 
-  /* Synergy: Gambler's Kit — +100 on every bank */
-  if(G.activeSynergies&&G.activeSynergies.includes('tin_trio')){total+=100;bonusMsg+=' +100 TIN TRIO';_noticePop('+100');}
-  if(G.activeSynergies&&G.activeSynergies.includes('slow_hand')&&!G._slowHandUsedThisTurn){G._slowHandUsedThisTurn=true;total+=200;bonusMsg+=' +200 SLOW HAND';_noticePop('+200');}
-  /* Synergy: Iron Will — +150 when banking with ≤2 dice remaining */
-  if(G.activeSynergies&&G.activeSynergies.includes('mixed_metals')){var _diceLeft=G.pool.filter(function(d){return!d.committed;}).length;if(_diceLeft<=2){total+=150;bonusMsg+=' +150 MIXED METALS';_noticePop('+150');}}
-  /* ── Boss edicts removed — NPC card effects below provide all
-     patron-side disruption. ── */
-
-  return {total:total,bonusMsg:bonusMsg,state:G};
-}
 
 function _projectedBank(){return _bankQuote().amount;}
 /* P819: THE LABEL IS ITS OWN FUNCTION, fed by the button's live class
@@ -33155,7 +32782,7 @@ function _turnScoreView(){
   if(!G)return {bank:0,extra:0,paid:0};
   var owner=_activeTurn(G),mine=owner&&owner.actor==='p'&&!G._endMatchFired;
   var quote=mine?_bankQuote():null,bank=quote?quote.amount:0;
-  var paid=mine&&Number.isFinite(G._turnScoreBase)?Math.round((G.pPts||0)-G._turnScoreBase-(G._pTurnBanked||0)):0;
+  var paid=mine&&Number.isFinite(G._turnScoreBase)?Math.round((G.pPts||0)-G._turnScoreBase-(G._bankHeldNow?0:G._pTurnBanked||0)):0;
   return {bank:bank,extra:mine?bank-(G.turnPts||0):0,paid:paid,quote:quote};
 }
 function _refreshTurnEffects(){
@@ -34517,7 +34144,7 @@ function toggleDie(d){
 
 function startPTurn(){
   var _pScope=_beginTurn(G,'p');if(!_pScope)return;
-  G._turnScoreBase=G.pPts||0;G._bankFlipReceipt=null;
+  G._turnScoreBase=G.pPts||0;G._bankFlipReceipt=null;G._bankHeldNow=false;G._chainCount=0;
   const ready=G._readyTurn;delete G._readyTurn;
   G._famPreserveAtTurnStart=null;
   /* P927: STAMPED ON ENTRY so the rebuild below can tell "left over from last
@@ -34777,7 +34404,7 @@ function startPTurn(){
     /* P691 (D6a): stash the preserved SEAT for this turn's deal - the record
        itself is consumed below, and the deal walk runs later in handleRoll. */
     G._pvLane=(typeof _fp.lane==='number')?_fp.lane:null;
-    G.kept=[{vals:[_fp.val],mat:_fp.mat||'bone',pts:_fp.pts+(_fp.crack||0),
+    G.kept=[{ss:_starstonePay([_fp]),vals:[_fp.val],mat:_fp.mat||'bone',pts:_fp.pts+(_fp.crack||0),
              dice:[{val:_fp.val,mat:_fp.mat||'bone',ench:_fp.ench||null,lane:(typeof _fp.lane==='number')?_fp.lane:null}]}];
     G.turnPts=G.kept[0].pts+(G._turnBonusPot||0);
     /* ONE FEWER THAN THE LOADOUT, not a hardcoded five. A player whose loadout
@@ -35215,16 +34842,13 @@ function handleRoll(){
        call _dieEffect nor see Still Waters. _scoreDice, not selDice: selDice
        still carries the icon-face dice this keep is spending, and an icon keep
        banks zero. */
-    if(pts>0||_scoreDice.length)G.kept.push({vals:selVals,mat:selDice[0].mat,pts,cursed:_cfHit,
+    if(pts>0||_scoreDice.length)G.kept.push({opening:G.turnRollCount===1,vals:selVals,mat:selDice[0].mat,pts,cursed:_cfHit,
       ss:_starstonePay(_scoreDice),memory:_bsTakeCommit('p',_scoreDice,pts,_rollResolved),
       /* P534: the brand travels with the record. Without it nothing
          downstream can tell a branded face from a scoring one. */
       dice:selDice.map(function(dd){return{val:dd.val,mat:dd.mat,ench:dd.ench||null,lane:(typeof dd.lane==='number')?dd.lane:null};})/* P691 (D6a): the lane is part of the identity */});
     G.turnPts=G.kept.reduce((a,k)=>a+k.pts,0)+(G._turnBonusPot||0);refreshKeptTray();
-    /* OPENING SHOT (opener): track scoring dice committed on roll 1 only.
-       turnRollCount === 1 means this commit happened during the very first
-       roll of the turn (before any rerolls). */
-    if((G.turnRollCount||0)===1)G._firstRollCommitted=(G._firstRollCommitted||0)+selVals.length;
+
     /* Critical-hit flash — 1000+ point selection triggers screen-wide gold flash + brief time-dilation */
     /* Crit flash + bright chime reserved for genuinely big single
        commits. Raised 1000→1500 because the new Farkle base combos
@@ -35257,7 +34881,7 @@ function handleRoll(){
      remove. */
   if(_zeroHourClose())return;
   // Hot dice check
-  if(G.pool.filter(d=>!d.committed).length===0&&G.pool.length>0){
+  if(!_activeTurn(G)?.refilling&&G.pool.filter(d=>!d.committed).length===0&&G.pool.length>0){
     /* hot dice: a whole new set of six, so the kept line starts empty again.
        The turn total lives in G.kept and carries on across it. */
     G.pool=[];clearRow('playerDiceRow');
@@ -35391,7 +35015,7 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
        the ternary. */
     const val=useSpur?rollFaceSpur(d.mat)
       :((G._geExclude&&G._geExclude[d.lane]!==undefined)?rollFaceExclude(d.mat,G._geExclude[d.lane],d):_rollD(d));
-    d.val=val;d.sel=false;
+    delete d._keg;d.val=val;d.sel=false;
     d.el.classList.remove('sel');d.el.style.transition='none';d.el.style.transform='';d.el.style.animation='';d.el.offsetHeight;
     d.el.classList.add('rolling');d.el.onclick=null;d.el.style.cursor='';
     // Wait until 90° into first spin (0.4s period × 0.25 = 100ms) then crossfade dots.
@@ -35576,14 +35200,14 @@ function _afterRollImpl(){
   if(typeof famFire==='function'&&G&&G.phase!=='opp')famFire('roll',{actor:'p',rollNum:(G.turnRollCount||0)+1});
   G.turnRollCount++;
   /* ── TELL HOOKS (post-roll) — a sleeved rule binds the player too ── */
-  if(G._tell||G._sleeve){
+  if(G._tell||G._sleeve||G._sealRule){
     /* Steeped (Mabel): +X per roll past the first this turn. The per-die
        spawnPop badge was removed — _updateTellHUD now ticks the running
        total up directly on the badge (next to STEEPED) which is more
        readable and avoids two separate "+X" popups racing on screen. */
     if(_ruleActive('steeped','p')&&G.turnRollCount>1){
       if(!G._tellState)G._tellState={bonus:0};
-      G._tellState.bonus=(G._tellState.bonus||0)+(G._tell.perRoll||50);
+      G._tellState.bonus=(G._tellState.bonus||0)+(_tellById('steeped')?.perRoll||100);
       _updateTellHUD();
       try{SFX.coins&&SFX.coins();}catch(e){}
     }
@@ -35596,7 +35220,7 @@ function _afterRollImpl(){
        toll too - that is the pressure. */
     if(_ruleActive('first_strike','p')&&S&&S.run){
       if(!G._tellState)G._tellState={totalRollCost:0};
-      var _iaCost=(G._tell&&G._tell.perRoll)||5;
+      var _iaCost=_tellById('first_strike')?.perRoll||5;
       S.run.gold=(S.run.gold||0)-_iaCost;
       G._tellState.totalRollCost=(G._tellState.totalRollCost||0)+_iaCost;
       var _gel=document.getElementById('goldAmt');
@@ -35775,26 +35399,11 @@ function _afterRollImpl(){
       triggerCard('gamblers_thumb',_gtHits>1?'THUMB ×'+(_gtI+1)+' → 5!':'THUMB → 5!',true);
     }
   }
-  /* Hot Streak: after 2 safe banks, force one die to 1 AND another to 5.
-     Resets the safe-turn counter so the player has to build up another
-     2-streak before it fires again (was looping every turn after the
-     initial buildup). */
   if(G._hotStreakReady&&free.length>0){
     G._hotStreakReady=false;
-    G.safeTurnStreak=0;
-    /* Pick a non-1 die for the 1 conversion */
-    var _hsC1=free.filter(function(d){return d.val!==1&&!d._frozen;});
-    if(_hsC1.length>0){
-      var _hsV1=_hsC1[Math.floor(_matchRandom('effects')*_hsC1.length)];
-      _hsV1.val=1;reDrawDieFace(_hsV1);
-      if(_hsV1.el){_dieBeat(_hsV1.el,'rim',D3X.BEAT_INK.red,700);spawnPixelSparks(_hsV1.el,4);}
-    }
-    /* Then pick a non-1, non-5 die (and not the same one) for the 5 conversion */
-    var _hsC5=free.filter(function(d){return d!==(_hsC1&&_hsC1.length?_hsV1:null)&&d.val!==1&&d.val!==5;});
-    if(_hsC5.length>0){
-      var _hsV5=_hsC5[Math.floor(_matchRandom('effects')*_hsC5.length)];
-      _hsV5.val=5;reDrawDieFace(_hsV5);
-      if(_hsV5.el){_dieBeat(_hsV5.el,'rim',D3X.BEAT_INK.red,700);spawnPixelSparks(_hsV5.el,4);}
+    for(const {die,val} of FarkBank.hotStreak(free,()=>_matchRandom('effects'))){
+      _setDieVal(die,val);
+      if(die.el){_dieBeat(die.el,'rim',D3X.BEAT_INK.red,700);spawnPixelSparks(die.el,4);}
     }
     triggerCard('hot_streak','HOT STREAK!',true);
   }
@@ -35850,38 +35459,7 @@ function _afterRollImpl(){
      mutate d.val in place, so the snapshot taken at function entry would be stale. */
   freeV=free.map(d=>d.val);
   if(!_shatterPaidThisRoll&&!anyScoring(freeV,cards,freeMats,free)&&!_anchorRescues(cards)){
-    /* THE deadRoll SEAM: nothing scored, and the bust has not resolved yet.
-       A hook may claim the roll, which cancels the bust.
-       P574: AND IT WAITS FOR THE THROW, for exactly the reason _delayedDoBust
-       does twenty lines down - read its comment, this is the same bug one branch
-       earlier. At this instant the dice are 480ms into a throw that physics runs
-       to ~2000ms: settleDie has dropped the .rolling class but cannot stop a
-       tape. A card firing here rewrites every face of a roll the player has not
-       seen land, which is what Denis reported as "it rerolls dice even before
-       they land so you don't even understand what it's doing".
-       THE HELPER IS THE EXISTING ONE. _afterRowSettle polls _rowSettled and
-       carries its own ghost-timer guard and a 4200ms cap for a die that never
-       gets a pose. No new timing machinery.
-       AT THE SEAM, NOT AT THE THREE 480ms ROLL TIMERS - normal, hot dice and
-       Mabel's Stitch all funnel through here, and fixing it three times is how
-       this file grew its duplicate implementations.
-       Safe to wrap: every path inside this branch returns, so nothing below was
-       reachable from it, and the player cannot act meanwhile - phase is still
-       'rolling' and the buttons were disabled at the tap. */
-    _afterRowSettle('#playerDiceRow',DEADROLL_BEAT_MS,function(){
-      if(typeof G==='undefined'||!G||G._endMatchFired)return;/* the trailing beat outlives _afterRowSettle's own guard */
-      var _drEv={actor:'p',free:free};
-      famFire('deadRoll',_drEv);
-      if(_drEv._claimed)return;
-      _afterRowSettle('#playerDiceRow',180,function(){
-      if(_tryBustSave(free))return;
-      /* P857: BEAT ALREADY SERVED. This callback only runs after
-         _afterRowSettle waited for the row AND paid DEADROLL_BEAT_MS, so
-         asking for BUST_PAUSE_MS again stacked a second pause on a table
-         that stopped moving 260ms ago. */
-      _delayedDoBust(free,0);
-      });
-    });
+    _resolveDeadRoll(free,DEADROLL_BEAT_MS);
     return;
   }
   /* ...and not on a branded face: 1 and 5 are exactly the legal brand set,
@@ -35897,7 +35475,7 @@ function _afterRollImpl(){
        D6(b) was about: a branded die scoring as a plain 1 or 5. Without
        the third field the brand died here, and the kept group is what
        preserve, _keptScorers and every icon check downstream read. */
-    G.kept.push({vals:[freeV[0]],mat:d.mat,pts:600,dice:[{val:freeV[0],mat:d.mat,ench:d.ench||null}]});G.turnPts=G.kept.reduce((a,k)=>a+k.pts,0)+(G._turnBonusPot||0);G.phase='choosing';refreshKeptTray();updHUD();
+    G.kept.push({vals:[freeV[0]],mat:d.mat,pts:600,ss:_starstonePay([d]),dice:[{val:freeV[0],mat:d.mat,ench:d.ench||null}]});G.turnPts=G.kept.reduce((a,k)=>a+k.pts,0)+(G._turnBonusPot||0);G.phase='choosing';refreshKeptTray();updHUD();
     triggerCard('last_stand','LAST STAND! 600',true);setBtns(false,true);
     });
     return;
@@ -35907,15 +35485,16 @@ function _afterRollImpl(){
 
   /* ── NPC CARD EFFECTS AFTER ROLL ── */
   var _csDelayRoll=G.rung._coldShoulder?2:0;
+  const _alreadyHit=new Set();
   G.oCards.forEach(function(cid){
-    var npc=getNpcCard(cid);if(!npc)return;var eff=npc.effect;
+    var npc=getNpcCard(cid);if(!npc||npc.type==='active'&&_cardBlocked('o'))return;var eff=npc.effect;
     /* quick_hands / grogs_bump: swap the highest scoring dice down.
        swapN = how many dice to swap (default 1; quick_hands swaps 2).
        swapTo = the value to swap to (default 3; quick_hands uses 2).
        grogs_bump keeps the legacy 1-die-to-3 behaviour. */
     var _sb3MaxUses=_useCap(cid);/* P477: from `type`, not a second field */
     if(eff.mechanic==='swap_best_to_3'&&(G.npcCardState.usedOnce[cid]||0)<_sb3MaxUses&&G.turnNum>=(2+_csDelayRoll)){
-      var scoring=free.filter(function(d){return (d.val===1||d.val===5)&&!d._frozen;});
+      var scoring=free.filter(d=>(d.val===1||d.val===5)&&!d._frozen&&!_alreadyHit.has(d));
       if(scoring.length>0){
         /* WARDED shield: fizzle the swap attempt. Use is consumed
            to prevent infinite retries until next match. */
@@ -35930,22 +35509,7 @@ function _afterRollImpl(){
         /* Sort highest-value first so we hit the best dice. */
         var _sbSorted=scoring.slice().sort(function(a,b){return(b.val===1?100:50)-(a.val===1?100:50);});
         var _sbVictims=_sbSorted.slice(0,_sbN);
-        /* P857 (Denis: "Grog bump need to happen after the settle not
-           during the roll"): this was the last effect in _afterRollImpl
-           still firing on handleRoll's fixed 480ms budget while the
-           physics tape runs to ~2000ms - so it rewrote a face and
-           re-threw the mesh ON TOP of a throw still in flight. P574
-           wrapped the branches either side of this one and missed it;
-           the symptom is the line P574's own comment quotes: "it rerolls
-           dice even before they land so you don't even understand what
-           it's doing." The player-held copy of this card already waits
-           (via _afterOppSettle), so the two implementations of one card
-           now obey one rule.
-           WRAPPED HERE, NOT AROUND THE LOOP: the re-check below the loop
-           returns out of _afterRollImpl, and moving it into a callback
-           would silently turn those into callback-local returns. */
-        _afterRowSettle('#playerDiceRow',0,function(){
-        if(typeof G==='undefined'||!G||G._endMatchFired)return;
+        _sbVictims.forEach(d=>_alreadyHit.add(d));
         _sbVictims.forEach(function(victim){
           victim.val=_sbTo;
           if(victim.el){
@@ -35965,7 +35529,7 @@ function _afterRollImpl(){
         setStatusMsg(npc.name+(_sbN>1?' — '+_sbN+' DICE → '+_sbTo+'!':' — DIE → '+_sbTo+'!'),'red');
         try{SFX.err&&SFX.err();}catch(e){}
         try{Haptic.bust&&Haptic.bust();}catch(e){}
-        });/* P857: closes the settle wrap */
+
         
       }
     }
@@ -36013,12 +35577,14 @@ function _afterRollImpl(){
            is no longer an icon and should score, and one that lands back on it
            should not. Mats come from the same split so they stay parallel to
            vals as well. */
-        var _rrSp=_splitIcons(k.dice);
-        k.vals=_rrSp.rest.map(function(dd){ return dd.val; });
-        var _rrR=null;
-        try{ _rrR=scoreRoll(k.vals,G.pCards||[],0,{},_rrSp.rest.map(function(dd){return dd.mat;})); }catch(e){}
-        k.pts=(_rrR&&_rrR.total)||0;
-        _rrTotal+=k.pts;
+        const rest=_splitIcons(k.dice).rest;
+        const r=_scoreRollBest(rest.map(d=>d.val),effectiveCards(),0,{},rest.map(d=>d.mat),rest.map(d=>d.ench||null));
+        const scored=rest.filter((d,i)=>r.used[i]);
+        if(k.opening)G._firstRollCommitted=Math.max(0,(G._firstRollCommitted||0)-k.vals.length+scored.length);
+        k.pts=r.total||0;k.vals=scored.map(d=>d.val);k.ss=k.pts?_starstonePay(scored):0;
+        const receipt={pts:k.pts,dice:rest.map(FarkTable.die),parts:[{name:npc.name,pts:k.pts}],..._bankPatterns(r,rest)};
+        const action=FarkTable.record(G,'recast','p',receipt);
+        k.memory={...receipt,actionId:action?.id};_rrTotal+=k.pts;
       });
       G.turnPts=_rrTotal+(G._turnBonusPot||0);
       triggerCard(cid,npc.name+'!',false);
@@ -36043,7 +35609,7 @@ function _afterRollImpl(){
   /* P858: one beat here too - was a 150ms lead-in stacked on the full
      600. The recheck runs after the NPC card effects, so the dice have
      already settled; 450 is the verdict pause, not a pause plus a pause. */
-  if(!_shatterPaidThisRoll&&!anyScoring(freeVN,cardsN,freeMatsN,free)&&!_anchorRescues(cardsN)){if(_tryBustSave(free))return;_delayedDoBust(free,450);return;}
+  if(!_shatterPaidThisRoll&&!anyScoring(freeVN,cardsN,freeMatsN,free)&&!_anchorRescues(cardsN)){_resolveDeadRoll(free,450);return;}
 
   /* Reckless die tracking (Brass): busts cost extra from banked total */
   /* (penalty applied in doBust, no forced bust here) */
@@ -36411,43 +35977,61 @@ function refreshSelUI(){
   }else if(!isPerfect){G._perfFired=false;}
 }
 
-/* Bust-save handler: try Martyr (1-time) then Iron Stomach (Brinksman-archetype
-   stack). Returns true if a save fired. Both saves wipe the dice in front of
-   the player, keep the kept tray, and re-enter the roll phase. */
-/* Selection reads a snapshot; spending and presentation happen only after a
-   rescue owns the continuation. Priority preserves the existing card rules. */
-function _planPlayerBustSave(state,ctx){
-  if(ctx.capped&&!ctx.bankable)return null;
-  var cards=state.pCards||[],once=(state.npcCardState||{}).playerOnce||{};
-  function plan(cid,label,scope,key,next,halve){
-    return Object.freeze({cid:cid,label:label,
-      spend:scope?Object.freeze({scope:scope,key:key,next:next}):null,halve:!!halve});
+function _rescuePlan(actor,amount,phase,capped=false){
+  const p=actor==='p',cards=G[actor+'Cards'];
+  const special=cards.map(id=>{
+    const c=getNpcCard(id);
+    return c?.effect?{id,name:c.name,mechanic:c.effect.mechanic,turns:c.effect.turns,cap:_useCap(id)}:null;
+  }).filter(Boolean);
+  return FarkRescues.choose(G,{actor,amount,turn:p?G.turnNum:G.npcCardState.oppTurnCount,
+    capped,phase,brinksmen:_archCountIn(cards,'brinksman'),special,
+    secondWind:p?G.activeCardState?.secondWindActive:npcHasActive('second_wind')});
+}
+function _bustConsequences(actor,lost){
+  if(actor==='p'){
+    const toll=FarkBank.plan(G,_bankInput('p',0,G.turnRollCount),_bankAPI(),()=>1);
+    Object.assign(G,toll.patch);
+    for(const x of toll.parts)triggerCard(x.source,String(x.amount),false);
   }
-  for(var i=0;i<ctx.npcCards.length;i++){
-    var n=ctx.npcCards[i];
-    if(n.mechanic==='bust_immune_turns'&&state.turnNum<=(n.turns||2))
-      return plan(n.id,n.name.toUpperCase()+' — NO BUST');
+  const outcome=FarkRescues.consequences(G,actor,lost,_bankAPI());
+  Object.assign(G,outcome.patch);
+  for(const e of outcome.effects){
+    if(e.hit)famFire('cardHit',{actor,src:e.id});
+    try{triggerCard(e.id,(e.amount>0?'+':'')+e.amount,e.side==='p');}catch(err){console.warn('Bust cue',err);}
   }
-  if(cards.includes('brutus_grit')&&(state.turnPts||0)<500&&(state._gritUses||0)<1)
-    return plan('brutus_grit','GRIT — STILL STANDING','state','_gritUses',(state._gritUses||0)+1);
-  if(!state.martyrUsed&&cards.includes('martyr'))
-    return plan('martyr','MARTYR — SAVED!','state','martyrUsed',true);
-  if(cards.includes('iron_stomach')){
-    var max=Math.min(2,ctx.brinksmen),used=state._isUsed||0,left=max-used-1;
-    if(used<max)return plan('iron_stomach','IRON STOMACH'+(left>0?' ('+left+' LEFT)':''),'state','_isUsed',used+1);
-  }
-  for(var j=0;j<ctx.npcCards.length;j++){
-    var c=ctx.npcCards[j],spent=once[c.id]||0;
-    if(c.mechanic==='bust_survive'&&spent<c.cap)
-      return plan(c.id,c.name.toUpperCase()+' — SAVED (½ PTS)','playerOnce',c.id,spent+1,true);
-  }
-  return null;
+  try{_updatePlayerCardVisuals();_updateNpcCardVisuals();}catch(e){}
+}
+function _creditRescue(actor,id,points,dice=[]){
+  if(!(points>0))return;
+  G[actor+'Pts']+=points;
+  FarkTable.record(G,'saved',actor,{points,source:id});
+  _bsRecordBank(actor,points,'banked',[],dice.length?[{pts:points,dice,parts:[{name:_bsName(id),pts:points}]}]:[],
+    actor==='p'?G.turnNum:G.oppTurnCount,dice.length?[]:[{name:id==='safety_net'?'Safety Net':id==='thick_skin'&&G[actor+'Cards'].includes('aegis')?'Thick Skin + Aegis':_bsName(id),source:id,pts:points}]);
+}
+function _resolveDeadRoll(free,beat=140){
+  const scope=_activeTurn(G);
+  if(!_turns.accepts('p')||scope.dead||scope.settled||scope.busting)return;
+  const ticket=scope.dead={pool:G.pool,roll:G.turnRollCount};
+  G.phase='rolling';setBtns(false,false);
+  const valid=()=>scope.dead===ticket&&G.pool===ticket.pool&&G.turnRollCount===ticket.roll&&!scope.settled;
+  _afterRowSettle('#playerDiceRow',beat,()=>{
+    if(!valid()){if(scope.dead===ticket)scope.dead=null;return;}
+    const event={actor:'p',free};
+    if(free.length)famFire('deadRoll',event);
+    if(event._claimed){scope.dead=null;return;}
+    _afterRowSettle('#playerDiceRow',180,()=>{
+      if(!valid()){if(scope.dead===ticket)scope.dead=null;return;}
+      scope.dead=null;
+      if(!free.length||!_tryBustSave(free))doBust();
+    });
+  });
 }
 /* Transient ownership: do not serialize pending animation or reroll work. */
 var _pendingPlayerRescues=new WeakMap();
 
 function _tryBustSave(free){
   var _scope=_activeTurn(G),_pending=_pendingPlayerRescues.get(G);
+  if(!_turns.accepts('p')||_scope.settled||_scope.busting)return false;
   if(_pending&&_pending.scope===_scope&&_turnCurrent(_scope,false)){
     /* A cap-limited save finishes at the bank choice. A card can still
        change those remaining dice; that new failure needs a fresh decision. */
@@ -36467,6 +36051,7 @@ function _tryBustSave(free){
   function _runSave(label,text){
     try{_bustShieldFX('#ffd98a');}catch(e){}/* P716: every card save shields */
     free.forEach(function(d){if(d.el){d.el.onclick=null;_playerLater(function(){if(d.el)d.el.remove();},1250);}});
+    // Retain occupied lanes. The continuation deals only into the freed seats.
     G.pool=G.pool.filter(d=>d.committed);G.phase='idle';
     /* Flag the turn as a bust-save turn. Subsequent dialogue triggers
        (PLAYER_HOT_DICE, PLAYER_SIX_KIND, etc) skip their NPC comment
@@ -36489,26 +36074,21 @@ function _tryBustSave(free){
     var _bsG=G;
     _playerLater(function(){
       if(G!==_bsG||!G||G._endMatchFired||_pendingPlayerRescues.get(G)!==_rescue)return;
-      _pendingPlayerRescues.delete(G);G._rollLocked=false;handleRoll();
+      _pendingPlayerRescues.delete(G);G._rollLocked=false;
+      _scope.refilling=true;try{handleRoll();}finally{_scope.refilling=false;}
     },1700);
   }
-  var _npcCards=(G.pCards||[]).map(function(cid){
-    var n=getNpcCard(cid);return n&&n.effect?{id:cid,name:n.name,
-      mechanic:n.effect.mechanic,turns:n.effect.turns,cap:_useCap(cid)}:null;
-  }).filter(Boolean);
-  var _plan=_planPlayerBustSave(G,{capped:_drillCapped,bankable:_bankable,
-    brinksmen:_archCount('brinksman'),npcCards:_npcCards});
+  const risk=G.kept.reduce((n,k)=>n+k.pts,0)+(G._turnBonusPot||0);
+  const _plan=_rescuePlan('p',risk,'dead',_drillCapped);
   if(!_plan)return false;
-  /* Claim before spending or animation, including re-entrant presentation. */
-  var _rescue={scope:_scope,cid:_plan.cid,bankOnly:_drillCapped,free:free.slice()};_pendingPlayerRescues.set(G,_rescue);
-  G.npcCardState.playerOnce=G.npcCardState.playerOnce||{};
-  if(_plan.spend){
-    var _ledger=_plan.spend.scope==='state'?G:G.npcCardState.playerOnce;
-    _ledger[_plan.spend.key]=_plan.spend.next;
-  }
-  if(_plan.halve){
-    G.kept.forEach(function(k){k.pts=Math.floor(k.pts/2);});
-    G.turnPts=G.kept.reduce(function(a,k){return a+k.pts;},0)+(G._turnBonusPot||0);
+  const _rescue={scope:_scope,cid:_plan.cid,bankOnly:_drillCapped,free:free.slice()};
+  _pendingPlayerRescues.set(G,_rescue);
+  FarkRescues.apply(G,_plan);
+  if(_plan.kind==='halve'){
+    const half=FarkRescues.halve(G.kept,G._turnBonusPot||0);
+    G.kept.forEach((k,i)=>{_adjustKeep(k,half.amounts[i],_plan.cid);});
+    G._turnBonusPot=half.pot;G.turnPts=half.total;
+    for(const key of ['_shatterTurnPot','_sacPot'])G[key]=Math.min(half.pot,Math.floor((G[key]||0)/2));
     refreshKeptTray();updHUD();
   }
   famFire('bustSaved',{actor:'p',src:_plan.cid});
@@ -36588,38 +36168,13 @@ function _afterRowSettle(sel,beat,fn){
     done();
   })();
 }
-var BUST_PAUSE_MS=600;
-/* P574: the deadRoll seam's beat, deliberately shorter than the bust's. A card
-   firing is a "watch this" moment and then it acts; a bust is a verdict and
-   earns the longer pause. Both start counting only once the row has stopped. */
 var DEADROLL_BEAT_MS=260;
-/* P857: these two are ALTERNATIVES, never a sum. Whichever route reaches
-   the verdict serves exactly one of them - the deadRoll seam its own, or
-   _delayedDoBust its default for callers that have waited for nothing
-   yet. If a third route is ever added, give it one beat, not both. */
-/* P857: THE BEAT IS THE CALLER'S. Every route into the bust visual used
-   to pay BUST_PAUSE_MS unconditionally, including the one route that had
-   ALREADY served DEADROLL_BEAT_MS on the same settled row - so the
-   ordinary bust cost 260+600+20 = 880ms after the dice stopped, which is
-   Denis's "half a second too late". The seven from-scratch callers keep
-   the default; the deadRoll seam passes 0 because its beat is spent. */
-function _delayedDoBust(_freeArr,_beatMs){
-  /* THE PAUSE STARTS WHEN THE DICE STOP, not when the roll animation's fixed
-     budget runs out. Measured on a forced bust: the word BUST hit the screen
-     1119ms after the ROLL tap - _rollDur 480 plus BUST_PAUSE_MS 600 plus the
-     20ms hop inside doBust - while the dice were still tumbling until 2037ms.
-     The verdict landed 918ms BEFORE the throw it was judging. The tape is
-     data-dependent - 102 frames, 1700ms, with 120ms before playback even began,
-     and D3X.PHYS.cap allows 700 - so no fixed number covers it.
-     Only doBust moves. Every player bust route funnels through here, so this is
-     the one place that has to change and the state machine is untouched. */
-  _afterRowSettle('#playerDiceRow',(_beatMs===undefined?BUST_PAUSE_MS:_beatMs),doBust);/* P857 */
-}
 function doBust(){
   var _owner=_activeTurn(G);
   if(!_owner||_owner.actor!=='p'||!_turnCurrent(_owner,false))return;
   /* Ghost-timer guard (see startPTurn) */
-  if(!G||G._endMatchFired)return;
+  if(_owner.busting||_owner.settled||_owner.dead)return;
+  _owner.busting=true;G.phase='rolling';setBtns(false,false);
   /* THE bust event, fired here for EVERY bust and with the turn's total
      still intact. It used to live inside the shield branch below, so it only
      ever fired when a shield BLOCKED the bust - meaning slow_cook, insurance,
@@ -36673,12 +36228,12 @@ function doBust(){
     // before the shield, selection preview or fallback bank can resolve.
     _afterRowSettle('#playerDiceRow',_amOK?180:400,function(){
       try{_bustShieldFX('#e8a23c');}catch(e){}
-      G.phase='choosing';
+      _owner.busting=false;G.phase='choosing';
       if(!_amOK){
         /* The bounded retry still banks what was kept. Enter the decision
            phase only after landing so handleBank accepts that existing exit. */
         try{famLog('AMBER GIVES OUT — AND IT IS SPENT EITHER WAY');}catch(e){}
-        try{handleBank();}catch(e){}
+        if((_bustLost||G._turnBonusPot)&&!_mendGate().blocked)handleBank();else doBust();
         return;
       }
       try{G.pool.forEach(function(d){if(!d.committed&&d.el)d.el.onclick=function(){toggleDie(d);};});}catch(e){}
@@ -36688,8 +36243,16 @@ function doBust(){
   }
   /* THE bust event, on the path where a bust actually happened. Everything
      above either returned or continued the turn. */
-  FarkTable.record(G,'bust','p',{atRisk:_bustLost+(G._turnBonusPot||0),ward:!!G._wardArmed});
-  try{famFire('bust',{actor:'p',lost:_bustLost});}catch(e){}
+  const risk=_bustLost+(G._turnBonusPot||0),rescue=_rescuePlan('p',risk,'bust');
+  if(rescue)FarkRescues.apply(G,rescue);
+  G._chainCount=0;
+  const insurance=rescue?.kind==='roll'?0:rescue?.points||0;
+
+  if(rescue&&G._handicap==='rising_stakes'){G._rsBankStreak=0;G._rsMultiplier=1;_updateRsHUD();}
+  if(rescue&&G._handicap==='bounty_board'){G._bountyBankStreak=0;G._bountyBustLastTurn=true;}
+  FarkTable.record(G,'bust','p',{atRisk:risk,ward:rescue?.kind==='ward'});
+  try{famFire('bust',{actor:'p',lost:risk});}catch(e){}
+  if(rescue)_bustConsequences('p',Math.max(0,risk-insurance));
   try{_patronCue('yourBust');}catch(e){}
   /* P948 (3.13): AND THE ARMINGS GO WITH THE POINTS. This is the one place the
      file already identifies as "a bust actually happened", which is exactly the
@@ -36740,15 +36303,14 @@ function doBust(){
   }
   /* WARD: never a full save - the bank is HALVED, not kept. One ward per
      turn, armed by the first branded face kept. */
-  if(G._wardArmed){
-    G._wardArmed=false;
+  if(rescue?.kind==='ward'){
     G._featWardSaves=(G._featWardSaves||0)+1;/* TWICE SAVED */
     /* the whole turn, not just G.kept - the Stakes Rising seed lives outside
        it and was being dropped rather than halved */
     var _wardTotal=_bustLost+(G._turnBonusPot||0);
     /* KINDRED doubles this to two-thirds (#32), stamped when the ward armed */
     var _wardBoosted=!!G._wardBoost;G._wardBoost=false;
-    var _half=Math.floor(_wardTotal*(_wardBoosted?2/3:1/2));
+    var _half=rescue.points;
     try{setStatusMsg('WARD HOLDS — '+(_wardBoosted?'TWO-THIRDS':'HALF')+' SURVIVES: '+_half,'gold');
       famLog('WARD — '+(_wardBoosted?'TWO-THIRDS':'HALF')+' THE TURN SURVIVES ('+_half+')');}catch(e){}
     try{_bustShieldFX('#9ab0d0');}catch(e){}/* P716: the ward's shield */
@@ -36799,7 +36361,8 @@ function doBust(){
      match the card text ("Score = banked") OR the NPC version (which
      rolls once and auto-banks). Player feedback: "Not sure how second
      wind card works?" — now it's a clean, predictable one-shot rescue. */
-  if(G.activeCardState&&G.activeCardState.secondWindActive){
+  if(rescue?.kind==='roll'){
+    _clearTurnPot();
     G.activeCardState.secondWindActive=false;clearCardLabel('second_wind');
     try{_bustShieldFX('#ffd98a');}catch(e){}/* P716: the points survive - it reads as a save */
     /* Apply bust to all visible dice in the row (not just G.pool — see comment in main bust path) */
@@ -36821,10 +36384,10 @@ function doBust(){
       _playerLater(function(){
         if(_swRow)Array.prototype.forEach.call(_swRow.querySelectorAll('.die'),function(el){settleDie(el);});
         _afterRowSettle('#playerDiceRow',220,function(){
-        var _swR=scoreRoll(_swVals,effectiveCards(),0,undefined,_swMats);
+        var _swR=_scoreRollBest(_swVals,effectiveCards(),0,_pCrowsForScore(),_swMats);
         var _swPts=(_swR&&_swR.total)||0;
         if(_swPts>0){
-          G.pPts+=_swPts;updHUD();
+          _creditRescue('p','second_wind',_swPts,_swVals.map((val,i)=>({val,mat:_swMats[i]})));updHUD();
           try{spawnBankPop&&spawnBankPop(_swPts);}catch(e){}
           setStatusMsg('SECOND WIND — BANKED '+_swPts.toLocaleString()+'!','gold');
           try{SFX.bank&&SFX.bank();}catch(e){}
@@ -36846,11 +36409,8 @@ function doBust(){
      + haptic) BEFORE the save lands, so the player still feels the bust
      as a real moment rather than a silent "save". Player feedback B1:
      "Thick Skin should play bust animation BEFORE saving". */
-  if(!G._thickSkinUsed&&G.pCards.includes('thick_skin')){
-    G._thickSkinUsed=true;
-    /* Save half of all turn pts (kept dice + stakes-rising bonus). */
-    var _tsTurnPts=G.kept.reduce((a,k)=>a+k.pts,0)+(G._turnBonusPot||0);
-    var _tsSaved=Math.floor(_tsTurnPts/2);
+  if(rescue?.kind==='half'){
+    const _tsSaved=rescue.points;
     _clearTurnPot();/* P855: the sacrifice slice dies with the pot - a
        bust-save banks half the turn and used to leave the tally full */
     /* Apply bust class to all visible dice in the row */
@@ -36877,9 +36437,10 @@ function doBust(){
     _playerLater(function(){try{_bustShieldFX('#ffd98a');}catch(e){}},1000);/* P716: bust lands, the card catches it (B1) */
     /* Save fires AFTER the bust beat (~1s) so the relief reads clearly */
     _playerLater(function(){
-      if(_tsSaved>0){G.pPts+=_tsSaved;spawnPop('+'+_tsSaved+' THICK SKIN');}
-      triggerCard('thick_skin','SAVED '+_tsSaved,true);
-      setStatusMsg('THICK SKIN SAVED '+_tsSaved+'!','gold');
+      _creditRescue('p',rescue.cid,_tsSaved);
+      spawnPop('+'+_tsSaved+' '+rescue.label);
+      triggerCard(rescue.cid,'SAVED '+_tsSaved,true);
+      setStatusMsg(rescue.label+' SAVED '+_tsSaved+'!','gold');
       updHUD();
     },1000);
     /* Then end the turn after the save flash — unless the saved half just
@@ -36889,55 +36450,14 @@ function doBust(){
       endPTurn();},2200);
     return;
   }
-  /* THE LAST STITCH (Mabel boss reward, player-held): once per match a bust
-     banks HALF the turn points instead of losing them. Same shape as Thick
-     Skin above. The mechanic only ever scanned G.oCards — dead in the
-     player's hand despite the draft offering it with that exact promise. */
-  var _lsCid=G.pCards.find(function(cid){var c=getNpcCard(cid);return c&&c.effect&&c.effect.mechanic==='bust_bank_half';});
-  if(_lsCid&&!(G.npcCardState.playerOnce&&G.npcCardState.playerOnce[_lsCid])){
-    G.npcCardState.playerOnce=G.npcCardState.playerOnce||{};
-    G.npcCardState.playerOnce[_lsCid]=(G.npcCardState.playerOnce[_lsCid]||0)+1;
-    var _lsTurnPts=G.kept.reduce((a,k)=>a+k.pts,0)+(G._turnBonusPot||0);
-    var _lsSaved=Math.floor(_lsTurnPts/2);
-    _clearTurnPot();/* P855 */
-    (function(){var _r=document.getElementById('playerDiceRow');if(_r)Array.prototype.forEach.call(_r.querySelectorAll('.die'),function(el){el.style.opacity='';el.style.filter='';el.classList.add('bust');if(el._d3)D3.draw(el._d3);});})();
-    G.safeTurnStreak=0;_turnScoreClear();updHUD();refreshKeptTray();setBtns(false,false);
-    var _lsBov=document.getElementById('bust-ov');
-    if(_lsBov){_alignOverlayWord(_lsBov.querySelector('.bust-word'));_lsBov.classList.add('flash');setTimeout(function(){_lsBov.classList.remove('flash');},1300);}
-    try{SFX.bust&&SFX.bust();}catch(e){}
-    try{Haptic.bust&&Haptic.bust();}catch(e){}
-    /* the scored dice die with the turn: grey them out for the bust beat
-       before clearRow takes them away */
-    try{var _kr=document.getElementById('keptRow');
-      if(_kr)_kr.classList.add('bust-wipe');
-      var _ktt=document.getElementById('keptTotal');
-      if(_ktt)_ktt.classList.add('bust-wipe');}catch(e){}
-    try{var _kt=document.getElementById('keptTray');
-      if(_kt){_kt.classList.add('bust-wipe');
-        _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});
-        setTimeout(function(){_kt.classList.remove('bust-wipe');
-          _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});},900);}}catch(e){}
-    _bustImpact();
-    if(window.DLG)DLG.trigger('PLAYER_BUST');
-    _playerLater(function(){
-      try{_bustShieldFX('#ffd98a');}catch(e){}/* P716: same beat as Thick Skin (B1) */
-      if(_lsSaved>0){G.pPts+=_lsSaved;spawnPop('+'+_lsSaved+' LAST STITCH');}
-      triggerCard(_lsCid,'STITCHED '+_lsSaved,true);
-      setStatusMsg('THE LAST STITCH SAVED '+_lsSaved+'!','gold');
-      updHUD();
-    },1000);
-    _playerLater(function(){_turnTableClear();
-      if(G.pPts>=G.target){endMatch(true);return;}
-      endPTurn();},2200);
-    return;
-  }
+
   /* Mabel's Stitch: bank accumulated pts safely AND grant a fresh 6-die
      reroll so the player keeps going on this turn. The bust is averted,
      prior pts are locked into G.pPts (no longer at risk), and a clean
      hot-dice-style reroll spawns. Previously gave +300 flat bonus that
      felt tacked on — replaced with a "second chance" reroll that's more
      decisive use of the one charge. */
-  if(G.activeCardState&&G.activeCardState.stitchActive){
+  if(rescue?.kind==='fresh'){
     G.activeCardState.stitchActive=false;clearCardLabel('mabels_stitch');
     try{_bustShieldFX('#ffd98a');}catch(e){}/* P716 */
     const saved=G.kept.reduce((a,k)=>a+k.pts,0)+(G._turnBonusPot||0);
@@ -36946,7 +36466,7 @@ function doBust(){
     (function(){var _r=document.getElementById('playerDiceRow');if(_r)Array.prototype.forEach.call(_r.querySelectorAll('.die'),function(el){el.style.opacity='';el.style.filter='';el.classList.add('bust');if(el._d3)D3.draw(el._d3);});})();
     /* Bank the accumulated pts safely into G.pPts so they aren't at risk
        on the upcoming reroll. */
-    G.pPts+=saved;
+    _creditRescue('p','mabels_stitch',saved);
     spawnPop('+'+saved+' STITCHED');
     triggerCard('mabels_stitch','STITCH +'+saved+' • REROLL!',true);
     setStatusMsg('BUST → STITCH SAVED '+saved+' • ROLLING FRESH','gold');
@@ -36959,7 +36479,7 @@ function doBust(){
     _playerLater(function(){
       /* Hot-dice-style fresh roll. Mirrors the block at the top of the
          hot-dice handler (search "Hot dice check"). */
-      _turnTableClear();G.numDice=G.matchDice?G.matchDice.length:6;G.phase='rolling';
+      _owner.busting=false;_turnTableClear();G.numDice=G.matchDice?G.matchDice.length:6;G.phase='rolling';
       setStatusMsg('ROLLING...','active');
       const row=document.getElementById('playerDiceRow');
       var hotN=G.numDice||6;
@@ -36991,61 +36511,19 @@ function doBust(){
   if(G.pCards.includes('loose_thread')&&G._consecutiveBusts>=2){
     G.pPts+=400;triggerCard('loose_thread','+400 LOOSE THREAD',true);G._consecutiveBusts=0;
   }
-  /* IRON GATE (NPC-owned): once per match, when the player busts, the NPC
-     seizes the turn points the player just lost. "steal_on_bust". */
-  if(G.oCards&&G.oCards.indexOf('iron_gate_npc')>=0&&!(G.npcCardState&&G.npcCardState.usedOnce&&G.npcCardState.usedOnce['iron_gate_npc'])){
-    var _igLost=G.kept.reduce(function(a,k){return a+k.pts;},0)+(G._turnBonusPot||0);
-    if(_igLost>0){
-      if(!G.npcCardState.usedOnce)G.npcCardState.usedOnce={};
-      G.npcCardState.usedOnce['iron_gate_npc']=(G.npcCardState.usedOnce['iron_gate_npc']||0)+1;
-      G.oPts+=_igLost;updHUD();
-      try{famFire('cardHit',{actor:'p',src:'steal_on_bust'});}catch(e){}/* P836 */
-      triggerCard('iron_gate_npc','IRON GATE +'+_igLost,false);
-      setStatusMsg('IRON GATE — '+(G.rung?G.rung.name:'RIVAL')+' SEIZED '+_igLost+'!','red');
-      
-    }
+  let insured=0;
+  if(G.activeSynergies?.includes('safety_net')){
+    const amount=Math.floor(_bustLost*.25);
+    if(amount){insured+=amount;_creditRescue('p','safety_net',amount);spawnPop('+'+amount+' SAFETY NET');}
   }
-  /* Synergy: Last Resort — on bust, keep 25% of accumulated turn pts */
-  if(G.activeSynergies&&G.activeSynergies.includes('safety_net')){var _lrPts=G.kept.reduce(function(a,k){return a+k.pts;},0);if(_lrPts>0){var _lrSave=Math.floor(_lrPts*0.25);G.pPts+=_lrSave;spawnPop('+'+_lrSave+' \uD83D\uDEE1\uFE0F');}}
-  /* AEGIS (guardian): bust loses HALF turn pts, not all. Stacks with
-     thick_skin / mabels_stitch (those return earlier so this only fires
-     on the regular bust path). Includes the Stakes Rising bonus in the
-     saved-pool since the card description is "half turn pts". */
-  if(G.pCards.includes('aegis')){
-    var _aegisPts=G.kept.reduce(function(a,k){return a+k.pts;},0)+(G._turnBonusPot||0);
-    if(_aegisPts>0){
-      var _aegisSave=Math.floor(_aegisPts/2);
-      G.pPts+=_aegisSave;
-      spawnPop('+'+_aegisSave+' AEGIS');
-      triggerCard('aegis','SAVED '+_aegisSave,true);
-    }
+  if(G.pCards.includes('aegis')&&risk>0){
+    const amount=Math.floor(risk/2);insured+=amount;_creditRescue('p','aegis',amount);
+    spawnPop('+'+amount+' AEGIS');triggerCard('aegis','SAVED '+amount,true);
   }
   /* NPC bust survival cards (opponent's cards that save THEM from busting are handled in runOppTurn) */
   setBtns(false,false);
   /* NPC challenge: bust during challenge = penalty */
-  if(G.npcCardState.challengeActive){
-    G.npcCardState.challengeActive=false;
-    G.pPts=Math.max(0,G.pPts-G.npcCardState.challengePenalty);
-    try{famFire('cardHit',{actor:'p',src:'challenge'});}catch(e){}/* P836 */
-  }
-  /* NPC card bust effects — apply score changes now, queue trigger animations */
-  G.npcCardState.playerBustCount++;
-  var _pendingBustTriggers=[];
-  G.oCards.forEach(function(cid){
-    var npc=getNpcCard(cid);if(!npc)return;var eff=npc.effect;
-    /* the_nightshift: Mabel gains pts when player busts */
-    if(eff.type==='on_player_bust'&&eff.mechanic==='gain_pts'){
-      G.oPts+=BUST_FX.gain_pts.amount(eff);
-      _pendingBustTriggers.push({cid:cid,msg:npc.name+' +'+eff.amount});
-    }
-    /* judgment_npc: if player busts N times, penalty */
-    if(eff.type==='on_player_bust'&&eff.mechanic==='punish_busts'&&G.npcCardState.playerBustCount>=BUST_FX.punish_busts.threshold(eff)&&(G.npcCardState.usedOnce[cid]||0)<_useCap(cid)){
-      G.npcCardState.usedOnce[cid]=(G.npcCardState.usedOnce[cid]||0)+1;
-      G.pPts=Math.max(0,G.pPts-BUST_FX.punish_busts.penalty(eff));
-      try{famFire('cardHit',{actor:'p',src:'punish_busts'});}catch(e){}/* P836 */
-      _pendingBustTriggers.push({cid:cid,msg:npc.name+' −'+BUST_FX.punish_busts.penalty(eff)+'!'});
-    }
-  });
+  _bustConsequences('p',Math.max(0,risk-insured));
   /* Reckless die penalty (Brass): each brass die in loadout adds penalty on bust */
   if(G.matchDice){
     var recklessPctTotal=0;
@@ -37107,8 +36585,7 @@ function doBust(){
     if(window.DLG)DLG.trigger('PLAYER_BUST');
     /* No status-msg 'BUST' — the large bust-ov overlay covers it */
     /* Fire NPC card animations AFTER bust overlay appears */
-    _pendingBustTriggers.forEach(function(p){triggerCard(p.cid,p.msg,false);});
-    if(_pendingBustTriggers.length)updHUD();
+    updHUD();
     /* P833: the DLG.triggerCard bust bark went with the feature - its
        pools were deleted with OPP_DIALOGUE and Denis ruled the call
        sites out rather than revived (trait reactions cover the beat). */
@@ -37136,6 +36613,13 @@ function _applyCommitBonuses(selDice,pts,cards,resolved,preview,actor='p'){
   function _noticeCard(){if(!preview)triggerCard.apply(null,arguments);}
   function _noticePop(){if(!preview&&player)spawnPop.apply(null,arguments);}
   pts=famCommitBonus(selDice,pts,actor,resolved,preview);
+  if(player&&resolved?.hand?.patterns?.some(g=>g.type==='kind'&&g.indices.length>=3&&g.indices.every(i=>selDice[i]?._keg))){
+    if(!preview){
+      G._bsFamily?.p?.parts.push({name:'Powder Keg',source:'powder_keg',pts});
+      famLog('POWDER KEG ×2');
+    }
+    pts*=2;
+  }
   const chainKey=player?'_hotHandChain':'_oHotHandChain';
   const hunterKey=player?'_tripleHunterFiredThisTurn':'_oTripleHunterFiredThisTurn';
   const extra=FarkRules.extras(player?G.pool:G.oppDice,selDice,cards,{
@@ -37160,160 +36644,89 @@ function _applyCommitBonuses(selDice,pts,cards,resolved,preview,actor='p'){
   return pts;
 }
 
-/* BANK_FX - the arithmetic shared by handleBank (the player's bank) and finOpp
-   (the rival's). Measured as the same rule on both sides before this was
-   written; see docs/MIRROR_DIFF.md.
-   Each row takes the amount being banked and the effect def, and returns the
-   new amount. Nothing here touches score pools, messages or guards - those
-   differ per seat on purpose and stay at the call sites.
-   The defaults live HERE so both seats inherit them: the player had
-   (eff.amount||500) for gain_when_ahead and the rival had none. */
-/* BANK_TAKE / SCORE_DRAIN - the second shape. These do not fit BANK_FX because
-   they are not amount-in/amount-out: one computes how much MOVES between pools,
-   the other rewrites a score pool and never touches the bank.
-   Only the two mechanics with a real shared formula are here. steal_low_bank and
-   block_low_bank take all of it or none of it - a row returning `a` or `0` is
-   ceremony - and the player expresses zeroing by aborting the whole bank while
-   the rival zeroes a running local, which is not the same expression. */
-/* BUST_FX - the bust path's two real mirrors. Each mechanic has exactly one
-   card, and the boss side used to repeat that card's numbers as `||` fallbacks
-   while the player side had none. The defaults live here now, so both seats
-   read the same source and the card stays the only other place they appear. */
-var BUST_FX={
-  gain_pts:{amount:function(e){return (e&&e.amount)||500;}},
-  punish_busts:{threshold:function(e){return (e&&e.threshold)||2;},
-                penalty:function(e){return (e&&e.penalty)||1500;}}
-};
-
-var BANK_TAKE={
-  steal_pct: function(a,e){return Math.ceil(a*(e.pct||0));}
-};
-var SCORE_DRAIN={
-  /* the Math.max(0,...) clamp is the point: lose it on one side only and just
-     that side's score can go negative. */
-  periodic_drain: function(pool,e){return Math.max(0,pool-(e.amount||0));}
-};
-
-var BANK_FX={
-  flat_bonus:        function(a,e){return a+(e.amount||0);},
-  double_first_bank: function(a,e){return a*2;},
-  halve_first_bank:  function(a,e){return a-Math.floor(a/2);},
-  gain_when_ahead:   function(a,e){return a+(e.amount||500);}
-};
-
-/* _oppFxOwnA - flat_bonus, double_first_bank.
-   Lifted UNCHANGED out of finOpp so tools/sim_harness.js can call the same code
-   instead of a reimplementation that ran none of it. */
-function _oppFxOwnA(pts){
-  G.oCards.forEach(function(cid){
-        var npc=getNpcCard(cid);if(!npc)return;var eff=npc.effect;
-        /* old_partners_badge: +100 flat per bank */
-        if(eff.type==='on_opp_bank'&&eff.mechanic==='flat_bonus'){pts=BANK_FX.flat_bonus(pts,eff);triggerCard(cid,npc.name+' +'+eff.amount,false);
-          }
-        /* measure_twice: double first bank (was tripled — too strong).
-           Show the actual delta in the trigger label so the doubling reads
-           clearly. Player feedback B6: "Measure Twice didn't double bank
-           (image showed +700 with no doubling)" — likely a perception bug
-           because the only feedback was a generic "×2!" pop with no number.
-           Now we show the bonus added (was 350, doubled = +350 added). */
-        if(eff.type==='on_opp_bank'&&eff.mechanic==='double_first_bank'&&(G.npcCardState.usedOnce[cid]||0)<_useCap(cid)){
-          G.npcCardState.usedOnce[cid]=(G.npcCardState.usedOnce[cid]||0)+1;
-          var _mtBonus=pts;/* doubling pts adds another 1× of the original */
-          pts=BANK_FX.double_first_bank(pts,eff);
-          triggerCard(cid,'×2 → +'+_mtBonus,false);
-          spawnPop('×2! +'+_mtBonus.toLocaleString());
-          
-        }
-      });
-  return pts;
-}
-
-/* _oppFxOwnB - gain_when_ahead.
-   Lifted UNCHANGED out of finOpp so tools/sim_harness.js can call the same code
-   instead of a reimplementation that ran none of it. */
-function _oppFxOwnB(pts){
-  G.oCards.forEach(function(cid){
-        var npc=getNpcCard(cid);if(!npc)return;
-        if(npc.effect.mechanic==='gain_when_ahead'&&(G.oPts+pts)>G.pPts){pts=BANK_FX.gain_when_ahead(pts,npc.effect);triggerCard(cid,npc.name+' +'+npc.effect.amount,false);
-          }
-      });
-  return pts;
-}
-
-/* _oppFxPlayer - steal_pct, steal_low_bank, challenge, halve_first_bank.
-   (block_low_bank was here until P476 deleted it - no card declared it.)
-   Lifted UNCHANGED out of finOpp so tools/sim_harness.js can call the same code
-   instead of a reimplementation that ran none of it. */
-function _oppFxPlayer(pts){
-  G.pCards.forEach(function(cid){
-        var npc=getNpcCard(cid);if(!npc)return;var eff=npc.effect;
-        /* Percentage steal from opp's bank */
-        if(eff.type==='on_player_bank'&&eff.mechanic==='steal_pct'&&pts>0){
-          var steal=BANK_TAKE.steal_pct(pts,eff);pts-=steal;G.pPts+=steal;
-          try{famFire('cardHit',{actor:'o',src:'steal_pct'});}catch(e){}/* P836 */
-          triggerCard(cid,npc.name+' +'+steal,true);
-        }
-        /* Steal opp's low bank entirely (the_lords_seal) */
-        if(eff.type==='once'&&eff.mechanic==='steal_low_bank'&&(G.npcCardState.playerOnce[cid]||0)<_useCap(cid)&&pts>0&&pts<eff.threshold){
-          G.npcCardState.playerOnce[cid]=(G.npcCardState.playerOnce[cid]||0)+1;
-          G.pPts+=pts;pts=0;
-          try{famFire('cardHit',{actor:'o',src:'steal_low_bank'});}catch(e){}/* P836 */
-          triggerCard(cid,npc.name+' STOLE!',true);spawnPop('STOLEN!');
-        }
-                /* Challenge opp: if their bank is below threshold, they lose penalty (steady_hands / the_verdict_npc) */
-        /* P774 RULING (gut-check confirmed missing-check-not-design):
-           the arm requires the rival to be scoring at challenge scale -
-           the exact mirror of the rival-owned arm's pPts>=threshold.
-           The turn gates were already equivalent (init offset, P768). */
-        if(eff.type==='once'&&eff.mechanic==='challenge'&&(G.npcCardState.playerOnce[cid]||0)<_useCap(cid)&&G.oppTurnCount>=2&&pts>0&&G.oPts>=(eff.threshold||0)&&_matchRandom('effects')<0.4){
-          G.npcCardState.playerOnce[cid]=(G.npcCardState.playerOnce[cid]||0)+1;
-          if(pts<eff.threshold){
-            var penalty=Math.min(eff.penalty,G.oPts+pts);
-            /* THE BANK PAYS FIRST, THEN THE POOL, AND THE TOTAL IS EXACTLY `penalty`.
-               What was here computed the pool's share as penalty-(eff.penalty-penalty),
-               i.e. 2*penalty-eff.penalty, which collapses to the FULL penalty
-               whenever they could afford it - so the pool paid it again after
-               the bank already had. pool 1000 / bank 600 / penalty 500 cost
-               them 1000. The player's mirror loses exactly 500, and this
-               branch's own message says LOST 500 while taking twice that. */
-            var _chFromBank=Math.min(pts,penalty);
-            pts=Math.max(0,pts-_chFromBank);
-            G.oPts=Math.max(0,G.oPts-(penalty-_chFromBank));
-            try{famFire('cardHit',{actor:'o',src:'challenge'});}catch(e){}/* P836 */
-            triggerCard(cid,npc.name+' −'+penalty,true);
-            setStatusMsg(npc.name+' — '+G.rung.name+' LOST '+penalty+'!','gold');
-          }else{triggerCard(cid,npc.name+' MET',true);}
-        }
-        /* Halve first bank (fine_print). P774 RULING: 'the opponent's
-           VERY FIRST bank' - the card's own text - so the gate is the
-           first-bank latch (the mirror of firstBankDone), not the
-           once-per-match counter. The counter still increments for
-           bookkeeping parity; the flag decides. */
-        if(eff.type==='on_player_bank'&&eff.mechanic==='halve_first_bank'&&!G.npcCardState.oppFirstBankDone&&pts>0){
-          G.npcCardState.playerOnce[cid]=(G.npcCardState.playerOnce[cid]||0)+1;
-          var half=pts-BANK_FX.halve_first_bank(pts,eff);pts-=half;
-          try{famFire('cardHit',{actor:'o',src:'halve_first_bank'});}catch(e){}/* P836 */
-          triggerCard(cid,npc.name+' −'+half,true);
-        }
-      });
-  return pts;
-}
-
-/* _oppFxDrain - periodic_drain - runs AFTER the bank lands.
-   Lifted UNCHANGED out of finOpp so tools/sim_harness.js can call the same code
-   instead of a reimplementation that ran none of it. */
-function _oppFxDrain(){
-  G.pCards.forEach(function(cid){
-      var npc=getNpcCard(cid);if(!npc)return;
-      if(npc.effect.mechanic==='periodic_drain'&&G.npcCardState.oppTurnCount>0&&G.npcCardState.oppTurnCount%npc.effect.interval===0){
-        G.oPts=SCORE_DRAIN.periodic_drain(G.oPts,npc.effect);
-        triggerCard(cid,npc.name+' −'+npc.effect.amount,true);
-      }
-    });
+// A turn can settle once. Apply the score and charges before optional feedback.
+function _settleBank(actor,base,rolls){
+  const p=actor==='p', scope=_activeTurn(G);
+  if(!scope||scope.actor!==actor||scope.settled||!_turnCurrent(scope,true))return null;
+  const input=_bankInput(actor,base,rolls);
+  if(!p&&base>=400&&npcHasActive('the_pyre')){
+    const rank={tin:0,silver:1,gold:2,npc:3};
+    input.burn=G.oCards.filter(id=>id!=='the_pyre'&&getCard(id)&&!getCard(id).npc)
+      .sort((a,b)=>(rank[getCard(a).rarity]||0)-(rank[getCard(b).rarity]||0))[0];
   }
+  const r=FarkBank.plan(G,input,_bankAPI(),()=>_matchRandom('effects'));
+  scope.settled=true;
+  Object.assign(G,r.patch);
+  for(const change of r.changes)Object.assign(change.card.state,change.state);
+  const {total,status,flips}=r,credited=status==='banked',held=status==='held';
+  if(p){
+    G._lastBankAmount=G._pTurnBanked=G._lastBankForDlg=total;
+    G._bankHeldNow=held;
+    G._chainCount=0;
+    if(r.consumedDog)S.run._hotdNext=false;
+    if(r.gold)S.run.gold=(S.run.gold||0)+r.gold;
+    if(r.gold||r.consumedDog)try{save();}catch(e){}
+  }else{
+    G._oLastBank=credited?total:0;
+    if(credited&&total>0&&_ruleActive('reckoning','p')){
+      (G._tellState||(G._tellState={})).lastNpcBank=total;
+      _updateTellHUD();
+    }
+  }
+  const parts=r.parts.filter(x=>!x.saved&&x.source!=='double_or_nothing').map(x=>({name:x.name,pts:x.amount,source:x.source}));
+  if(flips.length)_bankFlipReceipt({actor,_bankFlips:flips},flips[0].base,parts);
+  if(base>0){
+    const moments=p?input.keeps.map(k=>k.memory||{pts:k.pts,parts:[],dice:k.dice||[]}):input.keeps;
+    const gap=base-moments.reduce((n,m)=>n+(m.pts||0),0);
+    if(gap)parts.unshift({name:p&&G._shatterTurnPot===gap?'Shatter':'Turn bonuses',pts:gap});
+    if(status==='refused')parts.push({name:r.note,pts:-base});
+    _bsRecordBank(actor,total,status,p?input.keeps.map(({vals,mat,pts,dice})=>({vals,mat,pts,dice})):[],moments,p?G.turnNum:G.oppTurnCount,parts);
+  }
+  if(credited)famFire('bank',{actor,amt:total,credited:true});
+  try{
+    _updatePlayerCardVisuals();_updateNpcCardVisuals();
+    if(p&&G._handicap==='rising_stakes')_updateRsHUD();
+    if(p){clearCardLabel('all_in');clearCardLabel('corvus_ledger');_lmLand(credited&&total>0);}
+    for(const x of r.parts){
+      if(x.source==='double_or_nothing')continue;
+      if(x.source==='bounty_board'){_updateBountyHUD();_showHandicapFlash('+'+x.amount+' BOUNTY!','','#c0a050');continue;}
+      const sign=x.amount>0?'+':'';
+      if(['pickpocket','reprisal'].includes(x.source))JADE_MAGIC.steal(actor);
+      if(famDef(x.source))famLog(x.name.toUpperCase()+' '+sign+x.amount);
+      else if(getCard(x.source)||getNpcCard(x.source))triggerCard(x.source,sign+x.amount,x.side==='p');
+    }
+    for(const c of r.cues){
+      if(famDef(c.id))famLog(_bsName(c.id).toUpperCase()+' — '+c.label);
+      else triggerCard(c.id,c.label,c.side==='p');
+    }
+    for(const flip of flips)_showBankFlip(flip);
+    if(status==='refused'){_flashTellRule();if(p){SFX.bust();Haptic.bust();}}
+    if(base>0){
+      if(status!=='empty'&&!flips.length)JADE_MAGIC.bank(actor,total,status);
+      _patronBankCue(actor,total,status);
+      if(p&&credited&&total>0){_bankCelebrate(total);if(!flips.length)spawnBankPop(total);}
+      if(!p&&credited&&total>=600&&window.DLG)DLG.trigger('OPP_BIG_BANK');
+      const msg=status==='empty'?'NOTHING BANKED':held?total.toLocaleString()+' HELD ON THE TAB':r.note?r.note.toUpperCase():
+        (p?'':G.rung.name+' ')+'BANKED '+total.toLocaleString();
+      setStatusMsg(msg,credited?(p?'gold':'active'):'red');
+    }
+    famRenderRow();
+  }catch(err){console.warn('Bank presentation',err);}
+  return r;
+}
 
+function _forcedCashOut(){
+  const scope=_activeTurn(G);
+  if(!_turns.accepts('p')||scope.settled||scope.forcedBank)return;
+  scope.forcedBank=true;G._rollLocked=true;setBtns(false,false);
+  _afterRowSettle('#playerDiceRow',120,()=>{
+    G._rollLocked=false;G.phase='choosing';
+    try{handleBank();}finally{scope.forcedBank=false;}
+  });
+}
 function handleBank(){
-  if(!_playerCanAct('bank'))return;
+  if(!_playerCanAct('bank')||_activeTurn(G)?.settled)return;
+  if(_mendGate().blocked&&!_activeTurn(G).forcedBank){setStatusMsg('THE MENDING — ROLL AGAIN','red');_flashTellRule();return;}
   const selD=G.pool.filter(d=>d.sel&&!d.committed);
   /* this press fired brands and banked nothing - the CAST case. Read below,
      after the total is known, because nothing else distinguishes it. */
@@ -37376,7 +36789,7 @@ function handleBank(){
                duplicate of the one below - leaving it unstamped would lose the
                Starstone bonus on exactly the presses where a skull was kept
                alongside the scorers. */
-            G.kept.push({vals:selV,mat:(_bkScore[0]||selD[0]).mat,pts:pts,
+            G.kept.push({opening:G.turnRollCount===1,vals:selV,mat:(_bkScore[0]||selD[0]).mat,pts:pts,
               ss:_starstonePay(_bkScore),memory:_bsTakeCommit('p',_bkScore,pts,_bankResolved),
               dice:_bkScore.map(function(dd){return{val:dd.val,mat:dd.mat,ench:dd.ench||null};})});/* P534 */
             G.turnPts=G.kept.reduce(function(a,k){return a+k.pts;},0)+(G._turnBonusPot||0);
@@ -37400,7 +36813,7 @@ function handleBank(){
        Starstone bonus on every turn whose last keep was made on the BANK
        press, which is the commonest way a turn ends. */
       if(pts>0||_bkScore.length)
-        G.kept.push({vals:selV,mat:selD[0].mat,pts,cursed:_cfBank,
+        G.kept.push({opening:G.turnRollCount===1,vals:selV,mat:selD[0].mat,pts,cursed:_cfBank,
           ss:_starstonePay(_bkScore),memory:_bsTakeCommit('p',_bkScore,pts,_bankResolved),
           dice:selD.map(function(dd){return{val:dd.val,mat:dd.mat,ench:dd.ench||null};})});/* P534 */
     }}
@@ -37431,339 +36844,18 @@ function handleBank(){
      fanfare (SFX.win in endMatch) fires ~700ms later and the two
      together read as "two sounds on top of each other." Let the win
      sound carry it. Haptic still fires. */
-  var _bankWins=(G.pPts+total)>=G.target;
-  if(!_bankWins)SFX.bank();
-  Haptic.bank();
-  G._consecutiveBusts=0;/* reset bust streak on successful bank */
-  /* pixel pop on player score */
-  var _pse=document.getElementById('pScore');
-  if(_pse){_pse.classList.remove('score-bank-pop');void _pse.offsetWidth;_pse.classList.add('score-bank-pop');_pse.addEventListener('animationend',function(){_pse.classList.remove('score-bank-pop');},{once:true});}
-  let bonusMsg='';
-  /* Stakes Rising — was already added to `total` above; surface it in the
-     bonus message so the player sees "+300 STAKES" in the bank pop and
-     fire the trigger animation, then reset the carry-over flag. */
-  if(G._turnBonusPot){
-    /* The pool can also hold Flintlock's +200, which already showed its
-       own label mid-turn. Only surface a STAKES label if the player
-       actually runs Stakes Rising, so a Flintlock-only player doesn't
-       see a phantom "STAKES" pop. The amount is banked either way. */
-    var _stakesLabelPts=Math.max(0,G._turnBonusPot-(G._shatterTurnPot||0));
-    if(G.pCards.includes('stakes_rising')&&_stakesLabelPts){
-      bonusMsg+=' +'+_stakesLabelPts+' STAKES';
-      triggerCard('stakes_rising','+'+_stakesLabelPts,true);
-    }
-    G._turnBonusPot=0;/* P855: the SAC slice is cleared by the win check
-       just below, which needs to read it first - see _sacHeld */
-  }
-  var _ownBank=_ownBankStack(G,total,bonusMsg,false);total=_ownBank.total;bonusMsg=_ownBank.bonusMsg;
-  /* ── NPC CARD EFFECTS ON PLAYER BANK ── */
-  /* Abort sentinel: the steal/block branches end the player's turn themselves
-     (they schedule endPTurn). Their `return` only exits the forEach CALLBACK —
-     without this flag, execution fell through to the credit line below and the
-     player was paid the very bank that was just stolen/blocked, plus a second
-     endPTurn via the YIELD button (double turn-advance). */
-  var _bankAborted=false;
-  /* P839 (Denis): what the player ACTUALLY EARNED - after their own
-     bonus stack, before any opponent card's cut. LAST CALL judges
-     this, not the taxed remainder (a skim pushed a cleared bank under
-     the floor and the house voided the whole thing - the badge's
-     promise failing to an unrelated mechanic). */
-  var _preTakeTotal=total;
-  G.oCards.forEach(function(cid){
-    if(_bankAborted)return;
-    var npc=getNpcCard(cid);if(!npc)return;
-    var eff=npc.effect;
-    /* Percentage steal (the_skim, the_quiet_decree, the_oath_npc) */
-    if(eff.type==='on_player_bank'&&eff.mechanic==='steal_pct'){
-      var steal=BANK_TAKE.steal_pct(total,eff);total-=steal;G.oPts+=steal;
-      bonusMsg+=' -'+steal+' '+npc.name;
-      triggerCard(cid,npc.name+' −'+steal,false);
-      try{famFire('cardHit',{actor:'p',src:'steal_pct'});}catch(e){}/* P836 */
-      
-    }
-    /* Halve first bank (fine_print) */
-    if(eff.type==='on_player_bank'&&eff.mechanic==='halve_first_bank'&&!G.npcCardState.firstBankDone){
-      var half=total-BANK_FX.halve_first_bank(total,eff);total-=half;
-      bonusMsg+=' -'+half+' '+npc.name;
-      triggerCard(cid,npc.name+' −'+half+'!',false);
-      try{famFire('cardHit',{actor:'p',src:'halve_first_bank'});}catch(e){}/* P836 */
-      
-    }
-    /* Halve next big bank (corvus_writ): once per match, fires on the
-       first player bank ≥ threshold (500). The old reroll_all_kept
-       mechanic almost never fired in practice — it required the player
-       to commit dice mid-turn AND roll again, AND for opp turn to
-       interleave at the right moment. This straight bank-halve is far
-       more reliable and meaningful. */
-    if(eff.type==='on_player_bank'&&eff.mechanic==='halve_big_bank'&&(G.npcCardState.usedOnce[cid]||0)<_useCap(cid)&&total>=(eff.threshold||500)){
-      G.npcCardState.usedOnce[cid]=(G.npcCardState.usedOnce[cid]||0)+1;
-      var _cwHalf=Math.floor(total/2);total-=_cwHalf;
-      bonusMsg+=' -'+_cwHalf+' '+npc.name;
-      triggerCard(cid,npc.name+' −'+_cwHalf+'!',false);
-      try{famFire('cardHit',{actor:'p',src:'halve_big_bank'});}catch(e){}/* P836 */
-      
-    }
-    /* Steal low bank (the_lords_seal) */
-    if(eff.type==='once'&&eff.mechanic==='steal_low_bank'&&(G.npcCardState.usedOnce[cid]||0)<_useCap(cid)&&total<eff.threshold){
-      G.npcCardState.usedOnce[cid]=(G.npcCardState.usedOnce[cid]||0)+1;G.oPts+=total;
-      try{famFire('cardHit',{actor:'p',src:'steal_low_bank'});}catch(e){}/* P836 */
-      bonusMsg+=' STOLEN! '+npc.name;setStatusMsg(npc.name+' — '+G.rung.name+' STOLE '+total+'!','red');
-      triggerCard(cid,npc.name+' STOLE '+total+'!',false);
-      spawnPop('STOLEN!');
-      
-      _turnScoreClear();G.numDice=6;updHUD();refreshKeptTray();_turnTableClear();setBtns(false,false);try{_renderSelTags([],0,true);}catch(e){}
-      _bankAborted=true;
-      if(G.oPts>=G.target){_playerLater(function(){endMatch(false)},700);return;}
-      G.npcCardState.firstBankDone=true;
-      _playerLater(endPTurn,1200);return;
-    }
-        /* NPC challenge resolution (steady_hands, the_verdict_npc) */
-    if(eff.type==='once'&&eff.mechanic==='challenge'&&G.npcCardState.challengeActive){
-      G.npcCardState.challengeActive=false;
-      if(total<G.npcCardState.challengeThreshold){
-        /* THE BANK PAYS FIRST, THEN THE POOL - the same rule the rival's side
-           uses. `total` is added to G.pPts further down, so clamping against
-           the pool alone ignored the bank about to arrive: pool 0 with a 1000
-           bank lost NOTHING while printing LOST 500. The bust path keeps the
-           pool-only form on purpose - a busted turn has no bank to take. */
-        var _chPenP=Math.min(G.npcCardState.challengePenalty,(G.pPts||0)+total);
-        var _chFromBankP=Math.min(total,_chPenP);
-        total-=_chFromBankP;
-        G.pPts=Math.max(0,(G.pPts||0)-(_chPenP-_chFromBankP));
-        try{famFire('cardHit',{actor:'p',src:'challenge'});}catch(e){}/* P836 */
-        bonusMsg+=' -'+_chPenP+' '+npc.name;
-        setStatusMsg(npc.name+' — LOST '+_chPenP+'!','red');
-      }else{bonusMsg+=' CHALLENGE MET!';}
-    }
-  });
-  /* Turn ended inside the steal/block branch — nothing left to credit. */
-  if(_bankAborted)return;
-  G.npcCardState.firstBankDone=true;
-
-  /* ── Periodic drain (interest_due) — check on player turn count ── */
-  G.oCards.forEach(function(cid){
-    var npc=getNpcCard(cid);if(!npc)return;
-    if(npc.effect.mechanic==='periodic_drain'&&G.npcCardState.playerTurnCount>0&&G.npcCardState.playerTurnCount%npc.effect.interval===0){
-      G.pPts=SCORE_DRAIN.periodic_drain(G.pPts,npc.effect);
-      try{famFire('cardHit',{actor:'p',src:'periodic_drain'});}catch(e){}/* P836 */
-      bonusMsg+=' -'+npc.effect.amount+' '+npc.name;
-      triggerCard(cid,npc.name+' −'+npc.effect.amount,false);
-      
-    }
-  });
-
-  /* ── Handicap: Rising Stakes — multiply on streak ── */
-  if(G._handicap==='rising_stakes'){
-    G._rsBankStreak++;
-    G._rsMultiplier=1+(G._rsBankStreak-1)*0.5;
-    if(G._rsMultiplier>1){
-      var _rsBefore=total;
-      total=Math.floor(total*G._rsMultiplier);
-      bonusMsg+=' ×'+G._rsMultiplier.toFixed(1)+' STREAK';
-    }
-    _updateRsHUD();
-  }
-  /* ── Handicap: Bounty Board — check bounties ── */
-  if(G._handicap==='bounty_board'&&G._bounties){
-    G._bountyBankStreak=(G._bountyBankStreak||0)+1;
-    /* Count triples in this bank (each unique face that scored 3+ counts once) */
-    var _bvc={};(G.kept||[]).forEach(function(k){k.vals.forEach(function(v){_bvc[v]=(_bvc[v]||0)+1;});});
-    var _bTripleCount=Object.values(_bvc).filter(function(c){return c>=3;}).length;
-    /* Detect full straight (1-6 in this bank) */
-    var _bAllFaces=[1,2,3,4,5,6].every(function(f){return _bvc[f]>=1;});
-    var _bankInfo={bankTotal:total,hasTriple:_bankHasTriple(G),diceUsed:_bankDiceUsed(G),hotDice:G._lastHotDice||false,tripleCount:_bTripleCount,fullStraight:_bAllFaces};
-    G._bounties.forEach(function(b){
-      if(b.claimed)return;
-      if(_checkBounty(b.id,G,_bankInfo)){
-        b.claimed=true;
-        total+=b.reward;
-        bonusMsg+=' +'+b.reward+' BOUNTY';
-        G._bountyBustLastTurn=false;
-        _showHandicapFlash('+'+b.reward+' BOUNTY!',b.icon,'#c0a050');
-        _updateBountyHUD();
-      }
-    });
-    /* Any successful bank consumes the bust-recovery window */
-    G._bountyBustLastTurn=false;
-  }
-
-  /* NPC-owned Coward's Bell: the player loses 10% of each bank (symmetric to
-     the player-owned version that raises NPC diceStop). Mirror-match relies on
-     this to make the effect bidirectional. */
-  if(G.oCards.includes('cowards_bell')){
-    var _cbCut=Math.ceil(total*0.10);
-    if(_cbCut>0){total-=_cbCut;bonusMsg+=' -'+_cbCut+" COWARD'S BELL";triggerCard('cowards_bell','-'+_cbCut,false);try{famFire('cardHit',{actor:'p',src:'cowards_bell'});}catch(e){}/* P836 */}
-  }
-  /* THE UNDERDOG (tin): catch-up bonus when behind by 1000+. Encourages
-     not surrendering when the opponent pulls ahead. */
-  if(G.pCards.includes('the_underdog')&&(G.oPts-G.pPts)>=1000){
-    total+=200;bonusMsg+=' +200 UNDERDOG';triggerCard('the_underdog','+200 UNDERDOG',true);
-  }
-  /* TURNCOAT (tin): banked +250 if armed by an opponent bust. Single-use,
-     consumes the armed flag. */
-  if(G.pCards.includes('turncoat')&&G._turncoatArmed){
-    total+=250;bonusMsg+=' +250 TURNCOAT';triggerCard('turncoat','+250 TURNCOAT',true);
-    G._turncoatArmed=false;
-  }
-  /* Hot Hand chain resets at end of turn (banking) — chain is per-turn. */
-  G._hotHandChain=0;
-  /* -- Starstone bonus - +500 for each Starstone die that was KEPT AND SCORED
-     this bank, summed off the kept rows instead of off the loadout.
-     THE OLD GATE WAS OWNERSHIP, NOT PARTICIPATION. It counted
-     G.matchDice.filter(m === 'starstone') and paid 500 per die on any bank of
-     any size, whether or not a Starstone was ever rolled, kept or scored.
-     Measured by the sim pass: 77.5% win rate for a fully RANDOM player holding
-     two Starstone dice against 3.0% for an all-bone baseline, and the roster
-     spread across eight agents collapsed from 34.8 points to 4.3 - it stopped
-     mattering who was playing. That is the single most severe finding in the
-     whole pass (ruling B, FARK_ENCHANT_BADGE_REWORK section 2).
-     Each kept row now carries the bonus its own SCORED dice earned, stamped at
-     commit time by _starstonePay - see the three G.kept.push sites. Stamping
-     at commit is not a convenience: the row records {val,mat} pairs and drops
-     the ench, so by the time handleBank runs there is no die object left to
-     ask _dieEffect about, and therefore no way to see Still Waters.
-     Reading G.kept also makes the lifetime free. G.kept is already cleared at
-     turn start and on every bust path, so a busted turn pays nothing with no
-     new flag to reset, and the synthetic rows BREAK_TRIGGERS pushes carry
-     dice:[] and no stamp, so a shatter bonus cannot conjure a Starstone payout.
-     spawnPop, not triggerCard: starstone is a die and not a card, so
-     triggerCard('starstone', ...) had no element to anchor a label to and
-     silently no-opped. */
-  var _ssBonus=(G.kept||[]).reduce(function(a,k){return a+(k.ss||0);},0);
-  if(_ssBonus>0){
-    total+=_ssBonus;
-    bonusMsg+=' +'+_ssBonus+' ⭐';
-    try{spawnPop('+'+_ssBonus+' ⭐ STARSTONE');}catch(e){}
-  }
-  /* ── TELL HOOKS (applied after all card bonuses, before celebration) ── */
-  /* P669: DID THE BANK GET REFUSED? Two house rules below zero a bank and
-     announce it in red - Ambrose's Reckoning and Grog's Last Call - and both
-     were overwritten unconditionally by the gold 'BANKED 0' line at the end
-     of this function: same element, same turn, so the red was on screen for
-     no frames at all. What the player saw was a success-coloured message for
-     a rejected bank, which is why Denis reported the refusal as missing. */
-  var _bankRefused=false;
-  if(G._tell){
-    /* Steeped (Mabel): +50 per roll past first, accumulated in G._tellState.bonus */
-    if(_ruleActive('steeped','p')&&G._tellState&&G._tellState.bonus>0){
-      total+=G._tellState.bonus;
-      bonusMsg+=' +'+G._tellState.bonus+' STEEPED';
-      G._tellState.bonus=0;_updateTellHUD();
-    }
-    /* The Reckoning (Ambrose): bank must ≥ Ambrose's last bank or score 0 */
-    if(_ruleActive('reckoning','p')&&G._tellState&&G._tellState.lastNpcBank>0&&total<G._tellState.lastNpcBank){
-      var _rkFloor=G._tellState.lastNpcBank;
-      total=0;bonusMsg=' RECKONING — BANK <'+_rkFloor;
-      _bankRefused=true;/* P669 - or the gold BANKED line below erases this */
-      setStatusMsg("RECKONING — BANK BELOW "+_rkFloor+'!','red');
-      try{SFX.bust&&SFX.bust();}catch(e){}
-      try{Haptic.bust&&Haptic.bust();}catch(e){}
-      _flashTellRule();
-    }
-    /* LAST CALL (Grog): a bank under the threshold is refused outright.
-       Back on after sitting in an `if(false)` since Zero Hour took the id.
-       THE THRESHOLD COMES FROM THE RULE, not from G._tell, because a
-       sleeved or sealed Last Call has no G._tell to read - the same
-       direct-read mistake that left Zero Hour dead outside Grog's badge.
-       total>0 guards it: a scoreless turn is a bust, not a refusal, and
-       handleBank already returns before here on total<=0. */
-    /* P861: THE MENDING refuses the bank outright rather than voiding it -
-       Last Call below zeroes a bank that broke its floor, but this rule is
-       "not yet", so the turn continues untouched and the player rolls again.
-       The button is already dead by here (setBtns); this is the backstop for
-       any path that reaches handleBank without going through it. */
-    var _mgB=(typeof _mendGate==='function')?_mendGate():{blocked:false};
-    if(_mgB.blocked){
-      setStatusMsg('THE MENDING — ROLL AGAIN BEFORE YOU BANK ('+_mgB.count+'/'+_mgB.need+')','red');
-      try{_flashTellRule();}catch(e){}
-      try{Haptic.bust&&Haptic.bust();}catch(e){}
-      return;
-    }
-    var _lcRule=_tellById('last_call');
-    var _lcT=(_lcRule&&_lcRule.minBank)||500;
-    if(_ruleActive('last_call','p')&&_preTakeTotal>0&&_preTakeTotal<_lcT){
-      /* P839: judged on the PRE-take amount. A bank that cleared the
-         floor on its own terms pays its post-take remainder; a genuine
-         sub-floor bank still voids, and any cut already taken stays
-         with the taker - the ruling's own words. */
-      total=0;bonusMsg=' LAST CALL — BANK <'+_lcT;
-      _bankRefused=true;/* P669 - the one Denis reported */
-      setStatusMsg('LAST CALL — NOTHING UNDER '+_lcT,'red');
-      /* Distinct harsh sound - reusing SFX.bust felt like a normal bust;
-         this is a house-rule rejection and deserves its own tone. */
-      try{(SFX.lastCallFail||SFX.bust).call(SFX);}catch(e){}
-      try{Haptic.bust&&Haptic.bust();}catch(e){}
-      _flashTellRule();
-    }
-  }
-  /* P669: no gold BANKED line over a refusal - the red one above is the
-     message, and it is the only one that is true. */
+  const settlement=_settleBank('p',total,G.turnRollCount);
+  if(!settlement)return;
+  total=settlement.total;
+  const _bankRefused=settlement.status!=='banked';
+  G.phase='yielding';
   if(!_bankRefused){
-    const msg='BANKED '+total.toLocaleString()+(bonusMsg||'');setStatusMsg(msg,'gold');
+    if(G.pPts<G.target)SFX.bank();
+    Haptic.bank();G._consecutiveBusts=0;
+    const score=document.getElementById('pScore');
+    if(score){score.classList.remove('score-bank-pop');void score.offsetWidth;score.classList.add('score-bank-pop');score.addEventListener('animationend',()=>score.classList.remove('score-bank-pop'),{once:true});}
   }
-  G._lastBankForDlg=total;
-  _bankCelebrate(total);
-  var _bsHeldP=!!G._tabArmedVsPlayer,_bsPBankParts=[];
-  if(_ssBonus>0)_bsPBankParts.push({name:'Starstone',pts:_ssBonus});
-  var _bsPDice=G.kept.map(function(k){return {vals:[].concat(k.vals),mat:k.mat,pts:k.pts,dice:k.dice};});
-  var _bsPMoments=G.kept.map(function(k){return k.memory||{pts:k.pts,parts:[],dice:k.dice||(k.vals||[]).map(function(v){return {val:v,mat:k.mat};})};});
-  if(G._tabArmedVsPlayer){
-    /* THE TAB: the rival put you on the tab. This bank is held in escrow
-       instead of credited — it's released at the START of your next turn
-       (see startPTurn), so a same-turn winning bank can't end the match now.
-       The points aren't lost, just delayed one turn. */
-    G._tabArmedVsPlayer=false;
-    G._tabHeldPlayer=(G._tabHeldPlayer||0)+total;
-    G._lastBankAmount=total;G._pTurnBanked=total;/* P929/P932: amount only - startPTurn owns the stamp */spawnBankPop(total);
-    triggerCard('the_tab','ON THE TAB — '+total.toLocaleString()+' HELD',false);
-    setStatusMsg('ON THE TAB — '+total.toLocaleString()+' POINTS HELD A TURN','red');
-  }else{
-    var _bsPBonus={actor:'p',total:total};total+=famFire('bankBonus',_bsPBonus);
-    (_bsPBonus._bsEffects||[]).forEach(function(e){_bsPBankParts.push({name:_bsName(e.source),pts:e.amount});});
-    /* relic: Ambrose's Weight — beat your previous bank for +500 */
-    if(Array.isArray(G.matchDice)&&G.matchDice.indexOf('ambrose_weight')>=0
-       &&(G._prevBankAmt||0)>0&&total>G._prevBankAmt){
-      total+=500;_bsPBankParts.push({name:'Ambrose’s Weight',pts:500});_famPop('+500 THE WEIGHT','ambrose_weight');
-    }
-    G._prevBankAmt=total;
-    G._famBankCount=(G._famBankCount||0)+1;
-    /* HAIR OF THE DOG pays here and is SPENT here - see the bust half in
-       doBust. Banking first is what wins the wager. */
-    if(G._famBankCount===1&&S&&S.run&&S.run._hotdNext){
-      total*=2;_bsPBankParts.push({name:'Hair of the Dog',pts:total/2});S.run._hotdNext=false;try{save();}catch(e){}
-      famLog('HAIR OF THE DOG — FIRST BANK DOUBLED');_famPop('×2 HAIR OF THE DOG','hair_of_the_dog');
-    }
-    G.pPts+=total;G._lastBankAmount=total;G._pTurnBanked=total;/* StartPTurn owns the turn stamp. */
-    /* relic: Corvus's Ledger — +5g on every bank (the +300 rides the
-       starstone_bonus mechanic in scoring) */
-    if(Array.isArray(G.matchDice)&&G.matchDice.indexOf('corvus_ledger_d')>=0){
-      S.run.gold=(S.run.gold||0)+5;try{save();}catch(e){}
-    }
-    var _bsPEvent={actor:'p',amt:total,credited:!_bankRefused};famFire('bank',_bsPEvent);
-    total=_bankFlipReceipt(_bsPEvent,total,_bsPBankParts);
-    G._lastBankAmount=total;G._pTurnBanked=total;
-    G._famMinBank=(G._famBankCount===1)?total:Math.min(G._famMinBank,total);
-    if(_bsPEvent._bankFlips.length){G._prevBankAmt=total;G._lastBankForDlg=total;setStatusMsg('BANKED '+total.toLocaleString(),'gold');}
-    if(!_bsPEvent._bankFlips.length)spawnBankPop(total);try{famRenderRow();}catch(e){}
-  }
-  /* P950 (3.12): THE MARKS REACH THE TABLE. Here rather than at the credit,
-     because The Tab's escrow branch does not credit and does not fire the bank
-     hook yet still ends the turn through this line - a hook at G.pPts+= would
-     miss it. This is the last point in handleBank where the turn is known to
-     have ended in a bank at all.
-     UNGATED, per the ruling: a voided bank still arms, so it still lands. Only
-     the FLOURISH is gated - LAST CALL and The Reckoning zero the total and fall
-     through to here, and a mark landing after a bank that paid nothing should
-     not be celebrating. */
-  _bsRecordBank('p',total,_bsHeldP?'held':_bankRefused?'refused':'banked',_bsPDice,_bsPMoments,G.turnNum,_bsPBankParts);
-  try{if(!(_bsPEvent&&_bsPEvent._bankFlips.length))JADE_MAGIC.bank('p',total,_bsHeldP?'held':_bankRefused?'refused':'banked');}catch(e){}
-  try{_patronBankCue('p',total,_bsHeldP?'held':_bankRefused?'refused':'banked');}catch(e){}
-  try{_lmLand(!_bankRefused&&total>0);}catch(e){}
   _turnScoreClear();G.numDice=6;
-  /* THE GRUDGE NPC mirror: increment opp's grudge stack when player banks
-     (max 750). Consumed in finOpp at NPC's next bank. Mirrors the
-     player-side increment in finOpp at line ~13141. */
-  if(G.oCards.includes('the_grudge')){G._oGrudgeStack=Math.min((G._oGrudgeStack||0)+150,750);}
   /* Feat tracking */
   if(total>(G._featMaxBank||0))G._featMaxBank=total;
   /* THE BANK IS WHERE A TURN'S CLAIMS SETTLE. Green Thumb and Powder
@@ -37817,8 +36909,7 @@ function showYieldButton(){
      window was open. Both buttons are .disabled here, which reads as
      "wait" - so an unlit yield-timing card is invisible by default. */
   if(typeof _updateCardGlints==='function'){try{_updateCardGlints();}catch(e){}}
-  SFX.bank();
-  setStatusMsg('','');
+
   var _g=G;
   _playerLater(function(){if(G===_g&&G&&G.phase==='yielding')handleYield();},_bankFlipDelay(900));
 }
@@ -37975,7 +37066,8 @@ function endPTurn(){
      an opponent owner. This raises the moment; which cards fire for a boss is
      the separate question. */
   try{famFire('rivalTurn',{actor:'o',pts:_pTurnPts});}catch(e){}
-  G.pTurns=(G.pTurns||0)+1;/* P3: a completed player turn (bank or bust) */
+  G.pTurns=(G.pTurns||0)+1;
+  if(G.oPts>=G.target){_turnLater(_pScope,()=>endMatch(false),700,true);return;}
   G._pLastRolls=G.turnRollCount||0;
   /* P556b: THE TURN THE BUFFER BELONGED TO IS OVER. startPTurn clears it too,
      and in the live sequence that was already enough - endPTurn, the rival's
@@ -38302,6 +37394,7 @@ function runOppTurn(){
      into the rival's. */
   try{_dlgIdleClear();}catch(e){}
   try{if(window.DLG)DLG.trigger('OPP_TURN_START');}catch(e){}
+  G.npcCardState.oppTurnCount++;
   if(typeof _npcArmActives==='function')_npcArmActives();
   if(G&&G._famTarPit&&G._famTarPit.turns>0){
     G._famTarPit.turns--;
@@ -38333,19 +37426,11 @@ function runOppTurn(){
   /* P761: the fake credit (G._oPreserve, a flat 100) is gone - the
      real return happens after the row clear below, where the trapped
      die is re-seated; the credit prices the actual die there. */
-  /* Reset cross-roll commit counter at NPC turn start. G.oppDice is wiped
-     each roll, so a per-roll count of kept dice doesn't capture what
-     "totalCommitted across the turn" actually means. Player feedback B4:
-     "Half Measure fired for NPC even with >3 dice" — the old NPC check
-     used (oppDice.filter(kept).length) which only saw the LAST roll. */
-  G._oTurnDiceCommitted=0;
-  /* OPENING SHOT mirror for NPC: count dice kept on oppRollNum===1 only. */
+  // Count only actual first-roll scoring dice, independent of the current row.
   G._oFirstRollKept=0;
   /* TRIPLE HUNTER NPC mirror: one fire per turn. */
   G._oTripleHunterFiredThisTurn=false;G._oHotHandChain=0;
-  /* ── Phase 1 NPC bank-bonus mirrors: per-turn trackers ── */
-  G._oTurnTriples={};/* twin_flames: face → true */
-  G._oTurnComboTypes={};/* the_collector: triple/straight/single1/single5 → true */
+
   G._oTurnRollScored=0;/* chain_lightning: count of consecutive scoring rolls this turn */
   G._oLastHotDice=false;/* aldrics_banner: this turn produced hot dice */
   /* THE TAB: release the rival's escrowed bank (you held it one turn). Credit
@@ -38357,14 +37442,7 @@ function runOppTurn(){
     triggerCard('the_tab','RIVAL +'+_tabRelO.toLocaleString()+' OFF THE TAB',false);
     if(G.oPts>=G.target){_oppLater(function(){endMatch(false);},_oppDelay(700));return;}
   }
-  /* THE TAB (NPC AI): when you're within striking distance of the win and
-     ahead, the rival puts YOU on the tab so your next (possibly lethal) bank
-     is held a turn — buying itself one more turn. Armed on the NPC's turn so
-     it bites your following bank. */
-  /* P769: the turn-start arms are the TABLE now (NPC_ARMS) - the_tab,
-     loan, seven_dice, all_in in the same order, seven_dice widening the
-     hand through the ctx. */
-  left=_npcRunArms('turnStart',{left:left}).left;
+
   /* stakes_rising NPC seed: previous turn banked 500+ → start with +300 turn pts.
      Mirrors player startPTurn at line ~10940. */
   G._oStakesRisingBonus=0;
@@ -38383,9 +37461,7 @@ function runOppTurn(){
     triggerCard('loan','LOAN −'+_olnPay+' ('+G._oLoanRemaining+' LEFT)',false);
     updHUD();
   }
-  /* LOAN activation: take the +1500 on NPC's first turn if available
-     (matches player heuristic of using big-tempo cards early). */
-  /* P769: loan, seven_dice and all_in moved to NPC_ARMS with the_tab. */
+  left=_npcRunArms('turnStart',{left:left}).left;
   /* Cold Shoulder: fire any deferred opp start_bonus cards once the 2-turn
      delay has elapsed (matches the once-per-match-card delay at line ~10575
      which gates on turnNum<(2+_csDelay) → turnNum>=4). If the player ends
@@ -38479,7 +37555,9 @@ function runOppTurn(){
      uses. After the clear on purpose: clearRow resets G._oppHeld. */
   if(G._ovDie){
     var _ov=G._ovDie;G._ovDie=null;
-    oppBank+=(_ov.val===1?100:50);
+    const previous=_ov.val===1?100:50;
+    oppBank+=previous;
+    G._bsOppCommits.push({pts:previous,ss:_starstonePay([_ov]),dice:[FarkTable.die(_ov)],parts:[{name:'Preserve',pts:previous}]});
     setStatusMsg(G.rung.name+': AMBER CRACKS — THEIR '+_ov.val+' ALREADY SCORED','red');
     try{
       var _ovRow=document.getElementById('oppDiceRow');
@@ -38565,9 +37643,20 @@ function runOppTurn(){
       const pick=_oppChooseFrom(visible,raw.total,oppBank,ctx);
       const kept=pick?pick.sel:visible.filter((d,i)=>raw.used[i]);
       _oppResolved=pick?.resolved||null;
-      return {total:pick?pick.pts:raw.total,used:free.map(d=>kept.includes(d))};
+      const used=free.map(d=>kept.includes(d));
+      let total=pick?pick.pts:raw.total;
+      for(const mark of snares){
+        if(total>0&&kept.some(d=>d.lane===mark.lane)){
+          total=Math.floor(total/(mark.x2?4:2));
+          if(!seenSnares.has(mark)){
+            seenSnares.add(mark);_lmHit(mark.lane);
+            famLog('THE SNARE BITES — '+(mark.x2?'HALVED TWICE':'HALVED'));
+          }
+        }
+      }
+      return {total,used};
     }
-    const _hiddenThisRoll=new Set();
+    const _hiddenThisRoll=new Set(),snares=[],seenSnares=new Set();
     /* P567 (D22): THE LITERAL IS GONE. This was `oppRollNum>=3` against a
        player side that derived its cap from the rule's record, so a retune
        would have capped the two sides differently under one rule. */
@@ -38701,23 +37790,13 @@ function runOppTurn(){
        a different card wearing the same name. The rival plays the
        player's honeytrap now: armed at the push decision (the lever,
        below in step()), consumed by the deal above. */
-    /* HOT STREAK NPC mirror: after 2 safe banked turns, NPC's next first-roll
-       gets one die forced to 1 and another to 5. Consume the armed flag here. */
     if(G._oHotStreakReady&&oppRollNum===1&&G.oCards.includes('hot_streak')){
       G._oHotStreakReady=false;
-      var _ohsCand=G.oppDice.filter(function(d){return d.val!==1&&d.val!==5;});
-      if(_ohsCand.length>0){
-        var _ohsV1=_ohsCand[Math.floor(_matchRandom('effects')*_ohsCand.length)];
-        _ohsV1.val=1;reDrawDieFace(_ohsV1);
-        if(_ohsV1.el){_dieBeat(_ohsV1.el,'rim',D3X.BEAT_INK.red,_oppDelay(700));}
-        var _ohsRest=_ohsCand.filter(function(d){return d!==_ohsV1;});
-        if(_ohsRest.length>0){
-          var _ohsV5=_ohsRest[Math.floor(_matchRandom('effects')*_ohsRest.length)];
-          _ohsV5.val=5;reDrawDieFace(_ohsV5);
-          if(_ohsV5.el){_dieBeat(_ohsV5.el,'rim',D3X.BEAT_INK.red,_oppDelay(700));}
-        }
-        triggerCard('hot_streak','HOT STREAK!',false);
+      for(const {die,val} of FarkBank.hotStreak(G.oppDice,()=>_matchRandom('effects'))){
+        delete die._keg;die.val=val;
+        if(die.el)_dieBeat(die.el,'rim',D3X.BEAT_INK.red,_oppDelay(700));
       }
+      triggerCard('hot_streak','HOT STREAK!',false);
     }
     /* Keep the rival's established precedence: Sleight follows the other
        preselected faces. Every result is final before a detached host adopts. */
@@ -38749,13 +37828,8 @@ function runOppTurn(){
       /* P769: twinning_charm and aldrics_vow arm through NPC_ARMS'
          roll moment - same conditions, same spends, one walker. */
       _npcRunArms('roll',{oppBank:oppBank});
-      /* P837 (Denis, ruling 1): RIVAL OBSIDIAN SHATTERS TOO - the
-         material cannot mean something different per side. Same
-         denominator as the player's sweep (each free obsidian, each
-         roll, its own chance via _dieEffect - hushable the same way),
-         same payout shape (straight to the score, bust-proof), die gone
-         for the match through the one removal path. Runs BEFORE the
-         reckoning builds its view, so a shattered die never scores. */
+      // A broken stone adds to the turn at risk on either side.
+      let shattered=0;
       try{
         for(var _obI=G.oppDice.length-1;_obI>=0;_obI--){
           var _obD=G.oppDice[_obI];
@@ -38766,7 +37840,7 @@ function runOppTurn(){
           var _obAmt=_obFx.amount||1000;
           var _obL=(typeof _obD.lane==='number')?_obD.lane:-1;
           if(_oRemoveOppDieAt(_obL)===null)continue;/* the floor said no */
-          G.oPts+=_obAmt;
+          shattered+=_obAmt;oppBank+=_obAmt;
           G.oppDice.splice(_obI,1);
           if(_obD.el){
             try{if(window.D3X&&D3X.shatter)D3X.shatter(_obD.el);}catch(e){}
@@ -38861,34 +37935,9 @@ function runOppTurn(){
         _lmSpend('_fog');
       }
       _fogCuts.forEach(i=>_hiddenThisRoll.add(_oFree[i]));
+      if(_lmDue('_snare'))snares.push(..._lmDueList('_snare').map(m=>({...m})));
       var {total,used}=_oppRescore();
-      /* SNARE: their die in the marked seat is halved once if it scores
-         during this turn. The mark then clears whether it fired or not -
-         "until it fires" tested at 97.7% inside six turns, which is not a
-         bet. One opposing turn is what makes it a wager. */
-      if(_lmDue('_snare')){
-        /* P945: every due snare bites, and two on two scoring seats halve
-           twice. Reading one stored lane would arm both and apply one. */
-        _lmDueList('_snare').forEach(function(m){
-          var _snIdx=-1;
-          for(var _si=0;_si<_oFree.length;_si++)if(_oFree[_si].lane===m.lane){_snIdx=_si;break;}
-          if(total>0&&_snIdx>=0&&used&&used[_snIdx]){
-            var _snX2=!!m.x2;
-            try{_lmHit(m.lane);}catch(e){}/* P950: it caught something */
-            total=Math.floor(total/(_snX2?4:2));/* Kindred halves it twice */
-            try{famLog('THE SNARE BITES — '+(_snX2?'HALVED TWICE':'HALVED'));}catch(e){}
-            try{setStatusMsg('YOUR SNARE CATCHES THEM — '+(_snX2?'A QUARTER':'HALF'),'gold');}catch(e){}
-          }
-        });
-        /* P879: ONE SPEND, HIT OR MISS - the same line fog and snuff carry,
-           so all three lane marks finally do the same thing. The block above
-           used to retire on the hit and (P878) retire again on the miss, which
-           is two ways of writing one act. A due mark costs an attempt: snare
-           arms with turns:1, so spending it is what clears it, and the comment
-           this block has always carried - "the mark then clears whether it
-           fired or not" - is now what the code does. */
-        _lmSpend('_snare');
-      }
+      if(snares.length)_lmSpend('_snare');
       /* Snake Oil: zero out this roll's score */
       if(G._snakeOilActive){G._snakeOilActive=false;total=0;setStatusMsg('SNAKE OIL — SCORE ZEROED!','gold');}
       /* ALDRIC'S VOW NPC effect: if armed, this roll resolves the vow.
@@ -38918,6 +37967,7 @@ function runOppTurn(){
       }
       /* ── NPC bust-prevention via active cards (mirror-match loadouts) ──
          If the roll would score 0, try converting blanks to scorers before resolving the bust. */
+      if(total===0&&shattered){_oppLater(()=>finOpp(oppBank),_oppDelay(900));return;}
       if(total===0){
         /* P765: ENCORE THROUGH THE PIPE - the lever is 'my roll died',
            famUse('o') is the how, the reroll is CFX.encore's own body.
@@ -38970,79 +38020,35 @@ function runOppTurn(){
       }
       function _oppAfterRescue(){
       if(total===0){
-        /* BRUTUS'S GRIT NPC mirror: only the FIRST bust under 500 oppBank is
-           saved per match.
-           P524: this used to end "NPC clears bust dice and re-rolls (mirrors
-           player _runSave)" and the mirror claim was FALSE. _runSave does
-           `G.pool=G.pool.filter(d=>d.committed)` and says "the save preserves
-           the tray" - the player keeps every committed die. This cleared the
-           whole row, which wipes G._oppHeld and takes the rival's kept dice
-           with it. It genuinely mirrors _runSave now, by letting
-           _oppHoldKept do the keeping instead of clearing ahead of it. */
-        if(G.oCards.includes('brutus_grit')&&oppBank<500){
-          G._oGritUses=G._oGritUses||0;
-          if(G._oGritUses<1){
-            G._oGritUses++;
-            triggerCard('brutus_grit','GRIT — STILL STANDING',false);
-            setStatusMsg(G.rung.name+': BRUTUS GRIT — SURVIVES BUST!','red');
-            _oppLater(function(){_oResumeAfterBustSave();/* P524 */},_oppDelay(900));return;
-          }
-        }
-        /* THE OPPONENT'S deadRoll SEAM. The rival's roll scored nothing and the
-         bust has not resolved yet - the same instant the player's raise sits
-         at: AFTER the rescue that can un-deaden a roll (Encore/Stargazer here,
-         _anchorRescues there) and BEFORE the bust-save cascade below.
-         NOT at L28078 - that `total===0` is the player-disruption path by its
-         own comment, and would fire only when the player disrupted.
-         `free` is the expression this function already uses twice for the
-         rival's unkept dice.
-         CLAIM IS NOT HONOURED HERE AND THAT IS DELIBERATE (Law 6 wants the
-         reason stated, not the asymmetry hidden): the player's seam lets a
-         hook cancel the bust, but what a rescued RIVAL roll does next is
-         undecided - the one precedent, Brutus Grit, clears oppDice and
-         re-rolls, which would discard whatever the hook just did. Nothing can
-         claim it today; every consumer gates on _fxMine. */
-      try{famFire('deadRoll',{actor:'o',free:(G.oppDice||[]).filter(function(d){return !d.kept;})});}catch(e){}
-      /* P768: the mitigation chain is a TABLE now (NPC_BUST_SAVES,
-         beside the rescue table) - one walk, first answer wins, same
-         priority: survive/immune (card order) > bank-half > stitch >
-         second wind > the real bust. The outcomes keep their exact
-         plumbing: survive resumes the turn, bank rides the finOpp
-         timer, and _oppBustOut stays the one true exit. */
-      {
-        var _bsCtx={oppBank:oppBank};
-        var _bsOut=null;
-        for(var _bsI=0;_bsI<NPC_BUST_SAVES.length&&!_bsOut;_bsI++){
-          try{_bsOut=NPC_BUST_SAVES[_bsI].try(_bsCtx);}catch(e){_bsOut=null;}
-        }
-        oppBank=_bsCtx.oppBank;/* bust_survive halves what survives */
-        if(_bsOut&&_bsOut.kind==='survive'){
-          setStatusMsg(G.rung.name+' SURVIVES BUST!','red');
-          if(_bsOut.cid){var _bsCid=_bsOut.cid;triggerCard(_bsCid,getNpcCard(_bsCid).name+'!',false);
-            }
-          _oppLater(function(){_oResumeAfterBustSave();/* P524 */},_oppDelay(900));return;
-        }
-        if(_bsOut&&_bsOut.kind==='bank'){
-          if(_bsOut.msg)setStatusMsg(_bsOut.msg,'red');
-          if(_bsOut.label)triggerCard(_bsOut.cid,_bsOut.label,false);
-          var _bsPts=_bsOut.pts;
-          if(_bsOut.rescueRoll){
-            var _bsRoll=_bsOut.rescueRoll;
-            _oppLater(function(){
-              _oppShowRescueRoll(_bsRoll,function(){clearRow('oppDiceRow');finOpp(_bsPts);});
-            },_oppDelay(900));
-          }else _oppLater(function(){clearRow('oppDiceRow');finOpp(_bsPts);},_oppDelay(900));
-          return;
-        }
-        _oppBustOut();return;
+        _oppDeadRoll();return;
       }
+      function _oppDeadRoll(){
+        if(_oppScope.resolvingRoll===oppRollNum)return;
+        _oppScope.resolvingRoll=oppRollNum;
+        const cap=_ruleActive('drill_order','o')&&oppRollNum>=_drillMax();
+        const plan=_rescuePlan('o',oppBank,'dead',cap);
+        if(plan){
+          FarkRescues.apply(G,plan);oppBank=plan.points;
+          triggerCard(plan.cid,plan.label,false);
+          famFire('bustSaved',{actor:'o',src:plan.cid});
+          _oppLater(()=>plan.bankOnly?finOpp(oppBank):_oResumeAfterBustSave(),_oppDelay(900));return;
+        }
+        const rescue=_rescuePlan('o',oppBank,'bust');
+        if(!rescue){_oppBustOut();return;}
+        FarkRescues.apply(G,rescue);
+        G._oSafeBankStreak=G._oSafeTurnStreak=G._oHotHandChain=0;
+        G._rsOppStreak=0;G._rsOppMultiplier=1;G._oVowArmed=G._oAllInArmed=false;
+        FarkTable.record(G,'bust','o',{atRisk:oppBank});
+        famFire('bust',{actor:'o',lost:oppBank});
+        triggerCard(rescue.cid,rescue.label,false);
+        if(rescue.kind==='roll'){
+          npcUseActive('second_wind');
+          const mats=[0,1,2].map(i=>G.matchOppDice?.[i]||'bone'),vals=mats.map(m=>rollFace(m));
+          rescue.points=_scoreRollBest(vals,G.oCards,0,{crowsLuck:false,crowsLuckRemaining:0},mats).total||0;
+          rescue.dice=vals.map((val,i)=>({val,mat:mats[i]}));
+          _oppLater(()=>_oppShowRescueRoll({vals,mats},()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);}),_oppDelay(900));
+        }else _oppLater(()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);},_oppDelay(900));
       }
-      /* P768: sentinel comment anchor (consumer inserted above) */
-      /* Final bust-out: NPC aegis save, the player's on-bust card payouts,
-         streak resets, and the scatter visuals → finOpp(0). Extracted so the
-         post-resolution zero-checks below (player disruption that zeroes a
-         scoring roll) can route to a REAL bust instead of silently handing
-         the NPC a free reroll with its bank intact. */
       function _oppBustOut(){
         /* THE OPPONENT'S bust SEAM. At the TOP, before Aegis - Aegis can hand
            half the bank back, and a hook reading oPts after it would see a
@@ -39050,7 +38056,7 @@ function runOppTurn(){
            not "and here is what survived".
            Every bust exit funnels through this function, so one call covers
            all four of its call sites. */
-        try{famFire('bust',{actor:'o',lost:oppBank});}catch(e){}/* P765: lost, like the player's seam */
+        FarkTable.record(G,'bust','o',{atRisk:oppBank});famFire('bust',{actor:'o',lost:oppBank});
         try{_patronCue('ownBust');}catch(e){}
         /* P743: THE RIVAL'S BUST LOOKS LIKE A BUST. It had no visual at
            all - the scatter and the flinch were wired to the player's
@@ -39060,56 +38066,11 @@ function runOppTurn(){
            on bust instead of losing it all. */
         if(G.oCards.includes('aegis')&&oppBank>0){
           var _oAegisSave=Math.floor(oppBank/2);
-          G.oPts+=_oAegisSave;updHUD();
+          _creditRescue('o','aegis',_oAegisSave);updHUD();
           triggerCard('aegis','SAVED '+_oAegisSave,false);
           setStatusMsg('AEGIS — '+(G.rung?G.rung.name:'RIVAL')+' KEPT '+_oAegisSave+'!','red');
         }
-        if(G.pCards.includes('thieves_luck')&&oppBank>0&&oppBank<200){G.pPts+=oppBank;triggerCard('thieves_luck','STEAL +'+oppBank,true);}
-        if(G.pCards.includes('blood_debt')){G.pPts+=400;triggerCard('blood_debt','+400 BLOOD DEBT',true);updHUD();}
-        /* Bar Brawl: each opp bust = +250, growing by +50 per prior bust this match */
-        if(G.pCards.includes('bar_brawl')){
-          G._bbHits=(G._bbHits||0)+1;
-          var _bbBonus=250+(G._bbHits-1)*50;
-          G.pPts+=_bbBonus;triggerCard('bar_brawl','+'+_bbBonus+' BAR BRAWL',true);updHUD();
-        }
-        /* Rats in the Cellar: opp loses 200 from their total score per bust */
-        if(G.pCards.includes('rats_in_cellar')){
-          var _rcLoss=Math.min(200,G.oPts);
-          if(_rcLoss>0){G.oPts-=_rcLoss;triggerCard('rats_in_cellar','RATS −'+_rcLoss,true);updHUD();}
-        }
-        /* IRON GATE (player-owned): once per match, when the NPC busts,
-           the player seizes the turn points the NPC just lost (oppBank). */
-        if(G.pCards.includes('iron_gate_npc')){
-          if(!G.npcCardState.playerOnce)G.npcCardState.playerOnce={};
-          if((G.npcCardState.playerOnce['iron_gate_npc']||0)<_useCap('iron_gate_npc')&&oppBank>0){
-            G.npcCardState.playerOnce['iron_gate_npc']=(G.npcCardState.playerOnce['iron_gate_npc']||0)+1;
-            G.pPts+=oppBank;updHUD();
-            triggerCard('iron_gate_npc','IRON GATE +'+oppBank,true);
-            setStatusMsg('IRON GATE — YOU SEIZED '+oppBank+'!','gold');
-          }
-        }
-        /* TURNCOAT (tin): arm a +250 bonus on the player's next bank. */
-        if(G.pCards.includes('turncoat')){G._turncoatArmed=true;if(typeof _updatePlayerCardVisuals==='function')_updatePlayerCardVisuals();}
-        /* Player-held boss-reward on-NPC-bust cards (were dead in the
-           player's hand — handlers only scanned G.oCards): Nightshift pays
-           +500 per opponent bust; Judgment docks them 1500 on their 2nd. */
-        G.npcCardState.oppBustCount=(G.npcCardState.oppBustCount||0)+1;
-        G.pCards.forEach(function(cid){
-          var _obNpc=getNpcCard(cid);if(!_obNpc||!_obNpc.effect)return;
-          if(_obNpc.effect.type==='on_player_bust'&&_obNpc.effect.mechanic==='gain_pts'){
-            G.pPts+=BUST_FX.gain_pts.amount(_obNpc.effect);updHUD();
-            triggerCard(cid,_obNpc.name+' +'+BUST_FX.gain_pts.amount(_obNpc.effect),true);
-          }
-          if(_obNpc.effect.type==='on_player_bust'&&_obNpc.effect.mechanic==='punish_busts'&&
-             G.npcCardState.oppBustCount>=BUST_FX.punish_busts.threshold(_obNpc.effect)){
-            G.npcCardState.playerOnce=G.npcCardState.playerOnce||{};
-            if((G.npcCardState.playerOnce[cid]||0)<_useCap(cid)){
-              G.npcCardState.playerOnce[cid]=(G.npcCardState.playerOnce[cid]||0)+1;
-              G.oPts=Math.max(0,G.oPts-BUST_FX.punish_busts.penalty(_obNpc.effect));updHUD();
-              triggerCard(cid,_obNpc.name+' −'+BUST_FX.punish_busts.penalty(_obNpc.effect),true);
-            }
-          }
-        });
+        _bustConsequences('o',oppBank-(_oAegisSave||0));updHUD();
         /* ── Handicap: Rising Stakes — opponent streak reset on bust ── */
         if(G._handicap==='rising_stakes'){G._rsOppStreak=0;G._rsOppMultiplier=1.0;}
         if(G._handicap==='bounty_board')G._bountyOppBankStreak=0;
@@ -39150,36 +38111,31 @@ function runOppTurn(){
         return true;
       }
       var _knockChanged=false;
-      if(G._playerQuickHandsArmed){G._playerQuickHandsArmed=false;_knockChanged=_playerKnock('quick_hands',2,'QUICK HANDS')||_knockChanged;}
-      if(G._playerGrogsBumpArmed){G._playerGrogsBumpArmed=false;_knockChanged=_playerKnock('grogs_bump',3,"GROG'S BUMP")||_knockChanged;}
+      if(G._playerQuickHandsArmed&&_playerKnock('quick_hands',2,'QUICK HANDS')){G._playerQuickHandsArmed=false;_knockChanged=true;}
+      if(G._playerGrogsBumpArmed&&_playerKnock('grogs_bump',3,"GROG'S BUMP")){G._playerGrogsBumpArmed=false;_knockChanged=true;}
       function _oppAfterKnock(){
       /* Player disruption (Quick Hands / Grog's Bump) zeroed the roll → it's
          a BUST. The main bust resolution already ran above, so without this
          the NPC neither busted nor lost oppBank and freely rerolled — the
          player's own disruption cards actively backfired. */
-      if(total===0){_oppBustOut();return;}
+      if(total===0){_oppDeadRoll();return;}
       var _oSel=[];G.oppDice.filter(d=>!d.kept).forEach((d,i)=>{if(used[i]){_oSel.push(d);d.kept=true;if(d.el){d.el.classList.add('selected','oppkeep');if(d.el._d3)D3.draw(d.el._d3);}}});
-      /* Player-armed Crown Authority / Blessed Dice: force NPC reroll of all kept dice */
-      if(G._playerRerollKeptArmed){
-        var _rkCardId=G._playerRerollKeptArmed;G._playerRerollKeptArmed=null;
-        var _rkAnyKept=G.oppDice.some(function(d){return d.kept;});
-        if(_rkAnyKept){
-          G.oppDice.forEach(function(d){
-            if(d.kept){d.kept=false;if(d.el){d.el.classList.remove('selected','oppkeep');if(d.el._d3)D3.draw(d.el._d3);}}
-          });
-          total=0;
-          triggerCard(_rkCardId,'KEPT DICE REROLLED!',true);
-          setStatusMsg((_rkCardId==='crown_authority'?'CROWN AUTHORITY':'BLESSED DICE')+' — '+G.rung.name+"'S KEPT DICE REROLLED!",'gold');
+      // Recast only the selected dice. Resolve their new faces before deciding
+      // whether the hand is dead. The trigger is consumed on a real target.
+      if(G._playerRerollKeptArmed&&_oSel.length){
+        const id=G._playerRerollKeptArmed;G._playerRerollKeptArmed=null;
+        for(const d of _oSel){
+          d.kept=false;d.el?.classList.remove('selected','oppkeep');
+          if(d.el)_dieReroll(d.el,D3X.BEAT_INK.red);
+          d.val=_rollD(d);reDrawDieFace(d,{tableReroll:true});
         }
+        triggerCard(id,'REROLLED!',true);
+        _afterRowSettle('#oppDiceRow',180,()=>{
+          const roll=_oppRescore();total=roll.total;used=roll.used;
+          _oppAfterKnock();
+        });
+        return;
       }
-
-      /* P760: the 'strategic dice keeping' release block is DELETED.
-         It was a second chooser re-litigating the persona's pick with
-         its own randomness; it broke straights (its comment promised
-         'not part of a triple/straight' while the code checked only
-         triples) and refunded flat 100/50 against dice that had scored
-         as combo parts, drifting oppBank. Its job - keep fewer, reroll
-         more - is priced soundly by the EV floor in _oppChooseFrom. */
       var _slipChanged=false;
       /* Slippery Table: 25% chance one kept die slips back */
       if(G.pCards.includes('slippery_table')&&_matchRandom('effects')<(G._fenceActive?0.375:0.30)){
@@ -39214,7 +38170,7 @@ function runOppTurn(){
           G.oppDice.forEach(function(d,i){if(used[i]){d.kept=true;if(d.el){d.el.classList.add('selected','oppkeep');if(d.el._d3)D3.draw(d.el._d3);}}});
           triggerCard('slippery_table','SLIPPED!',true);
           /* The slip turned this roll scoreless → bust (see the swap zero-check) */
-          if(total===0){_oppBustOut();return;}
+      if(total===0){_oppDeadRoll();return;}
         }
       if(G.pCards.includes('sooty_table')){const _sc={};fV.forEach(v=>{_sc[v]=(_sc[v]||0)+1;});if(Object.values(_sc).some(c=>c>=3)){sootyActive=true;triggerCard('sooty_table','NO 1s NEXT ROLL',true);}}
       /* Snake Oil: opponent triple → their next roll scores 0. Twice per match.
@@ -39246,7 +38202,8 @@ function runOppTurn(){
       }
       /* the "+N" is on the table now, over the dice that earned it - what
          the table cannot show is what they are sitting on */
-      (G._bsOppCommits||(G._bsOppCommits=[])).push(_bsTakeCommit('o',_oSel.filter(function(d){return d.kept;}),total,_oppResolved));
+      const scored=_oSel.filter(d=>d.kept);
+      (G._bsOppCommits||(G._bsOppCommits=[])).push({..._bsTakeCommit('o',scored,total,_oppResolved),ss:total>0?_starstonePay(scored):0});
       oppBank+=total;/* P681: no 'HOLDS n' line - the number sits right
         beneath it already, and a display can vouch for a bug */
       /* the same numbers the player gets, over the same dice. Here rather
@@ -39254,25 +38211,9 @@ function runOppTurn(){
          Hands, Grog's Bump, Slippery Table, Triple Hunter - has had its say
          by this line, and a tag that changes twice is worse than none. */
       try{_renderOppTags(total,_oSel.filter(d=>d.kept),_oppResolved);}catch(e){}
-      /* Accumulate the across-turn commit count (mirrors player's totalCommitted) */
-      var _oRollKept=G.oppDice.filter(function(d){return d.kept;}).length;
-      G._oTurnDiceCommitted=(G._oTurnDiceCommitted||0)+_oRollKept;
-      /* OPENING SHOT mirror: count first-roll keeps only */
-      if(oppRollNum===1)G._oFirstRollKept=(G._oFirstRollKept||0)+_oRollKept;
-      /* ── Phase 1 NPC bank-bonus mirrors: per-roll trackers ──
-         G.oppDice is cleared at the start of each step(), so kept dice here
-         represent THIS roll's commits only. We tag combo types per roll;
-         twin_flames/the_collector/aldrics_banner read these on bank. */
       if(total>0){
-        G._oTurnRollScored=(G._oTurnRollScored||0)+1;/* chain_lightning consecutive */
-        var _otjK=G.oppDice.filter(function(d){return d.kept;});
-        var _otjV={};_otjK.forEach(function(d){_otjV[d.val]=(_otjV[d.val]||0)+1;});
-        Object.keys(_otjV).forEach(function(v){
-          if(_otjV[v]>=3){G._oTurnTriples[v]=true;G._oTurnComboTypes.triple=true;}
-        });
-        if(Object.keys(_otjV).length>=5)G._oTurnComboTypes.straight=true;
-        if(_otjV[1]&&_otjV[1]<3)G._oTurnComboTypes.single1=true;
-        if(_otjV[5]&&_otjV[5]<3)G._oTurnComboTypes.single5=true;
+        if(oppRollNum===1)G._oFirstRollKept+=scored.length;
+        G._oTurnRollScored++;
       }
       left=G.oppDice.filter(d=>!d.kept).length;
       /* all six scored: the next step deals a whole new row, so the held
@@ -39367,73 +38308,22 @@ function runOppTurn(){
       _afterRowSettle('#oppDiceRow',120,_oppAfterRescue);
     }));
   }
-  G.npcCardState.oppTurnCount++;
+
   step();
-  function finOpp(pts){
+  function finOpp(pts,rescue){
+    if(!_turnCurrent(_oppScope,false)||_oppScope.closing)return;
+    _oppScope.closing=true;
+    if(!rescue&&pts>0&&!G._ovDie&&_tableDice('o').some(d=>d.val===1||d.val===5)){
+      const idx=G.oF?.findIndex(c=>c.id==='preserve'&&!c.broken&&c.charges>0);
+      if(idx>=0)famUse(idx,'o');
+    }
     if(!_finishTurn(_oppScope))return;
     G._oppTurnActive=false;
-    /* one-line ledger — the safety net that makes fast-forwarding safe: the
-       player can never end up unsure what the rival's turn amounted to */
-    try{
-      var _ln=(G.rung&&G.rung.name)||'RIVAL';
-      setStatusMsg(_ln+(pts>0?(' banked '+pts):' busted')+' \u00b7 '+oppRollNum+' roll'+(oppRollNum===1?'':'s'),'');
-    }catch(e){}
+    if(pts<=0)setStatusMsg((G.rung?.name||'RIVAL')+' busted','');
     if(G!==_matchG||!G||G._endMatchFired)return;/* ghost-timer guard */
     G.oTurns=(G.oTurns||0)+1;/* P3: a completed rival turn (bank or bust) */
     /* ── sleeved rules bind the rival too (brief §7) ── */
-    if(pts>0){
-      if(_ruleActive('steeped','o')&&oppRollNum>1){
-        var _stB=(oppRollNum-1)*100;pts+=_stB;
-        setStatusMsg('STEEPED — THEIR BANK BREWS +'+_stB,'gold');
-      }
-      if(pts>0&&_ruleActive('reckoning','o')&&(G._lastBankAmount||0)>0&&pts<G._lastBankAmount){
-        setStatusMsg('THE RECKONING — THEY FALL SHORT OF YOUR '+G._lastBankAmount,'gold');pts=0;
-      }
-      /* LAST CALL and COUNTERFEIT used to be applied to the rival's bank here.
-         Both were RETIRED by the badge rework - Grog carries Zero Hour now and
-         Whisper carries Kindred - but only the player-side sites were cleaned,
-         so a sealed or sleeved seat still ran the old rules against the rival.
-         The Counterfeit one was the worse of the two because it was random:
-         30% of rival banks silently halved, under a status line naming a rule
-         that no longer exists. _RETIRED_RULES guards the player side and does
-         not reach here. */
-    }
-    /* ── NPC family cards fire on their own turns (P5) ── */
-    (function(){
-      var c;
-      /* P761: THE LEVER. Policy here (bank up, a kept scorer showing,
-         a charged card) - the effect through the same famUse pipe the
-         player's tap uses, actor 'o'. The fake (G._oPreserve=100) died
-         with this line. */
-      if(pts>0&&!G._ovDie&&(G.oppDice||[]).some(function(d){return d.kept&&(d.val===1||d.val===5);})){
-        var _pvIx=-1;
-        (G.oF||[]).some(function(o,ix){
-          if(o.id==='preserve'&&!o.broken&&o.charges>0){_pvIx=ix;return true;}
-          return false;
-        });
-        if(_pvIx>=0)famUse(_pvIx,'o');
-      }
-      /* P762: slow_cook, double_or_nothing and pickpocket left this
-         block for the shared CFX hooks - the same code the player's
-         copies run, actor-routed. Keeping a copy here would fire them
-         twice, the exact trap docs/P5_NPC_CARDS.md documented. */
-      /* Retort is paid by the shared bust/cardHit hooks. A zero bank here
-         is not proof of a bust (a rescue or rule can also bank zero). */
-      /* Insurance was retired with Silver's rework - famDef('insurance') is
-         undefined now and this would have thrown the moment an NPC held it. */
-      try{updHUD();}catch(e){}
-    })();
-    /* THE rivalTurn SEAM: the rival's turn has resolved and pts is what they
-       scored. Ill Omen is declared a whole turn earlier on `use` and lands
-       here, which is why it looked half-migrated - nothing on the bus reached
-       this moment.
-       ev.pts is READ-ONLY input, not an accumulator. The NPC's own cards
-       resolve just above via _npcFamCard and are NOT on this hook: that is the
-       opponent-side implementation, deliberately separate until P5. This hook
-       is for the PLAYER's cards that resolve during the rival's turn - a
-       different thing that happens to share a moment. */
-    famFire('rivalTurn',{actor:'p',pts:pts});
-    if(pts>0){
+    if(!rescue&&pts>0){
       /* STAKES RISING NPC mirror: surface the +300 seed bonus (already in
          oppBank/pts). Reset the carry-over flag. Mirrors player handleScore
          line ~12085. */
@@ -39441,378 +38331,20 @@ function runOppTurn(){
         triggerCard('stakes_rising','+'+G._oStakesRisingBonus+' STAKES',false);
         G._oStakesRisingBonus=0;
       }
-      /* THE PYRE NPC AI: burn the lowest-rarity oCard (excluding the_pyre itself
-         and boss-signature cards) for +500. Worth using when pts is solid (≥400).
-         Mirrors player activateThePyre line ~15473. */
-      if(npcHasActive('the_pyre')&&pts>=400){
-        var _oprRarOrder={tin:0,silver:1,gold:2,npc:3};
-        var _oprBurnable=G.oCards.filter(function(cid){
-          if(cid==='the_pyre')return false;
-          var _cd=getCard(cid);
-          if(!_cd)return false;
-          if(_cd.npc)return false;/* don't burn boss-signature cards */
-          return true;
-        });
-        if(_oprBurnable.length>0){
-          _oprBurnable.sort(function(a,b){
-            var ra=_oprRarOrder[(getCard(a)||{}).rarity]||0;
-            var rb=_oprRarOrder[(getCard(b)||{}).rarity]||0;
-            return ra-rb;
-          });
-          var _oprBurn=_oprBurnable[0];
-          var _oprBurnCard=getCard(_oprBurn);
-          npcUseActive('the_pyre');
-          var _oprIdx=G.oCards.indexOf(_oprBurn);
-          if(_oprIdx>=0)G.oCards.splice(_oprIdx,1);
-          pts+=500;
-          triggerCard('the_pyre','BURNED '+(_oprBurnCard?_oprBurnCard.name:_oprBurn)+' +500',false);
-          setStatusMsg(G.rung.name+': PYRE — BURNED '+(_oprBurnCard?_oprBurnCard.name:_oprBurn),'red');
-        }
-      }
-      /* ALL IN NPC effect: armed via runOppTurn opener — apply at bank.
-         If oPts+pts*2 wins → 2× pts. Else penalty −500. Mirrors player
-         handleScore line ~12304. */
-      if(G._oAllInArmed){
-        G._oAllInArmed=false;
-        pts*=2;
-        if((G.oPts+pts)<G.target){
-          pts=Math.max(0,pts-500);
-          triggerCard('all_in','ALL IN FAILED −500',false);
-          setStatusMsg(G.rung.name+': ALL IN FAILED','red');
-        }else{
-          triggerCard('all_in','ALL IN ×2!',false);
-          setStatusMsg(G.rung.name+': ALL IN ×2!','red');
-        }
-      }
-      /* Player-armed Corvus's Writ: halve the NPC's next bank of 400+.
-         Stays armed through smaller banks ("next bank of 400+"). */
-      if(G._playerWritArmed&&pts>=400){
-        G._playerWritArmed=false;
-        var _pwHalf=Math.floor(pts/2);pts-=_pwHalf;
-        triggerCard('corvus_writ','WRIT — −'+_pwHalf,true);
-        setStatusMsg("CORVUS'S WRIT — "+(G.rung?G.rung.name:'RIVAL')+"'S BANK HALVED!",'gold');
-      }
-      /* Synergy: Silver Tongue — halve opponent's first bank */
-      if(!G._silverTongueUsed&&G.activeSynergies&&G.activeSynergies.includes('silver_set')){
-        G._silverTongueUsed=true;pts=Math.floor(pts/2);spawnPop('\uD83D\uDDE3 HALVED!');
-        setStatusMsg('SILVER TONGUE — bank halved!','gold');
-      }
-      /* P770: corvus_ledger arms through NPC_ARMS' bank moment */
-      pts=_npcRunArms('bank',{pts:pts}).pts;
-      /* NPC on-bank bonuses */
-      /* _oppFxOwnA - extracted verbatim so the sim can run it too (P470) */
-      pts=_oppFxOwnA(pts);
-      /* the_audit: gain when NPC is ahead */
-      /* _oppFxOwnB - extracted verbatim so the sim can run it too (P470) */
-      pts=_oppFxOwnB(pts);
-      /* Short Pour: opponent banks are worth 10% less (fence: 12.5%) */
-      if(G.rung._shortPour){var _spPct=G._fenceActive?0.25:0.20;var _spCut=Math.ceil(pts*_spPct);pts-=_spCut;triggerCard('short_pour','-'+_spCut+' SHORT POUR',true);}
-      /* Bad Reputation: 3+ Saboteur → opp's first bank halved */
-      if(G.pCards.includes('bad_reputation')&&!G._badRepUsed&&_archCount('saboteur')>=3){
-        G._badRepUsed=true;
-        var _brHalf=Math.floor(pts/2);pts-=_brHalf;
-        triggerCard('bad_reputation','BAD REP −'+_brHalf,true);
-      }
-      /* The Grudge: increment player's grudge stack when opponent banks */
-      if(G.pCards.includes('the_grudge')){G._grudgeStack=Math.min((G._grudgeStack||0)+150,750);}
-      if(G.pCards.includes('taxing_breath')&&pts>=400){pts-=400;G.pPts+=400;triggerCard('taxing_breath','+400 TAX',true);}
-      /* ── Handicap: Rising Stakes — opponent streak multiplier ── */
-      if(G._handicap==='rising_stakes'){
-        G._rsOppStreak=(G._rsOppStreak||0)+1;
-        G._rsOppMultiplier=1+(G._rsOppStreak-1)*0.5;
-        if(G._rsOppMultiplier>1){pts=Math.floor(pts*G._rsOppMultiplier);}
-      }
-      /* ── Player-owned NPC cards that trigger on opp bank (Group A mirror) ── */
-      G.npcCardState.playerOnce=G.npcCardState.playerOnce||{};
-      /* _oppFxPlayer - extracted verbatim so the sim can run it too (P470) */
-      pts=_oppFxPlayer(pts);
-      /* Symmetric bank-bonus cards — fire for whoever owns them.
-         These can end up in NPC's deck via Mirror Match handicap OR
-         via S.npcWonCards (cards the NPC seized from the player after
-         a previous boss loss). Player feedback on the_estate: "why
-         would it be in their deck if it doesn't work for them?". So
-         all simple bank-bonus cards mirror to NPC here. */
-      if(G.oCards.includes('the_estate')&&pts>0){
-        G._estateOppBanks=(G._estateOppBanks||0)+1;
-        var _esoBonus=50+G._estateOppBanks*100;
-        pts+=_esoBonus;
-        triggerCard('the_estate','+'+_esoBonus,false);
-      }
-      /* HONOR GUARD (E1) — mirror for NPC. Counts non-bone dice in NPC's
-         own loadout (matchOppDice). */
-      if(G.oCards.includes('honor_guard')&&pts>0&&G.matchOppDice){
-        var _hgoUp=G.matchOppDice.filter(function(m){return m!=='bone';}).length;
-        var _hgoBonus=Math.min(300,_hgoUp*50);
-        if(_hgoBonus>0){pts+=_hgoBonus;triggerCard('honor_guard','+'+_hgoBonus,false);}
-      }
-      /* STANDARD BEARER (E1) — mirror for NPC. Counts unique materials. */
-      if(G.oCards.includes('standard_bearer')&&pts>0&&G.matchOppDice){
-        var _sboTypes=Object.keys(G.matchOppDice.reduce(function(o,m){o[m]=1;return o;},{})).length;
-        var _sboBonus=_sboTypes*150;
-        if(_sboBonus>0){pts+=_sboBonus;triggerCard('standard_bearer','+'+_sboBonus,false);}
-      }
-      /* OPENING SHOT (opener) — mirror for NPC. Counts dice committed on
-         oppRollNum===1 across the turn. Tracked via G._oFirstRollKept. */
-      if(G.oCards.includes('opening_shot')&&pts>0){
-        var _oosCount=G._oFirstRollKept||0;
-        if(_oosCount>0){var _oosBonus=_oosCount*75;pts+=_oosBonus;triggerCard('opening_shot','+'+_oosBonus,false);}
-      }
-      /* PROMPT HAND (opener) — mirror for NPC. Bank on roll 1 → x1.5. */
-      if(G.oCards.includes('prompt_hand')&&oppRollNum===1){
-        var _ophBonus=Math.floor(pts*0.5);pts+=_ophBonus;
-        triggerCard('prompt_hand','x1.5!',false);
-      }
-      /* THE HARMONY (utility) — mirror. NPC archetypes diversity. */
-      if(G.oCards.includes('the_harmony')){
-        var _othArchSet={};
-        G.oCards.forEach(function(cid){var c=getCard(cid);if(c&&c.arch)_othArchSet[c.arch]=1;});
-        if(Object.keys(_othArchSet).length>=3){pts+=250;triggerCard('the_harmony','+250',false);}
-      }
-      if(G.oCards.includes('the_ledger')&&pts>0){
-        /* +75 to a running total applied to every future bank */
-        G._oLedgerTotal=(G._oLedgerTotal||0)+75;
-        pts+=G._oLedgerTotal;
-        triggerCard('the_ledger','+'+G._oLedgerTotal,false);
-      }
-      if(G.oCards.includes('beggars_bowl')&&pts>0&&!G._oBeggarsUsed){
-        /* First bank +300 once per match */
-        G._oBeggarsUsed=true;pts+=300;triggerCard('beggars_bowl','+300',false);
-      }
-      if(G.oCards.includes('mabels_ward')&&pts>0){
-        /* +200 every bank, +600 every 3rd */
-        G._oWardCount=(G._oWardCount||0)+1;
-        var _mwBonus=(G._oWardCount%3===0)?600:200;
-        pts+=_mwBonus;triggerCard('mabels_ward','+'+_mwBonus,false);
-      }
-      if(G.oCards.includes('corvus_book')&&pts>0){
-        /* +75 interest per bank, +150 if bank was 1000+ */
-        var _cbAdd=(pts>=1000)?150:75;
-        G._oCorvusInterest=(G._oCorvusInterest||0)+_cbAdd;
-        pts+=G._oCorvusInterest;triggerCard('corvus_book','+'+G._oCorvusInterest,false);
-      }
-      if(G.oCards.includes('compound_interest')&&pts>0){
-        /* +5% mult per bank, cap +50% — apply CURRENT mult then increment */
-        G._oCompoundMult=G._oCompoundMult||1;
-        if(G._oCompoundMult>1)pts=Math.floor(pts*G._oCompoundMult);
-        G._oCompoundMult=Math.min(1.5,G._oCompoundMult+0.05);
-        triggerCard('compound_interest','×'+G._oCompoundMult.toFixed(2),false);
-      }
-      if(G.oCards.includes('the_underdog')&&pts>0&&(G.pPts-G.oPts)>=1000){
-        pts+=200;triggerCard('the_underdog','+200',false);
-      }
-      /* Conditional bank bonuses — mirror player bank handler logic for fairness.
-         Player feedback: "cards should work the same for me and NPCs otherwise
-         the game will never feel fair and I will always streamroll the
-         opponents". When NPC has these cards (Mirror Match or seized after
-         a player loss), the bonuses fire symmetrically. */
-      if(G.oCards.includes('half_measure')&&pts>0){
-        /* +400 if NPC banked with EXACTLY three dice committed across the
-           entire turn. Mirrors the player's totalCommitted check (line
-           ~11583). Old code only saw the last roll's kept count, which
-           let it fire when the NPC had banked 5 dice across rolls but
-           only 3 were in the final oppDice array. */
-        if((G._oTurnDiceCommitted||0)===3){pts+=400;triggerCard('half_measure','+400',false);}
-      }
-      if(G.oCards.includes('the_hearth')&&pts>0&&oppRollNum<=2){
-        pts+=200;triggerCard('the_hearth','+200',false);
-      }
-      if(G.oCards.includes('thrifty_gambler')&&pts>=400&&pts<=600){
-        pts+=150;triggerCard('thrifty_gambler','+150',false);
-      }
-      if(G.oCards.includes('kings_ransom')&&(G.oPts+pts-G.pPts)>=3000){
-        pts+=1000;triggerCard('kings_ransom','+1000',false);
-      }
-      if(G.oCards.includes('fools_gold')&&pts>0&&pts%500===0){
-        pts+=300;triggerCard('fools_gold','+300',false);
-      }
-      if(G.oCards.includes('the_whetstone')&&pts>0){
-        var _woRolls=Math.min(oppRollNum||1,3);
-        var _woBonus=_woRolls*250;
-        pts+=_woBonus;triggerCard('the_whetstone','+'+_woBonus,false);
-      }
-      if(G.oCards.includes('fortunes_wheel')&&pts>0){
-        /* x2 every 3rd opp bank */
-        G._oFortuneCount=(G._oFortuneCount||0)+1;
-        if(G._oFortuneCount%3===0){pts*=2;triggerCard('fortunes_wheel','x2 BANK!',false);}
-      }
-      if(G.oCards.includes('greedy_hands')&&pts>0&&pts<=250){
-        pts*=2;triggerCard('greedy_hands','x2 BANK!',false);
-      }
-      if(G.oCards.includes('closing_bell')&&pts>0&&(G.oPts+pts)>=G.target){
-        var _cbBonus=Math.floor(pts*0.5);pts+=_cbBonus;
-        triggerCard('closing_bell','+'+_cbBonus,false);
-      }
-      if(G.oCards.includes('high_roller')&&pts>=600){
-        pts+=400;triggerCard('high_roller','+400',false);
-      }
-      if(G.oCards.includes('blood_tithe')&&pts>0){
-        pts=Math.max(0,pts-50);triggerCard('blood_tithe','-50',false);
-      }
-      if(G.oCards.includes('slow_burn')&&pts>0){
-        /* Reward NPC's safe-bank streak — every 3rd consecutive non-bust */
-        G._oSafeBankStreak=(G._oSafeBankStreak||0)+1;
-        if(G._oSafeBankStreak%3===0){pts+=300;triggerCard('slow_burn','+300',false);}
-      }
-      if(G.oCards.includes('bakers_dozen')&&pts>0){
-        /* Every 13th bank +1300 (player-side equivalent rounded) */
-        G._oBakersCount=(G._oBakersCount||0)+1;
-        if(G._oBakersCount%13===0){pts+=1300;triggerCard('bakers_dozen','+1300!',false);}
-      }
-      if(G.oCards.includes('coin_jar')&&pts>0){
-        /* Mirror the player's every-3rd-bank behaviour exactly: +200, +400,
-           +600, … Player feedback A3: "NPC had a Coin Jar card and it
-           added only 25pts to his scoring total? Should be more like
-           described in the tooltip". Old NPC version was a flat +25*N
-           every bank — wildly weaker than the card text. */
-        G._oCoinJarBanks=(G._oCoinJarBanks||0)+1;
-        if(G._oCoinJarBanks%3===0){
-          var _cjB=200*(G._oCoinJarBanks/3);
-          pts+=_cjB;triggerCard('coin_jar','+'+_cjB,false);
-        }
-      }
-      if(G.oCards.includes('the_heir')&&pts>0&&G.turnNum>3){
-        pts+=300;triggerCard('the_heir','+300',false);
-      }
-      /* ── Phase 1 NPC bank-bonus mirrors — these cards previously had
-         player-only handlers in handleScore. NPCs can equip them via
-         Mirror Match handicap or seizure (S.npcWonCards). ── */
-      /* BRUTUS'S GRIT (bank side): +15% on banks ≥500. Mirrors player line ~12228. */
-      if(G.oCards.includes('brutus_grit')&&pts>=500){
-        var _ogBonus=Math.floor(pts*0.15);
-        pts+=_ogBonus;triggerCard('brutus_grit','+'+_ogBonus,false);
-      }
-      /* AMBROSE'S CHALICE: +250 if NPC's first 3 oCards share archetype.
-         For player, this checks S.run.cards[0..2] (loadout slots). For NPC,
-         we check the first 3 of G.oCards (boss card excluded by convention,
-         though for true mirror we'd need to know which slot is the boss).
-         Mirrors player line ~12239. */
-      if(G.oCards.includes('ambrose_chalice')){
-        var _oacRegular=[];
-        for(var _oaci=0;_oaci<Math.min(3,G.oCards.length);_oaci++){
-          var _oacc=getCard(G.oCards[_oaci]);
-          if(_oacc&&_oacc.arch)_oacRegular.push(_oacc.arch);
-        }
-        if(_oacRegular.length===3&&_oacRegular[0]===_oacRegular[1]&&_oacRegular[1]===_oacRegular[2]){
-          pts+=250;triggerCard('ambrose_chalice','+250 PURE',false);
-        }
-      }
-      /* ALDRIC'S BANNER: +150 per unique combo type ever scored this match.
-         Persist G._oAbTypes across the whole match. Mirrors player line ~12252. */
-      if(G.oCards.includes('aldrics_banner')){
-        G._oAbTypes=G._oAbTypes||{};
-        if(G._oTurnComboTypes&&G._oTurnComboTypes.triple)G._oAbTypes.triple=true;
-        if(G._oTurnComboTypes&&G._oTurnComboTypes.straight)G._oAbTypes.straight=true;
-        if(G._oLastHotDice)G._oAbTypes.hotdice=true;
-        var _oabN=Object.keys(G._oAbTypes).length;
-        if(_oabN>0){
-          var _oabBonus=_oabN*150;
-          pts+=_oabBonus;triggerCard('aldrics_banner','+'+_oabBonus+' ('+_oabN+' TYPES)',false);
-        }
-      }
-      /* CHAIN LIGHTNING: +50 per consecutive scoring roll this turn (n-1 stacks).
-         Resets via turn-start G._oTurnRollScored=0. Mirrors player line ~12273. */
-      if(G.oCards.includes('chain_lightning')&&(G._oTurnRollScored||0)>0){
-        var _oclBonus=(G._oTurnRollScored-1)*50;
-        if(_oclBonus>0){pts+=_oclBonus;triggerCard('chain_lightning','+'+_oclBonus,false);}
-      }
-      /* THE COLLECTOR: +400 if 3+ unique scoring types this turn. Mirrors
-         player line ~12275. Types tracked per-roll in step(). */
-      if(G.oCards.includes('the_collector')){
-        var _octCount=Object.keys(G._oTurnComboTypes||{}).length;
-        if(_octCount>=3){pts+=400;triggerCard('the_collector','+400 ('+_octCount+' types)',false);}
-      }
-      /* THE GRUDGE: consume the accumulated stack from player banks (max 750).
-         Stack is incremented in handleScore when the player banks (Edit F).
-         Mirrors player line ~12288. */
-      if(G.oCards.includes('the_grudge')&&(G._oGrudgeStack||0)>0){
-        pts+=G._oGrudgeStack;triggerCard('the_grudge','+'+G._oGrudgeStack,false);
-        G._oGrudgeStack=0;
-      }
-      /* HOT STREAK: track NPC safe-bank turns; arm guaranteed 1+5 next roll
-         after 2 consecutive safe banks. Counter resets on bust. Mirrors
-         player line ~12290 (player uses G.safeTurnStreak which it shares
-         with slow_burn). */
-      if(G.oCards.includes('hot_streak')){
-        G._oSafeTurnStreak=(G._oSafeTurnStreak||0)+1;
-        if(G._oSafeTurnStreak>=2)G._oHotStreakReady=true;
-      }
-      /* TWIN FLAMES: 2 different triples in this NPC turn → +750.
-         Triples tracked per-roll in step(). Mirrors player line ~12296. */
-      if(G.oCards.includes('twin_flames')){
-        if(Object.keys(G._oTurnTriples||{}).length>=2){
-          pts+=750;triggerCard('twin_flames','+750',false);
-        }
-      }
-      /* STAKES RISING: bank 500+ → arm next-turn +300 seed. Mirrors player
-         line ~12133. The seed is consumed at runOppTurn start (Edit A). */
-      if(G.oCards.includes('stakes_rising')&&pts>=500){
-        G._oStakesRisingNext=true;
-      }
-      var _bsHeldO=!!G._tabArmedVsOpp,_bsOBankParts=[];
-      var _npcActuallyBanked=false;
-      /* Starstone parity (audit P2): an NPC rolling starstone gets
-         +500-per-bank, and the late bosses carry it.
-         THIS IS NO LONGER THE RULE THE PLAYER PLAYS. Ruling B gated the
-         player's Starstone on the die being KEPT AND SCORED; this side still
-         pays on ownership alone, for two reasons. It reads G.matchOppDice as
-         bare material ids with no die object behind them, the same structural
-         gap _famHushed lists for Brass and the shield; and the ladder's boss
-         difficulty was tuned with this flat adder already in place, so cutting
-         it would move every late rung on no measurement at all. The measured
-         77.5%-for-a-random-player finding was about the PLAYER's copy.
-         Deliberate asymmetry, not an oversight - it needs its own sim pass
-         before it moves. */
-      if(pts>0&&Array.isArray(G.matchOppDice)){
-        var _oSS=G.matchOppDice.filter(function(m){return m==='starstone';}).length;
-        if(_oSS>0){pts+=_oSS*500;_bsOBankParts.push({name:'Starstone',pts:_oSS*500});setStatusMsg('⭐ THEIR STARSTONE — +'+(_oSS*500),'red');}
-      }
-      if(G._tabArmedVsOpp){
-        /* THE TAB: you put the rival on the tab. Hold this bank in escrow
-           instead of crediting oPts — released at the rival's NEXT turn start
-           (see runOppTurn). Their win is deferred a turn, giving you a turn to
-           respond. Takes precedence over Thieves' Luck (the bank is held, not
-           stolen). */
-        G._tabArmedVsOpp=false;
-        G._tabHeldOpp=(G._tabHeldOpp||0)+pts;
-        triggerCard('the_tab','RIVAL ON THE TAB — '+pts.toLocaleString()+' HELD',true);
-        setStatusMsg("ON THE TAB — RIVAL'S "+pts.toLocaleString()+' HELD A TURN','gold');
-      }
-      else if(G.pCards.includes('thieves_luck')&&pts>0&&pts<250){G.pPts+=pts;triggerCard('thieves_luck','STOLE '+pts.toLocaleString(),true);}
-      else{
-        /* P762: CONSUME THE DELTA, like the player's seam at handleBank -
-           this fired AFTER the add and discarded famFire's return, so a
-           rival-owned bankBonus card (slow_cook's simmer, any future one)
-           was silently void. Delta first, then the bank. */
-        var _bsOBonus={actor:'o',amt:pts,total:pts};pts+=famFire('bankBonus',_bsOBonus);
-        (_bsOBonus._bsEffects||[]).forEach(function(e){_bsOBankParts.push({name:_bsName(e.source),pts:e.amount});});
-        G.oPts+=pts;_npcActuallyBanked=true;
-        G.npcCardState.oppFirstBankDone=true;/* P774: the mirror of firstBankDone */setStatusMsg((G.rung?G.rung.name:'RIVAL')+' BANKED '+pts.toLocaleString(),'active');if(window.DLG&&pts>=600)DLG.trigger('OPP_BIG_BANK');}
-      var _bsOEvent={actor:'o',amt:pts,credited:_npcActuallyBanked};famFire('bank',_bsOEvent);
-      pts=_bankFlipReceipt(_bsOEvent,pts,_bsOBankParts);
-      if(_bsOEvent._bankFlips.length)setStatusMsg((G.rung?G.rung.name:'RIVAL')+' BANKED '+pts.toLocaleString(),'active');
-      /* WHAT THE RIVAL KEPT, for Vagabond's Break row to take off them. Every
-         badge and card adjustment to `pts` has landed by here, so this is the
-         real figure rather than a running total mid-turn. Zero when they
-         busted, and zero when the bank was escrowed rather than credited -
-         they held nothing either way, which is what the row's own message
-         says. Recorded on the same flag and at the same moment Reckoning
-         records its own last-bank two lines below; the old field was written
-         inside the roll loop, a roll early, and never cleared, so it paid out
-         after a bust for points the rival had already lost. */
-      _bsRecordBank('o',pts,_bsHeldO?'held':_npcActuallyBanked?'banked':'stolen',[],G._bsOppCommits||[],G.oppTurnCount,_bsOBankParts);
-  try{if(!(_bsOEvent&&_bsOEvent._bankFlips.length))JADE_MAGIC.bank('o',pts,_bsHeldO?'held':_npcActuallyBanked?'banked':'stolen');}catch(e){}
-  try{_patronBankCue('o',pts,_bsHeldO?'held':_npcActuallyBanked?'banked':'stolen');}catch(e){}
-      G._oLastBank=(_npcActuallyBanked&&pts>0)?pts:0;
-      /* TELL: Reckoning (Ambrose) — record his last bank only if he actually scored it */
-      if(_npcActuallyBanked&&_ruleActive('reckoning','p')&&pts>0){
-        G._tellState.lastNpcBank=pts;
-        _updateTellHUD();
-        setStatusMsg("RECKONING — NEXT BANK ≥ "+pts,'red');
-      }
+
     }
-    /* Player-owned periodic_drain (interest_due mirror) — drains opp every Nth opp turn */
-    /* _oppFxDrain - extracted verbatim so the sim can run it too (P470) */
-      _oppFxDrain();
+    if(rescue){
+      G._oLastBank=0;
+      _creditRescue('o',rescue.cid,pts,rescue.dice);
+      setStatusMsg(rescue.label+' SAVED '+pts,'red');
+      _bustConsequences('o',Math.max(0,oppBank-(rescue.kind==='half'?pts:0)));
+      _settleBank('o',0,oppRollNum);
+    }else{
+      const bank=_settleBank('o',pts,oppRollNum);
+      pts=bank?.total||0;
+    }
+    famFire('rivalTurn',{actor:'p',pts:rescue?0:pts});
+    if(G.pPts>=G.target&&G.oPts<G.target){updHUD();_oppFinishLater(()=>endMatch(true),700);return;}
     updHUD();
     var _oppSuddenWin=(G.pPts+(G._tabHeldPlayer||0))>=(G.oPts+(G._tabHeldOpp||0));
     /* Broken Lantern: reveal dice faces with flip animation before clearing */
@@ -40675,6 +39207,11 @@ function _bsFamilyMemory(actor,sel,base,total,ev,growth){
   var rest=total-parts.reduce(function(n,p){return n+p.pts;},0);if(rest)parts.push({name:'Other magic',pts:rest});
   if(!G._bsFamily)G._bsFamily={};G._bsFamily[actor]={selection:sel.slice(),parts:parts,growth:growth||0};
 }
+function _adjustKeep(k,amount,source){
+  const delta=amount-k.pts;
+  if(delta&&k.memory)k.memory={...k.memory,pts:amount,parts:[...k.memory.parts,{source,name:_bsName(source),pts:delta}]};
+  k.pts=amount;
+}
 function _bsTakeCommit(actor,selection,points,result){
   var pending=G._bsFamily&&G._bsFamily[actor];if(G._bsFamily)delete G._bsFamily[actor];
   var matches=pending&&pending.selection.length===selection.length&&pending.selection.every(function(d,i){return d===selection[i];});
@@ -40689,7 +39226,7 @@ function _bsTakeCommit(actor,selection,points,result){
     }
   }
   const receipt={pts:points,parts,growth:matches?pending.growth:0,dice:selection.map(FarkTable.die),
-    groups:FarkTable.groups(result,selection)};
+    ..._bankPatterns(result,selection)};
   const action=FarkTable.record(G,'keep',actor,receipt);
   return action?{...action.data,actionId:action.id}:receipt;
 }
@@ -40737,7 +39274,7 @@ function _bsRenderMemory(b){
   v.bankParts.forEach(function(p){sum+=_bsNum(p.pts);if(p.pts)html+='<div class="bs-line bs-twist"><span>'+_bsEscape(p.name)+'</span><strong>'+_bsSigned(p.pts)+'</strong></div>';});
   if(v.recorded&&v.pts!==sum)html+='<div class="bs-line bs-twist"><span>Other twists</span><strong>'+_bsSigned(v.pts-sum)+'</strong></div>';
   if(v.status==='held')html+='<p class="bs-note">Held until next turn.</p>';
-  if(v.status==='stolen')html+='<p class="bs-note">'+v.pts.toLocaleString()+' stolen.</p>';
+  if(v.status==='stolen')html+='<p class="bs-note">Taken by the other side.</p>';
   return html+'</div></details>';
 }
 function showBankSummary(side){
@@ -42064,8 +40601,13 @@ function miniCardHTML(c,idx){
 }
 
 /* ═══════ ACTIVE CARD SYSTEM ═══════ */
+function _cardBlocked(actor){
+  const p=actor==='p';
+  if((p?G.pCards:G.oCards)?.some(id=>getNpcCard(id)?.effect?.mechanic==='immune_modifiers'))return false;
+  return FarkRescues.blocked((p?G.oCards:G.pCards)||[],p?G.npcCardState?.playerTurnCount:G.npcCardState?.oppTurnCount,getNpcCard);
+}
 function canActivateCard(cardId){
-  if(!G||!G.activeCardState)return false;
+  if(!_turns.canAct('card')||!G.activeCardState||G._pyrePickerOpen||!G.pCards.includes(cardId))return false;
   if(_diceRowInMotion('#playerDiceRow'))return false;
   /* Block all activations while Finnick's Palm / Pickpocket TELL is
      mid-animation. Lets the swap or palm finish before another card
@@ -42079,13 +40621,7 @@ function canActivateCard(cardId){
   const timings=cd.timing.split('|');
   if(!timings.includes(G.phase))return false;
   /* NPC card blocks: the_sermon (every Nth turn), point_of_order (every 2nd turn) */
-  var blocked=false;
-  G.oCards.forEach(function(cid){
-    var npc=getNpcCard(cid);if(!npc)return;
-    if(npc.effect.mechanic==='block_activations'&&G.npcCardState.playerTurnCount%npc.effect.interval===0)blocked=true;
-    if(npc.effect.mechanic==='limit_activations'&&G.npcCardState.playerTurnCount%npc.effect.interval!==0)blocked=true;
-  });
-  return!blocked;
+  return !_cardBlocked('p');
 }
 
 /* ═══════ THE GLINT — ready-state glow for active cards ═══════
@@ -42098,11 +40634,13 @@ var _GLINT_NEEDS_SELECTION=['frozen_die'];
 function _glintReady(cid){
   if(!G)return false;
   /* Selection-gated tools: matte until a die is actually selected. */
-  if(_GLINT_NEEDS_SELECTION.indexOf(cid)>=0)
-    return G.pool.some(function(d){return d.sel&&!d.committed;});
-  if(cid==='double_down')return G.kept.length>0;
-  if(cid==='gamblers_eye')return G.pool.filter(function(d){return !d.committed;}).length>1;
-  if(cid==='the_pyre')return G.pCards.filter(function(c){return c!=='the_pyre';}).length>0;
+  if(_GLINT_NEEDS_SELECTION.includes(cid))return G.pool.some(d=>d.sel&&!d.committed&&!d._frozen);
+  if(cid==='double_down')return G.kept.some(k=>k.pts>0)&&!_drillCap().capped;
+  if(cid==='gamblers_eye')return G.pool.filter(d=>!d.committed).length>1&&!_drillCap().capped;
+  if(cid==='grogs_flask')return G.pool.some(d=>!d.committed&&!d.sel&&!d._frozen&&d.val!==1&&d.val!==5);
+  if(cid==='the_pyre')return G.pCards.some(c=>c!=='the_pyre');
+  if(cid==='crown_authority'||cid==='blessed_dice')return !G._playerRerollKeptArmed;
+  if(cid==='grogs_bump')return !G._playerGrogsBumpArmed;
   /* Dice-fixers want an unselected free die to operate on. */
   if(cid==='grogs_flask'||cid==='old_bones'||cid==='finnicks_palm'||cid==='ambrose_grace'||cid==='brutus_fist'||cid==='sleight_of_hand')
     return G.pool.some(function(d){return !d.committed&&!d.sel;});
@@ -42193,6 +40731,8 @@ function reDrawDieFace(d,rollOptions){
 /* ═══════ ACTIVE CARD EFFECTS ═══════ */
 function activateCard(cardId){
   if(!canActivateCard(cardId))return;
+  if(!_glintReady(cardId)){setStatusMsg('NO TARGET YET','red');return;}
+  if(cardId==='second_wind'&&G.activeCardState.secondWindActive)return;
   markActiveCardUsed(cardId);
   /* Haptic: any active-card activation gets a solid bump so the player
      feels the effect landing (rerolls, freezes, transforms, etc.). */
@@ -42246,7 +40786,7 @@ function activateCard(cardId){
 
 /* Grog's Flask: reroll up to 2 non-scoring free dice */
 function activateGrogsFlask(){
-  const free=G.pool.filter(d=>!d.committed&&!d.sel);
+  const free=G.pool.filter(d=>!d.committed&&!d.sel&&!d._frozen);
   const cards=effectiveCards();
   const freeV=free.map(d=>d.val);
   /* find non-scoring dice */
@@ -42265,7 +40805,7 @@ function activateGrogsFlask(){
   SFX.roll();
   _afterRowSettle('#playerDiceRow',140,()=>{
     const newFree=G.pool.filter(d=>!d.committed);const newFV=newFree.map(d=>d.val);const newFMats=newFree.map(d=>d.mat);
-    if(!anyScoring(newFV,cards,newFMats,newFree)&&!_anchorRescues(cards)){if(_tryBustSave(newFree))return;_delayedDoBust(newFree);return;}
+    if(!anyScoring(newFV,cards,newFMats,newFree)&&!_anchorRescues(cards)){_resolveDeadRoll(newFree);return;}
     G.phase='choosing';refreshSelUI();
   });
 }
@@ -42414,7 +40954,7 @@ function activateDoubleDown(){
      icons in the kept tray (was overwriting kept with a single empty-vals
      entry, which made the tray render a random-face placeholder die that
      made it look like nothing happened). */
-  G.kept.forEach(function(k){k.pts=k.pts*2;});
+  G.kept.forEach(k=>_adjustKeep(k,k.pts*2,'double_down'));
   var _ddNewPts=G.kept.reduce(function(a,k){return a+k.pts;},0);
   /* Preserve the Stakes Rising bonus (it isn't a kept-dice score so the
      k.pts*=2 doubling above doesn't touch it). */
@@ -42572,64 +41112,10 @@ var NPC_RESCUES=[
     bl.slice(0,2).forEach(function(d){_npcRescueSet(d,rollFaceExclude(d.mat,d.val));});
     return "GROG'S FLASK — REROLLED";}},
 ];
-/* P871: RESTORED. P863 deleted this entire table as collateral when it
-   removed NPC_RESCUES' last row, and the parse error that followed named a
-   missing bracket - so only the bracket came back. Its absence threw on
-   every rival bust, which is why the freeze was intermittent rather than
-   constant, and why no probe caught it: none of them makes a rival bust. */
-var NPC_BUST_SAVES=[
-  {name:'surviveOrImmune',try:function(ctx){
-    var hit=null;
-    (G.oCards||[]).some(function(cid){
-      var npc=getNpcCard(cid);if(!npc||!npc.effect)return false;
-      var eff=npc.effect;
-      if(eff.mechanic==='bust_immune_turns'&&G.npcCardState.oppTurnCount<=(eff.turns||2)){
-        hit={cid:cid};return true;
-      }
-      if(eff.mechanic==='bust_survive'&&(G.npcCardState.usedOnce[cid]||0)<_useCap(cid)&&_matchRandom('effects')<eff.chance){
-        G.npcCardState.usedOnce[cid]=(G.npcCardState.usedOnce[cid]||0)+1;
-        /* survival costs half the turn's points - see the card text */
-        ctx.oppBank=Math.floor(ctx.oppBank/2);
-        hit={cid:cid};return true;
-      }
-      return false;
-    });
-    return hit?{kind:'survive',cid:hit.cid}:null;
-  }},
-  {name:'bankHalf',try:function(ctx){
-    var out=null;
-    (G.oCards||[]).some(function(cid){
-      var npc=getNpcCard(cid);if(!npc)return false;
-      if(npc.effect.mechanic==='bust_bank_half'&&(G.npcCardState.usedOnce[cid]||0)<_useCap(cid)&&ctx.oppBank>0){
-        G.npcCardState.usedOnce[cid]=(G.npcCardState.usedOnce[cid]||0)+1;
-        var half=Math.floor(ctx.oppBank/2);
-        out={kind:'bank',pts:half,cid:cid,
-          msg:npc.name+'! '+G.rung.name+' SAVES '+half};
-        return true;
-      }
-      return false;
-    });
-    return out;
-  }},
-  {name:'secondWind',try:function(ctx){
-    if(!npcHasActive('second_wind'))return null;
-    npcUseActive('second_wind');
-    var vals=[],mats=[];
-    for(var i=0;i<3;i++){var m=(G.matchOppDice&&G.matchOppDice[i])||'bone';mats.push(m);vals.push(rollFace(m));}
-    var r=_scoreRollBest(vals,G.oCards,0,{crowsLuck:false,crowsLuckRemaining:0},mats);
-    /* P871: the NAME comes from the card row. second_wind displays as
-       MABEL'S STITCH since the boss-card pass, so two hardcoded strings
-       here would announce a card the player cannot find anywhere. */
-    var _swN=((typeof getCard==='function'&&getCard('second_wind'))||{}).name||'SECOND WIND';
-    return {kind:'bank',pts:(r&&r.total)||0,cid:'second_wind',
-      rescueRoll:{vals:vals,mats:mats},
-      msg:G.rung.name+' — '+_swN+'! ROLLING 3 DICE',
-      label:G.rung.name+' '+_swN+'!'};
-  }}
-];
+
 var NPC_ARMS=[
 {id:'loan',moment:'turnStart',try:function(ctx){
-    if(G.npcCardState.oppTurnCount!==0)return;
+    if(G.npcCardState.oppTurnCount!==1)return;
     npcUseActive('loan');
     G.oPts+=1500;G._oLoanRemaining=5;updHUD();
     triggerCard('loan','+1500 LOAN',false);
@@ -42648,7 +41134,7 @@ function _npcRunArms(moment,ctx){
   return ctx;
 }
 function npcHasActive(cid){
-  if(!G||!G.oCards.includes(cid))return false;
+  if(!G||!G.oCards.includes(cid)||_cardBlocked('o'))return false;
   var uses=G.npcCardState&&G.npcCardState.npcActiveUses?G.npcCardState.npcActiveUses[cid]:0;
   return(uses||0)>0;
 }
