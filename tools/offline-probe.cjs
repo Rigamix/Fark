@@ -175,9 +175,23 @@ try{
 
 const card=id=>({id,tier:1,charges:2,state:{}});
 G.pF=['slow_cook','pickpocket','falling_star'].map(card);G.oPts=2200;G.pF[0].state.acc=300;G.matchDice=['mabels_thimble','amber','aldrics_square','whispers_fang','finnicks_palm','corvus_ledger_d'];famRenderRow();force([2,2,6,1,5,5]);await roll();
+const poses=()=>G.pool.map(d=>{
+  const p=D3X._dieOfChip(d.el)?.phys;
+  return p&&[p.x,p.y,p.z,p.q.x,p.q.y,p.q.z,p.q.w];
+});
+const rest=poses();check('settled',rest.length===6&&rest.every(Boolean),rest);
+tap(q('#matchPause'));await sleep(530);
+const menu=q('#matchMenuPanel'),close=menu.querySelector('.painted-sheet-close');
+const bottom=close.getBoundingClientRect(),paper=menu.querySelector('.painted-sheet-bg').getBoundingClientRect();
+check('tray',menu.querySelectorAll('#matchMenuDice canvas').length===6&&D3X.mount===q('#screen-match'));
+check('clearance',bottom.width>=44&&bottom.bottom<=innerHeight-34&&
+    menu.querySelector('.flee').getBoundingClientRect().bottom<paper.top+.89*paper.height,bottom.bottom);
+tap(close);await sleep(520);
+check('resume',JSON.stringify(poses())===JSON.stringify(rest));
 for(const d of G.pool)await keep(d);const total=_bankQuote().amount;handleBank();check('paid',total===G.pPts&&total>1000,[total,G.pPts]);
 const pace=FarkMarks.pace(q('#pScore'),G.pPts);check('beat',!!pace);witnesses.pace=pace;
-check('net',q('#statusBot').textContent==='GAINED 2,100',q('#statusBot').textContent);
+check('net',G.pPts===2100&&G.oPts===2100,[G.pPts,G.oPts]);
+check('transfer',q('#statusBot').textContent==='You took 100 · Pickpocket',q('#statusBot').textContent);
 check('single',G.pBankHistory.length===1);
 check('clean',await until(()=>!q('#tableMarks')&&!q('.live-print'),8500));
 check('correct',q('#pScore').textContent===G.pPts.toLocaleString(),[G.pPts,q('#pScore').textContent]);

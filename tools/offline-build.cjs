@@ -12,14 +12,28 @@ for (const tree of ['Art','assets']) for (const f of fs.readdirSync(path.join(ro
 const items = [], aliases = {};
 const list = new Set(files);
 const html = read('fark_proto.html').toString();
+// Retired laboratory assets and earlier screens are still available
+// online. Only omit specific unused families from the installation, never
+// infer reachability from a filename search (bosses and props are dynamic).
+const retired=[
+  /^assets\/models\/dice\/(materials-v1|bevel-v2|finish-v1|pbr-v3)\.js$/,
+  /^assets\/models\/die_uv_guide(_over_art)?\.png$/,
+  /^assets\/(Characters_ART\/[^/]+|Environment_ART\/(gameover|gauntlet|levelUp|loadout|main_04|match)|Menu_Art\/(Gauntlet|Settings)|Night_Art\/plate_room2?|_mockups\/new_main\/bg)\.png$/,
+  /^Art\/Assets\/(panel_main|Logo|FX\/Enchants\/FOG\/Fog_sprite)\.png$/,
+  /^Art\/Assets\/(Win\/Standard\/optimized\/win_standard_|Loss\/optimized\/loss_standard_|Match\/Commoner\/optimized\/TableLit_opt\.webp)/,
+];
+if(/\bvar HS_DEPTH\s*=\s*false;/.test(html))
+  retired.push(/^Art\/Assets\/Homescreen\/(hs_home_data\.js|zdepth\.png|optimized\/(zdepth|hs_layer_[^/]+|logo)_opt\.webp)$/);
+const live=[html,read('manifest.json'),...files.filter(p=>/^assets\/fark\/.+\.(js|css)$/.test(p)).map(read)].join('\n');
 for(const name of files.sort()) {
+  if(retired.some(re=>re.test(name))&&!live.includes(name))continue;
   // Art has pre-rendered optimized twins. Preserve raw source URLs
   // for sprites / texture maps whose exact pixel geometry matters.
   const twin = name.replace(/\/([^/]+)\.png$/, '/optimized/$1_opt.webp');
   if(name.startsWith('Art/') && twin!==name && list.has(twin) &&
       !/\/(FX|Dice)\//.test(name) && !name.endsWith('/zdepth.png')
       && !html.includes(name)) {
-    aliases[name] = twin;
+    if(!retired.some(re=>re.test(twin))||live.includes(twin))aliases[name] = twin;
     continue;
   }
   const data=read(name);

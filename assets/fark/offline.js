@@ -88,7 +88,8 @@ window.FarkOffline=(()=>{
   let pixels=0,sequence=0;
   function prepare(name){
     const token=++sequence;
-    if(!supported||name==='match'||(!standalone&&!navigator.serviceWorker.controller))return;
+    if(name==='match'){pool.clear();pixels=0;return;}
+    if(!supported||(!standalone&&!navigator.serviceWorker.controller))return;
     const paths=[];
     function add(dir,...names){for(const n of names)paths.push('Art/Assets/'+dir+'/optimized/'+n+'_opt.webp');}
     if(name==='menu'||name==='shop'){
@@ -112,8 +113,8 @@ window.FarkOffline=(()=>{
         try{await im.decode();}catch{continue;}
         if(token!==sequence)return;
         const size=im.naturalWidth*im.naturalHeight;
-        if(size>6000000)continue;
-        while(pool.size&&pixels+size>8000000){
+        if(size>5300000)continue;
+        while(pool.size&&pixels+size>5300000){
           const oldest=pool.keys().next().value,prev=pool.get(oldest);
           pixels-=prev.naturalWidth*prev.naturalHeight;pool.delete(oldest);
         }
