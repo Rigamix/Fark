@@ -67,7 +67,7 @@ for(const kind of styles){
 // Also check that the animated pose moves and the stack balances throughout.
 const sandbox={Image:class{naturalWidth=1024;naturalHeight=1024},module:{}};
 const runtime=require('node:vm');
-runtime.runInNewContext(['ink','gestures','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
+runtime.runInNewContext(['ink','gestures','prints','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
 const painter=sandbox.module.exports;
 assert.equal(runtime.runInNewContext('typeof FarkInk.fire+typeof FarkGestures.create',sandbox),'functionfunction');
 for(const kind of styles){
@@ -100,22 +100,57 @@ for(const kind of 'steam steady scroll orbit honeycomb fuse sacrifice pennant le
 assert.notEqual(pose('palm',.52,true,false,{neighbors:[1]}),pose('palm',.52,true,false,{neighbors:[-1]}));
 assert.notEqual(pose('steady',.42,true,false),pose('steady',.42,true,true));
 
+// Every face has its own moving drawing and returns to its original print.
+sandbox.famDef=()=>({fam:'amber'});
+sandbox.FAMILIES={amber:{color:'#ba6520'}};
+ctx.canvas={width:252,height:360};
+function print(id,t){
+  trace=[];ctx.globalAlpha=1;
+  assert.ok(painter.face(ctx,id,t),id);
+  assert.equal(depth,0);
+  const data=JSON.stringify(trace);trace=null;
+  return data;
+}
+for(const id of Object.keys(M.cards)){
+  assert.ok(fs.statSync('assets/fark/faces/'+id+'.webp').size>1000,id);
+  assert.equal(print(id,0),print(id,1),id);
+  assert.notEqual(print(id,.34),print(id,.71),id);
+}
+for(const ms of [320,590,700,800,900,2300]){
+  for(let n=1;n<=12;n++){
+    const items=Array.from({length:n},(_,i)=>({kind:i%3,card:i>=6,b:{x:(n-i)/n,y:.5}}));
+    const plan=M.choreography(items,ms,1250);
+    assert.equal(plan.slots.length,n);
+    assert.equal(plan.rich,ms>=590);
+    assert.ok(plan.land<ms);
+    for(const s of plan.slots)assert.ok(s.at>=0&&s.length>0&&s.at+s.length<ms);
+    assert.equal(M.choreography(items,ms,3000,true).rich,false);
+    if(n>3&&plan.rich){
+      const slots=plan.slots.filter(s=>s.item.kind===0&&!s.item.card);
+      assert.equal(slots[0].at,slots[1].at);
+      assert.ok(plan.slots.some(s=>s.at!==slots[0].at));
+    }
+  }
+}
+assert.equal(M.choreography([],900,100).rich,false);
+assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.5}})),900,100).rich,false);
+
 // A re-render during a bob must restore the old print. A shortened bank
 // may compress the remaining flight, but must never jump back a frame.
 {
   let now=0, job, live=true, covers=0;
-  const face=()=>({appendChild(el){el.parentNode=this;covers++;}});
-  const anchor=()=>({isConnected:true,querySelector:()=>current});
+  const face=()=>({querySelector:()=>null,appendChild(el){el.parentNode=this;covers++;}});
+  const anchor=()=>({dataset:{cid:'slow_cook'},isConnected:true,querySelector:()=>current});
   let current=face();
   const root={clientWidth:390,clientHeight:780,isConnected:true,
     appendChild(){},querySelector(){},classList:{contains(){return false;}},
     getBoundingClientRect:()=>({width:390,height:780,left:0,top:0})};
-  Object.assign(sandbox,{G:{},window:{},_currentScreen:'match',
+  Object.assign(sandbox,{G:{},window:{},famDef:()=>({fam:'amber'}),FAMILIES:{amber:{color:'#ba6520'}},_currentScreen:'match',
     _quietMotion:()=>false,_tableValid:()=>()=>live,_liveCard:anchor,
     _effectBounds:()=>({width:65,height:91,top:520,left:161}),
     _cues:{play(spec){job=spec;},now:()=>now,busy:()=>false},
     document:{getElementById:()=>root,createElement:tag=>({style:{},setAttribute(){},
-      getContext:()=>ctx,remove(){if(tag==='span'){this.parentNode=null;covers--;}}})}});
+      getContext:()=>ctx,remove(){if(this.parentNode){this.parentNode=null;covers--;}}})}});
   const frame=()=>{ctx.globalAlpha=1;trace=[];job.paint();const s=JSON.stringify(trace,(_,v)=>typeof v==='number'?v.toFixed(7):v);trace=null;return s;};
   assert.ok(painter.card('p','slow_cook',0));
   frame();assert.equal(covers,1);

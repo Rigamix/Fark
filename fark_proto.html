@@ -1379,6 +1379,11 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
    "it should also stop hovering when greyed out") - and takes no tap-scale */
 #famRowP .fcv.spent .fcvIn{animation:none}
 #famRowP .fcv.spent{scale:1 !important}
+.fcv-simmer{position:absolute;bottom:6%;left:0;right:0;text-align:center;z-index:3;pointer-events:none;color:#ffdd91;font:3.9cqw var(--font-ui);text-shadow:0 2px 1px #35170a,1px 0 1px #301510,-1px 0 1px #301510}
+.card-trig-label.payout{padding:1px 2px;background:none;font-size:4.5cqw;letter-spacing:0;z-index:80}
+#screen-match :is(#famRowP,#famRowO) .fcv.spent.playing-print{filter:drop-shadow(2px 3px 0 #0f090466)}
+#screen-match .fcv.spent{transition:filter .18s ease}
+#screen-match .fcv.playing-print .fcvIn{isolation:isolate}
 /* P727: AN ACTIVE WEARS ITS REMAINING USES. The count lived only in the
    focus sheet, so a tier-2/3 card that kept a charge after a cast read
    as 'it did not grey out'. Pips on the face, baked with spent. */
@@ -10265,12 +10270,14 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
    family cards do - so the rarity border, ground and glow all step aside
    rather than ringing someone else's artwork. */
 /* Playthrough: short, adjacent receipts for pending and already-safe effects. */
-.turn-tally{display:flex;justify-content:center;align-items:baseline;gap:1.8cqw;min-height:7.2cqw;max-width:100%;}
+.turn-tally{display:flex;justify-content:center;align-items:baseline;gap:3.2cqw;min-height:7.2cqw;max-width:100%;}
 .turn-tally [role="button"]{pointer-events:auto;cursor:pointer}
 .turn-tally [role="button"]:focus-visible{outline:1px solid #e8b681;outline-offset:3px;border-radius:3px}
 @media(max-height:740px){#screen-match .kept-zone{padding-top:8cqw}}
 
 #screen-match .turn-tally .kept-total{flex:none}
+.turn-tally:has(.turn-extra:not([hidden])) .kept-total{transform-origin:right center}
+.turn-tally .turn-extra{transform-origin:left center}
 .turn-extra{font:italic 3.2cqw Georgia,serif;color:#e8b681;text-shadow:0 1px 2px #1a1008;white-space:nowrap;line-height:1.15}
 .turn-extra.loss{color:#e49b87}
 .turn-extra[hidden]{display:none}
@@ -11032,13 +11039,14 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/cues.js?v=1"></script>
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
-<script src="assets/fark/marks.js?v=8"></script>
+<script src="assets/fark/prints.js?v=1"></script>
+<script src="assets/fark/marks.js?v=9"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
 if(typeof FarkMarks==='undefined'){
   const skipMark=()=>false;
-  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,snuffed:skipMark};
+  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,ripple:skipMark,cash:skipMark,pace:skipMark,snuffed:skipMark};
 }
 </script>
 <script>
@@ -15325,7 +15333,7 @@ CFX.slow_cook={
     if(rc>=3){ev.me.state.acc=(ev.me.state.acc||0)+ev.P;
       try{famRenderRow();}catch(e){}/* P825: the simmer chip tracks live */
     FarkMarks.card(ev.owner,'slow_cook');
-    if(ev.owner==='p')_famPop('+'+ev.P+' SLOW COOK','slow_cook');}},
+    if(ev.owner==='p')FarkScoreInk.accent(_liveCard('p','slow_cook',G.pF.indexOf(ev.me))?.querySelector('.fcv-simmer'),'slow_cook',ev.P,true);}},
 
   turnStart:function(ev){if(ev.mine)ev.me.state.acc=0;},
   bust:function(ev){if(ev.mine)ev.me.state.acc=0;}
@@ -15867,9 +15875,12 @@ function famRenderRow(){
   /* P825: STANDING CHIPS - stakes riding right now that the card art
      cannot say. Same wholesale-rebuild idiom as the quicksilver chip. */
   try{
-    (G&&G.pF||[]).forEach(function(inst){
-      if(inst.id==='slow_cook'&&inst.state&&inst.state.acc>0)
-        ha+='<div style="padding:2px 7px;background:#181008;color:#e8a23c;border:1px dashed #a66">SLOW COOK — +'+inst.state.acc+' SIMMERING</div>';
+    hostP.querySelectorAll('[data-cid="slow_cook"]').forEach(function(el){
+      const acc=G?.pF?.[el.dataset.slot]?.state?.acc;
+      if(!(acc>0))return;
+      const mark=document.createElement('span');
+      mark.className='fcv-simmer';mark.textContent='+'+acc.toLocaleString();
+      el.querySelector('.fcvIn')?.appendChild(mark);
     });
     if(G&&G._forKeeps)
       ha+='<div style="padding:2px 7px;background:#141014;color:#c8a45c;border:1px dashed #875">FOR KEEPS — A DIE RIDES ON THIS MATCH</div>';
@@ -18114,8 +18125,7 @@ function famCommitBonus(selD,pts,actor,resolved,preview){
     pts+=op.amount;
     _cev._bsEffects.push(op);
     if(!preview)try{
-      _famPop('+'+op.amount,die.el);
-      FarkMarks.relic(op.source,die,_cRow,selD);
+      if(!FarkMarks.relic(op.source,die,_cRow,selD,op.amount))_famPop('+'+op.amount,die.el);
     }catch(e){console.warn('Relic cue',e);}
   }
   if(!preview)_bsFamilyMemory(_cAct,selD,_bsBase,pts,_cev,((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0)-_bsGrowthBefore);
@@ -18151,7 +18161,7 @@ CFX.short_fuse={
     var plan=_runCommitRecipe(ev);if(!plan.operations.length||ev.preview)return;
     var _sfMul=plan.multiply;ev.me.state.lit=true;
     try{JADE_MAGIC.fuse(ev);}catch(e){}
-    if(ev.owner==='p'){_famPop('x'+_sfMul+' SHORT FUSE','short_fuse');
+    if(ev.owner==='p'){
       try{document.getElementById('fuseSmolder').classList.add('on');}catch(e){}}
     else setStatusMsg('THEIR FUSE BURNS — x'+_sfMul,'red');},
   turnStart:function(ev){if(ev.mine){ev.me.state.lit=false;
@@ -18566,8 +18576,7 @@ CFX.cultivate={
 CFX.vanguard_f={
   commit:function(ev){
     var plan=_runCommitRecipe(ev),vb=plan.add;if(vb<=0||ev.preview)return;
-    if(ev.owner==='p')_famPop('+'+vb+' VANGUARD','vanguard_f');
-    else setStatusMsg('THEIR VANGUARD — +'+vb,'red');}
+    if(ev.owner!=='p')setStatusMsg('THEIR VANGUARD — +'+vb,'red');}
 };
 CFX.transmute={
   canUse:function(){return G&&G.phase==='choosing';},
@@ -19075,8 +19084,8 @@ CFX.tamper={
     if(inst.tier===3){var st=Math.min(300,G.oPts);G.oPts-=st;G.pPts+=st;if(st)_famPop('+'+st+' LIFTED','tamper');try{updHUD();}catch(e){}}
     try{famRenderRow();}catch(e){}
     // The broken card is already grey in the rebuilt row. Tear it in place.
-    const broken=_liveCard('o',tgt.id,G.oF.indexOf(tgt));
-    FarkMarks.play('tear',broken,{card:true,actor:'o'});
+    const slot=G.oF.indexOf(tgt),find=()=>_liveCard('o',tgt.id,slot);
+    FarkMarks.play('tear',find(),{card:true,actor:'o',follow:find});
     return true;
   }
 };
@@ -24772,9 +24781,9 @@ function _iconFire(d,side){
       brand==='ward'?!ward&&G._wardArmed:true;
   }catch(e){console.error('Icon',brand,e);}
   if(applied&&window.FKFX?.on){
-    FarkMarks.play(FarkMarks.brands[brand],source,{origin,trade:brand==='trade'?G._tradeSwaps.at(-1):null});
+    FarkMarks.play(FarkMarks.brands[brand],source,{origin,enchant:true,trade:brand==='trade'?G._tradeSwaps.at(-1):null});
     const sound={snare:'set',snuff:'scratch',fog:'shimmer',trade:'set',break:'thud',tithe:'coin'};
-    if(sound[brand]&&!_quietMotion())FKFX.snd(sound[brand],1);
+    if(sound[brand]&&!_quietMotion())FarkMarks.chime?.(sound[brand],brand);
   }
   /* ZERO HOUR: keeping any icon face ends the acting side's turn. Reads
      _ruleActive, not G._tell - the direct read is exactly why the rule
@@ -31826,7 +31835,7 @@ document.addEventListener('click',function(e){
    Missing artwork retains the existing named card and icon placeholder. */
 var _CARD_ART_FILES={"beginners_luck":"assets/cards/beginners_luck.webp","blessed_confiscation":"assets/cards/blessed_confiscation.webp","blessed_dice":"assets/cards/blessed_dice.webp","bloom":"assets/cards/bloom.webp","campaign_veteran":"assets/cards/campaign_veteran.webp","collateral_die":"assets/cards/collateral_die.webp","communion_wine":"assets/cards/communion_wine.webp","corvus_writ":"assets/cards/corvus_writ.webp","crown_authority":"assets/cards/crown_authority.webp","cultivate":"assets/cards/cultivate.webp","double_or_nothing":"assets/cards/double_or_nothing.webp","double_stakes":"assets/cards/double_stakes.webp","encore":"assets/cards/encore.webp","fair_trade":"assets/cards/fair_trade.webp","falling_star":"assets/cards/falling_star.webp","family_crest":"assets/cards/family_crest.webp","fathers_die":"assets/cards/fathers_die.webp","fine_print":"assets/cards/fine_print.webp","fools_gold_f":"assets/cards/fools_gold_f.webp","for_keeps":"assets/cards/for_keeps.webp","grogs_bump":"assets/cards/grogs_bump.webp","hair_of_the_dog":"assets/cards/hair_of_the_dog.webp","her_lucky_coin":"assets/cards/her_lucky_coin.webp","high_table":"assets/cards/high_table.webp","hold_the_line":"assets/cards/hold_the_line.webp","honeytrap":"assets/cards/honeytrap.webp","ill_omen":"assets/cards/ill_omen.webp","insurance":"assets/cards/insurance.webp","interest_due":"assets/cards/interest_due.webp","iron_gate_npc":"assets/cards/iron_gate_npc.webp","judgment_npc":"assets/cards/judgment_npc.webp","mabels_pinch":"assets/cards/mabels_pinch.webp","marked_table":"assets/cards/marked_table.webp","measure_twice":"assets/cards/measure_twice.webp","never_saw_a_robe":"assets/cards/never_saw_a_robe.webp","old_partners_badge":"assets/cards/old_partners_badge.webp","old_roads":"assets/cards/old_roads.webp","one_more_round":"assets/cards/one_more_round.webp","pickpocket":"assets/cards/pickpocket.webp","point_of_order":"assets/cards/point_of_order.webp","powder_keg":"assets/cards/powder_keg.webp","preserve":"assets/cards/preserve.webp","quick_hands":"assets/cards/quick_hands.webp","reprisal":"assets/cards/reprisal.webp","retort":"assets/cards/retort.webp","royal_seizure":"assets/cards/royal_seizure.webp","sacrifice":"assets/cards/sacrifice.webp","severance_npc":"assets/cards/severance_npc.webp","short_fuse":"assets/cards/short_fuse.webp","sleight":"assets/cards/sleight.webp","slow_cook":"assets/cards/slow_cook.webp","stargazer":"assets/cards/stargazer.webp","steady_hand":"assets/cards/steady_hand.webp","steady_hands":"assets/cards/steady_hands.webp","sticky_fingers_die":"assets/cards/sticky_fingers_die.webp","sundays_rest":"assets/cards/sundays_rest.webp","tamper":"assets/cards/tamper.webp","tar_pit":"assets/cards/tar_pit.webp","the_audit":"assets/cards/the_audit.webp","the_last_stitch_npc":"assets/cards/the_last_stitch_npc.webp","the_lords_seal":"assets/cards/the_lords_seal.webp","the_nightshift":"assets/cards/the_nightshift.webp","the_oath_npc":"assets/cards/the_oath_npc.webp","the_quiet_decree":"assets/cards/the_quiet_decree.webp","the_royal_purse":"assets/cards/the_royal_purse.webp","the_sermon":"assets/cards/the_sermon.webp","the_skim":"assets/cards/the_skim.webp","the_tab":"assets/cards/the_tab.webp","the_verdict_npc":"assets/cards/the_verdict_npc.webp","transmute":"assets/cards/transmute.webp","vanguard_f":"assets/cards/vanguard_f.webp","ward":"assets/cards/ward.webp","worn_thimble":"assets/cards/worn_thimble.webp"};
 var _cardArtMissing={};
-function _cardArtSrc(cid){return Object.prototype.hasOwnProperty.call(_CARD_ART_FILES,cid)?_CARD_ART_FILES[cid]:'';}
+function _cardArtSrc(cid){if(Object.prototype.hasOwnProperty.call(FarkMarks.cards,cid))return 'assets/fark/faces/'+cid+'.webp?v=1';return Object.prototype.hasOwnProperty.call(_CARD_ART_FILES,cid)?_CARD_ART_FILES[cid]:'';}
 function _cardArtImg(cid){
   var src=_cardArtSrc(cid);if(!src||_cardArtMissing[cid])return '';
   return '<img class="gcard-art" src="'+src+'" alt="" draggable="false" onload="var g=this.parentNode;if(g&&g.classList)g.classList.add(&quot;has-art&quot;)" onerror="_cardArtMissing[&quot;'+cid+'&quot;]=1;this.remove();">';
@@ -32726,7 +32735,7 @@ function _refreshTurnEffects(){
   var v=_turnScoreView(),parts=[];
   function number(n){return (n<0?'−':'+')+Math.abs(n).toLocaleString();}
   /* Paid receipts stay on the table; rule explanations live with the badge. */
-  if(v.paid)parts.push(number(v.paid)+(v.paid>0?' safe':' lost'));
+  if(v.paid&&!(_activeTurn(G)?.settled&&G._pTurnBanked>0))parts.push(number(v.paid)+(v.paid>0?' safe':' lost'));
   var receipt=G._bankFlipReceipt;
   if(v.quote&&receipt&&receipt.turn===G.turnNum&&G._pTurnBanked>0)parts.push(number(receipt.total)+' banked');
   else if(v.quote&&!v.quote.held&&!v.quote.refused&&!v.quote.blocked&&v.quote.bankTotal>0&&(G.pF||[]).some(function(c){return c&&!c.broken&&c.id==='double_or_nothing'&&c.state&&c.state.armed;}))parts.push('Flip on bank');
@@ -33157,15 +33166,15 @@ function _familyCue(actor,id,slot){
   _cues.later(0,()=>{
     const el=_liveCard(actor,id,slot);
     if(id==='double_or_nothing'||!el||!window.FKFX||!FKFX.on)return;
-    if(!FarkMarks.card(actor,id,slot))FKFX.play(id,el);
-    else if(!_quietMotion()){
+    if(!FarkMarks.card(actor,id,slot))return;
+    if(!_quietMotion()){
       const sound={powder_keg:'thud',sacrifice:'crack',steady_hand:'set',transmute:'shimmer',
         encore:'bell',stargazer:'bell',tamper:'scratch',fools_gold_f:'coin',ill_omen:'drum'};
       FKFX.snd(sound[id]||'set',1);
     }
   },_tableValid());
 }
-function triggerCard(cardId,msg,isPlayer,persist){
+function triggerCard(cardId,msg,isPlayer,persist,beat){
   if(!isPlayer&&typeof _npcHandHidden==='function'&&_npcHandHidden()&&!_npcCardRevealed(cardId)
      &&G&&(G.oCards||[]).indexOf(cardId)>=0){
     (G._npcRevealed=G._npcRevealed||{})[cardId]=true;
@@ -33174,18 +33183,20 @@ function triggerCard(cardId,msg,isPlayer,persist){
   const actor=isPlayer?'p':'o',root=document.getElementById('screen-match');
   const key='label:'+actor+':'+cardId,valid=_tableValid();
   let label,pulse,cls;
-  const duration=persist?Infinity:1050;
+  const delay=beat?.times.get(actor+':'+cardId)||0;
+  const duration=persist?Infinity:beat?beat.span-delay:1050;
   const quiet=_quietMotion();
-  _cues.play({key,track:persist?key:'cards:'+actor,serial:true,limit:2,duration,valid,
+  _cues.play({key,track:persist||beat?key:'cards:'+actor,delay,serial:!beat,limit:2,duration,valid,
     start(){
       pulse=_liveCard(actor,cardId);
       if(!pulse)return;
-      SFX.cardTrigger();
+      if(!beat&&!_bankScene)SFX.cardTrigger();
       cls=pulse.classList.contains('fcv')?'fx-pulse':'card-trigger';
-      if(!quiet){pulse.classList.remove(cls);void pulse.offsetWidth;pulse.classList.add(cls);}
+      if(!quiet&&!FarkMarks.cards[cardId]){pulse.classList.remove(cls);void pulse.offsetWidth;pulse.classList.add(cls);}
       if(!msg)return;
       label=document.createElement('div');
       label.className='card-trig-label'+(isPlayer?'':' opponent')+(persist?' persist':'');
+      if(beat&&/^[+−-][0-9]/.test(msg))label.classList.add('payout');
       label.dataset.cid=cardId;label.dataset.owner=actor;
       label.textContent=msg;
       label.style.cssText='animation:none;transform:translate(-50%,-50%);max-width:94%;white-space:normal;text-align:center;width:max-content';
@@ -33808,10 +33819,15 @@ function _tweenScore(el,to){
   if(!Number.isFinite(from)||from===to||_quietMotion()){
     el.textContent=to.toLocaleString();return;
   }
-  FarkScoreInk.accent(el,to<from?'loss':'gold',to-from);
-  const duration=Math.min(750,200+Math.abs(to-from)*.55);
+  const beat=FarkMarks.pace(el,to);
+  if(!beat)FarkScoreInk.accent(el,to<from?'loss':'gold',to-from);
+  const duration=beat?beat.span:Math.min(750,200+Math.abs(to-from)*.55);
   el._tw=_cues.play({duration,
-    paint(t){el.textContent=Math.round(from+(to-from)*(1-(1-t/duration)**3)).toLocaleString();},
+    paint(t){
+      const u=beat?Math.max(0,Math.min(1,(_cues.now()-beat.start-beat.span*.31)/(beat.land-beat.span*.31))):t/duration;
+      const progress=beat?u*u*(3-2*u):1-(1-u)**3;
+      el.textContent=Math.round(from+(to-from)*progress).toLocaleString();
+    },
     cleanup(reason){el._tw=null;if(reason==='done')el.textContent=to.toLocaleString();}
   });
 }
@@ -34835,6 +34851,7 @@ function handleRoll(){
        here, after the points for the rest of the selection are settled, so
        nothing an icon does can be mistaken for a score. */
     _iconSel.forEach(function(d){_iconFire(d,'p');});
+    if(_iconSel.length)FarkMarks.ripple();
     /* TELL: Counterfeit (Whisper) — halve groups containing cursed dice + skull puff */
     var _cfHit=false;
     if(false&&selDice.some(function(d){return d.cursed;})){
@@ -36604,6 +36621,7 @@ function _settleBank(actor,base,rolls){
   const parts=r.parts.filter(x=>!x.saved&&x.source!=='double_or_nothing').map(x=>({name:x.name,pts:x.amount,source:x.source}));
   if(flips.length){
     _bankFlipReceipt({actor,_bankFlips:flips},flips[0].base,parts);
+    for(const flip of flips)FarkMarks.card(flip.owner,'double_or_nothing');
     _presentFlips(G,flips,()=>{
       if(p&&credited){if(total>0)_bankCelebrate(total);_bankFeedback();}
       _patronBankCue(actor,total,status);
@@ -36622,6 +36640,7 @@ function _settleBank(actor,base,rolls){
     _updatePlayerCardVisuals();_updateNpcCardVisuals();
     if(p&&G._handicap==='rising_stakes')_updateRsHUD();
     if(p){clearCardLabel('all_in');clearCardLabel('corvus_ledger');_lmLand(credited&&total>0);}
+    const notices=[];
     for(const x of r.parts){
       if(x.source==='double_or_nothing')continue;
       if(x.source==='bounty_board'){_updateBountyHUD();_showHandicapFlash('+'+x.amount+' BOUNTY!','','#c0a050');continue;}
@@ -36632,24 +36651,47 @@ function _settleBank(actor,base,rolls){
       if(x.source==='starstone'&&credited&&x.amount>0&&!flips.length)
         FarkMarks.play('sky',document.getElementById(p?'pScore':'oScore'));
       if(['pickpocket','reprisal'].includes(x.source)&&!flips.length)JADE_MAGIC.steal(actor);
-      if(famDef(x.source)||getCard(x.source)||getNpcCard(x.source))triggerCard(x.source,sign+x.amount,(x.side||actor)==='p');
+      if(famDef(x.source)||getCard(x.source)||getNpcCard(x.source))notices.push([x.source,sign+x.amount,(x.side||actor)==='p']);
     }
     for(const c of r.cues){
-      if(!flips.length)FarkMarks.card(c.side||actor,c.id);
-      triggerCard(c.id,c.label,(c.side||actor)==='p');
+      if(!flips.length&&(c.id!=='falling_star'||!p))FarkMarks.card(c.side||actor,c.id);
+      if(c.id!=='falling_star'||!p)notices.push([c.id,c.label,(c.side||actor)==='p']);
     }
+    // Score ownership is settled above. Only decorate a real, uncontested credit.
+    const windowMs=p?(G.pPts>=G.target||G.oPts>=G.target?700:900):_oppDelay(800);
+    const beat=credited&&total>0&&r.net>0&&!flips.length&&FarkMarks.cash(actor,r.net,windowMs);
+    for(const [id,label,mine] of notices)triggerCard(id,label,mine,false,beat||null);
 
     if(status==='refused'){_flashTellRule();if(p){SFX.bust();Haptic.bust();}}
     if(base>0){
-      if(status!=='empty'&&!flips.length)JADE_MAGIC.bank(actor,total,status);
+      if(status!=='empty'&&!flips.length&&!beat)JADE_MAGIC.bank(actor,total,status);
       if(!flips.length){
         _patronBankCue(actor,total,status);
-        if(p&&credited&&total>0){_bankCelebrate(total);spawnBankPop(total);}
+        if(p&&credited&&total>0&&!beat){_bankCelebrate(total);spawnBankPop(total);}
         if(!p&&credited&&total>=600&&window.DLG)DLG.trigger('OPP_BIG_BANK');
       }
       const msg=status==='empty'?'NOTHING BANKED':held?total.toLocaleString()+' HELD ON THE TAB':r.note?r.note.toUpperCase():
-        (p?'':G.rung.name+' ')+'BANKED '+total.toLocaleString();
+        (p?'':G.rung.name+' ')+(credited&&r.net!==total?
+          (r.net<0?'LOST ':'GAINED ')+Math.abs(r.net).toLocaleString():'BANKED '+total.toLocaleString());
       setStatusMsg(flips.length?'':msg,credited?(p?'gold':'active'):'red');
+      if(beat){
+        const text=document.getElementById(p?'statusBot':'statusTop'),epoch=_statusEpoch;
+        if(text&&text.textContent===msg){
+          // Keep the native status strip and only animate its own line.
+          const words=document.createElement('span');words.style.display='inline-block';words.style.opacity='0';
+          words.textContent=msg;text.replaceChildren(words);
+          _cues.play({duration:beat.span,valid:()=>beat.valid()&&epoch===_statusEpoch&&words.isConnected,
+            paint(t){
+              const u=Math.max(0,Math.min(1,(_cues.now()-beat.start)/beat.span));
+              const kick=Math.sin(Math.PI*Math.min(1,Math.max(0,(u-.36)*2.5)));
+              words.style.opacity=Math.min(1,Math.max(0,(u-.22)*8));
+              words.style.transform='translateY('+(kick*-3)+'px) scale('+(1+.19*kick)+')';
+              words.style.color=kick>.52?'#fff1c3':'';
+            },
+            cleanup(){if(words.parentNode===text)words.replaceWith(msg);}
+          });
+        }
+      }
     }
     famRenderRow();
   }catch(err){console.warn('Bank presentation',err);}
@@ -36707,6 +36749,7 @@ function handleBank(){
         }catch(e){}
       }
       _bkIcons.forEach(function(d){_iconFire(d,'p');});
+      if(_bkIcons.length)FarkMarks.ripple();
       if(!_bkScore.length)_bkCast=true;
       /* A Break kept on the BANK press has to resolve BEFORE the bank lands.
          Only handleRoll read _breakPending, so banking a skull armed it and
@@ -36801,7 +36844,7 @@ function handleBank(){
   G.phase='yielding';
   if(!_bankRefused){
     G._consecutiveBusts=0;
-    if(!settlement.flips.length)_bankFeedback();
+    if(!settlement.flips.length&&!FarkMarks.pace(document.getElementById('pScore'),G.pPts))_bankFeedback();
   }
   _turnScoreClear();G.numDice=6;
   /* Feat tracking */

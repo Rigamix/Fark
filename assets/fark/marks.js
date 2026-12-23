@@ -518,7 +518,7 @@ const FarkMarks=(()=>{
     const [l,t,w,b]=cells[id],s=h/b;
     c.save();c.translate(x,y);c.rotate(r);c.scale(s*sx,s);
     const sheet=id<16?brush:id<32?detail:props;
-    const tex=h<54?sample(sheet):sheet,k=tex===sheet?1:.25;
+    const tex=h<54&&c.canvas?.height!==360?sample(sheet):sheet,k=tex===sheet?1:.25;
     const pad=id===43?2:Math.min(4,l,t,256-l-w,256-t-b),sw=w+pad*2,sh=b+pad*2;
     c.drawImage(tex,(id%4*256+l-pad)*k,(((id%16)>>2)*256+t-pad)*k,sw*k,sh*k,-px*w-pad,-py*b-pad,sw,sh);
     c.restore();
@@ -1056,27 +1056,61 @@ const FarkMarks=(()=>{
     return {x:(x-b.left)/b.width,y:(r.top+r.height/2-b.top)/b.height,
       w:r.width/b.width,h:r.height/b.height};
   }
-  // Let the printed illustration give way to the moving one. Stay inside
-  // the original frame, below the pips, even on a bobbing or rotated card.
-  const ground={steam:'#8f4922',steady:'#31637b',scroll:'#dfbd7c',orbit:'#1e3657',
-    blast:'#94512c',fuse:'#533430',honeycomb:'#24726f',pennant:'#d1ad6d',sacrifice:'#b37b48',purse:'#665173'};
-  function coverPrint(item,anchor){
-    if(!item.card||!item.full||!item.painted||!ground[item.kind])return;
-    const face=anchor.querySelector('.fcvIn');
-    if(item.cover&&item.cover.parentNode!==face){item.cover.remove();item.cover=null;}
-    if(!face)return;
-    if(!item.cover){
-      const el=item.cover=document.createElement('span');
-      el.setAttribute('aria-hidden','true');
-      const inset=item.kind==='scroll'?'52% 11% 10%':'10% 10% 12%';
-      el.style.cssText='position:absolute;pointer-events:none;z-index:1;inset:'+inset+
-        ';border-radius:18%;filter:blur(2px);background:radial-gradient(ellipse at 45% 48%,'
-        +ground[item.kind]+' 32%,'+ground[item.kind]+'e8 67%,transparent 90%)';
-      face.appendChild(el);
-    }
-    item.cover.style.opacity=cl(item.t*10)*cl((1-item.t)*5);
+  const prints=typeof FarkPrints==='undefined'?null:FarkPrints.create({
+    stamp,stroke,oval,at,seq,light,star,flecks,line,path
+  });
+  function face(c,id,t,broken){
+    const def=famDef(id);
+    return !!(cards[id]&&def&&prints?.ready()&&complete()&&ready()&&
+      prints.draw(c,cards[id],def.fam,FAMILIES[def.fam].color,t,broken));
   }
-  function release(item){unlight(item);item.cover?.remove();}
+  function release(item){
+    unlight(item);
+    item.cover?.remove();item.cover=null;
+    item.number?.remove();item.number=null;
+    if(item.print)item.print.style.visibility=item.prev;
+    item.anchor?.classList?.remove('playing-print');item.anchor=null;
+    item.print=null;
+  }
+  function animatePrint(item,anchor){
+    const host=anchor.querySelector('.fcvIn');
+    if(item.cover&&item.cover.parentNode!==host)release(item);
+    if(!host||item.still||!item.full||!item.painted||!prints?.ready())return;
+    const id=anchor.dataset.cid;
+    if(!cards[id])return;
+    const el=item.cover||document.createElement('canvas');
+    if(!item.cover){el.width=252;el.height=360;}
+    const c=el.getContext('2d');
+    if(!c||!face(c,id,item.t,item.kind==='tear'&&cards[id]!=='tear'))return;
+    if(item.cover)return;
+    el.className='live-print';el.setAttribute('aria-hidden','true');
+    el.style.cssText='position:absolute;pointer-events:none;inset:0;width:100%;height:100%;z-index:1';
+    item.anchor=anchor;anchor.classList?.add('playing-print');
+    item.cover=el;item.print=host.querySelector('img');
+    if(item.print){item.prev=item.print.style.visibility;item.print.style.visibility='hidden';}
+    host.appendChild(el);
+  }
+  function receipt(root,item,w,h){
+    if(!item.amount)return;
+    const t=item.t;
+    if(t<.17||t>.97){item.number?.remove();item.number=null;return;}
+    let el=item.number;
+    if(!el){
+      el=item.number=document.createElement('div');
+      el.className='card-trig-label payout';
+      el.textContent=typeof item.amount==='number'?'+'+item.amount:item.amount;
+      root.appendChild(el);
+      FarkScoreInk.accent(el,item.id||item.kind,parseFloat(item.amount)||0,true);
+    }
+    const {x,y,h:bh}=item.b;
+    const side=item.card&&item.actor==='o'?1:-1;
+    const lift=item.still?0:Math.min(8,(t-.17)*20);
+    const dy=item.card?bh*h*.49+10:35;
+    el.style.animation='none';el.style.transform='translate(-50%,-50%)';
+    el.style.left=Math.max(24,Math.min(w-24,x*w))+'px';
+    el.style.top=y*h+side*(dy+lift)+'px';
+    el.style.opacity=Math.min(1,(t-.17)*10,(.97-t)*6);
+  }
   function render(root){
     if(!layer||!active.size)return;
     const w=root.clientWidth,h=root.clientHeight;
@@ -1096,10 +1130,16 @@ const FarkMarks=(()=>{
         }
       }
       if(item.t==null||!item.still){
+        if(item.sound){
+          const sound=item.sound;item.sound=null;
+          try{FKFX.snd(sound,1);}catch(e){}
+        }
         item.t=item.still ? .45 : (now-item.start)/(item.end-item.start);
         dirty=true;
       }
-      if(anchor)coverPrint(item,anchor);
+      if(item.card&&anchor){
+        try{animatePrint(item,anchor);}catch(e){release(item);item.full=false;}
+      }
     }
     const dpr=Math.min(2,Math.max(1.5,window.devicePixelRatio||1));
     if(layer.width!==Math.round(w*dpr)||layer.height!==Math.round(h*dpr)){
@@ -1111,15 +1151,18 @@ const FarkMarks=(()=>{
       root.querySelector('#hot-ov.flash,#bust-ov.flash');
     for(const item of active){
       if(item.t==null)continue;
-      const b=item.b,card=item.card;
-      const size=Math.min(w/325,Math.max(.64*w/390,card?b.w*w/77:b.w*w/50));
-      const strength=item.kind==='blast'&&!card ? .78 : 1;
-      const offset=item.cover?(item.kind==='scroll' ? .18:item.kind==='pennant' ? .17:0):(item.actor==='o' ? .1:-.1);
-      const x=b.x*w,y=b.y*h+(card?offset*b.h*h:0);
+      if(!centerBusy||item.card)receipt(root,item,w,h);
+      else if(item.number)item.number.style.opacity=0;
+      if(item.card)continue;
+      if(item.flight){if(!centerBusy)collect(c,item.flight,item.t,w,h);continue;}
+      const b=item.b;
+      const size=Math.min(w/325,Math.max(.64*w/390,b.w*w/50));
+      const strength=item.kind==='blast' ? .78 : 1;
+      const x=b.x*w,y=b.y*h;
       const s=strength*Math.min(size,Math.max(.64*size,(Math.min(x,w-x)-1)/38));
       c.save();
       try{
-        if(centerBusy&&!card&&b.y>.22&&b.y<.78){
+        if(centerBusy&&b.y>.22&&b.y<.78){
           // Leave the word or toss in charge at the centre of the table.
           const fade=cl((item.t-.06)*5);
           c.globalAlpha*=1-.97*fade;
@@ -1135,7 +1178,7 @@ const FarkMarks=(()=>{
         c.translate(Math.max(-4,Math.min(4,Math.max(reach-x,Math.min(0,w-x-reach)))),0);
         c.scale(s,s);
         if(!centerBusy)wash(c,item);else unlight(item);
-        paint(c,item.kind,item.t,item.still,item.palette,item.seed,item.painted,card,item.info,item.full);
+        paint(c,item.kind,item.t,item.still,item.palette,item.seed,item.painted,false,item.info,item.full);
       }finally{c.restore();}
     }
   }
@@ -1164,8 +1207,10 @@ const FarkMarks=(()=>{
       }
       if(active.size>=16)return false;
       if(opts.card)for(const item of active){
-        if(item.card&&item.kind===kind&&item.actor===opts.actor&&Math.abs(item.b.x-origin.x)<.02
-          &&_cues.now()-item.start<360&&item.valid())return true;
+        if(item.card&&item.actor===opts.actor&&Math.abs(item.b.x-origin.x)<.02&&item.valid()){
+          if(item.kind===kind&&_cues.now()-item.start<360)return true;
+          release(item);active.delete(item);
+        }
       }
       const still=_quietMotion(),start=_cues.now()+(still?0:opts.delay||0);
       const ms={steam:1290,steady:1030,ledger:1170,scales:1180,scroll:1260,orbit:1110,
@@ -1176,15 +1221,15 @@ const FarkMarks=(()=>{
       const palette=opts.material&&paletteFor(opts.material);
       const info=opts.trade?{outgoing:paletteFor(opts.trade.mine),incoming:paletteFor(opts.trade.theirs)}:opts.info;
       const chip=!opts.card&&gels[kind]&&window.D3X?._dieOfChip?.(el)?.chip;
-      active.add({kind,chip,info,full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
-        flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow,valid:_tableValid(),palette});
+      active.add({kind,chip,info,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+        flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
   }
   // A Palm pays only the kept neighbour(s), never a vacant or unselected lane.
-  function playRelic(source,die,row,kept){
+  function playRelic(source,die,row,kept,amount){
     const kind=materials[source];
-    if(kind!=='palm')return play(kind,die.el);
+    if(kind!=='palm')return play(kind,die.el,{amount});
     const i=row.indexOf(die),neighbors=[-1,1].filter(s=>row[i+s]&&kept.includes(row[i+s]));
     if(i<0||!neighbors.length)return false;
     const origin=capture(die.el),reach={};
@@ -1192,13 +1237,13 @@ const FarkMarks=(()=>{
       const b=capture(row[i+s].el);
       if(b&&origin?.w)reach[s]=Math.min(52,Math.max(22,Math.abs(b.x-origin.x)*39/origin.w));
     }
-    return play(kind,die.el,{origin,info:{neighbors,reach}});
+    return play(kind,die.el,{origin,amount,info:{neighbors,reach}});
   }
-  function card(actor,id,slot){
+  function card(actor,id,slot,amount){
     const kind=cards[id];
-    if(!kind||id==='double_or_nothing')return false;
+    if(!kind)return false;
     const find=()=>_liveCard(actor,id,slot);
-    try{return play(kind,find(),{actor,card:true,follow:find});}catch(e){return false;}
+    try{return play(kind,find(),{actor,id,amount,card:true,follow:find});}catch(e){return false;}
   }
   function snuffed(lane){
     // No chip exists for this seat. Use the same projected gap as the lane marker.
@@ -1220,14 +1265,135 @@ const FarkMarks=(()=>{
         y:Math.min(y,rect.height-size)/rect.height,w:size/rect.width,h:size/rect.height}});
     }catch(e){return false;}
   }
+  // Siblings in a single clock tick use one timeline. Sort by the actual
+  // projected position, including after an enchant swaps two lanes.
+  function choreography(list,ms,amount,quiet=false){
+    const ordered=list.slice().sort((a,b)=>a.b.x-b.b.x);
+    const groups=new Map(),cards=[],flags=[];
+    for(const item of ordered){
+      if(item.card){cards.push(item);continue;}
+      if(item.b.y<.21){flags.push(item);continue;}
+      if(!groups.has(item.kind))groups.set(item.kind,[]);
+      groups.get(item.kind).push(item);
+    }
+    const rich=!quiet&&ms>=590&&(list.filter(m=>!m.enchant).length>=3||amount>=1000||list.length>=2&&amount>=500);
+    const slots=[],span=Math.max(1,Math.min(ms-36,850));
+    let i=0;
+    for(const group of groups.values()){
+      const beat=groups.size<2?0:i++/(groups.size-1);
+      for(const item of group)slots.push({item,at:beat*.275,length:.66});
+    }
+    // The whole row answers first. Cards are staggered in reading order,
+    // never queued end-to-end. Leave a clear beat at the flag.
+    cards.forEach((item,j)=>slots.push({item,at:(groups.size ? .17:0)+.105*j,length:.72}));
+    flags.forEach((item,j)=>slots.push({item,at:.19+.16*j,length:.57}));
+    for(const slot of slots){
+      slot.at=rich?Math.round(Math.min(.425,slot.at)*span):0;
+      slot.length=rich?Math.min(span-slot.at,Math.round(span*slot.length)):span;
+    }
+    return {slots,rich,span,land:rich?Math.round(span*.715):0};
+  }
+  const payouts=new WeakMap();
+  function pace(el,to){
+    const p=payouts.get(el);
+    return p&&p.value===to&&p.valid()&&_cues.now()<=p.start+p.span?p:null;
+  }
+  function batch(){
+    const now=_cues.now();
+    return [...active].filter(item=>item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
+  }
+  function chime(sound,brand){
+    const item=batch().reverse().find(m=>m.kind===brands[brand]);
+    if(item)item.sound=sound;
+    else FKFX.snd(sound,1);
+  }
+  function ripple(){
+    if(_quietMotion())return;
+    const items=batch();
+    if(items.length<2)return;
+    const {slots}=choreography(items,900,1000);
+    for(const {item,at} of slots){
+      const span=item.end-item.start;
+      item.start=item.queued+at;
+      item.end=item.start+Math.min(span,1120-at);
+    }
+  }
+  function cash(actor,total,ms){
+    try{return payout(actor,total,ms);}catch(e){console.warn('Bank sequence',e);return null;}
+  }
+  function payout(actor,total,ms){
+    if(!G||_quietMotion()||window.FKFX?.on===false||_cues.busy('center'))return null;
+    const items=batch(),plan=choreography(items,ms,total);
+    if(!plan.rich)return null;
+    const el=document.getElementById(actor==='p'?'pScore':'oScore');
+    const root=document.getElementById('screen-match');
+    if(!el||!root)return null;
+    const times=new Map(),start=_cues.now(),valid=_tableValid();
+    for(const {item,at,length} of plan.slots){
+      item.start=start+at;item.end=item.start+length;
+      if(item.card)times.set(item.actor+':'+item.id,at);
+    }
+    const {span,land}=plan;
+    const note={value:actor==='p'?G.pPts:G.oPts,start,span,land,valid,times};
+    payouts.set(el,note);
+    // The trail is decoration. Targets and values always come from the
+    // committed bank, and a pause or a handoff cancels its sound and light.
+    // Enchant faces are spent instead of scoring. No point trail starts
+    // at those lanes, even if several of them fired on the same bank.
+    const origins=plan.slots.filter(s=>!s.item.card&&!s.item.enchant&&s.item.b.y>.21).map(s=>s.item.b);
+    const target=box(el,root),bounds=_effectBounds(el),rect=root.getBoundingClientRect();
+    if(target&&bounds&&rect.width){
+      target.x=(bounds.left+bounds.width/2-rect.left)/rect.width;
+      const from=origins.length?origins:[{x:.5,y:.56}];
+      const pick=from.length<3?from:[from[0],from[Math.floor(from.length/2)],from.at(-1)];
+      mount(root);
+      if(layer)active.add({valid,start,end:start+span,flight:{pick,target},b:target});
+    }
+    const sound=actor==='p'&&total>0&&G.pPts<G.target;
+    if(sound){
+      _cues.later(Math.round(span*.24),()=>SFX._tone(330,'triangle',.045,.008,.11),valid);
+      if(items.length>=3)_cues.later(Math.round(span*.44),()=>SFX._tone(440,'triangle',.05,.006,.095),valid);
+    }
+    _cues.later(land,()=>{
+      FarkScoreInk.accent(el,'gold',total);
+      if(sound)SFX.bank();
+      if(actor==='p')Haptic.bank();
+    },valid);
+    return note;
+  }
+  function collect(c,{pick,target},t,w,h){
+    const endX=target.x*w,endY=target.y*h;
+    const sign=endX<w/2?-1:1;
+    // Spin along short curved paths, bending round the status line.
+    for(const [i,b] of pick.entries()){
+      const p=cl((t-.28-.05*i)/.39);
+      if(!p||p>=1)continue;
+      const curve=u=>{
+        const v=1-u;
+        return [v*v*b.x*w+2*u*v*(endX+sign*26)+u*u*endX,
+          v*v*b.y*h+2*u*v*(b.y*h-23)+u*u*endY];
+      };
+      const [x,y]=curve(p),fade=Math.min(1,p*6,(1-p)*6);
+      const trail=seq(12,f=>curve(Math.max(0,p-f*.135)));
+      c.save();c.globalAlpha*=fade;
+      stroke(c,trail,'#c5752d',4.5,i);stroke(c,trail,cream,2.3,i);
+      toss(c,x,y,p,Math.min(22,w*.054)*(.82+.18*sin(p*PI)));
+      c.restore();
+    }
+    if(t>.66){
+      const f=cl((t-.66)/.34);
+      light(c,endX,endY,38,'#ffbe43',.28*beat(f));
+      for(const side of [-1,1])star(c,endX+side*(17+9*f),endY+side*9-10*f,6*beat(f));
+    }
+  }
   // Fit only the rest of the performance into the existing handover. Keep
   // the pose continuous and compress the stagger on cues still waiting.
   function fit(ms){
     if(!active.size||!Number.isFinite(ms)||ms<240||_cues.busy('center'))return;
     const now=_cues.now(),until=now+ms-32;
     for(const item of active){
-      if(item.still||item.end<=until||!item.valid())continue;
-      if(item.start>=now)item.start=now+Math.min((ms-32)*.15,item.start-now);
+      if(item.still||item.flight||item.end<=until||!item.valid())continue;
+      if(item.start>=now)item.start=now+Math.min((ms-32)*.32,item.start-now);
       else item.start=now-(now-item.start)*(until-now)/(item.end-now);
       item.end=until;
     }
@@ -1243,10 +1409,16 @@ const FarkMarks=(()=>{
       for(const [i,[d,kind]] of [...seen].entries())play(kind,d.el,{delay:i*48});
       const ids=new Set(ev._bsEffects.map(e=>e.source));
       if(ev.wildJade.length&&(ev.actor==='p'?G.pF:G.oF)?.some(c=>c.id==='cultivate'&&!c.broken))ids.add('cultivate');
-      for(const id of ids)card(ev.actor,id);
+      for(const id of ids){
+        const ops=ev._bsEffects.filter(op=>op.source===id&&op.amount);
+        const mul=ops.some(op=>op.op==='multiply');
+        const n=ops.reduce((v,op)=>mul?v*op.amount:v+op.amount,mul?1:0);
+        card(ev.actor,id,undefined,n?(mul?'×'+n:'+'+n):null);
+      }
+      ripple();
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,reflected,fit,relic:playRelic,capture,play,card,snuffed,commit,paint});
+  return Object.freeze({cards,brands,materials,awards,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,snuffed,commit,paint,face});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;
