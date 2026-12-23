@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {layout,signatures}=require('../assets/fark/props.js');
+const {layout,signatures,favours}=require('../assets/fark/props.js');
 const w={};
 vm.runInNewContext(fs.readFileSync('assets/prop_templates.js','utf8'),{window:w});
 const templates=w.FK_PROP_TEMPLATES;
@@ -30,4 +30,33 @@ for(const ratio of [.45,.5,.56,.66,.72]){
 assert(unique.size>checked*.9);
 const pinned=templates[0];
 assert.deepEqual(layout(templates,aspect,1,null,'',.5,pinned.name).placed,pinned.props.map(q=>({rot:0,...q})));
-console.log({checked,unique:unique.size});
+// The fans, score flags, menu and the full dice corridor keep their
+// breathing room even when the table has to leave a place setting out.
+const found=new Set();
+let scenes=0;
+for(const regular of Object.keys(favours)){
+ for(const ratio of [.45,.5,.56,.66,.72]){
+  const H=100/ratio;
+  for(const gap of [18,30,41,50]){
+    const boxes=[[50-gap,H-68,50+gap,H-27],[50-gap,20,50+gap,63],
+      [0,0,20,43],[80,0,100,43],[3,H-56,25,H-28]];
+    const hands={boxes,regular},seed=1231+scenes++;
+    const {placed,id}=layout(templates,aspect,seed,null,'',ratio,null,hands);
+    assert.deepEqual(placed,layout(templates,aspect,seed,id,'',ratio,null,hands).placed);
+    assert(placed.length<=4);
+    for(const p of placed){
+      assert(p.y1*ratio<=32.21||p.y0*ratio>=64.09);
+      if(p.gift){
+        assert.equal(p.n,favours[regular]);assert.equal(p.gift,regular);
+        assert(p.y0*ratio>=64.09);
+        found.add(regular);
+      }
+      for(const [x,y,r,b] of boxes)assert(p.x1<=x||p.x0>=r||p.y1<=y||p.y0>=b);
+      if(p.n==='knife')assert(p.w*aspect.knife[1]/aspect.knife[0]>12);
+    }
+    assert(!layout(templates,aspect,seed,null,'grog',ratio,null,hands).placed.some(p=>p.gift));
+  }
+ }
+}
+assert.equal(found.size,30,JSON.stringify(Object.keys(favours).filter(a=>!found.has(a))));
+console.log({checked,unique:unique.size,scenes,favours:found.size});

@@ -10691,7 +10691,7 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
       <div class="rbFlag rbFlagL" onclick="showBankSummary('o')" title="Tap for rival bank history"><img src="Art/Assets/Match/optimized/ScoreBar_new_portraits_left_opt.webp" alt=""></div>
       <div class="tok tokO">
         <div class="tokImg" id="tokOImg"></div>
-        <div class="hud-lbl" id="oppName">RIVAL <span id="skillIcon" style="display:none;cursor:pointer;color:var(--red);font-size:11px" onclick="event.stopPropagation();toggleLoadoutPanel()" title="Skill active">&#9889;</span></div>
+        <div class="hud-lbl" id="oppName">RIVAL <span id="skillIcon" style="display:none;cursor:pointer;color:var(--red);font-size:11px" onclick="event.stopPropagation();toggleLoadoutPanel()" title="Active card">&#9889;</span></div>
       </div>
       <div class="hud-score o" id="oScore">0</div>
     </div>
@@ -11160,7 +11160,7 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/offline.js"></script>
 <script src="assets/fark/score.js?v=1"></script>
 <script src="assets/fark/rules.js?v=2"></script>
-<script src="assets/fark/regulars.js?v=3"></script>
+<script src="assets/fark/regulars.js?v=4"></script>
 <script src="assets/fark/bank.js?v=1"></script>
 <script src="assets/fark/rescues.js?v=1"></script>
 <script src="assets/fark/turns.js?v=4"></script>
@@ -11171,7 +11171,7 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/cues.js?v=2"></script>
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
-<script src="assets/fark/prints.js?v=3"></script>
+<script src="assets/fark/prints.js?v=4"></script>
 <script src="assets/fark/inlays.js?v=6"></script>
 <script src="assets/fark/marks.js?v=16"></script>
 <script>
@@ -11193,10 +11193,10 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <link rel="stylesheet" href="assets/fark/table.css?v=5">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
-<script src="assets/fark/props.js?v=1"></script>
+<script src="assets/fark/props.js?v=2"></script>
 <script src="assets/fark/brands.js?v=1"></script>
 <script src="assets/models/dice/skins.js"></script>
-<script src="assets/fark/bone.js?v=4"></script>
+<script src="assets/fark/bone.js?v=5"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -17059,7 +17059,7 @@ function famOfferHtml(offer,pickFn,declineGold){
          in the signature for the one caller; the tap wrapper reads
          _famOffer directly and CLAIM lives in the tip now. */
       +famCardHtml(o.id,o.tier,{onclick:"_foOfferTap("+i+")",
-        sub:o.lesson?'<span class="trick-note">'+_bsEscape((G?.rung?._art||G?.rung?.name||'Rival').split(' ')[0])+'’s '+(o.upgrade?'upgrade':'trick')+'</span>':(o.upgrade?'(upgrade)':null)})
+        sub:o.lesson?'<span class="trick-note">'+_bsEscape((G?.rung?._art||G?.rung?.name||'Rival').split(' ')[0])+(o.upgrade?' · Upgrade':'’s card')+'</span>':(o.upgrade?'(upgrade)':null)})
       +'</div>';
   });
   h+='</div>';
@@ -23392,7 +23392,7 @@ function _ptCardFocus(el,tier,lesson){
     +'<div class="ffaces" style="font-size:2cqh">'
       +(family?'<span style="color:'+col+'">'+FAMILIES[d.fam].name+'</span> \u00b7 ':'')
       +'<span style="color:#cfc0a8">'+((d.kind||d.type)==='active'?'ACTIVE':'PASSIVE')+'</span></div>'
-    +'<div class="fdesc">'+acc(family?famRuleText(d,tier):(d.desc||d.eff||''))+(lesson?'<div class="trick-note">'+(famOwnTier(id)?'Win to upgrade':'Win to learn')+'</div>':'')+'</div>'
+    +'<div class="fdesc">'+acc(family?famRuleText(d,tier):(d.desc||d.eff||''))+(lesson?'<div class="trick-note">'+(famOwnTier(id)?'Win to choose an upgrade':'Win to choose this card')+'</div>':'')+'</div>'
     +'<div id="ptFBack" onclick="_ptUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
   var nr=el.getBoundingClientRect();
   // Render a fresh full-size print. A transform of the tiny fan image
@@ -23800,7 +23800,7 @@ function _litProps(f){
     var r=Math.sqrt(dx*dx+dy*dy);
     var L=r<=0.28?1:Math.max(0,1-(r-0.28)/0.72);
     /* darker across the board - they were competing with the dice */
-    im2.style.filter='brightness('+(0.40+0.36*L).toFixed(3)+') saturate('+(0.74+0.18*L).toFixed(3)+')';
+    im2.style.filter='brightness('+(0.40+0.36*L+(im2.dataset.from?.length ? .115:0)).toFixed(3)+') saturate('+(0.74+0.18*L).toFixed(3)+')';
   });
 }
 /* the dark layer: unlit table with the candle pool punched out */
@@ -24169,7 +24169,9 @@ function _patronCue(kind){
   var now=performance.now();if(now<_patronCueUntil&&pose.rank<=_patronCueRank)return false;
   if(_patronCueAnimation)_patronCueAnimation.cancel();
   FarkRegulars.pose(kind);
-  _patronCueAnimation=face.animate(pose.frames,{duration:pose.duration,easing:'ease-in-out'});
+  _patronCueAnimation=face.animate(pose.frames.map(frame=>({...frame,transform:frame.transform
+    .replace(/scale\([^)]+\)/g,'')
+    .replace(/-?\d+(?=%|deg)/g,n=>String(Number(n)*.38)).trim()})),{duration:pose.duration,easing:'ease-in-out'});
   _patronCueUntil=now+pose.duration;_patronCueRank=pose.rank;return true;
 }
 function _patronRiskCue(count){
@@ -24274,22 +24276,39 @@ function _matchDress(isBoss){
   // rebuilding the portrait or triggering an extra character reaction.
   let lastRatio=0,spaces;
   function measureHands(){
-    // Use actual dealt slots once, then keep props still when cards are spent.
-    const gap=(id,size,min)=>Math.max(min,document.querySelectorAll('#'+id+' .fcv').length*size/2+3);
-    return {near:gap('famRowP',21,12),far:gap('famRowO',16,9)};
+    // Measure both fans in table space, including the offset beside a rule.
+    // Keep a lane clear for every dealt card, even while one is spent.
+    const boxes=[],w=pr.offsetWidth||1,u=100/w;
+    for(const id of ['famRowP','famRowO','tellBadge','matchPause']){
+      const el=document.getElementById(id);
+      if(!el||!el.offsetWidth||!el.offsetHeight)continue;
+      const row=id.startsWith('famRow');
+      const x=(el.offsetLeft-(row?el.offsetWidth/2:0))*u,y=el.offsetTop*u;
+      const pad=row?9:4;
+      boxes.push([x-pad,y-pad,x+el.offsetWidth*u+pad,y+el.offsetHeight*u+pad]);
+    }
+    const rail=document.getElementById('raceWrap');
+    if(rail){
+      const top=rail.getBoundingClientRect(),frame=pr.getBoundingClientRect();
+      const end=frame.width?(top.bottom-frame.top)*100/frame.width:29;
+      boxes.push([0,0,20,end+3],[80,0,100,end+3]);
+    }
+    const visit=owner.rung?._visit;
+    return {boxes,regular:!isBoss&&!Ferrand.active&&(visit?.friend||visit?.invite?.hosted)?owner.rung._art:null};
   }
   const refit=pr._refit=function(dealt=false){
     if(owner!==G||G?._endMatchFired)return;
     const bounds=pr.getBoundingClientRect();
     const ratio=bounds.width&&bounds.height?bounds.width/bounds.height:innerWidth/innerHeight;
     if(!dealt&&Math.abs(lastRatio-ratio)<.0005)return;
-    if(dealt||!spaces)spaces=measureHands();
+    if(dealt||!spaces||lastRatio!==ratio)spaces=measureHands();
     lastRatio=ratio;
     const all=window.FK_PROP_TEMPLATES||[];
     const table=typeof FarkProps==='undefined'?null:FarkProps.layout(all,ASPECT,G._propSeed,G._propSet,
       isBoss?_bossKey(G.rung):'',ratio,window.FK_PROP_PIN,spaces);
     const placed=table?.placed||all.find(t=>t.patronSet)?.props||[];
     if(table)G._propSet=table.id;
+    G._placeSetting=placed.find(q=>q.gift)?.n||null;
     pr.replaceChildren();
   /* How far a prop's shadow is allowed to travel, as a fraction of normal.
      1 = a tall object, 0.2 = something lying flat on the wood. The gap between
@@ -24332,7 +24351,9 @@ function _matchDress(isBoss){
     img.src=PP+'optimized/'+q.n+'_opt.webp';/* P721: the webps existed, unreferenced */
     img.style.cssText='left:'+q.x.toFixed(1)+'%;top:'+q.y.toFixed(1)+'%;width:'+w.toFixed(1)+'%;'
       +'transform:rotate('+q.rot+'deg) scale('+(q.fx||1)+','+(q.fy||1)+')';
-    img.dataset.prop=q.n;img.dataset.cluster=q.cluster||'';pr.appendChild(img);
+    img.dataset.prop=q.n;img.dataset.cluster=q.cluster||'';
+    if(q.gift)img.dataset.from=q.gift;
+    pr.appendChild(img);
     /* silhouette shadow job: offset radially away from the overhead
        light centre (50%/44%); drawn on the shadow canvas */
     var a=_propAspect(q.n);
@@ -31785,7 +31806,7 @@ document.addEventListener('click',function(e){
    Missing artwork retains the existing named card and icon placeholder. */
 var _CARD_ART_FILES={"beginners_luck":"assets/cards/beginners_luck.webp","blessed_confiscation":"assets/cards/blessed_confiscation.webp","blessed_dice":"assets/cards/blessed_dice.webp","bloom":"assets/cards/bloom.webp","campaign_veteran":"assets/cards/campaign_veteran.webp","collateral_die":"assets/cards/collateral_die.webp","communion_wine":"assets/cards/communion_wine.webp","corvus_writ":"assets/cards/corvus_writ.webp","crown_authority":"assets/cards/crown_authority.webp","cultivate":"assets/cards/cultivate.webp","double_or_nothing":"assets/cards/double_or_nothing.webp","double_stakes":"assets/cards/double_stakes.webp","encore":"assets/cards/encore.webp","fair_trade":"assets/cards/fair_trade.webp","falling_star":"assets/cards/falling_star.webp","family_crest":"assets/cards/family_crest.webp","fathers_die":"assets/cards/fathers_die.webp","fine_print":"assets/cards/fine_print.webp","fools_gold_f":"assets/cards/fools_gold_f.webp","for_keeps":"assets/cards/for_keeps.webp","grogs_bump":"assets/cards/grogs_bump.webp","hair_of_the_dog":"assets/cards/hair_of_the_dog.webp","her_lucky_coin":"assets/cards/her_lucky_coin.webp","high_table":"assets/cards/high_table.webp","hold_the_line":"assets/cards/hold_the_line.webp","honeytrap":"assets/cards/honeytrap.webp","ill_omen":"assets/cards/ill_omen.webp","insurance":"assets/cards/insurance.webp","interest_due":"assets/cards/interest_due.webp","iron_gate_npc":"assets/cards/iron_gate_npc.webp","judgment_npc":"assets/cards/judgment_npc.webp","mabels_pinch":"assets/cards/mabels_pinch.webp","marked_table":"assets/cards/marked_table.webp","measure_twice":"assets/cards/measure_twice.webp","never_saw_a_robe":"assets/cards/never_saw_a_robe.webp","old_partners_badge":"assets/cards/old_partners_badge.webp","old_roads":"assets/cards/old_roads.webp","one_more_round":"assets/cards/one_more_round.webp","pickpocket":"assets/cards/pickpocket.webp","point_of_order":"assets/cards/point_of_order.webp","powder_keg":"assets/cards/powder_keg.webp","preserve":"assets/cards/preserve.webp","quick_hands":"assets/cards/quick_hands.webp","reprisal":"assets/cards/reprisal.webp","retort":"assets/cards/retort.webp","royal_seizure":"assets/cards/royal_seizure.webp","sacrifice":"assets/cards/sacrifice.webp","severance_npc":"assets/cards/severance_npc.webp","short_fuse":"assets/cards/short_fuse.webp","sleight":"assets/cards/sleight.webp","slow_cook":"assets/cards/slow_cook.webp","stargazer":"assets/cards/stargazer.webp","steady_hand":"assets/cards/steady_hand.webp","steady_hands":"assets/cards/steady_hands.webp","sticky_fingers_die":"assets/cards/sticky_fingers_die.webp","sundays_rest":"assets/cards/sundays_rest.webp","tamper":"assets/cards/tamper.webp","tar_pit":"assets/cards/tar_pit.webp","the_audit":"assets/cards/the_audit.webp","the_last_stitch_npc":"assets/cards/the_last_stitch_npc.webp","the_lords_seal":"assets/cards/the_lords_seal.webp","the_nightshift":"assets/cards/the_nightshift.webp","the_oath_npc":"assets/cards/the_oath_npc.webp","the_quiet_decree":"assets/cards/the_quiet_decree.webp","the_royal_purse":"assets/cards/the_royal_purse.webp","the_sermon":"assets/cards/the_sermon.webp","the_skim":"assets/cards/the_skim.webp","the_tab":"assets/cards/the_tab.webp","the_verdict_npc":"assets/cards/the_verdict_npc.webp","transmute":"assets/cards/transmute.webp","vanguard_f":"assets/cards/vanguard_f.webp","ward":"assets/cards/ward.webp","worn_thimble":"assets/cards/worn_thimble.webp"};
 var _cardArtMissing={};
-function _cardArtSrc(cid){if(Object.prototype.hasOwnProperty.call(FarkMarks.cards,cid))return 'assets/fark/faces/'+cid+'.webp?v=3';return Object.prototype.hasOwnProperty.call(_CARD_ART_FILES,cid)?_CARD_ART_FILES[cid]:'';}
+function _cardArtSrc(cid){if(Object.prototype.hasOwnProperty.call(FarkMarks.cards,cid))return 'assets/fark/faces/'+cid+'.webp?v=4';return Object.prototype.hasOwnProperty.call(_CARD_ART_FILES,cid)?_CARD_ART_FILES[cid]:'';}
 function _cardArtImg(cid){
   var src=_cardArtSrc(cid);if(!src||_cardArtMissing[cid])return '';
   return '<img class="gcard-art" src="'+src+'" alt="" draggable="false" onload="var g=this.parentNode;if(g&&g.classList)g.classList.add(&quot;has-art&quot;)" onerror="_cardArtMissing[&quot;'+cid+'&quot;]=1;this.remove();">';
@@ -38830,7 +38851,7 @@ function endMatch(win){
       var _pf=(!isBoss&&window._lastSeatArt)?_patronFrameStyle(window._lastSeatArt):'';
       if(_pf&&G._sealRule)_pf+=';background:#61427b';
       _dlgHTML='<div class="dlg-portrait"'+(_pf?' style="'+_pf+'"':'')+'>';
-      if(_portrait)_dlgHTML+=_pf?'<img class="npc-avatar-art" src="'+_portrait+'" alt="">'
+      if(_portrait)_dlgHTML+=_pf?'<img class="npc-avatar-art" onload="FarkRegulars.fitRest(window._lastSeatArt,this)" src="'+_portrait+'" alt="">'
         :'<img src="'+_portrait+'" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated">';
       /* P655: the end screen speaks in the same kind of box and wraps the same
          way, so it gets the same guarantee. */
@@ -41842,7 +41863,7 @@ var _rdTs=params._resumeData._tradeSwaps;
   /* P670: and the row renders NOW rather than at the first turnStart -
      before this, a resumed match sat ~200ms (a fresh one ~800ms) with the
      rival's hand missing or holding the previous match's markup. */
-  try{if(typeof famRenderRow==='function')famRenderRow();document.getElementById('matchProps')?._refit?.(true);}catch(e){}
+  try{if(typeof famRenderRow==='function')famRenderRow();}catch(e){}
   _updateNpcCardVisuals();_updatePlayerCardVisuals();_applyMetaBoostVisuals();
   /* Synergies removed in tier restructure */
   G.activeSynergies=[];
@@ -41905,6 +41926,8 @@ var _rdTs=params._resumeData._tradeSwaps;
   _initHandicapHUD();
   /* ── Tell HUD elements (per-patron passive rule badge) ── */
   _initTellHUD();
+  // The rule and both hands now have their final widths.
+  document.getElementById('matchProps')?._refit?.(true);
   // Start match
   updHUD();setTurnMode(false);setBtns(false,false);
   var _matchStartDelay=params._resumeData?200:800;

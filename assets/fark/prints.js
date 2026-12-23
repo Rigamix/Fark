@@ -65,26 +65,28 @@ const FarkPrints=(()=>{
           const dir=falling?-1:-1+2*lift;
           const len=falling?23:19;
           const trail=seq(17,u=>[x+dir*(falling?-12:7)*u,y+(falling?-1:1)*len*u]);
-          stroke(c,trail,'#f79631',8);stroke(c,trail,cream,4);
+          for(let j=trail.length-1;j>=0;j-=3){
+            const [dx,dy]=trail[j];
+            stamp(c,6,dx,dy,(12-j*.57)*(.87+.11*sin(j+t*tau)),.28*j);
+          }
           light(c,x,y,31,'#ffc148',.3+.37*s);
-          stamp(c,falling?6:46,x,y,36-8*squash,(falling ? .45:-.15)+tau*r,1+.2*squash);
+          stamp(c,falling?6:46,x,y,43-8*squash,(falling ? .45:-.15)+tau*r,1+.2*squash);
           sparks(0,14,(t-hit)*2.9);break;
         }
         case 'scroll':{
           sky();
-          const open=1-.99*jump(t,.43,.57)-.91*jump(t,.8,.9);
-          const x=-12*step(t,.04,.23)+25*step(t,.28,.57)-13*step(t,.63,.85);
-          stamp(c,46,0,-27,17+5*s,tau*r);
-          const edge=d=>seq(26,u=>[-29+58*u,6+d*open*16*sin(PI*u)]);
-          const upper=edge(-1);
-          c.save();path(c,upper.concat(edge(1).reverse()),cream,ink,3);c.clip();
-          oval(c,x,6,13,16,'#5388a1',ink);
-          oval(c,x,6,7,11,'#201924');oval(c,x-4,0,3,4,cream);c.restore();
-          line(c,upper,ink,3);
-          for(let i=4;i<=22;i+=3){
-            const [u,v]=upper[i];line(c,[[u,v],[u+(i-13)*.48,v-7]],ink,2.2);
+          // A painted almanac. Three stars lift off the page and return
+          // to the same constellation without a separate vector eye.
+          const lift=step(t,.05,.45)-step(t,.71,.98);
+          shade(1,31,28);
+          stamp(c,43,0,15+2*s,32,-.05+.08*s);
+          for(const d of [-1,1]){
+            const f=jump(t,d<0 ? .09:.25,d<0 ? .68:.88);
+            stamp(c,6,d*(19+5*f),-9-13*f+4*d,13+4*f,.2*d+tau*r);
           }
-          for(let j=-1;j<=1;j++)star(c,j*12,31-3*Math.abs(j),4+j+2*s);
+          light(c,0,-19,24,'#ffd987',.21+.25*s);
+          stamp(c,46,-1+sin(tau*t)*4,-21-6*lift,30+9*lift,.18+tau*r);
+          sparks(0,-9,(t-.43)*2.3);
           break;
         }
         case 'honeycomb':case 'honey':{
@@ -92,23 +94,23 @@ const FarkPrints=(()=>{
           light(c,0,5,37,'#ffc928',.21+.24*s);
           if(bee){
             const p=tau*r,x=11*cos(p)-11*sin(p),y=-24+21*dip-6*sin(p);
-            stamp(c,35,x,y,22+2*a*sin(30*t),.24*a*sin(17*t),-1);
+            stamp(c,35,x,y,27+2*a*sin(30*t),.24*a*sin(17*t),-1);
             stamp(c,2,x,y+12+12*step(t,.55,.91),11*jump(t,.5,.94));
           }else{
-            stamp(c,3,0,-21,30,-.13);
-            stamp(c,19,0,5+4*s,33,.17+.4*s);
+            stamp(c,3,0,-21,35,-.13);
+            stamp(c,19,0,5+4*s,39,.17+.4*s);
           }
           shade(0,35,22);
-          if(bee)stamp(c,47,0,13+3*dip,45,-.06+.13*dip);
+          if(bee)stamp(c,47,0,10+3*dip,51,-.06+.13*dip);
           else{
-            c.save();c.globalAlpha*=.48+.32*s;stamp(c,2,0,10,52+7*s,.08+.18*s);c.restore();
+            c.save();c.globalAlpha*=.30+.40*s;stamp(c,2,0,10,52+7*s,.08+.18*s);c.restore();
             shine(14,9,s);
           }
           break;
         }
         case 'pennant':{
           const hit=jump(t,.43,.6),y=34-20*jump(t,.08,.44)+3*hit;
-          shade(-17,34,13);stamp(c,44,-18,y,65,.025+.12*a*sin(11*t),.76+.1*a*sin(20*t),.08,.97);
+          shade(-17,34,13);stamp(c,44,-21,y,72,.025+.12*a*sin(11*t),.76+.1*a*sin(20*t),.08,.97);
           sparks(-14,30,(t-.43)*2.4);break;
         }
         case 'purse':{
@@ -119,25 +121,40 @@ const FarkPrints=(()=>{
             stamp(c,8,13*i*(1-h)+14*h,y-24*h+24*p,18*(1-p**5),1.2*i+tau*p);
           }
           for(let i=-1;i<=1;i++)stamp(c,8,13*i,-13+7*i*i-22*(1-p),18*p,1.2*i);
-          stamp(c,42,-2,12+4*jump(t,.65,.8),47,-.08+s*.13,1+.08*s);
+          stamp(c,42,-2,10+4*jump(t,.65,.8),54,-.08+s*.13,1+.08*s);
           shine(15,-18,h);break;
         }
         case 'fuse':case 'blast':case 'sacrifice':{
           const offering=k==='sacrifice',wick=k==='fuse',h=jump(t,.32,.8),bang=jump(t,.46,.69);
-          shade(1,34,22);
+          shade(1,35,wick?26:23);
           if(offering){
-            stamp(c,19,0,-19+26*h,25*(1-h),r*tau);
-            stamp(c,36,0,16,31,-.02);
+            stamp(c,19,0,-21+29*h,32*(1-h),r*tau);
+            stamp(c,36,0,16,39,-.02);
             for(let j=-1;j<=1;j++)fire(j*9,5,h*(j?22:35),j);
           }else if(wick){
-            stamp(c,13,1,20,34,-.1);
-            const cord=u=>[6-24*u+11*sin(u*7),6-38*u];
-            const w=1-.96*(step(t,0,.62)-step(t,.7,1));
-            const pts=seq(31,f=>cord(w*f));line(c,pts,ink,8);line(c,pts,'#cc9153',5);
-            for(let j=1;j<30;j+=3){const [x,y]=pts[j];line(c,[[x-2,y],[x+2,y-2]],ink,1.45);}
-            const [x,y]=cord(w);fire(x,y,11+4*a*sin(t*24),1);shine(x,y,.8);
+            // The painted fuse is part of the barrel. Follow its actual tip
+            // down the twist, covering the spent end with the moving flame.
+            const burn=step(t,.04,.58)-step(t,.81,.99);
+            const kick=jump(t,.62,.79);
+            const lean=-.13+.12*burn+.12*kick;
+            const height=70+2*a-6*kick;
+            at(c,-2,1+3*kick,lean,1,()=>{
+              c.save();
+              c.beginPath();c.rect(-33,-height/2+burn*13,66,height+3);c.clip();
+              stamp(c,13,0,0,height);
+              c.restore();
+              const x=13-12*burn,y=-height/2+2+burn*13;
+              light(c,x,y,18,'#ffad36',.42+.18*a);
+              fire(x,y+2,12+4*a*sin(24*t),1);
+              for(let i=0;i<5;i++){
+                const u=(i*.2+2*r)%1,dx=i%2?-1:1;
+                stamp(c,6,x+dx*(6+9*u),y-12*u,4*sin(u*PI),i+u);
+              }
+            });
           }else{
-            stamp(c,13,0,3-9*h,56*(1-.56*bang),.08+.19*sin(38*t)*a);
+            const jolt=jump(t,.34,.54);
+            for(const d of [-1,1])stamp(c,13,d*14,-10+7*d-6*jolt,43*(1-.84*bang),.17*d+.09*a);
+            stamp(c,13,-3,14-9*h,50*(1-.83*bang),-.06+.19*sin(38*t)*a);
             shine(8,-24,.86-.8*bang);
             for(let i=0;i<6;i++)stamp(c,24,19*bang*cos(i),19*bang*sin(i),27*bang,i);
           }
@@ -147,7 +164,7 @@ const FarkPrints=(()=>{
           const flower=k==='bloom',tip=-14-9*s;
           shade(0,33,19);
           const stem=seq(19,u=>[6*sin(u*5+.8*s),32+(tip-32)*u]);
-          line(c,stem,ink,5);line(c,stem,'#77913f',2);
+          stroke(c,stem,'#3e3524',4.1);stroke(c,stem,'#868849',2.2);
           for(const d of [-1,1]){
             const [x,y]=stem[d<0?6:10];
             stamp(c,0,x,y,flower?23:27,.09*d+.38*s,d,.05,.93);
@@ -159,22 +176,22 @@ const FarkPrints=(()=>{
         }
         case 'change':{
           const pour=step(t,.12,.36)-step(t,.6,.9);
-          stamp(c,23,-9,-16-6*pour,36,.3+1.76*pour);
+          stamp(c,23,-9,-16-6*pour,42,.3+1.76*pour);
           const h=jump(t,.28,.69);
           if(h)stroke(c,seq(10,u=>[7+6*sin(u*2),-16+33*u*h]),'#d6ef67',5*h);
           shade(4,34,17);
-          stamp(c,19,6,16-7*snap,34,-.12+tau*step(t,.4,.86));
+          stamp(c,19,6,17-7*snap,38,-.12+tau*step(t,.4,.86));
           shine(6,10,snap);break;
         }
         case 'coin':case 'fool':{
           const fool=k==='fool',y=-20*s;
           shade(0,33,23-9*s);
           if(fool){
-            stamp(c,7,0,17+6*s,33,-.12);
+            stamp(c,7,0,15+6*s,39,-.12);
             for(const d of [-1,1])at(c,10*d*s,y,0,1,()=>{
               const seam=[[-3,-25],[4,-11],[-4,-6],[3,1],[-3,10],[3,25]];
               path(c,[...seam,[d*32,27],[d*32,-28]],null,null);c.clip();
-              stamp(c,8,0,-2,42,-.27);
+              stamp(c,8,0,-5,49,-.27);
               if(s>.01)line(c,seam,ink,2*s);
             });
           }else{
@@ -185,7 +202,7 @@ const FarkPrints=(()=>{
         }
         case 'riposte':case 'reclaim':{
           const twin=k==='reclaim',hit=jump(t,.11,.66);
-          if(!twin)stamp(c,9,-5,10+5*snap,48,-.19);
+          if(!twin)stamp(c,9,-5,6+5*snap,55,-.19);
           for(const d of twin?[-1,1]:[1])
             stamp(c,16,19*d,30,67,d*(-.7+.38*s+.62*a*sin(r*tau)),1,.5,.88);
           shine(1,-7,hit);sparks(0,-6,(t-.41)*2);break;
@@ -204,7 +221,7 @@ const FarkPrints=(()=>{
           sparks(0,0,(t-.42)*2);break;
         }
         case 'eclipse':{
-          sky();stamp(c,17,-5,-13,45,-.25+1.5*s);
+          sky();stamp(c,17,-5,-13,51,-.25+1.5*s);
           stamp(c,24,-6+11*s,12-18*s,33,-.1-.25*s);
           stamp(c,24,13-8*s,22-12*s,24,.13,-1);
           break;

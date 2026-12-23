@@ -334,7 +334,7 @@ function dress(s,pat){
   const p=own(s,a),r=local(s,a);
   kit(pat,voices[a][0]);
   if(p?.lucky&&pat.lucky)pat.lucky.name=p.lucky;
-  pat._visit={invite:invitation(s,a),byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,
+  pat._visit={invite:invitation(s,a),friend:!!(p?.hosted||own(s,mates[a])?.hosted),byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,
     claim:r?.claim||null,stake:r?.stake||0,lesson:r?.lesson||
       (p?.trick&&s.run.fcards?.some(c=>c?.id===p.trick)?p.trick:null)};
   if(r?.claim){
@@ -402,7 +402,7 @@ function hint(pat){
   if(!v?.games)return '';
   if(v.claim)return 'Wants a rematch';
   if(v.stake)return 'Win back '+v.stake+'g';
-  if(v.lesson)return 'Your old teacher';
+  if(v.lesson)return 'You have their card';
   if(v.close)return 'A close one last time';
   return v.games>2?'Saved you a seat':'Back for another';
 }
@@ -463,7 +463,22 @@ function line(s,g,cat){
   const fresh=t=>t&&!g._heardHere?.includes(t)&&!p?.heard?.includes(t);
   const choose=lines=>lines.find(fresh);
   if(opening(cat)){
-    if(v?.invite)return welcomes[a][v.invite.hosted?2:1];
+    if(v?.invite){
+      if(v.invite.hosted&&g._placeSetting){
+        const welcome={
+          Twill:"See that hem? First one with my new thimble.",
+          Dunstan:"Sharpened that for you. Mind your thumb!",
+          Tuck:"Saved you the crusty bit. Don’t tell Tam.",
+          Tam:"Tuck made that loaf for us. Shall I cut it?",
+          Rilla:"Uncle gets a cushion. You get the grapes.",
+          Nell:"Your own spoon. Squib’s not having this one.",
+          Ollis:"My old shield. Just right for your supper.",
+          Odo:"Dry cloth for you. Sil’s orders."
+        }[a];
+        if(welcome)return welcome;
+      }
+      return welcomes[a][v.invite.hosted?2:1];
+    }
     if(a==='Golgoth')return v?.stake?"A gloved finger nudges your coins back into play.":
       v?.claim?"The beak tilts towards your dice. A long pause.":
       ["The mask turns. A chair slides out for you.","A gloved hand dusts off your usual seat.","Two taps on the table. Your turn."][i%3];
@@ -559,6 +574,55 @@ function canSpeak(g,cat){
 
 // A single optional strip on the current portrait. A slow or absent file
 // leaves the original portrait intact. A reaction takes precedence over speech.
+// Painted eye anchors in a 92-unit square: resting, talking, pleased, startled.
+// Scale follows the skull and muzzle, never a hat, ear or open eyelid.
+const frames={
+ Corbin:[[41,31,.96],[36,36,1.1],[38,33,1.09],[32,36,1.06]],
+ Dunstan:[[39,36,1.02],[47,49,1.13],[45,44,1.12],[42,45,1.06]],
+ Eira:[[62,34,.99],[48,42,1.06],[46,38,1],[49,42,1]],
+ Golgoth:[[62,17,.98],[53,35,1],[48,34,1],[43,35,1]],
+ Krox:[[64,12,1],[63,32,1.13],[62,31,1.11],[69,30,1.08]],
+ Mudge:[[42,7,.98],[52,30,1.1],[47,28,1.08],[48,30,1.06]],
+ Nebb:[[64,21,.97],[55,38,1],[54,36,1],[52,39,1]],
+ Nell:[[51,46,1.29],[50,38,1.15],[49,37,1.13],[45,35,1.11]],
+ Nix:[[59,11,.96],[45,31,1.06],[43,29,1.06],[42,33,1.04]],
+ Osgood:[[31,33,1],[43,43,1.05],[41,39,1.04],[47,42,1.04]],
+ Pell:[[54,10,1],[42,34,1.06],[41,35,1.05],[38,34,1.03]],
+ Poll:[[44,26,1.14],[50,37,1.11],[48,35,1.12],[46,38,1.1]],
+ Rask:[[61,36,1.07],[52,40,1.1],[50,38,1.06],[47,37,1.08]],
+ Regis:[[53,42,1.05],[58,46,1.09],[54,40,1.08],[49,40,1.08]],
+ Remny:[[68,33,1.05],[57,41,1.1],[53,39,1.08],[51,41,1.08]],
+ Rilla:[[33,32,1.1],[43,42,1.18],[43,42,1.09],[46,42,1.08]],
+ Roan:[[48,29,1.02],[36,37,1.11],[36,32,1.08],[29,31,1.05]],
+ Sil:[[26,33,1.04],[39,38,1.08],[39,37,1.06],[42,38,1.04]],
+ Sparr:[[40,17,1],[54,35,1.12],[48,34,1.12],[55,34,1.1]],
+ Squib:[[58,16,1],[44,37,1.04],[44,37,1.05],[38,37,1.06]],
+ Thorne:[[51,33,1.12],[42,44,1.16],[43,43,1.14],[44,39,1.12]],
+ Tuck:[[59,30,1.04],[48,33,1.12],[46,32,1.1],[45,31,1.09]],
+ Twill:[[57,23,1.09],[47,34,1.13],[46,34,1.16],[44,35,1.11]],
+ Vess:[[56,27,1.07],[51,35,1.1],[49,36,1.1],[49,38,1.1]],
+ Odo:[[64,10,1.01],[54,29,1.12],[52,27,1.12],[50,28,1.11]],
+ Ollis:[[55,25,1.01],[53,35,1.06],[48,33,1.04],[48,33,1.04]],
+ Peck:[[38,34,1.09],[32,37,1.12],[31,34,1.1],[34,37,1.11]],
+ Ferrand:[[68,35,1.11],[52,34,1.2],[50,31,1.18],[41,32,1.13]],
+ Fenn:[[52,22,1.02],[39,34,1.15],[40,33,1.1],[41,34,1.1]],
+ Tam:[[30,21,.95],[29,33,1.21],[28,30,1.2],[31,36,1.16]]
+};
+function framing(a,index){
+  const [x,y,k]=frames[a][index];
+  // Front-facing heads sit at centre. A profile needs room in front of its nose.
+  const cx=({Corbin:38,Krox:55,Nix:43,Pell:39,Regis:54,Sparr:52,Squib:39,Roan:37,Peck:34,Odo:47,Ferrand:49,Fenn:41,Tam:37})[a]||46;
+  return {x:(cx-k*x)/.92,y:(36-k*y)/.92,k};
+}
+function fitRest(a,art){
+  if(!frames[a])return;
+  const {x,y,k}=framing(a,0);
+  // Individual translate and scale act outside the original portrait crop.
+  const css=getComputedStyle(art);
+  const offset=(u,p)=>u+(k-1)*parseFloat(p);
+  art.style.translate=offset(x,css.getPropertyValue('--portrait-face-x')||'50')+'% '+offset(y,css.getPropertyValue('--portrait-face-y')||'39')+'%';
+  art.style.scale=String(k);
+}
 let face=null;
 function clear(){
   if(!face)return;
@@ -571,6 +635,7 @@ function clear(){
 function mount(a,node,art){
   if(!known(a))return;
   clear();
+  fitRest(a,art);
   const layer=document.createElement('span'),image=new Image();
   layer.style.cssText='position:absolute;inset:0;pointer-events:none;display:none;background-size:300% 100%;background-repeat:no-repeat';
   node.appendChild(layer);
@@ -585,6 +650,11 @@ function mount(a,node,art){
 }
 function paint(f){
   if(!f.ready)return;
+  if(f.index>=0){
+    const {x,y,k}=framing(f.a,f.index+1);
+    f.layer.style.transformOrigin='0 0';
+    f.layer.style.transform='translate('+x+'%,'+y+'%) scale('+k+')';
+  }
   f.layer.style.backgroundPosition=(f.index*50)+'% center';
   f.art.style.visibility=f.index<0?'':'hidden';
   f.layer.style.display=f.index<0?'none':'block';
@@ -601,6 +671,6 @@ function pose(kind){
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
 return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,stake,bonus,hint,finish,claim,learn,
-  line,heard,used,canSpeak,mount,clear,pose,hush});
+  line,heard,used,canSpeak,fitRest,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;

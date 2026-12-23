@@ -127,6 +127,10 @@ for(const a of pool){
   assert.equal(api.destination(s),null);
   assert.equal(api.stake(paid.rung,10,100,false),0);
   settle(s,paid,true,0);
+  s.run={tier:0};
+  assert(guest(s,a).rung._visit.friend);
+  assert(guest(s,b).rung._visit.friend);
+  assert(!guest(s,pool.find(n=>n!==a&&n!==b)).rung._visit.friend);
   assert(api.stake(guest(s,a).rung,10,100,false)>0);
   settle(s,guest(s,b),true);
   assert.equal(api.destination(s),null);

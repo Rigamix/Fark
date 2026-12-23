@@ -126,7 +126,7 @@ const FarkBone=(()=>{
     float tooth=.72+.28*smoothstep(.04,.5,luma);
     float keyWash=smoothstep(.17,.67,dot(fkSide,vec3(-.42,.72,.55)));
     float cover=inkFree*smoothstep(.003,.028,luma);
-    vec3 body=diffuseColor.rgb*mix(vec3(.57,.49,.49),vec3(1.01,.98,.92),keyWash);
+    vec3 body=diffuseColor.rgb*mix(vec3(.68,.605,.585),vec3(1.105,1.066,1.015),keyWash);
     // The far lower corner fills with colour as the painted material
     // turns. Less light travels through the thick centre.
     float pool=1.-smoothstep(.055,.53,length(paper-vec2(.10+drift,-.48)));
@@ -159,7 +159,7 @@ const FarkBone=(()=>{
         .replace('reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance',
           'diffuseColor.rgb + totalEmissiveRadiance');
     };
-    m.customProgramCacheKey=()=>'fark-gouache-2';
+    m.customProgramCacheKey=()=>'fark-gouache-3';
     return m;
   }
   function poolLight(ctx,mat,x,y,size,ground,dir){
@@ -311,7 +311,7 @@ const FarkBone=(()=>{
       c.restore();
     }
     // Keep flat dots inside the flatter part of the rounded face.
-    c.fillStyle=colour?'#4420240a':'#53362243';c.fillRect(0,0,256,256);
+    c.fillStyle=colour?'#4420240a':'#5336222c';c.fillRect(0,0,256,256);
     const center=i=>128+(P.GRID[i]-.5)*221;
     if(!has){
       c.fillStyle=light?'#fff1cc':'#382218';c.font='bold 154px Georgia,serif';
