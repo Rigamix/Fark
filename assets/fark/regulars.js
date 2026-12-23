@@ -614,6 +614,12 @@ function framing(a,index){
   const cx=({Corbin:38,Krox:55,Nix:43,Pell:39,Regis:54,Sparr:52,Squib:39,Roan:37,Peck:34,Odo:47,Ferrand:49,Fenn:41,Tam:37})[a]||46;
   return {x:(cx-k*x)/.92,y:(36-k*y)/.92,k};
 }
+function reply(a){
+  if(!Object.hasOwn(frames,a))return '';
+  const index=['Dunstan','Tuck','Ferrand','Squib','Nix','Osgood','Rilla','Nell','Remny','Tam','Peck'].includes(a)?1:0;
+  const {x,y,k}=framing(a,index+1);
+  return 'transform:translate('+x+'%,'+y+'%) scale('+k+');background-position:'+index*50+'% center';
+}
 function fitRest(a,art){
   if(!frames[a])return;
   const {x,y,k}=framing(a,0);
@@ -671,6 +677,6 @@ function pose(kind){
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
 return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,stake,bonus,hint,finish,claim,learn,
-  line,heard,used,canSpeak,fitRest,mount,clear,pose,hush});
+  line,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;
