@@ -170,6 +170,64 @@ const FarkInlays=(()=>{
         });
       }
     }
+    // Set the same impressions down on the wood while awaiting the rival.
+    // The mark lives below WebGL. Only an actual hit paints over a face.
+    function seat(c,g){
+      const {form,b,am}=g;
+      const a=g.phase*4+g.lane*1.7,r=b.w/form.spread/48;
+      if(!r||am<=0)return;
+      c.save();c.globalAlpha*=Math.min(.93,am*.91);
+      c.lineCap=c.lineJoin='round';
+      c.translate(b.cx,b.cy);c.scale(r,r);
+      oval(c,0,7,20,6,'#250f1044');
+      if(form.body==='cord'){
+        const w=21+sin(a);
+        braid(c,seq(33,u=>[w*cos(2*PI*u),4+7*sin(2*PI*u)+1.6*cos(2*PI*u)]),3.6);
+        braid(c,seq(8,u=>[7+12*u,10+6*u+2*sin(6*u+a)]),3);
+        stamp(c,28,2,10,18,.16*sin(a));
+      }else if(form.body==='cloud'){
+        stamp(c,24,-9+2*sin(a),3,21,-.19,-1);
+        stamp(c,24,5+2*cos(a),-1+1.5*sin(a),29,.16*sin(a));
+        stroke(c,seq(15,u=>[-16+32*u,9+2*sin(5*u+a)]),'#eedcc2',1.7);
+      }else{
+        stamp(c,11,-1,0,29,-.32+.06*sin(a));
+        stamp(c,25,-7+sin(a),-16,15,.22*sin(a));
+      }
+      c.restore();
+    }
+    function catchDie(c,s,t){
+      // The noose rises from below the die. Split the back edge at the
+      // silhouette so the cord wraps, leaving the scoring face in view.
+      const pull=step(t,.06,.46),snap=beat((t-.42)*4),off=step(t,.78,1);
+      const y=16-10*pull+2*snap,w=28-5*pull-2*snap+4*off;
+      const arc=u=>[-w*cos(PI*u),y+8*sin(PI*u)+2*cos(PI*u)];
+      c.save();c.globalAlpha*=step(t,0,.14);
+      c.beginPath();c.rect(-48,-48,96,96);c.moveTo(...s.hull[0]);
+      for(const p of s.hull)c.lineTo(...p);
+      c.closePath();c.clip('evenodd');
+      braid(c,seq(24,u=>arc(u+1)),4.3);c.restore();
+      c.save();c.globalAlpha*=step(t,0,.12);
+      braid(c,seq(25,arc),4.5);
+      for(const side of [-1,1]){
+        braid(c,seq(9,u=>[side*(10+7*snap)*u,y+8+(7-9*snap)*u+2*sin(u*4+side)]),3.6);
+        if(snap)stroke(c,[[side*16,y],[side*(16+6*snap),y-5*snap]],ivory,2*snap);
+      }
+      stamp(c,28,0,y+8,18+6*snap,.27-.42*pull);
+      c.restore();
+    }
+    function veil(c,s,t){
+      // Clouds roll in across the rim, meet over the pips, then thin.
+      const move=step(t,.02,.55),dissolve=step(t,.67,1);
+      const [x,y]=s.o;
+      c.save();c.globalAlpha*=step(t,0,.18)*(1-.65*dissolve);
+      for(const side of [-1,1]){
+        const k=side*(19-12*move+5*dissolve);
+        const v=mix(15,y+3*side,move)-8*dissolve;
+        stamp(c,24,x+k,v,19+10*move,side*(.35-.55*move),side);
+        stroke(c,seq(14,u=>[x+k+side*(13*u-6),v+5+3*sin(5*u+8*t)]),'#f7dfba',1.5);
+      }
+      c.restore();
+    }
     function rope(c,t,s){
       const tighten=step(t,.07,.46),release=step(t,.72,1);
       const snap=beat((t-.44)*4.2),width=step(t,.03,.26)*(1-release);
@@ -409,6 +467,8 @@ const FarkInlays=(()=>{
       else if(k==='honey')syrup(c,t,s);
       else if(k==='sky'||k==='prism')sky(c,t,s,k==='prism');
       else if(k==='polish')polish(c,t,s);
+      else if(k==='rope'&&item.info?.caught)catchDie(c,s,t);
+      else if(k==='mist'&&item.info?.caught)veil(c,s,t);
       else if(k==='rope')rope(c,t,s);
       else if(k==='mercury')metal(c,t,s);
       else if(item.enchant&&(k==='skull'||k==='shield'))guard(c,t,s,k==='skull');
@@ -427,7 +487,7 @@ const FarkInlays=(()=>{
       else return false;
       return true;
     }
-    return {icon,paint};
+    return {icon,paint,seat};
   }
   return {create,project,bank};
 })();

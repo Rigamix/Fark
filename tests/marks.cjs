@@ -184,6 +184,34 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
     }
     assert.notEqual(frames[11],frames[23],kind);
   }
+  for(const body of ['cord','cloud','smoke']){
+    const frames=[.14,.65].map(phase=>{
+      trace=[];ctx.globalAlpha=1;draws=0;
+      inlays.seat(ctx,{form:{body,spread:1.4},b:{cx:84,cy:260,w:65},am:.89,phase,lane:2});
+      assert.equal(depth,0,body);assert.ok(draws,body);
+      const out=JSON.stringify(trace);trace=null;return out;
+    });
+    assert.notEqual(...frames);
+  }
+  for(const kind of ['mist','rope']){
+    const render=(caught,t)=>{
+      trace=[];ctx.globalAlpha=1;draws=0;ctx.save();
+      assert.ok(inlays.paint(ctx,{kind,t,info:{caught}},surface));
+      ctx.restore();assert.equal(depth,0);
+      const out=JSON.stringify(trace);trace=null;return out;
+    };
+    for(let i=0;i<=48;i++)render(true,i/48);
+    assert.notEqual(render(true,.4),render(false,.4));
+    assert.notEqual(render(true,.3),render(true,.62));
+  }
+  const big=M.choreography(Array.from({length:9},(_,i)=>({
+    card:i>=6,kind:i,b:{x:(i%6)/6,y:.5}
+  })),1220,1250);
+  assert.ok(big.rich&&big.land>850&&big.land<1000);
+  assert.ok(big.slots.every(s=>s.length>=870&&s.at+s.length<=1180));
+  assert.ok(big.slots.filter(s=>s.item.card).every(s=>s.at>100));
+  assert.equal(M.bankTime(true,false),700);
+  assert.equal(M.bankTime(false,false),900);
   const group=Array.from({length:5},(_,i)=>({enchant:true,b:{x:i/6,y:.45}}));
   assert.equal(M.choreography(group,900,500).rich,false);
   assert.equal(M.choreography([...group,{b:{x:.9,y:.46}}],900,500).rich,false);

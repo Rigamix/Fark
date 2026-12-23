@@ -54,4 +54,41 @@ for(let i=0;i<model.tri.length;i+=3){
   }
 }
 for(const n of edges.values())assert.equal(n,2);
+// Exercise the actual projection on the production mesh. Every visible
+// edge should be supported by a real vertex, and enclose the full die.
+{
+  const src=html.slice(html.indexOf('_hullOf:function'),html.indexOf('/* any die still in the air?'));
+  class Matrix4{
+    multiplyMatrices(){return this;}
+    multiply(m){this.elements=m.slice();return this;}
+    equals(m){return this.elements.every((v,i)=>v===m.elements[i]);}
+    clone(){return new Matrix4().multiply(this.elements);}
+  }
+  const system=require('node:vm').runInNewContext('({'+src+'})',{THREE:{Matrix4}});
+  const mesh={geometry:{attributes:{position:{count:model.position.length,
+    getX:i=>model.position[i][0],getY:i=>model.position[i][1],getZ:i=>model.position[i][2]}}},
+    isMesh:true,updateWorldMatrix(){}};
+  const die={obj:{userData:{out:{traverse:f=>f(mesh)}}}};
+  const screen={left:4,top:17},rect={left:24,top:37,width:390,height:844};
+  system.cam={};system.mount={getBoundingClientRect:()=>rect};
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8,c=Math.cos(a),s=Math.sin(a);
+    mesh.matrixWorld=[.22*c,.08*s,0,.005*s,-.22*s,.08*c,0,0,0,.06,1,.02,.1,-.05,0,1];
+    const h=system._hullOf(die,screen,1);
+    assert.ok(h.length>12);
+    assert.equal(h,system._hullOf(die,screen,1));
+    const all=model.position.map(([x,y,z])=>{
+      const w=1+.005*x*s+.02*z;
+      return [20+195*(1+(.22*(x*c-y*s)+.1)/w),20+422*(1-(.08*(x*s+y*c)+.06*z-.05)/w)];
+    });
+    for(let j=0;j<h.length;j++){
+      const [x,y]=h[j],[u,v]=h[(j+1)%h.length];
+      assert.ok(all.some(([a,b])=>Math.hypot(x-a,y-b)<1e-6));
+      assert.ok(all.every(([a,b])=>(u-x)*(b-y)-(v-y)*(a-x)>-1e-6));
+    }
+    const shifted=system._hullOf(die,{left:14,top:17},1);
+    near(h[0][0]-shifted[0][0],10);
+    assert.notEqual(system._hullOf(die,screen,1.05),h);
+  }
+}
 console.log('256 fracture layouts conserve six faces and volume. Bone mesh closed, UVs and normals checked.');

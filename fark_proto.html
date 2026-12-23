@@ -11040,14 +11040,15 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=1"></script>
-<script src="assets/fark/inlays.js?v=1"></script>
-<script src="assets/fark/marks.js?v=10"></script>
+<script src="assets/fark/inlays.js?v=2"></script>
+<script src="assets/fark/marks.js?v=11"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
 if(typeof FarkMarks==='undefined'){
   const skipMark=()=>false;
-  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,ripple:skipMark,cash:skipMark,pace:skipMark,snuffed:skipMark};
+  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,ripple:skipMark,cash:skipMark,pace:skipMark,snuffed:skipMark,
+    catchLane:skipMark,seat:skipMark,wick:(_lane,_rect,b)=>b,bankTime:win=>win?700:900};
 }
 </script>
 <script>
@@ -17855,17 +17856,27 @@ var JADE_MAGIC=(function(){
   function shieldMist(j){
     var h=j.outline,scale=2,w=Math.ceil((h.right-h.left)/scale),v=Math.ceil((h.bottom-h.top)/scale),cv=document.createElement('canvas');cv.width=w;cv.height=v;
     var ctx=cv.getContext('2d'),pixels=ctx.createImageData(w,v),c=j.color;j.sparks=[];
+    // The new bevel has many short edges. Bound the soft mask calculation
+    // to nearby silhouettes, and take only one square root per silhouette.
+    const shapes=h.hulls.map(poly=>{
+      const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);
+      return {poly,l:Math.min(...xs)-56,r:Math.max(...xs)+56,t:Math.min(...ys)-56,b:Math.max(...ys)+56};
+    });
     function distance(px,py,poly){
       var near=1e9,inside=false;
       for(var i=0,k=poly.length-1;i<poly.length;k=i++){
         var a=poly[k],b=poly[i],dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy,u=len?Math.max(0,Math.min(1,((px-a[0])*dx+(py-a[1])*dy)/len)):0;
-        near=Math.min(near,Math.hypot(px-a[0]-u*dx,py-a[1]-u*dy));
+        const ex=px-a[0]-u*dx,ey=py-a[1]-u*dy;near=Math.min(near,ex*ex+ey*ey);
         if((a[1]>py)!==(b[1]>py)&&px<(b[0]-a[0])*(py-a[1])/(b[1]-a[1])+a[0])inside=!inside;
-      }return inside?-near:near;
+      }return (inside?-1:1)*Math.sqrt(near);
     }
     for(var y=0;y<v;y++)for(var z=0;z<w;z++){
       var px=h.left+(z+.5)*scale,py=h.top+(y+.5)*scale,sum=0,nearest=1e9;
-      h.hulls.forEach(function(poly){var d=distance(px,py,poly);nearest=Math.min(nearest,d);sum+=Math.exp(-d/5);});
+      for(const shape of shapes){
+        if(px<shape.l||px>shape.r||py<shape.t||py>shape.b)continue;
+        const dist=distance(px,py,shape.poly);nearest=Math.min(nearest,dist);sum+=Math.exp(-dist/5);
+      }
+      if(!sum)continue;
       var d=-5*Math.log(sum),gap=Math.max(0,Math.min(1,(nearest-5)/5));
       /* Broad, quiet irregularity; the outer feather keeps its established reach. */
       var wave=Math.sin(px*.061+py*.023)*.7+Math.sin(py*.097-px*.029)*.4;
@@ -25057,6 +25068,9 @@ function _lmArm(type,lane,turns,extra){
    moment; re-stamping every mark on every bank would restart the entrance
    animation of a cloud that has been sitting there for a turn, which is a group
    stamp resetting a per-item ramp. */
+// Presentation time is local to this match. Never save animation timestamps
+// from the pause-aware clock or replay a landing on a resumed turn.
+const _laneTimes=new WeakMap();
 function _lmLand(flourish){
   if(typeof G==='undefined'||!G)return 0;
   var M=_lmMap(),n=0;
@@ -25065,6 +25079,7 @@ function _lmLand(flourish){
     var m=M[L];
     if(!m||!m.live||m.shownAt)continue;
     m.shownAt=Date.now();m.flourish=!!flourish;n++;
+    _laneTimes.set(m,{land:_cues.now()+(_quietMotion()?0:790)});
   }
   return n;
 }
@@ -25128,6 +25143,11 @@ function _lmEnd(m){
   m.live=false;
   m.outcome=m.hit?'fire':'miss';
   m.endedAt=Date.now();
+  const stamp=_laneTimes.get(m)||{};
+  stamp.end=_cues.now();_laneTimes.set(m,stamp);
+  // The rival's turn may go idle during a fade. Keep presentation time
+  // ticking without holding the turn open or adding a blocking track.
+  if(!_quietMotion()&&window.D3X)_cues.play({duration:m.outcome==='miss'?D3X.SEAT_MS.miss:D3X.SEAT_MS.fire,valid:_tableValid()});
 }
 function _lmSpend(type){
   if(typeof G==='undefined'||!G)return;
@@ -27663,7 +27683,7 @@ var D3X={
   /* P789: the card glow is CSS (Denis's prototype) - every look dial
      is a var on #cardGlowLayer. Only the arm ramp's floor stays here. */
   CARD_GLOW:{floor:0.42},
-  GLOW:{soft:11, rim:3, rimPasses:5, softPasses:1, line:3.2, grow:1.004, clear:0.7, strength:0.91,
+  GLOW:{soft:11, rim:3, rimPasses:3, softPasses:1, line:2.35, grow:1, clear:0.7, strength:0.91,
         /* P731: the SOFT pass can stretch and lean - sx/sy scale the
            silhouette, dy biases it vertically. 1/1/0 = today's look
            exactly; the rim, line and punch-out stay hull-true. */
@@ -27952,6 +27972,7 @@ var D3X={
     if(!(am>0))return;
     x.save();
     x.globalCompositeOperation='source-over';
+    if(FarkMarks.seat(x,g)){x.restore();return;}
     /* CONTACT. What sells "lying on the table" rather than "hovering above it
        glowing", and it is one gradient. */
     /* P952b: TIGHTER AND WEAKER. At 0.34 the contact was the loudest thing on
@@ -28036,7 +28057,12 @@ var D3X={
     var i,b,lo=null,hi=null;
     for(i=0;i<od.length;i++){
       if(!od[i]||!od[i].el||typeof od[i].lane!=='number')continue;
-      if(od[i].lane===lane){b=mid(od[i].el);if(b){b.how='die';return b;}}
+      if(od[i].lane===lane){
+        const chip=od[i].el,d=this._dieOfChip(chip);
+        const r=d?.obj.visible&&!d.roll&&_effectBounds(chip);
+        if(r)return {cx:r.left-sc.left+r.width/2,cy:r.top-sc.top+r.height/2,w:r.width,h:r.height,how:'die'};
+        b=mid(chip);if(b){b.how='die';return b;}
+      }
       if(od[i].lane<lane&&(!lo||od[i].lane>lo.lane))lo=od[i];
       if(od[i].lane>lane&&(!hi||od[i].lane<hi.lane))hi=od[i];
     }
@@ -28125,13 +28151,14 @@ var D3X={
   _seatsLive:function(){
     try{
       if(typeof G==='undefined'||!G||!G._laneMark)return false;
-      var M=G._laneMark,now=Date.now(),S=this.SEAT_MS;
+      var M=G._laneMark,now=_cues.now(),S=this.SEAT_MS;
       for(var L in M){
         if(!M.hasOwnProperty(L))continue;
         var m=M[L];
         if(!m||!m.shownAt||!this.SEAT_FORMS[m.t])continue;
         if(m.live)return true;
-        if(m.endedAt&&(now-m.endedAt)<((m.outcome==='miss')?S.miss:S.fire))return true;
+        const end=_laneTimes.get(m)?.end;
+        if(end!=null&&now-end<(m.outcome==='miss'?S.miss:S.fire))return true;
       }
     }catch(e){}
     return false;
@@ -28146,7 +28173,7 @@ var D3X={
       if(typeof G==='undefined'||!G||!G._laneMark)return groups;
       M=G._laneMark;
     }catch(e){return groups;}
-    var now=Date.now(),S=this.SEAT_MS;
+    var now=_cues.now(),S=this.SEAT_MS,still=_quietMotion();
     for(var L in M){
       if(!M.hasOwnProperty(L))continue;
       var m=M[L];
@@ -28155,10 +28182,11 @@ var D3X={
       if(!m||!m.shownAt)continue;
       var F=this.SEAT_FORMS[m.t];
       if(!F)continue;
-      var am=1,grow=1,dx=0,dy=0,age;
+      const timing=_laneTimes.get(m);
+      var am=1,grow=1,dx=0,dy=0,age=now-(timing?.land??-S.enter);
+      if(age<0)continue;
       if(m.live){
-        age=now-m.shownAt;
-        if(age<S.enter){
+        if(!still&&age<S.enter){
           var p=age/S.enter;
           am=p;grow=0.70+0.30*p;
           /* the flourish is the bank's beat: a mark that arrived on a paying
@@ -28166,8 +28194,8 @@ var D3X={
           if(m.flourish)grow*=1+0.20*Math.sin(p*Math.PI);
         }
       }else{
-        if(!m.endedAt)continue;
-        var miss=(m.outcome==='miss'),dur=miss?S.miss:S.fire,e=(now-m.endedAt)/dur;
+        if(!m.endedAt||timing?.end==null||still)continue;
+        var miss=(m.outcome==='miss'),dur=miss?S.miss:S.fire,e=(now-timing.end)/dur;
         if(e>=1)continue;
         if(miss){
           /* THINS AND DRIFTS OFF, their dice untouched */
@@ -28185,9 +28213,11 @@ var D3X={
          sat between two of them, which is why they read as something the dice
          were doing rather than as objects on the table. `spread` widens the
          footprint past the die that would stand there. */
+      // The snuffer waits below a closed gap, clear of neighbouring dice.
+      if(m.t==='_snuff'&&G.oppDice?.length)b0=FarkMarks.wick(+L,sc,b0);
       var sp=(F.spread||1.4)*grow;
       var b={cx:b0.cx+dx,cy:b0.cy+dy,w:b0.w*sp,h:b0.h*sp};
-      var phase=((now-(m.shownAt||now))/1000)*(m.t==='_fog'?0.55:0.95);
+      var phase=(still?0:Math.floor(age/66)*.066)*(m.t==='_fog'?0.55:0.95);
       /* P951b: A PER-FORM CEILING, and it is about the PAINTER rather than
          taste. _paintHalo composites with 'lighter', so a pale ink on this
          table adds toward white: screenshotted at full alpha, fog's grey and
@@ -28630,36 +28660,58 @@ var D3X={
     cx/=8;cy/=8;var size=0;points.forEach(function(p){p[0]-=cx;p[1]-=cy;size=Math.max(size,Math.abs(p[0]),Math.abs(p[1]));});
     return {points:points,x:cx,y:cy,size:size*2,height:height,opacity:1/(1+height*.8),blur:1.5+height*4};
   },
+  // Trace the actual ink mesh, including its downward offset. Keep the
+  // collision box independent. Only reproject when the die or camera moves.
   _hullOf:function(d,sc,grow){
-    var mr=this.mount&&this.mount.getBoundingClientRect();
-    if(!mr)return null;
-    d.obj.updateWorldMatrix(true,false);
-    /* the die is DRAWN with its outline hull around it, so the visible edge
-       is further out than the bare cube corners - the glow has to start
-       from that edge or it lands on the face */
-    var e=0.5*(grow||1)*(d.obj.userData.outScale||1);
-    var L=[[-e,-e,-e],[e,-e,-e],[-e,e,-e],[e,e,-e],
-           [-e,-e,e],[e,-e,e],[-e,e,e],[e,e,e]];
-    var pts=[];
-    for(var i=0;i<8;i++){
-      var v=new THREE.Vector3(L[i][0],L[i][1],L[i][2])
-        .applyMatrix4(d.obj.matrixWorld).project(this.cam);
-      pts.push([(v.x*.5+.5)*mr.width+(mr.left-sc.left),
-                (-v.y*.5+.5)*mr.height+(mr.top-sc.top)]);
+    const mr=this.mount&&this.mount.getBoundingClientRect();
+    if(!mr||!mr.width||!mr.height)return null;
+    const outline=d.obj.userData.out;
+    if(!d._edgeMesh||d._edgeRoot!==outline){
+      d._edgeRoot=outline;d._edgeMesh=null;
+      (outline||d.obj).traverse(o=>{if(o.isMesh&&!d._edgeMesh)d._edgeMesh=o;});
     }
-    var hull=[],start=0;
-    for(var a=1;a<8;a++)if(pts[a][0]<pts[start][0])start=a;
-    var cur=start,guard=0;
-    do{
-      hull.push(pts[cur]);
-      var next=(cur+1)%8;
-      for(var k=0;k<8;k++){
-        if(k===cur)continue;
-        var o=pts[cur],p1=pts[next],p2=pts[k];
-        if((p1[0]-o[0])*(p2[1]-o[1])-(p1[1]-o[1])*(p2[0]-o[0])<0)next=k;
+    const mesh=d._edgeMesh,pos=mesh?.geometry?.attributes.position;
+    if(!pos)return null;
+    mesh.updateWorldMatrix(true,false);
+    const m=this._edgeMatrix||(this._edgeMatrix=new THREE.Matrix4());
+    m.multiplyMatrices(this.cam.projectionMatrix,this.cam.matrixWorldInverse).multiply(mesh.matrixWorld);
+    const dx=mr.left-sc.left,dy=mr.top-sc.top,k=grow||1;
+    const old=d._edgeCache;
+    if(old&&old.pos===pos&&old.k===k&&old.x===dx&&old.y===dy&&
+       old.w===mr.width&&old.h===mr.height&&old.matrix.equals(m))return old.hull;
+    const store=this._edgeProfiles||(this._edgeProfiles=new WeakMap());
+    let pts=store.get(pos);
+    if(!pts){
+      const unique=new Map();
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+        unique.set([x,y,z].join(','),{x,y,z,u:0,v:0});
       }
-      cur=next;guard++;
-    }while(cur!==start&&guard<9);
+      pts=[...unique.values()];store.set(pos,pts);
+    }
+    const a=m.elements;
+    for(const p of pts){
+      const x=k*p.x,y=k*p.y,z=k*p.z,w=a[3]*x+a[7]*y+a[11]*z+a[15];
+      p.u=dx+mr.width*.5*(1+(a[0]*x+a[4]*y+a[8]*z+a[12])/w);
+      p.v=dy+mr.height*.5*(1-(a[1]*x+a[5]*y+a[9]*z+a[13])/w);
+    }
+    pts.sort((p,q)=>p.u-q.u||p.v-q.v);
+    const chain=[];
+    function append(p,base){
+      while(chain.length>=base+2){
+        const b=chain[chain.length-1],a=chain[chain.length-2];
+        if((b.u-a.u)*(p.v-a.v)>(b.v-a.v)*(p.u-a.u))break;
+        chain.pop();
+      }
+      chain.push(p);
+    }
+    for(const p of pts)append(p,0);
+    const base=chain.length-1;
+    for(let i=pts.length-2;i>=0;i--)append(pts[i],base);
+    chain.pop();
+    if(chain.length<3)return null;
+    const hull=chain.map(p=>[p.u,p.v]);
+    d._edgeCache={pos,k,x:dx,y:dy,w:mr.width,h:mr.height,matrix:m.clone(),hull};
     return hull;
   },
   /* any die still in the air? while they are, the decoration is skipped:
@@ -36665,7 +36717,9 @@ function _settleBank(actor,base,rolls){
       if(c.id!=='falling_star'||!p)notices.push([c.id,c.label,(c.side||actor)==='p']);
     }
     // Score ownership is settled above. Only decorate a real, uncontested credit.
-    const windowMs=p?(G.pPts>=G.target||G.oPts>=G.target?700:900):_oppDelay(800);
+    const win=G.pPts>=G.target||G.oPts>=G.target;
+    const windowMs=p?FarkMarks.bankTime(win,credited&&!flips.length):_oppDelay(800);
+    if(p)scope.bankTime=windowMs;
     const beat=credited&&total>0&&r.net>0&&!flips.length&&FarkMarks.cash(actor,r.net,windowMs);
     for(const [id,label,mine] of notices)triggerCard(id,label,mine,false,beat||null);
 
@@ -36884,13 +36938,13 @@ function handleBank(){
   _clearTurnPot();/* P855 */
   if(G.pPts>=G.target){
     /* P719/P728 (P819 restore): the WINNING press must hold BANK TO WIN
-       through the 700ms to endMatch. The old latch lived in handleYield -
+       until the payout reaches endMatch. The old latch lived in handleYield -
        unreachable, because this return skips yielding and the setBtns
        above already stripped the class it tested. Latch on the fact, then
        re-run the label so the class comes back. */
     G._bankedToWin=true;try{_refreshBankLabel();}catch(e){}
-    _finishAfter(true,700);return;}
-  if(G.oPts>=G.target){_finishAfter(false,700);return;}
+    _finishAfter(true,_activeTurn(G)?.bankTime||700);return;}
+  if(G.oPts>=G.target){_finishAfter(false,_activeTurn(G)?.bankTime||700);return;}
   showYieldButton();
 }
 
@@ -36913,7 +36967,7 @@ function showYieldButton(){
 
   var _g=G;
   const hasResponse=G.pCards.some(id=>canActivateCard(id)&&_glintReady(id));
-  _afterCenter(_activeTurn(G),()=>{if(G===_g&&G.phase==='yielding')handleYield();},hasResponse?2300:900,false,hasResponse?2300:0);
+  _afterCenter(_activeTurn(G),()=>{if(G===_g&&G.phase==='yielding')handleYield();},hasResponse?2300:Math.max(900,_activeTurn(G)?.bankTime||0),false,hasResponse?2300:0);
 }
 function handleYield(){
   var _owner=_activeTurn(G);
@@ -37625,7 +37679,7 @@ function runOppTurn(){
       for(const m of hits){
         _lmHit(m.lane);
         const caught=G.oppDice.find(d=>d.lane===m.lane);
-        FarkMarks.play('rope',caught?.el);
+        FarkMarks.catchLane('rope',caught?.el);
         famLog('THE SNARE BITES — '+(m.x2?'HALVED TWICE':'HALVED'));
       }
       _lmSpend('_snare');snares.length=0;
@@ -37817,7 +37871,7 @@ function runOppTurn(){
                 for(var _fk=0;_fk<D3X.dice.length;_fk++)if(D3X.dice[_fk].chip===_fgChip){_fgD=D3X.dice[_fk];break;}
                 if(_fgD){_fgD._fogDim=true;try{D3X._settleDim(_fgD);}catch(e2){}}
               }
-              FarkMarks.play('mist',_fgChip,{duration:1250});
+              FarkMarks.catchLane('mist',_fgChip);
             }catch(e){}
           });
         }

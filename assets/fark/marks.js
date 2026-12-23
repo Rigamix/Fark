@@ -1171,7 +1171,9 @@ const FarkMarks=(()=>{
           const sound=item.sound;item.sound=null;
           try{FKFX.snd(sound,1);}catch(e){}
         }
-        item.t=item.still ? .45 : (now-item.start)/(item.end-item.start);
+        const u=(now-item.start)/(item.end-item.start);
+        // Keep the attack and release quick, linger on the illustrated pose.
+        item.t=item.still ? .45 : item.surface&&!item.fracture ? u+.042*sin(2*PI*u) : u;
         dirty=true;
       }
       if(!repose&&item.card&&anchor){
@@ -1283,7 +1285,7 @@ const FarkMarks=(()=>{
       const still=_quietMotion(),start=_cues.now()+(still?0:opts.delay||0);
       const ms={steam:1290,steady:1030,ledger:1170,scales:1180,scroll:1260,orbit:1110,
         fuse:1050,skull:970,shield:1040,iron:780,flint:720,lead:810,swap:1060,rope:1030,mercury:1050,bloom:1170,honey:1120,honeycomb:1150,snuff:1190,blast:1100,change:890};
-      const end=start+(still?560:opts.duration||ms[kind]||980);
+      const end=start+(still?560:opts.duration||Math.max(opts.card?980:1000,ms[kind]||0));
       mount(root);
       if(!layer)return false;
       const palette=opts.material&&paletteFor(opts.material);
@@ -1318,25 +1320,42 @@ const FarkMarks=(()=>{
     const find=()=>_liveCard(actor,id,slot);
     try{return play(kind,find(),{actor,id,amount,card:true,follow:find});}catch(e){return false;}
   }
+  function seat(c,g){
+    if(!ready()||!inlays||window.FKFX?.on===false)return false;
+    inlays.seat(c,g);return true;
+  }
+  function catchLane(kind,el){
+    if(!el)return false;
+    return play(kind,el,{enchant:true,follow:()=>el,info:{caught:true},
+      duration:Math.max(730,_oppDelay(kind==='mist'?1240:1130))});
+  }
+  function wick(lane,rect,b){
+    const n=G.matchOppDice?.length||6,step=rect.width/n;
+    const x=Math.max(b.w/2,Math.min(rect.width-b.w/2,b.cx));
+    const crowded=(G.oppDice||[]).some(d=>{
+      const r=_effectBounds(d.el);
+      return r&&Math.abs(r.left+r.width/2-rect.left-x)<(r.width+b.w)*.47;
+    });
+    const size=crowded?Math.min(step*.57,b.w):b.w;
+    const y=crowded?b.cy+Math.max(b.h,step*.87):b.cy;
+    return {cx:crowded?(lane+.5)*step:x,cy:Math.min(y,rect.height-size),w:size,h:size};
+  }
   function snuffed(lane){
-    // No chip exists for this seat. Use the same projected gap as the lane marker.
     try{
       const table=document.getElementById('screen-match'),rect=table.getBoundingClientRect();
       const b=D3X._seatBounds(lane,rect);
       if(!b||!rect.width||!rect.height)return false;
-      // Five dice can spread out to fill six seats. If the gap closed, put
-      // the extinguished wick on the rail below its lane, clear of other marks.
-      const n=G.matchOppDice?.length||6,step=rect.width/n;
-      const x=Math.max(b.w/2,Math.min(rect.width-b.w/2,b.cx));
-      const crowded=(G.oppDice||[]).some(d=>{
-        const r=_effectBounds(d.el);
-        return r&&Math.abs(r.left+r.width/2-rect.left-x)<(r.width+b.w)*.47;
-      });
-      const size=crowded?Math.min(step*.57,b.w):b.w;
-      const y=crowded?b.cy+Math.max(b.h,step*.87):b.cy;
-      return play('snuff',table,{origin:{x:(crowded?(lane+.5)*step:x)/rect.width,
-        y:Math.min(y,rect.height-size)/rect.height,w:size/rect.width,h:size/rect.height}});
+      const p=wick(lane,rect,b);
+      return play('snuff',table,{enchant:true,info:{wick:true},duration:Math.max(730,_oppDelay(1190)),
+        origin:{x:p.cx/rect.width,y:p.cy/rect.height,w:p.w/rect.width,h:p.h/rect.height}});
     }catch(e){return false;}
+  }
+  // Ordinary banks and motion-reduced play keep the original handoff.
+  function bankTime(win,paid){
+    const base=win?700:900;
+    if(!paid||!G||_quietMotion()||window.FKFX?.on===false||_cues.busy('center'))return base;
+    const n=rewards().length;
+    return n>1?1220:n?1080:base;
   }
   // Siblings in a single clock tick use one timeline. Sort by the actual
   // projected position, including after an enchant swaps two lanes.
@@ -1351,27 +1370,30 @@ const FarkMarks=(()=>{
     }
     const scoring=list.filter(m=>!m.enchant).length;
     const rich=!quiet&&ms>=590&&(scoring>=3||amount>=1000||scoring>=2&&amount>=500);
-    const slots=[],span=Math.max(1,Math.min(ms-36,850));
+    const slots=[],span=Math.max(1,Math.min(ms-36,1180));
     let i=0;
     for(const group of groups.values()){
       const beat=groups.size<2?0:i++/(groups.size-1);
-      for(const item of group)slots.push({item,at:beat*.275,length:.66});
+      for(const item of group)slots.push({item,at:beat*.205,length:.795});
     }
     // The whole row answers first. Cards are staggered in reading order,
     // never queued end-to-end. Leave a clear beat at the flag.
-    cards.forEach((item,j)=>slots.push({item,at:(groups.size ? .17:0)+.105*j,length:.72}));
-    flags.forEach((item,j)=>slots.push({item,at:.19+.16*j,length:.57}));
+    cards.forEach((item,j)=>slots.push({item,at:(groups.size ? .125:0)+.065*j,length:.81}));
+    flags.forEach((item,j)=>slots.push({item,at:.19+.09*j,length:.74}));
     for(const slot of slots){
-      slot.at=rich?Math.round(Math.min(.425,slot.at)*span):0;
+      slot.at=rich?Math.round(Math.min(.30,slot.at)*span):0;
       slot.length=rich?Math.min(span-slot.at,Math.round(span*slot.length)):span;
     }
-    return {slots,rich,span,land:rich?Math.round(span*.715):0};
+    return {slots,rich,span,land:rich?Math.round(span*.77):0};
   }
   const payouts=new WeakMap();
   function pace(el,to){
     const p=payouts.get(el);
     return p&&p.value===to&&p.valid()&&_cues.now()<=p.start+p.span?p:null;
   }
+  // Incoming traps have their own beat at impact, even if a score is
+  // committed in the same tick. Never count them twice as a bank reward.
+  function rewards(){return batch().filter(i=>!i.info?.caught&&!i.info?.wick);}
   function batch(){
     const now=_cues.now();
     return [...active].filter(item=>item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
@@ -1383,13 +1405,13 @@ const FarkMarks=(()=>{
   }
   function ripple(){
     if(_quietMotion())return;
-    const items=batch();
+    const items=rewards();
     if(items.length<2)return;
-    const {slots}=choreography(items,900,1000);
+    const {slots}=choreography(items,1220,1000);
     for(const {item,at} of slots){
       const span=item.end-item.start;
       item.start=item.queued+at;
-      item.end=item.start+Math.min(span,1120-at);
+      item.end=item.start+Math.min(Math.max(span,970),1210-at);
     }
   }
   function cash(actor,total,ms){
@@ -1397,7 +1419,7 @@ const FarkMarks=(()=>{
   }
   function payout(actor,total,ms){
     if(!G||_quietMotion()||window.FKFX?.on===false||_cues.busy('center'))return null;
-    const items=batch(),plan=choreography(items,ms,total);
+    const items=rewards(),plan=choreography(items,ms,total);
     if(!plan.rich)return null;
     const el=document.getElementById(actor==='p'?'pScore':'oScore');
     const root=document.getElementById('screen-match');
@@ -1440,12 +1462,14 @@ const FarkMarks=(()=>{
     const sign=endX<w/2?-1:1;
     // Spin along short curved paths, bending round the status line.
     for(const [i,b] of pick.entries()){
-      const p=cl((t-.28-.05*i)/.39);
+      const p=cl((t-.405-.035*i)/.33);
       if(!p||p>=1)continue;
       const curve=u=>{
         const v=1-u;
-        return [v*v*b.x*w+2*u*v*(endX+sign*26)+u*u*endX,
-          v*v*b.y*h+2*u*v*(b.y*h-23)+u*u*endY];
+        // Rise off the scoring die first, then sweep above the other faces.
+        const x=b.x*w,y=b.y*h,high=y-Math.min(105,Math.abs(endY-y)*.64);
+        return [v*v*(1+2*u)*x+3*u*u*v*(endX+sign*19)+u*u*u*endX,
+          v*v*v*y+3*u*v*v*high+3*u*u*v*(endY+24)+u*u*u*endY];
       };
       const [x,y]=curve(p),fade=Math.min(1,p*6,(1-p)*6);
       const trail=seq(12,f=>curve(Math.max(0,p-f*.135)));
@@ -1454,8 +1478,8 @@ const FarkMarks=(()=>{
       toss(c,x,y,p,Math.min(22,w*.054)*(.82+.18*sin(p*PI)));
       c.restore();
     }
-    if(t>.66){
-      const f=cl((t-.66)/.34);
+    if(t>.72){
+      const f=cl((t-.72)/.28);
       light(c,endX,endY,38,'#ffbe43',.28*beat(f));
       for(const side of [-1,1])star(c,endX+side*(17+9*f),endY+side*9-10*f,6*beat(f));
     }
@@ -1493,6 +1517,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,icon,inlays,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,snuffed,commit,paint,face});
+  return Object.freeze({cards,brands,materials,awards,icon,inlays,seat,catchLane,wick,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,snuffed,commit,paint,face});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;
