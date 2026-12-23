@@ -854,6 +854,9 @@ body.gbSheetOn #ptGold,body.gbSheetOn #ptStage .pt-ov{filter:blur(6px) brightnes
 .hsIcon img{width:100%;height:100%;object-fit:contain}
 #hsShelf{left:7.5%}
 #hsCog{right:7.5%}
+body.gbSetOn #fkOffline,#hsStage.confirming #fkOffline{visibility:hidden}
+#fkOffline{position:absolute;left:24%;width:52%;bottom:max(2.2%,env(safe-area-inset-bottom));height:14.5cqw;z-index:5;border:0;background:none;font:normal min(5cqw,2.55cqh) "JMH Beda",serif;color:#ffdfa1;text-shadow:0 2px 3px #210f04;cursor:pointer;padding:0;transition:transform .1s}
+#fkOffline:active{transform:scale(.94)}#fkOffline:disabled{opacity:1;cursor:default}
 /* new-run confirm + depth: bg is layered by the painted zdepth map.
    Parallax: near/mid bands (alpha-masked clones) drift with pointer/gyro.
    Confirm blur: depth-weighted clones — far heavy, near mild — NOTHING
@@ -11027,6 +11030,7 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
   </div>
 </div>
 
+<script src="assets/fark/offline.js"></script>
 <script src="assets/fark/score.js?v=1"></script>
 <script src="assets/fark/rules.js?v=1"></script>
 <script src="assets/fark/bank.js?v=1"></script>
@@ -12471,6 +12475,14 @@ function _loadVeilShow(){
 }
 function _loadVeilRelease(scope){
   var tok=++_veilTok;
+  if(window.FarkOffline?.local&&scope&&typeof Image.prototype.decode==='function'){
+    // With the art on device, don't paint a black frame if the new stage is already ready.
+    const imgs=Array.from(scope.querySelectorAll('img')).filter(i=>i.getAttribute('src')&&!i.complete);
+    const reveal=()=>{if(tok!==_veilTok||!_veilEl)return;_veilEl.style.pointerEvents='none';_veilEl.style.display='none';};
+    if(!imgs.length){reveal();return;}
+    const cap=setTimeout(reveal,650);
+    Promise.allSettled(imgs.map(i=>i.decode())).then(()=>{clearTimeout(cap);reveal();});return;
+  }
   /* one beat so the arriving screen's init has injected its DOM */
   setTimeout(function(){
     if(tok!==_veilTok)return;
@@ -12523,6 +12535,7 @@ function showScreen(name, data) {
     case 'gameover': initGameOverScreen(); break;
   }
   if(_veilOn)_loadVeilRelease(document.getElementById('screen-'+name));/* P723 */
+  window.FarkOffline?.prepare(name);
 }
 
 
@@ -20279,9 +20292,11 @@ function _gbTitle(){
     +'<img id="hsLogo" src="'+HS+'optimized/logo_new_opt.webp" alt="Fark!">'
     +'<div id="hsLogoTap" style="position:absolute;left:30%;top:13%;width:40%;height:18%;z-index:4"></div>'
     +btns
+    +'<button type="button" id="fkOffline" aria-live="polite" hidden></button>'
     +'<div class="hsIcon" id="hsBook" onclick="_gbRules()" title="the rules"><img src="'+IC+'optimized/book_opt.webp" alt="rules"></div>'
     +'<div class="hsIcon" id="hsCog" onclick="_gbSettings(\'set\')" title="settings"><img src="'+IC+'optimized/cog_opt.webp" alt="settings"></div>'
     +'</div>';
+  window.FarkOffline?.paint();
   if(HS_DEPTH){
     /* the GL canvas survives re-renders: same node, same context/textures */
     (function(){
@@ -23224,6 +23239,8 @@ D3.make=function(host,opts){
 /* The CSS renderer uses the same authored faces when WebGL is unavailable. */
 D3._paint=function(d){
   var art=window.FK_DICE_ART,pbr=window.FK_DICE_PBR;if(!window.D3X)return;
+  if(!d._forceFallback&&window.FarkOffline?.local&&D3X.ready&&d.slot.closest('#gbShop,#nrStage,#playerDiceRow,#oppDiceRow')){d._needPaint=true;return;}
+  d._needPaint=false;
   var dt=typeof getDie==='function'&&getDie(d.matKey);
   var faces=pbr&&pbr.has(d.matKey)?pbr.cssFaces(d.matKey,dt&&dt.faces,D3X.PIP):null;
   if(!faces&&art&&art.available(d.matKey))faces=art.cssFaces(d.matKey,dt&&dt.faces,D3X.PIP);
@@ -23266,6 +23283,7 @@ D3.draw=function(d){
   /* the 3D layer draws this die; its cube is hidden and every style write
      here would be work nobody sees */
   if(d._d3xOwned)return;
+  if(d._needPaint&&(!D3X.ready||!document.documentElement.classList.contains('fk3d'))){d._forceFallback=true;D3._paint(d);d._forceFallback=false;}
   /* selection glow mirrors the host's .selected class — single source of
      truth so every select/deselect path stays honest */
   try{
@@ -30219,6 +30237,7 @@ var D3X={
         token:e.t0,batch:batch});
     });
     this.ready=false;this.loading=false;
+    (this._shaderKeep||[]).forEach(v=>v.m.dispose());this._shaderKeep=[];
     this._need.length=0;
     this._releaseChipFloat();
     try{this.detach&&this.detach();}catch(e){}
@@ -30351,6 +30370,7 @@ var D3X={
       var finish=function(){
         if(self.fail||self.renderer!==r||!self.loading)return;
         self.proto=proto;self.ready=true;self.loading=false;
+        if(window.FarkOffline?.local)setTimeout(()=>self._warmTitle(),0);
         var q=self._need;self._need=[];
         q.forEach(function(f){f&&f();});
         self.frame();
@@ -30482,6 +30502,41 @@ var D3X={
     var r=((c>>16)&255)/255,g=((c>>8)&255)/255,b=(c&255)/255;
     var lum=(0.2126*r+0.7152*g+0.0722*b)*0.88;
     return lum<this.PIPINK.cut?this.PIPINK.light:this.PIPINK.dark;
+  },
+  // Prepare real shader variants on the detached title renderer. Never mount
+  // preview dice, change the active camera, roll shop stock or touch match data.
+  _warmTitle:function(){
+    const r=this.renderer,self=this;
+    if(!r||this._primed===r||!this.ready||this.on)return;
+    this._primed=r;
+    const stage=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,.1,10);
+    cam.position.z=2.6;
+    for(const o of self.scene.children)if(o.isLight)stage.add(o.clone());
+    const queue=['bone','silver','amber','starstone','obsidian','jade','vagabond'];
+    const hold=this._shaderKeep=[];
+    const next=()=>{
+      if(!queue.length||!self.ready||self.renderer!==r||self.on||document.hidden||
+         !document.querySelector('#screen-menu.active')||document.getElementById('famRunDraft'))return;
+      try{
+        const mat=queue.shift(),die=self._mkDie(mat,null);
+        stage.add(die);
+        // Canvas still detached. Match the screen target (not a linear render
+        // target), so the program keys and exposure match the live draw.
+        const old=r.getViewport(new THREE.Vector4());
+        try{r.setViewport(0,0,8,8);r.render(stage,cam);}
+        finally{r.setViewport(old);stage.remove(die);}
+        // Retain one material per shader until suspension. All geometries and
+        // maps are shared with the pool. No duplicate preview meshes retained.
+        die.traverse(o=>{
+          if(!o.isMesh)return;
+          const m=o.material;
+          const key=m.type+'|'+m.customProgramCacheKey()+'|'+!!m.clearcoat;
+          if(hold.some(entry=>entry.key===key))m.dispose();else hold.push({key,m});
+        });
+      }catch(e){return;}
+      if(queue.length)requestAnimationFrame(()=>setTimeout(next,0));
+    };
+    next();
   },
   _pipPool:null,
   _pipVariants:null,
@@ -30877,7 +30932,7 @@ var D3X={
        while WebGL is up and fatal on the path where it is not, which is the
        one path where D3 is all there is. */
     var _rd=d.chip&&(d.chip._d3||(d.chip.querySelector&&(d.chip.querySelector('.die')||{})._d3));
-    if(_rd)_rd._d3xOwned=false;
+    if(_rd){_rd._d3xOwned=false;if(_rd._needPaint&&!this.ready&&_rd.slot.isConnected)D3._paint(_rd);}
     this._releaseChipFloat(d.chip);
     /* A die on the table is parented to the TABLE group, not the scene, so
        scene.remove() was a no-op and every destroyed die left a ghost that
