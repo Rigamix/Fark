@@ -2,6 +2,13 @@
 const FarkCues=(()=>{
   'use strict';
   const coin=reduced=>reduced?{reveal:0,hold:900}:{reveal:650,hold:1700};
+  // The result and the counter share the last hold. The next turn
+  // waits for the flip itself, never a second train of card animations.
+  function coinAnswer(reduced,hold,reveal){
+    const at=reveal+(reduced?0:175);
+    const span=hold-at;
+    return {at,span,counter:reduced?0:Math.min(190,Math.round(span*.22))};
+  }
   const outcome=hot=>hot?{word:1380,impact:1210}:{word:1300,impact:1050};
   function create({request=f=>requestAnimationFrame(f),cancel=id=>cancelAnimationFrame(id),
                    paused=()=>false,report=e=>console.warn('Match sequence',e)}={}){
@@ -75,6 +82,6 @@ const FarkCues=(()=>{
     const after=(waitFor,delay,start,valid,tail=0)=>play({waitFor,delay,start,valid,tail});
     return Object.freeze({play,later,after,paused,busy,clear,stop,now:()=>time,resetTime:()=>{last=null;}});
   }
-  return Object.freeze({create,coin,outcome});
+  return Object.freeze({create,coin,coinAnswer,outcome});
 })();
 if(typeof module!=='undefined')module.exports=FarkCues;

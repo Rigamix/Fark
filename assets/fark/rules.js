@@ -152,6 +152,56 @@ function* selections(free){
   for(let mask=1;mask<2**free.length;mask++)
     yield free.filter((_,i)=>mask&(1<<i));
 }
-return Object.freeze({recipes,plan,keep,extras,relics,selections});
+// Each rival teaches one trick they actually carried. Scouting and the
+// reward share the same ranking. Don't consume a roll to inspect a hand.
+function lesson(hand,lookup){
+  let pick=null,best=-1;
+  const seen=new Set();
+  for(const c of hand||[]){
+    if(!c||seen.has(c.id))continue;
+    seen.add(c.id);
+    const candidate=lookup(c.id);
+    if(!candidate||candidate.missing||candidate.tier>=candidate.cap)continue;
+    const rank=(candidate.equipped?2:0)+(candidate.tier?1:0);
+    if(rank>best){best=rank;pick={id:c.id,tier:candidate.tier+1,upgrade:!!candidate.tier};}
+  }
+  return pick;
+}
+// Preserve the regular tavern draw and any naturally rolled higher tier.
+// If three tavern cards were drawn, only the last one gives way.
+function teach(offer,pick){
+  if(!pick)return offer;
+  const i=offer.findIndex(o=>o.id===pick.id);
+  if(i>=0)offer[i].lesson=true;
+  else{
+    let slot=offer.length;
+    if(slot>=3){
+      slot=offer.findLastIndex(o=>o.upgrade!==undefined);
+      if(slot<0)slot=offer.length-1;
+    }
+    offer[slot]={...pick,lesson:true};
+  }
+  return offer;
+}
+function breakChoice(family,state){
+  const amount=Math.min(Math.max(0,state._oLastBank||0),Math.max(0,state.oPts||0));
+  const banking=!!(state._breakThenBank||state._breakBankNow||state._zeroHourEnds);
+  switch(family){
+    case 'obsidian':return {label:'+1,000',points:1000};
+    case 'vagabond':return {label:amount?'+'+amount:'',points:amount};
+    case 'starstone':return {label:'+1 turn'};
+    case 'silver':return {label:'Bank'};
+    case 'jade':return {label:banking?'':'Reroll'};
+    case 'amber':return {label:banking||state._bustImmuneTurn?'':'Save'};
+    default:return {label:''};
+  }
+}
+// Winnings are scaled first. The exact stake paid is returned once.
+function purse(tier,persona,sealed,doubled,high,stake=0){
+  const reward=(20+12*tier)*(sealed?2:1)*(doubled?2:1);
+  const multiplier=!high?1:(persona==='hoard'||persona==='triples'?2:1.5);
+  return Math.floor(reward*multiplier)+stake;
+}
+return Object.freeze({purse,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

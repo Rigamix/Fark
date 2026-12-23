@@ -92,12 +92,21 @@ const FarkInlays=(()=>{
       const s=seq(16,f=>curve(f*t));
       line(c,s,ink,4.2);line(c,s,col,2.45);
     }
-    function garden(c,t,k,{o:[x,y]},seed){
+    function garden(c,t,k,{o:[x,y],hull},seed){
       const q=ease((t-.02)*2.74),f=step(t,.72,1),p=q*(1-f);
       if(!p)return;
       const bend=sin(t*7+seed)*4;
       const vine=u=>[x+u*bend+4*u-4*sin(3*u),y-u*(k==='trellis'?38:32)];
       oval(c,x,y,6*q,2.8*q,'#28211588');
+      if(hull?.length&&k!=='luck'){
+        const lx=Math.min(...hull.map(a=>a[0])),rx=Math.max(...hull.map(a=>a[0]));
+        const wrap=u=>[mix(lx-1,rx+1,u),y+4+11*sin(u*PI)+2*sin(u*7+t*4)];
+        const reach=step(t,.02,.42)*(1-f);
+        if(reach>.01){
+          stem(c,wrap,reach);
+          for(const a of [.17,.68])if(reach>a)stamp(c,0,...wrap(a),14*spring(cl((reach-a)*4)),a<.4?-1.3:.35);
+        }
+      }
       stem(c,vine,p);
       for(let i=0;i<(k==='trellis'?4:2);i++){
         const side=i%2?1:-1,u=.22+.19*i,pt=vine(u);
@@ -378,18 +387,28 @@ const FarkInlays=(()=>{
       flecks(c,...s.o,(t-.36)*2,ivory,7,5,19);
     }
     function barter(c,t,s,info){
-      const p=step(t,.18,.81),a=PI*p,spin=sin(a),up=step(t,.08,.33)*(1-step(t,.7,.99));
+      const p=step(t,.18,.81),spin=sin(PI*p),up=step(t,.08,.33)*(1-step(t,.7,.99));
       c.save();c.globalAlpha*=1-step(t,.2,.43);rise(c,s,t,'swap',0,-22,.21,.87);c.restore();
       for(const side of [-1,1]){
-        const y=s.o[1]+side*cos(a)*17,x=s.o[0]+side*spin*14;
-        const tail=seq(16,f=>[s.o[0]+side*sin(a*f)*14,s.o[1]+side*cos(a*f)*17]);
-        stroke(c,tail,side>0?'#ffcb63':'#9ad7ae',3.7*spin);
+        const lift=side>0?p:1-p,reach=info.reach||76;
+        const y=s.o[1]-lift*reach-6*spin,x=s.o[0]+side*spin*14;
+        const size=up*(1.39-.44*lift);
+        if(size<.03)continue;
+        const tail=seq(13,f=>{
+          const q=cl(p-.22*(1-f));
+          return [s.o[0]+side*sin(PI*q)*14,s.o[1]-(side>0?q:1-q)*reach-6*sin(PI*q)];
+        });
+        if(spin>.03){
+          stroke(c,tail,ink,4.4*spin);
+          stroke(c,tail,side>0?'#ffcb63':'#9ad7ae',2.45*spin);
+        }
         const [lo,mid,hi]=side>0?info.outgoing:info.incoming;
-        at(c,x,y,.27*side+.34*spin,up,()=>{
+        at(c,x,y,side*(-.18+spin*.66),size,()=>{
           path(c,[[-10,-5],[1,-10],[10,-5],[10,6],[-1,11],[-10,6]],mid,ink);
           path(c,[[-10,-5],[1,-10],[10,-5],[-1,0]],hi,ink,1);
           path(c,[[-10,-5],[-1,0],[-1,11],[-10,6]],lo,ink,1);
-          stroke(c,[[-6,-5],[1,-8],[5,-6]],ivory,1.4);
+          path(c,[[-2,-5],[0,-6.2],[2,-5],[0,-3.8]],ink,null);
+          stroke(c,[[-6,-5],[1,-8],[5,-6]],ivory,1.1);
         });
       }
     }

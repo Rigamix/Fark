@@ -55,7 +55,7 @@ function accepts(actor){
 }
 function canAct(action){
   const g=current();
-  if(!accepts('p')||g._rollLocked||g._palmAnimating||g._bankedToWin||g._pyrePickerOpen)return false;
+  if(!accepts('p')||g._rollLocked||g._breakArmed||g._palmAnimating||g._bankedToWin||g._pyrePickerOpen)return false;
   switch(action){
     case 'roll':return g.phase==='idle'||g.phase==='choosing'||(g.phase==='gamblers_eye'&&!!g._gamblersEyeActive);
     case 'bank':return g.phase==='idle'||g.phase==='choosing';

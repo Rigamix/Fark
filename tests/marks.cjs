@@ -4,6 +4,39 @@ const fs=require('node:fs');
 const M=require('../assets/fark/marks.js');
 const S=require('../assets/fark/score.js');
 const html=fs.readFileSync('fark_proto.html','utf8');
+{
+  const rules=require('../assets/fark/rules.js'),cues=require('../assets/fark/cues.js');
+  assert.equal(rules.purse(0,'steady',false,false,false,3),23);
+  assert.equal(rules.purse(1,'steady',true,true,true,10),202);
+  for(const role of ['hoard','triples'])assert.equal(rules.purse(1,role,true,true,true,10),266);
+  const ranks={ready:{equipped:true,tier:0,cap:3},owned:{tier:1,cap:2},cap:{tier:2,cap:2},absent:{missing:true,tier:0,cap:1}};
+  const lesson=(...ids)=>rules.lesson(ids.map(id=>({id})),id=>ranks[id]);
+  assert.equal(lesson('cap','absent','x'),null);
+  assert.deepEqual(lesson('owned','ready','ready'),{id:'ready',tier:1,upgrade:false});
+  const upgrade=lesson('owned','cap');
+  assert.deepEqual(upgrade,{id:'owned',tier:2,upgrade:true});
+  const draw=[{id:'ready',upgrade:false},{id:'a',upgrade:true},{id:'tab'}];
+  rules.teach(draw,upgrade);
+  assert.deepEqual(draw.map(o=>o.id),['ready','owned','tab']);
+  assert.equal(draw[1].lesson,true);
+  rules.teach(draw,upgrade);
+  assert.equal(draw.filter(o=>o.id==='owned').length,1);
+  assert.equal(rules.teach([{id:'ready',tier:2}],lesson('ready'))[0].tier,2);
+  assert.equal(rules.breakChoice('vagabond',{_oLastBank:700,oPts:240}).points,240);
+  assert.equal(rules.breakChoice('jade',{}).label,'Reroll');
+  assert.equal(rules.breakChoice('jade',{_breakThenBank:true}).label,'');
+  assert.equal(rules.breakChoice('amber',{_bustImmuneTurn:true}).label,'');
+  const hand={patterns:[{type:'kind',indices:[2,3,5]}],usedIndices:new Set([0,2,3,5])};
+  assert.deepEqual(M.contributors('honey',3,hand,6),[2,3,5]);
+  assert.deepEqual(M.contributors('honey',4,hand,6),[]);
+  assert.deepEqual(M.contributors('sky',0,hand,6),[0,2,3,5]);
+  for(const reduced of [true,false]){
+    const timing=cues.coinAnswer(reduced,2120,1070);
+    assert.equal(timing.at+timing.span,2120);
+    assert.ok(timing.at>=1070&&timing.span-timing.counter>=650);
+    assert.equal(timing.counter===0,reduced);
+  }
+}
 const names=s=>Array.from(s.matchAll(/'(\w+)'/g),m=>m[1]);
 const brands=names(html.match(/var ENCH_GRID=\[.*?\]/)[0]);
 assert.deepEqual(Object.keys(M.brands).sort(),brands.sort());
