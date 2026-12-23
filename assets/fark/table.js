@@ -144,9 +144,12 @@ const FarkTable=(()=>{
       const endX=(b.left+b.width/2-box.left)/box.width*w;
       // Dock below the score. A lateral curve avoids arcing up through it.
       const dock=(b.bottom-box.top)/box.height*h+node.offsetHeight/2+9;
-      const px=(x-r.left)/r.width*w*(1-f)+endX*f;
-      const py=(y-r.top)/r.height*h*(1-f)+dock*f;
-      const turn=(endX<w/2?1:-1)*Math.min(w*.08,28)*Math.sin(s*Math.PI);
+      // Reach the outside rail before climbing past BANKED on short screens.
+      const outward=kind==='gold'?1-(1-s)**4:f;
+      const rise=kind==='gold'?s*s*(3-2*s):f;
+      const px=(x-r.left)/r.width*w*(1-outward)+endX*outward;
+      const py=(y-r.top)/r.height*h*(1-rise)+dock*rise;
+      const turn=kind==='gold'?0:(endX<w/2?1:-1)*Math.min(w*.08,28)*Math.sin(s*Math.PI);
       node.style.left=Math.max(half,Math.min(w-half,px+turn))+'px';
       node.style.top=Math.max(dock,py)+'px';
       node.style.opacity=Math.min(1,(1140-t)/200);

@@ -7,7 +7,7 @@ const FarkScoreInk=(()=>{
     silver:['#d9e2ee','#353144','#fff8dc']
   };
   const tones={glass:'stone',sacrifice:'stone',skull:'stone',shatter:'stone',
-    bloom:'leaf',sprout:'leaf',prism:'sky',sky:'sky',meteor:'sky',scroll:'sky',ward:'sky',
+    luck:'leaf',trellis:'leaf',change:'leaf',bloom:'leaf',sprout:'leaf',prism:'sky',sky:'sky',meteor:'sky',scroll:'sky',ward:'sky',
     shield:'sky',eclipse:'stone',mist:'silver',mercury:'silver',polish:'silver',
     honey:'gold',steam:'ember',fuse:'ember',blast:'ember',hot:'ember',hot_hand:'ember',iron_crown:'ember',
     debt:'loss',riposte:'loss',bust:'loss',brass:'loss',fog:'silver'};

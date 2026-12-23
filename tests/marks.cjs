@@ -17,7 +17,7 @@ const elsewhere=['anchor_f','bookends_f','for_keeps','double_stakes','the_tab','
 assert.deepEqual([...live].filter(id=>!elsewhere.includes(id)).sort(),Object.keys(M.cards).sort());
 const types=html.match(/const DICE_TYPES=\[[\s\S]*?\n\];/)[0];
 const mats=Array.from(types.matchAll(/\{id:'(\w+)'/g),m=>m[1]);
-assert.deepEqual(mats.filter(m=>!M.materials[m]).sort(),['bone','flint','iron','lead','ruby']);
+assert.deepEqual(mats.filter(m=>!M.materials[m]).sort(),['bone','ruby']);
 const effects={amber:{mechanic:'triple_bonus',amount:200},mabels_thimble:{mechanic:'triple_bonus',amount:400},
   jade:{mechanic:'wild_quad'},crystal:{mechanic:'single1_bonus',amount:50},starstone:{mechanic:'starstone_bonus'}};
 const getDie=mat=>({effect:effects[mat]});
@@ -35,10 +35,18 @@ assert.deepEqual(cues([2,2,2,3,3,3],['amber','bone','mabels_thimble','amber','bo
 assert.deepEqual(cues([6,3,3,1,5,5],['jade','amber','bone','crystal','starstone','silver']),
   [[0,'sprout'],[1,'honey'],[3,'prism'],[4,'sky'],[5,'polish']]);
 assert.deepEqual(cues([1,5,1],['amber','crystal','bone']),[]);
+assert.deepEqual(cues([5,1],['lucky','silver']),[[0,'luck'],[1,'polish']]);
+assert.equal(new Set(Object.values(M.cards)).size,Object.keys(M.cards).length);
+assert.deepEqual(cues([5,1,4,4,4],['iron','lead','flint','bone','bone']),[[0,'iron'],[1,'lead'],[2,'flint']]);
+assert.deepEqual(cues([1,5,1],['iron','lead','flint']),[]);
 M.commit({preview:true}); // No DOM, selected dice or game required for a quote.
 const styles=new Set([...Object.values(M.cards),...Object.values(M.brands),...Object.values(M.materials)]);
 let depth=0,draws=0;
 const ctx=new Proxy({
+  drawImage(img,x,y,w,h,...rest){
+    assert.ok(img&&x>=0&&x+w<=1024&&y>=0&&y+h<=1024);
+    assert.ok(rest.every(Number.isFinite));draws++;
+  },
   save(){depth++;},restore(){assert.ok(--depth>=0);},
   createRadialGradient(){return {addColorStop(){}};}
 },{get:(target,key)=>key in target?target[key]:(...args)=>{
@@ -50,6 +58,23 @@ for(const kind of styles){
     ctx.globalAlpha=1;draws=0;M.paint(ctx,kind,t,t===.45);
     assert.equal(depth,0,kind);
     if(t===.45)assert.ok(draws>0,kind);
+  }
+}
+
+// The browser runs the same painter with and without its WebP sheets.
+// Also check that the animated pose moves and the stack balances throughout.
+const sandbox={Image:class{naturalWidth=1024;naturalHeight=1024},module:{}};
+const runtime=require('node:vm');
+runtime.runInNewContext(['ink','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
+const painter=sandbox.module.exports;
+for(const kind of styles){
+  for(const card of [false,true]){
+    for(let i=0;i<=60;i++){
+      ctx.globalAlpha=1;draws=0;
+      painter.paint(ctx,kind,i/60,false,null,13,true,card);
+      assert.equal(depth,0,kind);
+      if(i===27)assert.ok(draws>0,kind);
+    }
   }
 }
 

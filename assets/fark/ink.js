@@ -148,5 +148,5 @@ const FarkInk=(()=>{
     }
     glint(c,...point(end),14,1-p,27);c.restore();
   }
-  return Object.freeze({flourish,slash,glint,halo,impact,hearth,noise});
+  return Object.freeze({stroke,flourish,slash,glint,halo,impact,hearth,noise});
 })();
