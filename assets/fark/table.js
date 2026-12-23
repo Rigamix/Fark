@@ -113,7 +113,7 @@ const FarkTable=(()=>{
   const quiet=()=>_quietMotion();
   function unpin(){document.getElementById('wardPin')?.remove();}
   function clear(){
-    if(G)purses.delete(G);
+    if(G){purses.delete(G);saves.delete(G);}
     _cues.clear();unpin();
     window._fkAmberChip=window._fkAmberWrap=null;
   }
@@ -131,8 +131,9 @@ const FarkTable=(()=>{
     const [x,y]=center(a),node=document.createElement('div');
     node.className='fk-flight '+kind;node.textContent=label;
     FarkScoreInk.accent(node,kind,parseFloat(label),true);
-    const still=quiet();
+    const still=quiet(),owner=_activeTurn(game);
     clip(game,node,1140,t=>{
+      if(owner!==_activeTurn(game))return false;
       const b=_effectBounds(document.getElementById(rival?'oScore':'pScore'))||
         _effectBounds(document.querySelector(rival?'.rbFlagL':'.rbFlagR'));
       if(!b)return false;
@@ -144,6 +145,16 @@ const FarkTable=(()=>{
       const endX=(b.left+b.width/2-box.left)/box.width*w;
       // Dock below the score. A lateral curve avoids arcing up through it.
       const dock=(b.bottom-box.top)/box.height*h+node.offsetHeight/2+9;
+      if(kind==='ward'){
+        // Read beside the portrait, above the flag gestures. Never pass
+        // through the speech ribbon, even if the phone changes height.
+        const offset=Math.min(1,t/350),move=still?1:offset*(2-offset);
+        const x=rival?half+w*.18:w*.82-half;
+        node.style.left=(x+(rival?1:-1)*(1-move)*w*.08)+'px';
+        node.style.top=Math.max(node.offsetHeight/2+3,(b.top-box.top)/box.height*h-w*.082+10*(1-move))+'px';
+        node.style.opacity=Math.min(1,(1140-t)/200);
+        return;
+      }
       // Reach the outside rail before climbing past BANKED on short screens.
       const outward=kind==='gold'?1-(1-s)**4:f;
       const rise=kind==='gold'?s*s*(3-2*s):f;
@@ -179,6 +190,26 @@ const FarkTable=(()=>{
     const [x,y]=center(b);
     batch.bounds.push({x:(x-r.left)/r.width,y:(y-r.top)/r.height});
   }
+  // Keep the separate receipts. One number reaches the flag per event
+  // tick, with no stack of labels travelling over the dialogue or BUST.
+  const saves=new WeakMap();
+  function saved(game,e){
+    unpin();
+    if(!(e.data.points>0))return;
+    const now=_cues.now(),owner=_activeTurn(game);
+    let pile=saves.get(game);
+    if(!pile||pile.actor!==e.actor||pile.owner!==owner||pile.now!==now){
+      pile={actor:e.actor,owner,now,points:0};
+      saves.set(game,pile);
+      _cues.later(0,()=>{
+        if(saves.get(game)===pile)saves.delete(game);
+        const rival=pile.actor==='o';
+        flight(game,null,'ward','+'+pile.points.toLocaleString(),pile.actor,
+          {x:rival ? .11 : .89,y:.26});
+      },()=>G===game&&!game._endMatchFired&&owner===_activeTurn(game));
+    }
+    pile.points+=e.data.points;
+  }
   function present(game,e,anchor){
     if(e.kind==='transmute')return trick(game,e,anchor);
     if(e.kind==='hot'&&Ferrand.active)window.DLG?.hide();
@@ -189,9 +220,7 @@ const FarkTable=(()=>{
       pin.textContent=e.data.boosted?'⅔':'½';
       document.getElementById('raceWrap').appendChild(pin);
     }
-    if(e.kind==='saved'){
-      unpin();flight(game,document.getElementById(e.actor==='o'?'oppTotal':'keptTotal'),'ward','+'+e.data.points,e.actor);
-    }
+    if(e.kind==='saved')saved(game,e);
 
   }
   // A hot iron throws sparks upward. A fist on oak throws chips sideways.

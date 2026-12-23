@@ -1229,6 +1229,7 @@ const FarkMarks=(()=>{
         }
         continue;
       }
+      if(item.info?.seats){if(!centerBusy&&!item.info.strip.textContent)vacancy(c,item,w,h);continue;}
       if(item.reply){
         if(!centerBusy||!item.reply.row)drawReply(c,item,w,h);
         continue;
@@ -1356,7 +1357,7 @@ const FarkMarks=(()=>{
   const responses={
     ward:'brace',warded:'parry',aegis:'brace',safety_net:'net',thick_skin:'hide',
     mabels_stitch:'sew',second_wind:'wind',iron_stomach:'pot',brutus_grit:'anvil',
-    martyr:'plume',loose_thread:'sew',amber:'sap',fools_gold_f:'flip',
+    martyr:'plume',loose_thread:'sew',amber:'sap',fools_gold_f:'flip',encore:'again',
     pickpocket:'pluck',reprisal:'hook',ill_omen:'eclipse',retort:'riposte'
   };
   function reaction(c,kind,t,L,R,boost){
@@ -1451,20 +1452,37 @@ const FarkMarks=(()=>{
       if(!el)return false;
       const target=row.length?row:null;
       if(!target&&!flag&&opts.dice)return false;
-      const same=[...active].filter(i=>i.reply&&i.actor===actor&&!!i.reply.row===!!target&&i.valid());
-      // Retract an earlier gesture at the same flag before a second reaches it.
-      if(!target)for(const i of same)i.end=Math.min(i.end,_cues.now()+195);
-      const delay=_quietMotion()?0:Math.min(320,Math.max(opts.delay||0,same.length*165));
-      const duration=opts.duration||(_quietMotion()?560:1060);
-      return play(kind,el,{actor,reply:{row:target,boost:opts.boost},delay,duration:Math.max(380,duration-delay),follow:target?null:()=>el});
+      const delay=_quietMotion()?0:opts.delay||0,duration=opts.duration||(opts.launch?490:1060);
+      const reply={row:target,boost:opts.boost,delay,duration,id,launch:opts.launch};
+      const played=play(kind,el,{actor,reply,delay,duration:Math.max(380,duration-delay),follow:target?null:()=>el});
+      if(played&&!target)arrangeFlags(actor);
+      return played;
     }catch(e){return false;}
+  }
+  // All sources at one tally share its existing window. The swipe gets
+  // there before the answering swords, even if the card row is reversed.
+  function arrangeFlags(actor){
+    const now=_cues.now();
+    const row=[...active].filter(i=>i.reply&&!i.reply.row&&i.actor===actor&&
+      i.queued===now&&i.t==null&&i.valid());
+    if(row.length<2)return;
+    row.sort((a,b)=>a.reply.delay-b.reply.delay);
+    const span=Math.max(...row.map(i=>i.reply.duration));
+    const gap=Math.min(282,Math.round(span*.46/(row.length-1)));
+    row.forEach((i,n)=>{
+      i.reply.count=row.length;
+      i.reply.column=n-(row.length-1)*.5;
+      if(i.still)return;
+      i.start=now+Math.max(i.reply.delay,n*gap);
+      i.end=Math.min(now+span,i.start+Math.round(span*.62));
+    });
   }
   function replyBoxes(item,root){
     const boxes=[];
     for(const el of item.reply.row){
       if(!el?.isConnected)continue;
       const d=window.D3X?._dieOfChip?.(el);
-      if(d&&(!d.obj.visible||d.roll))continue;
+      if(d&&(!d.obj.visible||d.roll||d.kick))continue;
       const b=box(el,root);
       if(b?.w)boxes.push(b);
     }
@@ -1480,24 +1498,97 @@ const FarkMarks=(()=>{
       span=Math.max(35,(r.x-l.x)*w/scale);
       span=Math.min(span,Math.max(0,2*(Math.min(x,w-x)/scale-20)));
     }
-    c.save();c.translate(x,y);c.scale((!row&&x<w/2?-1:1)*scale,scale);
-    reaction(c,item.kind,item.t,-span/2,span/2,item.reply.boost);
+    if(!row&&item.reply.column!=null){
+      x+=(item.reply.column*35+(x<w/2?1:-1)*(item.reply.count-1)*13)*scale;
+      y=Math.max(y,29*scale);
+    }
+    c.save();c.translate(x,y);
+    const k=item.reply.column!=null?scale*.81:scale;
+    c.scale(!row&&x<w/2?-k:k,k);
+    const t=item.reply.launch&&!item.still?Math.min(1,item.t*1.38):item.t;
+    reaction(c,item.kind,t,-span/2,span/2,item.reply.boost);
     c.restore();
+  }
+  // Reuse the candle and snuffer from the branded face. The rival's
+  // physical row closes up, so show the original seats below the landing area.
+  function snuffed(lanes,count){
+    if(!lanes.length||!complete()||!ready()||_quietMotion())return;
+    const strip=document.getElementById('statusTop'),row=document.getElementById('throwLine');
+    return strip&&row&&play('vacancy',row,{info:{seats:count,lanes:lanes.slice(),strip},duration:940,follow:()=>row});
+  }
+  function vacancy(c,item,w,h){
+    const {seats,lanes}=item.info,t=item.t;
+    const s=Math.min(w/360,1.18),pitch=Math.min(31*s,w*.75/seats);
+    // The rival throws from the top. Leave room for the bounce above
+    // the snuffer even on the shortest table. No extra time on the roll.
+    const y=item.b.y*h+Math.max(w*.232,item.b.h*h*.5+40*s);
+    c.save();c.translate(w*.5,y);c.scale(s,s);
+    c.globalAlpha*=cl(t*8)*cl((1-t)*5);
+    for(let j=0;j<seats;j++){
+      const x=(j-(seats-1)*.5)*pitch/s,i=lanes.indexOf(j);
+      if(i<0){stamp(c,19,x,0,21,.07*sin(j*6.9));continue;}
+      const f=cl(t-i*.12/lanes.length),strike=ease(f/.39),off=ease((f-.5)/.34);
+      oval(c,x,7,8,2.3,'#31180896');
+      if(f<.38)stamp(c,19,x,0,21*(1-ease((f-.29)/.1)),.08);
+      stamp(c,11,x+5*(1-strike)+6*off,-27+29*strike-18*off,27*(1-off),-.3+.35*strike+.32*off);
+      if(off)stamp(c,25,x-3*off,-1-10*off,18*off,.15*sin(t*12));
+    }
+    c.restore();
+  }
+  // Read the real last impact, including fast-rival and Kindred timing.
+  // Only a caught die can move the score reveal or protect its reading time.
+  function trapTime(handoff){
+    let contact=0;
+    for(const item of batch()){
+      if(!item.info?.caught)continue;
+      const u=item.kind==='rope'?(item.info.boost ? .57:.42):.36;
+      contact=Math.max(contact,Math.round(item.start-item.queued+u*(item.end-item.start)));
+    }
+    return handoff==null?contact:contact?Math.max(handoff,contact+380):handoff;
+  }
+  // One label per physical card. Preserve the ledger and first hit order.
+  function bankLabels(notices){
+    const lines=[],amounts=new Map();
+    for(const [id,label,mine] of notices){
+      if(!/^[+−-][0-9]+$/.test(label)){lines.push([id,label,mine]);continue;}
+      const key=(mine?'p:':'o:')+id;
+      if(!amounts.has(key)){
+        const line=[id,0,mine];
+        amounts.set(key,line);
+        lines.push(line);
+      }
+      amounts.get(key)[1]+=Number(label.replace('−','-'));
+    }
+    for(const line of amounts.values())line[1]=(line[1]>0?'+':'')+line[1];
+    return lines;
+  }
+  function strikeTimes(count,quiet=false){
+    const gap=quiet?0:Math.min(238,Math.floor(366/Math.max(1,count-1)));
+    return Array.from({length:count},(_,i)=>({at:i*gap,contact:i*gap+(quiet?0:176)}));
+  }
+  // The normal bank and handback windows already contain most replies.
+  // Only protect the short fast-rival window for a real exchange.
+  function bankWindow(ms){
+    if(_quietMotion()||window.FKFX?.on===false)return ms;
+    const n=[...active].filter(i=>i.reply&&!i.reply.row&&i.queued===_cues.now()&&i.valid()).length;
+    return Math.max(ms,n>1?805:n?595:0);
   }
   function impact(kind,dice){
     try{
       if(!ready()||!complete()||_quietMotion())return;
-      const live=dice.map(d=>d.el).filter(el=>el?.isConnected);
+      const live=dice.map(d=>d.el).filter(el=>el?.isConnected).sort((a,b)=>(capture(a)?.x||0)-(capture(b)?.x||0));
       live.forEach((el,i)=>{
-        const delay=live.length<2?0:Math.round(120*i/(live.length-1));
-        play(kind,el,{follow:()=>el,delay,duration:820-delay,info:{impact:true,direction:i%2?-1:1}});
+        const delay=live.length<2?0:Math.round(66*i/(live.length-1));
+        play(kind,el,{follow:()=>el,delay,duration:695-delay,info:{impact:true,direction:i%2?-1:1}});
       });
     }catch(e){}
   }
   function catchLane(kind,el,boost=false){
     if(!el)return false;
     const ms=Math.max(730,_oppDelay(kind==='mist'?1240:1130));
-    const delay=Math.min(180,batch().filter(i=>i.info?.caught).length*85);
+    const others=batch().filter(i=>i.info?.caught);
+    const afterFog=kind==='rope'&&others.some(i=>i.kind==='mist');
+    const delay=Math.min(ms*.32,(afterFog?Math.min(202,ms*.23):0)+others.filter(i=>i.kind===kind).length*82);
     return play(kind,el,{enchant:true,follow:()=>el,info:{caught:true,boost},delay,duration:ms-delay});
   }
   // Ordinary banks and motion-reduced play keep the original handoff.
@@ -1524,6 +1615,10 @@ const FarkMarks=(()=>{
     let i=0;
     // Group scoring twins. Enchants read left to right, even twin seals.
     const chain=ordered.filter(item=>item.enchant&&!item.card&&item.b.y>=.21);
+    // Short casts still ripple even when the bank is too small for a flight.
+    // Leave the second half of the beat for Kindred's common answer.
+    const wave=!quiet&&chain.length>1&&ms>=590;
+    const spread=Math.min(280,span*.245,(chain.length-1)*148);
     for(const group of groups.values()){
       const beat=groups.size<2?0:i++/(groups.size-1);
       for(const item of group)slots.push({item,at:beat*.205,length:.795});
@@ -1533,9 +1628,14 @@ const FarkMarks=(()=>{
     cards.forEach((item,j)=>slots.push({item,at:(groups.size ? .125:0)+.065*j,length:.81}));
     flags.forEach((item,j)=>slots.push({item,at:.19+.09*j,length:.74}));
     for(const slot of slots){
-      if(chain.length>1&&chain.includes(slot.item))slot.at=.21*chain.indexOf(slot.item)/(chain.length-1);
-      slot.at=rich?Math.round(Math.min(.30,slot.at)*span):0;
-      slot.length=rich?Math.min(span-slot.at,Math.round(span*slot.length)):span;
+      const lane=chain.indexOf(slot.item);
+      if(wave&&lane>=0){
+        slot.at=Math.round(spread*lane/(chain.length-1));
+        slot.length=Math.min(span-slot.at,Math.round(span*.87));
+      }else{
+        slot.at=rich?Math.round(Math.min(.30,slot.at)*span):0;
+        slot.length=rich?Math.min(span-slot.at,Math.round(span*slot.length)):span;
+      }
     }
     return {slots,rich,span,land:rich?Math.round(span*.77):0};
   }
@@ -1549,12 +1649,22 @@ const FarkMarks=(()=>{
   function rewards(){return batch().filter(i=>!i.info?.caught);}
   function batch(){
     const now=_cues.now();
-    return [...active].filter(item=>!item.reply&&!item.info?.impact&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
+    return [...active].filter(item=>!item.reply&&!item.info?.impact&&!item.info?.seats&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
   }
   function chime(sound,brand){
     const item=batch().reverse().find(m=>m.kind===brands[brand]);
     if(item)item.sound=sound;
     else FKFX.snd(sound,1);
+  }
+  function sweepLead(){
+    const marks=rewards().filter(i=>i.enchant);
+    if(!marks.length)return 0;
+    const lead=marks.length>1?460:345;
+    for(const i of marks){
+      i.start=i.queued+Math.round((i.start-i.queued)*.53);
+      i.end=i.queued+lead+215;
+    }
+    return lead;
   }
   function ripple(){
     if(_quietMotion())return;
@@ -1564,7 +1674,7 @@ const FarkMarks=(()=>{
     for(const {item,at} of slots){
       const span=item.end-item.start;
       item.start=item.queued+at;
-      item.end=item.start+Math.min(Math.max(span,970),1210-at);
+      item.end=item.start+Math.min(Math.max(span,990),1210-at);
     }
   }
   function cash(actor,total,ms){
@@ -1573,16 +1683,22 @@ const FarkMarks=(()=>{
   function payout(actor,total,ms){
     if(!G||_quietMotion()||window.FKFX?.on===false||_cues.busy('center'))return null;
     const items=rewards(),plan=choreography(items,ms,total);
-    if(!plan.rich)return null;
+    const flags=[...active].filter(i=>i.reply&&!i.reply.row&&i.valid()&&i.queued===_cues.now());
+    // A counter has to answer the original card, even on a small bank.
+    // This doesn't turn it into a celebration or invent a points trail.
+    if(!plan.rich&&!flags.length)return null;
     const el=document.getElementById(actor==='p'?'pScore':'oScore');
     const root=document.getElementById('screen-match');
     if(!el||!root)return null;
     const times=new Map(),start=_cues.now(),valid=_tableValid();
     for(const {item,at,length} of plan.slots){
-      item.start=start+at;item.end=item.start+length;
-      if(item.card)times.set(item.actor+':'+item.id,at);
+      const reply=item.card&&flags.find(f=>f.reply.id===item.id&&f.actor!==item.actor);
+      const offset=reply?Math.min(plan.span*.36,reply.start-start):at;
+      item.start=start+offset;item.end=start+Math.min(plan.span,offset+length);
+      if(item.card)times.set(item.actor+':'+item.id,offset);
     }
     const {span,land}=plan;
+    if(!plan.rich)return {times,span,labelsOnly:true};
     const note={value:actor==='p'?G.pPts:G.oPts,start,span,land,valid,times};
     payouts.set(el,note);
     // The trail is decoration. Targets and values always come from the
@@ -1670,6 +1786,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,icon,inlays,catchLane,reaction,respond,impact,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
+  return Object.freeze({cards,brands,materials,awards,icon,inlays,catchLane,reaction,respond,impact,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

@@ -238,6 +238,66 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
 }
 
 
+// Two thefts answer on the same card. A matching card across the table
+// owns a different label, and receipts must remain unchanged.
+{
+  const notices=[['pickpocket','+100',true],['retort','-400',false],
+    ['reprisal','+250',true],['retort','−400',false],['retort','−50',true],
+    ['falling_star','ANOTHER TURN',true]];
+  assert.deepEqual(M.bankLabels(notices),[notices[0],['retort','-800',false],
+    notices[2],['retort','-50',true],notices[5]]);
+  assert.equal(notices[1][1],'-400');
+}
+
+// A small cast follows physical order without upgrading its score animation.
+{
+  const dice=[.8,.55,.3,.02,.97,.43].map(x=>({b:{x,y:.48},kind:'coin',enchant:true}));
+  const plan=M.choreography(dice,1220,100);
+  assert.ok(!plan.rich&&!plan.land);
+  assert.deepEqual(plan.slots.map(s=>s.item.b.x),[.02,.3,.43,.55,.8,.97]);
+  plan.slots.forEach(({at,length},i)=>{
+    assert.ok(at+length<=1180&&length>=900);
+    if(i)assert.ok(at-plan.slots[i-1].at>=55);
+  });
+  assert.ok(M.choreography(dice,1220,1500,true).slots.every(s=>s.at===0));
+  for(let n=1;n<=8;n++){
+    const beats=M.strikeTimes(n);
+    assert.equal(beats[0].at,0);
+    assert.ok(beats.at(-1).contact<=545);
+    beats.forEach((b,i)=>{
+      assert.ok(b.at<b.contact);
+      if(i)assert.ok(b.at>beats[i-1].at);
+    });
+    assert.ok(M.strikeTimes(n,true).every(s=>!s.contact&&!s.at));
+  }
+}
+
+// Exercise the live counter scheduler with a manually advanced cue clock.
+// A stale throw cannot rewrite a die, launch another roll or unlock a turn.
+{
+  let current,done,steps,hits,faces,settled;
+  const sandbox={G:{},_quietMotion:()=>false,window:{},FarkMarks:{strikeTimes:M.strikeTimes,
+    impact:(kind,dice)=>hits.push([kind,dice.length])},
+    _turns:{ownsRoll:t=>t===current},_activeTurn:()=>({roll:current}),
+    _cues:{later:(ms,fn,valid)=>steps.push({ms,fn,valid})},
+    reDrawDieFace:(d,o)=>{assert.ok(o.fromRest&&o.tableReroll);faces.push(d.val);},
+    _afterRowSettle:(sel,ms,fn)=>{settled++;fn();}};
+  const code=html.slice(html.indexOf('const _keptHosts='),html.indexOf('function _afterRollImpl()'));
+  runtime.runInNewContext(code,sandbox);
+  const a={val:2,el:{isConnected:true}},b={val:3,el:{isConnected:true}};
+  for(const cancel of [false,true]){
+    current={};steps=[];hits=[];faces=[];settled=done=0;
+    const shots=[sandbox._tableStrike('nudge',[a]),sandbox._tableStrike('bump',[b])];
+    sandbox._showStrikes('row',shots,120,()=>done++);
+    assert.deepEqual(faces,[]);
+    if(cancel)current={};
+    for(const s of steps.sort((a,b)=>a.ms-b.ms))if(s.valid())s.fn();
+    assert.deepEqual(faces,cancel?[]:[2,3]);
+    assert.equal(hits.length,cancel?1:2);
+    assert.equal(settled,cancel?0:1);assert.equal(done,settled);
+  }
+}
+
 // A re-render during a bob must restore the old print. A shortened bank
 // may compress the remaining flight, but must never jump back a frame.
 {
@@ -247,7 +307,7 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
   let current=face();
   const root={clientWidth:390,clientHeight:780,isConnected:true,
     appendChild(){},querySelector(){},classList:{contains(){return false;}},
-    getBoundingClientRect:()=>({width:390,height:780,left:0,top:0})};
+    getBoundingClientRect:()=>({width:390,height:780,left:0,top:0,right:390,bottom:780})};
   Object.assign(sandbox,{G:{},window:{},famDef:()=>({fam:'amber'}),FAMILIES:{amber:{color:'#ba6520'}},_currentScreen:'match',
     _quietMotion:()=>false,_tableValid:()=>()=>live,_liveCard:anchor,
     _effectBounds:()=>({width:65,height:91,top:520,left:161}),
@@ -266,6 +326,27 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
   assert.ok(painter.card('o','steady_hand',1));
   frame();assert.equal(covers,1);
   live=false;frame();assert.equal(covers,0);job.cleanup();
+
+  // All three saves survive the original 195 ms cutoff and leave together.
+  live=true;
+  const tally={id:'pScore',isConnected:true};
+  sandbox.document.getElementById=id=>id==='pScore'?tally:root;
+  sandbox._oppDelay=ms=>ms*.4;
+  assert.equal(painter.bankWindow(320),320);
+  for(const id of ['loose_thread','safety_net','aegis'])assert.ok(painter.respond('p',id,{flag:true,duration:980}));
+  assert.equal(painter.bankWindow(320),805);
+  now+=370;assert.ok(job.paint());
+  now+=600;assert.ok(job.paint());
+  now+=40;assert.equal(job.paint(),false);job.cleanup();
+  const trap={matches:()=>true,isConnected:true};
+  assert.ok(painter.catchLane('mist',trap));assert.ok(painter.catchLane('rope',trap,true));
+  const reveal=painter.trapTime();
+  assert.ok(reveal>400&&reveal<550);
+  assert.equal(painter.trapTime(1900),1900);
+  assert.equal(painter.trapTime(600),reveal+380);
+  assert.equal(painter.sweepLead(),0);
+  now+=800;assert.equal(job.paint(),false);job.cleanup();
+  assert.equal(painter.trapTime(600),600);
 
   // Removing a die must also remove any active or delayed illustration.
   // An effect on a replacement belongs to the replacement's lifetime.

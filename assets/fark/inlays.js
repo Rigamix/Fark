@@ -452,19 +452,29 @@ const FarkInlays=(()=>{
     }
     function impact(c,k,t,s,direction){
       const dir=direction||1,x=s.o[0],y=s.o[1]-18;
-      const swing=step(t,.04,.38),out=step(t,.37,.92),hit=beat((t-.35)*4.2);
+      const swing=step(t,.01,.25),out=step(t,.34,.96),hit=beat((t-.235)*4.2);
       const a=x+dir*(23-19*swing+11*out),b=y-15+17*swing-10*out;
-      const h=step(t,0,.18)*(1-out);
-      if(k==='nudge')stamp(c,34,a,b,23*h,dir*(.74-.72*swing),-dir);
-      if(k==='bump')stamp(c,37,a,b,29*h,dir*(1.12-1.7*swing+.71*out),-dir,.5,.8);
-      if(k==='slip')stamp(c,29,a,b,23*h,dir*(.14-.94*swing),-dir);
-      if(k==='flask')stamp(c,23,a,b-8,24*h,dir*(-.25-1.69*swing+1.4*out),dir);
-      if(k==='recast')stamp(c,14,a,b,24*h,-dir*1.3*swing,dir);
+      const h=step(t,0,.135)*(1-out);
+      // Pull a single brush behind the tool, with a short recoil on contact.
+      const follow=beat(cl(t/.54)),side=dir*(k==='slip'?-1:1);
+      if(follow>.01&&k!=='flask'){
+        const trail=seq(13,u=>[a+side*(u*12+2),b-2-11*u+7*u*u-6*hit]);
+        stroke(c,trail,ink,3*follow);
+        stroke(c,trail,k==='recast'?'#92c5c3':ivory,1.7*follow);
+      }
+      if(k==='nudge')stamp(c,34,a,b,28*h,dir*(.74-.72*swing),-dir);
+      if(k==='bump')stamp(c,37,a,b,35*h,dir*(1.12-1.7*swing+.71*out),-dir,.5,.8);
+      if(k==='slip')stamp(c,29,a,b,27*h,dir*(.14-.94*swing),-dir);
+      if(k==='flask')stamp(c,23,a,b-8,29*h,dir*(-.25-1.69*swing+1.4*out),dir);
+      if(k==='recast')stamp(c,14,a,b,28*h,-dir*1.3*swing,dir);
       if(hit)for(let j=0;j<3;j++){
         const v=j-.9;
         stroke(c,[[x-5*dir,y+3+v*3],[x-(7+hit*(7-j))*dir,y+3+v*(4+6*hit)]],j?ivory:gold,1.95*hit);
       }
-      if(k==='flask')stamp(c,2,x,y+7*hit,11*hit,-.2*dir);
+      if(k==='flask')for(let i=0;i<3;i++){
+        const u=cl((t-.19-i*.067)*2.6),f=beat(u);
+        stamp(c,2,x+dir*(i-1)*7*f,y-5+17*u-7*f,(13-i*2)*f,dir*(i-1)*.42);
+      }
     }
     function paint(c,item,s){
       const {kind:k,t}=item;
