@@ -629,9 +629,18 @@ const FarkMarks=(()=>{
       const table=document.getElementById('screen-match'),rect=table.getBoundingClientRect();
       const b=D3X._seatBounds(lane,rect);
       if(!b||!rect.width||!rect.height)return false;
-      const margin=b.w/2;
-      return play('snuff',table,{origin:{x:Math.max(margin,Math.min(rect.width-margin,b.cx))/rect.width,
-        y:b.cy/rect.height,w:b.w/rect.width,h:b.h/rect.height}});
+      // Five dice can spread out to fill six seats. If the gap closed, put
+      // the extinguished wick on the rail below its lane, clear of other marks.
+      const n=G.matchOppDice?.length||6,step=rect.width/n;
+      const x=Math.max(b.w/2,Math.min(rect.width-b.w/2,b.cx));
+      const crowded=(G.oppDice||[]).some(d=>{
+        const r=_effectBounds(d.el);
+        return r&&Math.abs(r.left+r.width/2-rect.left-x)<(r.width+b.w)*.47;
+      });
+      const size=crowded?Math.min(step*.57,b.w):b.w;
+      const y=crowded?b.cy+Math.max(b.h,step*.87):b.cy;
+      return play('snuff',table,{origin:{x:(crowded?(lane+.5)*step:x)/rect.width,
+        y:Math.min(y,rect.height-size)/rect.height,w:size/rect.width,h:size/rect.height}});
     }catch(e){return false;}
   }
   function commit(ev){

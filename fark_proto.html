@@ -11022,7 +11022,7 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/ink.js?v=1"></script>
 <script src="assets/fark/hearth.js?v=1"></script>
 <script src="assets/fark/cues.js?v=1"></script>
-<script src="assets/fark/marks.js?v=2"></script>
+<script src="assets/fark/marks.js?v=3"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkMarks==='undefined'){
@@ -32988,6 +32988,8 @@ function _placeTurnText(){
   const tall=Math.max(top.offsetHeight,bot.offsetHeight),gap=_STACK_GAP;
   const speech=document.getElementById('dlgBox'),bubble=document.getElementById('dlgScroll');
   let limit=_rowTop-gap;
+  const rivalScore=G?.phase==='opp'&&document.getElementById('oppTotal');
+  if(rivalScore?.offsetHeight)limit=Math.min(limit,rivalScore.getBoundingClientRect().top-gap);
   for(const ghost of window._pkGhosts||[]){
     if(ghost.isConnected&&!ghost.hidden)limit=Math.min(limit,ghost.getBoundingClientRect().top-gap);
   }
@@ -32996,7 +32998,7 @@ function _placeTurnText(){
   if(hand){
     const fullHeight=hand.height/(+far.style.getPropertyValue('--forecast-fit')||1);
     const room=limit-tall-gap-hand.top;
-    const scale=limit<_rowTop-gap&&tall?Math.max(.50,Math.min(1,room/fullHeight)):1;
+    const scale=!rivalScore&&limit<_rowTop-gap&&tall?Math.max(.50,Math.min(1,room/fullHeight)):1;
     // Keep the full-size fan for ordinary throws and after the forecast.
     const fit=scale.toFixed(3);
     if(fit!==(far.style.getPropertyValue('--forecast-fit')||'1.000')){
@@ -33013,7 +33015,15 @@ function _placeTurnText(){
     speech.classList.toggle('yield-prompt',below>limit);
     if(below<=limit)target=Math.max(target,below);
   }else speech?.classList.remove('yield-prompt');
-  const baseline=Math.max(floor+tall+gap,Math.min(target,limit));
+  let baseline=Math.max(floor+tall+gap,Math.min(target,limit));
+  // Keep a crowded rival score readable by using the vacant player side.
+  if(rivalScore&&tall&&baseline>limit){
+    const below=rr.bottom+gap+tall+_mw*.04;
+    const fan=document.getElementById('famRowP');
+    if(below+gap<Math.min(clip?.bottom||zr.bottom,fan?.offsetHeight?fan.getBoundingClientRect().top:Infinity)){
+      baseline=below;speech?.classList.remove('yield-prompt');
+    }
+  }
   for(const strip of [top,bot]){
     strip.style.bottom=(zr.bottom-baseline)+'px';
     strip.style.top='';
