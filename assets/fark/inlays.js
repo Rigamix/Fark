@@ -1,0 +1,433 @@
+// A die's illustration is anchored in the same local axes as its UV island.
+// Screen coordinates here are 48 units across the projected die, y down.
+const FarkInlays=(()=>{
+  'use strict';
+  const {sin,cos,PI}=Math,cl=t=>Math.max(0,Math.min(1,t));
+  const smooth=t=>cl(t)**2*(3-2*cl(t)),mix=(a,b,t)=>a+(b-a)*t;
+  const step=(t,a,b)=>smooth((t-a)/(b-a));
+  const ink='#482318',gold='#ffbd3b',ivory='#fff0ad';
+  function project(sys,d,b){
+    if(!d?.match||!d.obj?.visible||!sys.mount||!b?.w)return;
+    const rect=sys.mount.getBoundingClientRect(),k=48/b.w;
+    if(!(rect.width&&rect.height))return;
+    d.obj.updateWorldMatrix(true,false);
+    const screen=(x,y,z)=>{
+      const p=new THREE.Vector3(x,y,z).applyMatrix4(d.obj.matrixWorld).project(sys.cam);
+      return [((1+p.x)/2-b.x)*k,((1-p.y)/2-b.y)*k*rect.height/rect.width];
+    };
+    const value=d.phys?.v||d.chip._trueVal||d.val,face=sys.FACE[value];
+    if(!face)return;
+    const [u,v,n]=face;
+    const pos=(x,y,z=.5)=>screen(...n.map((a,i)=>a*z+u[i]*x-v[i]*y));
+    const o=pos(0,0),right=pos(.5,0),down=pos(0,.5);
+    const axes=[(right[0]-o[0])/24,(right[1]-o[1])/24,(down[0]-o[0])/24,(down[1]-o[1])/24];
+    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>pos(.44*x,.44*y));
+    let j=0;
+    for(let i=1;i<4;i++)if(corners[i][1]+corners[(i+1)%4][1]>corners[j][1]+corners[(j+1)%4][1])j=i;
+    const edge=[corners[j],corners[(j+1)%4]].sort((a,b)=>a[0]-b[0]);
+    const hull=sys._hullOf(d,rect,1).map(([x,y])=>[(x/rect.width-b.x)*k,(y/rect.height-b.y)*k*rect.height/rect.width]);
+    const pip=i=>(sys.PIP.GRID[i]-.5)*(d.mat==='bone'?221/256:1)/.96875;
+    const pips=(sys.PIP.LAY[value]||[]).map(([x,y])=>pos(pip(x),pip(y)));
+    const room=Math.min(b.x,1-b.x)*k;
+    return {o,edge,hull,pips,axes,corners,value,room};
+  }
+  // A bank retires the actual row immediately. Retain the final WebGL pixels
+  // for its short exit only. No extra scene, readPixels, or permanent buffer.
+  function bank(sys,root,items){
+    if(!sys?._matchOn||sys.mount!==root||!items.length)return;
+    const canvas=sys.renderer.domElement;
+    if(!canvas?.width||!canvas.height)return;
+    const live=items.filter(i=>i.surface&&i.chip&&i.b.w>0&&!i.still&&!i.fracture);
+    if(!live.length)return;
+    const tiles=new Set();
+    // During a bank the normal dim pass won't see the retiring row. Print
+    // each mark as a spent impression underneath its rising colour layer.
+    for(const item of live)if(item.enchant)sys._spentLook(sys._dieOfChip(item.chip),true);
+    sys.renderer.render(sys.scene,sys.cam);
+    for(const item of live){
+      if(tiles.has(item.chip))continue;
+      const b=item.b,x=Math.floor((b.x-b.w*.5)*canvas.width),y=Math.floor((b.y-b.h*.5)*canvas.height);
+      const w=Math.ceil(b.w*canvas.width)+1,h=Math.ceil(b.h*canvas.height)+1;
+      if(w<2||h<2||w>canvas.width||h>canvas.height)continue;
+      const tile=document.createElement('canvas');tile.width=w;tile.height=h;
+      const g=tile.getContext('2d');if(!g)continue;
+      const k=48/(b.w*canvas.width);
+      g.beginPath();
+      for(const p of item.surface.hull)g.lineTo(p[0]/k+b.x*canvas.width-x,p[1]/k+b.y*canvas.height-y);
+      g.closePath();g.clip();g.drawImage(canvas,x,y,w,h,0,0,w,h);
+      tiles.add(item.chip);
+      item.tile={canvas:tile,x:x/canvas.width,y:y/canvas.height,w:w/canvas.width,h:h/canvas.height};
+    }
+  }
+  function create({stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path}){
+    const brand={coin:8,shield:9,skull:10,rope:28,mist:24,snuff:11,mercury:4};
+    function arrows(c){
+      for(const s of [-1,1])at(c,0,0,s>0?0:PI,1,()=>{
+        path(c,[[-17,-5],[-6,-5],[-4,-10],[5,-10],[5,-16],[17,-7],[6,1],[6,-4],[-4,-4],[-7,0],[-17,0]],s>0?'#eeb150':'#77b8ae',ink,2);
+        line(c,[[-12,-3],[-7,-3],[-5,-8],[4,-8]],s>0?ivory:'#bae5ca',1.4);
+      });
+    }
+    // Used to bake all eight translucent faces and to lift the exact print.
+    function icon(c,kind){
+      c.lineJoin='round';c.lineCap='round';
+      if(kind==='swap')arrows(c);
+      else if(kind==='snuff')stamp(c,11,0,0,26);
+      else if(kind==='coin')stamp(c,8,0,0,30);
+      else if(kind==='mercury')stamp(c,4,0,0,36);
+      else if(brand[kind]!=null)stamp(c,brand[kind],0,0,34);
+      else return false;
+      return true;
+    }
+    function flare(c,x,y,t,r=9){
+      const p=beat(t);
+      if(p<.005)return;
+      for(let i=-1;i<=1;i++){
+        const a=-.85+.51*i,d=9+5*cl(t);
+        stroke(c,seq(6,f=>[x+cos(a)*(d+r*f*p),y+sin(a)*(d+r*f*p)]),gold,3*p,i+1);
+      }
+    }
+    function stem(c,curve,t,col='#90ac4c'){
+      const s=seq(16,f=>curve(f*t));
+      line(c,s,ink,4.2);line(c,s,col,2.45);
+    }
+    function garden(c,t,k,{o:[x,y]},seed){
+      const q=ease((t-.02)*2.74),f=step(t,.72,1),p=q*(1-f);
+      if(!p)return;
+      const bend=sin(t*7+seed)*4;
+      const vine=u=>[x+u*bend+4*u-4*sin(3*u),y-u*(k==='trellis'?38:32)];
+      oval(c,x,y,6*q,2.8*q,'#28211588');
+      stem(c,vine,p);
+      for(let i=0;i<(k==='trellis'?4:2);i++){
+        const side=i%2?1:-1,u=.22+.19*i,pt=vine(u);
+        const size=spring(cl((p-u)*3.1));
+        stamp(c,0,...pt,17*size,side*(.75-.6*size+.16*cos(t*9+i)),side*1.08,.1,.87);
+      }
+      const [a,b]=vine(p),open=spring(cl((p-.63)*3.1));
+      stamp(c,k==='luck'?7:1,a,b,(k==='bloom'?26:20)*open,.22*sin(t*9)+.86*(1-open));
+      if(k==='bloom'||k==='trellis')for(const s of [-1,1]){
+        const v=step(t,.23,.54)*(1-f);
+        if(v){const side=u=>[x+15*s*u,y-6-13*u+3*sin(u*PI)];
+          stem(c,side,v);stamp(c,1,...side(v),14*v,.25*s);}
+      }
+      flare(c,a,b,(t-.21)*2.5);
+    }
+    function syrup(c,t,{edge:[a,b]}){
+      const fill=ease(3.8*t),dry=step(t,.71,1),base=u=>[mix(a[0],b[0],u),mix(a[1],b[1],u)-1];
+      const lip=seq(28,f=>base(mix(.46,.04+f*.92,fill))),w=6.5*fill*(1-dry);
+      if(w>.02){
+        line(c,lip,'#79360d',w+1.8);line(c,lip,'#f19715',w);
+        stroke(c,lip.map(([x,y])=>[x,y-1.6]),ivory,1.55*fill);
+      }
+      for(const [i,u] of [.21,.53,.81].entries()){
+        const [x,y]=base(u),s=cl((t-i*.058-.06)*1.31),q=step(s,0,.65),drop=cl((s-.63)/.37);
+        if(!s||s===1)continue;
+        const l=[8,17,11][i],tip=y+q*l+16*drop*drop;
+        const r=(1-step(s,.61,.87))*q*6;
+        if(r>.08){
+          const thread=seq(8,v=>[x+.48*sin(v*PI),y+v*l*q*(1-step(s,.62,.87))]);
+          line(c,thread,'#7a370a',r+1.6);line(c,thread,'#ed8809',r);
+          stroke(c,thread.map(([x,y])=>[x-1,y]),'#ffcf3b',r*.38);
+        }
+        stamp(c,2,x,tip,13*step(s,0,.32)*(1-step(s,.85,1)),.06,.85);
+        if(drop>.84)oval(c,x,y+l+16,8*(1-s)*17,1.8,'#fbab1e',ink);
+      }
+    }
+    function sky(c,t,{pips,o},crystal){
+      const points=[...pips].sort((a,b)=>a[0]-b[0]),count=crystal?3:points.length;
+      let prev;
+      for(let i=0;i<count;i++){
+        const p=cl((t-i*.048)*1.34);if(!p||p>=1)continue;
+        const k=count===1?0:2*i/(count-1)-1;
+        const [x,y]=crystal?o:points[i],dx=o[0]+17*k,dy=o[1]-31-9*(crystal?-Math.abs(k):cos(i*2.3));
+        const q=ease(1.6*p),root=step(p,.42,.85);
+        const curve=u=>[mix(x,dx,u)+sin(u*PI)*5*(k||1),mix(y,dy,u)-4*sin(PI*u)];
+        const here=curve(q);
+        const tail=seq(14,u=>curve(q*mix(root,1,u)));
+        const sz=beat(p)**.38;
+        stroke(c,tail,crystal?['#9ffaff','#fffdf1','#f5bafb'][i]:gold,sz*(crystal?4:2.5));
+        if(prev&&!crystal)stroke(c,seq(9,f=>[mix(prev[0],here[0],f),mix(prev[1],here[1],f)+4*sin(PI*f)]),'#ffce65',1.9*sz);
+        stamp(c,crystal?5:6,...here,(crystal?21:count===1?25:18)*sz,.45*k+.27*sin(9*p));
+        star(c,here[0]-2,here[1]-3,6*beat((p-.29)*2.65),ivory);
+        prev=here;
+      }
+    }
+    function polish(c,t,s){
+      const a=ease(t*1.32),x=-35+67*a;
+      c.save();path(c,s.hull,null,null);c.clip();
+      const stripe=seq(22,v=>[x+13-25*v,-29+58*v]);
+      stroke(c,stripe,'#cddffe9b',12*beat(t));stroke(c,stripe,'#fffdf6',3.4*beat(t));
+      stroke(c,stripe.map(([x,y])=>[x-9,y]),'#fffde5a8',2.4*beat(t));
+      c.restore();
+      s.pips.forEach(([u,v],i)=>star(c,u-3,v-2,7*beat((t-.12-.06*i)*2.6),'#fffdf7'));
+    }
+    function braid(c,ps,w){
+      line(c,ps,'#53250f',w+2.1);line(c,ps,'#c2782c',w);
+      for(let j=1;j<ps.length;j+=2){
+        const [x,y]=ps[j],[u,v]=ps[j-1],r=Math.atan2(y-v,x-u);
+        at(c,x,y,r,w/5,()=>{
+          line(c,[[-1,2],[-.1,-.2],[1.2,-2]],'#733513',1.3);
+          stroke(c,[[.4,1.8],[1.5,-.5],[2,-1.5]],'#ffd578',1.5);
+        });
+      }
+    }
+    function rope(c,t,s){
+      const tighten=step(t,.07,.46),release=step(t,.72,1);
+      const snap=beat((t-.44)*4.2),width=step(t,.03,.26)*(1-release);
+      const r=24+5*(1-tighten)-1.6*snap;
+      const y=10+2*snap;
+      if(!width){if(!t)rise(c,s,t,'rope',0,y,0);return;}
+      const loop=u=>[-r*cos(PI*u),-3+13*sin(PI*u)+3*cos(PI*u)];
+      // The far half runs behind the projected mesh.
+      c.save();c.beginPath();c.rect(-56,-76,112,152);
+      c.moveTo(...s.hull[0]);for(const p of s.hull)c.lineTo(...p);
+      c.closePath();c.clip('evenodd');
+      braid(c,seq(29,f=>loop(1+f)),5*width);c.restore();
+      braid(c,seq(29,f=>loop(.5+(f-.5)*step(t,0,.29))),5*width);
+      braid(c,seq(15,f=>[s.o[0]*(1-f)-4*sin(f*PI),mix(s.o[1]-17*width,y,f)]),4.7*width);
+      for(const side of [-1,1]){
+        braid(c,seq(9,u=>[side*(10+3*snap)*u,y+(13+5*side*sin(12*t))*u]),4*width);
+      }
+      rise(c,s,t,'rope',0,y,-.24+.22*snap,(.59+.15*snap)*(1-release));
+      flare(c,14,y,(t-.42)*3);
+    }
+    function metal(c,t,s){
+      const head=ease(t*1.8),tail=step(t,.47,1);
+      const span=Math.min(27,Math.max(20,(s.room||34)-5));
+      const curve=u=>[span*cos(2.8*PI*u+.56),14-32*u+11*sin(2.8*PI*u+.56)];
+      function ribbon(lo,hi,behind){
+        const a=Math.max(lo,tail),b=Math.min(hi,head);if(b<=a)return;
+        c.save();
+        if(behind){c.beginPath();c.rect(-60,-60,120,120);c.moveTo(...s.hull[0]);for(const p of s.hull)c.lineTo(...p);c.closePath();c.clip('evenodd');}
+        const ps=seq(22,f=>curve(mix(a,b,f))),w=8*beat(t)**.42;
+        line(c,ps,'#423438',w+1.8);line(c,ps,'#8c8890',w);
+        stroke(c,ps.map(([x,y])=>[x,y-w*.17]),'#eee9dd',w*.64);
+        stroke(c,ps.slice(4,12).map(([x,y])=>[x,y-w*.29]),'#fffdf0',w*.3);
+        c.restore();
+      }
+      ribbon(.294,.65,true);ribbon(0,.294,false);ribbon(.65,1,false);
+      const [x,y]=curve(head);
+      stamp(c,4,x,y,12*beat(t)**.5,1.3+head*8,1.12);
+      for(let i=0;i<5;i++){
+        const q=cl((t-i*.07)*1.41),side=i%2?1:-1;
+        stamp(c,4,side*(15+(span-15)*beat(q)),15-30*q-(i%3)*9*beat(q),10*beat(q),side*(q*3+1.6));
+      }
+    }
+    // Lift out of the real, foreshortened UV island. The printed symbol on
+    // the spent face goes dim independently, even when effects are disabled.
+    function rise(c,s,t,k,x,y,r,scale=1){
+      const q=step(t,0,.35),a=s.axes,cs=cos(r)*scale,sn=sin(r)*scale;
+      const turn=Math.atan2(a[1],a[0]),det=a[0]*a[3]-a[1]*a[2];
+      const angle=turn+Math.atan2(sin(r-turn),cos(r-turn))*q;
+      const ca=cos(angle),sa=sin(angle);
+      const w=Math.hypot(a[0],a[1])||1,v=det/w,sk=(a[0]*a[2]+a[1]*a[3])/w*(1-q);
+      c.save();
+      if(q===1)c.transform(cs,sn,-sn,cs,x,y);
+      else c.transform(ca*mix(w,scale,q),sa*mix(w,scale,q),ca*sk-sa*mix(v,scale,q),sa*sk+ca*mix(v,scale,q),mix(s.o[0],x,q),mix(s.o[1],y,q));
+      icon(c,k);c.restore();
+    }
+    function guard(c,t,s,skull){
+      const hit=beat((t-.43)*4.9),kick=beat((t-.43)*2.45),aim=step(t,.14,.43),back=step(t,.43,.81);
+      const x=skull?9*back:0,y=-26+4*hit+(skull?-10*kick+12*back:0);
+      const k=skull?'skull':'shield';
+      if(!skull&&t>.12)stem(c,v=>[mix(s.o[0],x,v)+3*sin(v*PI),mix(s.o[1],y+9,v)],step(t,.12,.35),'#e5a435');
+      rise(c,s,t,k,x,y,skull?1.4*back:-.12-.3*hit,skull?.87:1);
+      if(skull)stamp(c,37,-20,y+19+10*kick,36*beat((t-.06)*1.3)**.5,-1.06+1.96*aim-.87*back,1,.5,.9);
+      else stamp(c,16,26-8*aim+11*back,-55+17*aim-12*kick,30*step(t,.08,.24)*(1-back),-2.35+1.9*back);
+      star(c,skull?-7:9,-26,12*hit);
+      flecks(c,skull?-7:9,-26,(t-.43)*2.4,skull?ivory:gold,6,6,20);
+    }
+    function smoke(c,t,s){
+      const q=step(t,.18,.83);
+      rise(c,s,t,'mist',-11*q,-18-12*q,-.22*q,1.05);
+      for(let j=0;j<3;j++){
+        const p=cl((t-.14-.08*j)*1.52);if(!p||p===1)continue;
+        const side=j%2?1:-1;
+        const x=side*13*beat(p)+6*sin(p*5),y=-4-28*p-j*4;
+        c.save();c.globalAlpha*=beat(p)**.57;
+        stamp(c,24,x,y,33*beat(p)**.45,side*.36*cos(6*p),side);
+        stroke(c,seq(14,f=>[x+f*side*21,y-5*sin(PI*f)+3*f]),'#e8dbbd',2*beat(p));
+        c.restore();
+      }
+    }
+    function snuff(c,t,s){
+      const p=step(t,.36,.55),q=step(t,.57,.86),lit=1-step(t,.44,.54);
+      const h=step(t,.04,.32),[x,y]=s.o;
+      if(h)at(c,x,y,0,h,()=>{
+        path(c,[[-5,2],[-6,-16],[5,-16],[5,1]],'#f3b950',ink);
+        line(c,[[-3,-12],[-3,-3]],ivory,2);line(c,[[0,-15],[1,-20]],ink,2);
+        if(lit)at(c,0,-19,.15*sin(24*t),lit,()=>{
+          path(c,[[0,1],[-5,-3],[-4,-9],[2,-16],[1,-10],[5,-6],[5,-2]],'#ff9021','#863812');
+          oval(c,0,-4,2,4,ivory);
+        });
+      });
+      rise(c,s,t,'snuff',x+4+11*q,y-42+18*p-14*q,-.3+.37*p+.55*q,1.07);
+      if(q)stamp(c,25,x,y-21-12*q,29*q,.21*sin(t*8));
+    }
+    function tithe(c,t,s){
+      const p=cl((t-.34)*1.72);
+      if(t<.34)rise(c,s,t,'coin',0,-30,.13,.83);
+      else toss(c,0,-30-11*sin(p*PI)+13*p*p,p,25*(1-step(p,.78,1)));
+      for(const side of [-1,1]){
+        const k=cl((t-(side>0?.31:.22))*1.54);
+        if(k>0&&k<1)toss(c,side*15*k,s.o[1]-27*beat(k),k,15*beat(k)**.5);
+      }
+      flare(c,1,-30,(t-.29)*2.6);
+    }
+    function load(c,t,s,k){
+      const drop=step(t,.06,.37),hit=beat((t-.37)*5),lift=beat((t-.37)*2.7);
+      const [x,y]=s.o,show=step(t,.02,.2)*(1-step(t,.68,.99));
+      const [a,b]=k==='flint'?s.pips.slice(-1)[0]:[x,y];
+      if(k==='iron'){
+        // Centre pip is the rivet. The hammer pivots on its wooden grip.
+        stamp(c,37,a-18,b+14,38*show,-.63+1.38*drop-.63*lift,1,.5,.92);
+      }else if(k==='flint'){
+        const sweep=step(t,.11,.53);
+        const u=mix(s.edge[0][0],s.edge[1][0],sweep),v=mix(s.edge[0][1],s.edge[1][1],sweep);
+        stamp(c,40,u-6,v-9,21*show,.31-1.33*sweep);
+        stroke(c,seq(9,f=>[u-f*18,v+f*7]),gold,3.7*hit);
+        flecks(c,u,v,(t-.3)*1.6,gold,14,10,32);star(c,u,v,11*hit);
+        return;
+      }else{
+        oval(c,x,y,11*drop,4*drop,'#2414126e');
+        stamp(c,41,x,y-37*(1-drop)-5*lift,29*show,.24*(1-drop),1,.5,.93);
+        for(const i of [-1,1]){
+          const q=step(t,.35,.8);
+          stamp(c,45,x+i*(9+12*q),y-3*hit,12*beat(q),i*.17,i);
+        }
+        return;
+      }
+      star(c,a,b,13*hit);flecks(c,a,b,(t-.35)*1.85,gold,3,8,27);
+      for(const [px,py] of s.pips){
+        const q=beat((t-.37-Math.hypot(px-x,py-y)*.008)*3.8);
+        if(q)oval(c,px,py,3.5*q,2.9*q,ivory);
+      }
+    }
+    function stitch(c,t,s){
+      const [a,b]=s.edge,p=step(t,.08,.78),n=5;
+      for(let i=0;i<n;i++){
+        const u=i/n,v=u+Math.min(.126,Math.max(0,p-u));
+        if(v<=u)break;
+        const a1=[mix(a[0],b[0],u),mix(a[1],b[1],u)+2],b1=[mix(a[0],b[0],v),mix(a[1],b[1],v)-3];
+        line(c,[a1,b1],ink,3.8);line(c,[a1,b1],ivory,2.2);
+      }
+      const x=mix(a[0],b[0],p),y=mix(a[1],b[1],p),up=sin(p*n*PI)**2;
+      const h=step(t,0,.19)*(1-step(t,.76,1));
+      line(c,[[x-1,y+1],[x+3,y-10-up*5]],ink,h*3.3+.01);
+      line(c,[[x-1,y+1],[x+3,y-10-up*5]],'#d4e8ed',h*1.85+.01);
+      stroke(c,seq(12,f=>[x+3-17*f,y-10-5*up-6*sin(f*PI)]),gold,h*2.6);
+      stamp(c,31,x+4,y-16-6*up,21*h,.2*up);
+      flare(c,...b,(t-.69)*3.5);
+    }
+    function square(c,t,s){
+      for(let j=0;j<4;j++){
+        const a=s.corners[j],q=step(t,j*.063,.32+j*.063);
+        if(!q)continue;
+        const edge=i=>{const b=s.corners[(j+i)%4];return [mix(a[0],b[0],.46*q),mix(a[1],b[1],.46*q)];};
+        const angle=PI/2*j+.8*sin(PI*q);
+        line(c,[edge(3),a,edge(1)],'#373422',5*q);
+        line(c,[edge(3),a,edge(1)],'#ffce60',3*q);
+        stamp(c,0,...a,13*q,angle);
+      }
+      star(c,...s.o,14*beat((t-.3)*2.4));
+    }
+    function fang(c,t,s){
+      const q=step(t,.14,.37),up=beat((t-.37)*1.9),k=step(t,.01,.18)*(1-step(t,.62,.97));
+      for(const side of [-1,1]){
+        const x=s.o[0]+9*side,y=s.o[1]+2;
+        stamp(c,18,x,y-25*(1-q)-15*up,26*k,-.42*side,side,.13,.9);
+        if(t>.35){
+          const pts=seq(9,u=>[x+u*5,y-7+u*14*ease((t-.35)*4)]);
+          stroke(c,pts,ink,5);stroke(c,pts,'#f26841',2.6);
+        }
+      }
+      flecks(c,...s.o,(t-.36)*2,ivory,7,5,19);
+    }
+    function barter(c,t,s,info){
+      const p=step(t,.18,.81),a=PI*p,spin=sin(a),up=step(t,.08,.33)*(1-step(t,.7,.99));
+      c.save();c.globalAlpha*=1-step(t,.2,.43);rise(c,s,t,'swap',0,-22,.21,.87);c.restore();
+      for(const side of [-1,1]){
+        const y=s.o[1]+side*cos(a)*17,x=s.o[0]+side*spin*14;
+        const tail=seq(16,f=>[s.o[0]+side*sin(a*f)*14,s.o[1]+side*cos(a*f)*17]);
+        stroke(c,tail,side>0?'#ffcb63':'#9ad7ae',3.7*spin);
+        const [lo,mid,hi]=side>0?info.outgoing:info.incoming;
+        at(c,x,y,.27*side+.34*spin,up,()=>{
+          path(c,[[-10,-5],[1,-10],[10,-5],[10,6],[-1,11],[-10,6]],mid,ink);
+          path(c,[[-10,-5],[1,-10],[10,-5],[-1,0]],hi,ink,1);
+          path(c,[[-10,-5],[-1,0],[-1,11],[-10,6]],lo,ink,1);
+          stroke(c,[[-6,-5],[1,-8],[5,-6]],ivory,1.4);
+        });
+      }
+    }
+    function ledger(c,t,s){
+      const [x,y]=s.o,q=step(t,0,.26),open=step(t,.06,.32);
+      const p=cl((t-.18)*1.67),row=Math.min(2,Math.floor(p*3)),f=p*3-row;
+      const by=y-16*q;
+      stamp(c,43,x,by,26*q,-.04,.24+.76*open);
+      if(t<.18)return;
+      for(let i=0;i<=row;i++)line(c,[[x+2,by-5+i*4],[x+2+12*(i===row?f:1),by-4+i*4]],ink,1.7);
+      stamp(c,14,x+2+12*f,by-5+row*4-4*beat(f),23*beat(p)**.38,.18*sin(t*31),1,.05,.94);
+      if(t>.58)toss(c,x-10,by-17*beat((t-.58)*2.4),t,16*beat((t-.58)*2.4));
+    }
+    function hand(c,t,s,info){
+      for(const side of info.neighbors){
+        const [x,y]=s.o,[dx,dy]=info.targets[side]||[side*42,-6];
+        const f=step(t,.15,.76),flip=beat((t-.12)*1.52);
+        const lift=step(t,0,.24)*(1-step(t,.61,.96));
+        stamp(c,34,x+side*9*lift,y-4*lift,21*lift,-side*.45*flip,.85*side);
+        const px=mix(x+side*10,dx,f),py=mix(y-9,dy,f)-20*flip;
+        if(f>0)toss(c,px,py,f,16*step(t,.15,.26)*(1-step(t,.76,.91)));
+        star(c,dx,dy,10*beat((t-.69)*3.4));
+      }
+    }
+    function stride(c,t,s,dir){
+      const y=Math.max(...s.hull.map(p=>p[1]));
+      for(let i=0;i<2;i++){
+        const q=cl((t-.22*i)*1.34),f=beat(q);
+        if(f<.01)continue;
+        const x=dir*(-13+i*15+8*q);
+        stamp(c,29,x,y-14*f+2,16*f**.48,dir*(.6*q-.37),dir);
+        const dust=beat((q-.53)*2.3);
+        stamp(c,45,x-11*dir,y,9*dust,0,-dir);
+        stroke(c,seq(9,u=>[x-9*dir-13*u*dir,y-11*f+u*4]),'#e7bb78',2.5*f);
+      }
+    }
+    function debt(c,t,s){
+      const [x,y]=s.o,p=step(t,0,.22)*(1-step(t,.8,1));
+      for(let i=-1;i<2;i++){
+        const q=cl((t-.1*(i+1))*1.86);
+        if(q>0&&q<1)toss(c,x+i*12*(1-q),y-20-13*sin(q*PI)+17*q*q,q,17*beat(q)**.37);
+      }
+      const hit=beat((t-.57)*4.6);
+      stamp(c,42,x,y-4*hit,31*p,.12*sin(t*14),1+.19*hit);
+      flecks(c,x,y-8,(t-.58)*2.8,gold,4,5,14);
+    }
+    function paint(c,item,s){
+      const {kind:k,t}=item;
+      c.lineCap=c.lineJoin='round';
+      c.globalAlpha*=cl((1-t)*5);
+      if(k==='sprout'||k==='bloom'||k==='trellis'||k==='luck')garden(c,t,k,s,item.seed);
+      else if(k==='honey')syrup(c,t,s);
+      else if(k==='sky'||k==='prism')sky(c,t,s,k==='prism');
+      else if(k==='polish')polish(c,t,s);
+      else if(k==='rope')rope(c,t,s);
+      else if(k==='mercury')metal(c,t,s);
+      else if(item.enchant&&(k==='skull'||k==='shield'))guard(c,t,s,k==='skull');
+      else if(item.enchant&&k==='coin')tithe(c,t,s);
+      else if(k==='mist')smoke(c,t,s);
+      else if(k==='snuff')snuff(c,t,s);
+      else if(k==='iron'||k==='flint'||k==='lead')load(c,t,s,k);
+      else if(k==='stitch')stitch(c,t,s);
+      else if(k==='square')square(c,t,s);
+      else if(k==='fang')fang(c,t,s);
+      else if(k==='ledger')ledger(c,t,s);
+      else if(k==='palm'&&item.info?.targets)hand(c,t,s,item.info);
+      else if(k==='stride')stride(c,t,s,item.info?.direction||1);
+      else if(k==='debt')debt(c,t,s);
+      else if(k==='swap'&&item.info?.outgoing&&item.info?.incoming)barter(c,t,s,item.info);
+      else return false;
+      return true;
+    }
+    return {icon,paint};
+  }
+  return {create,project,bank};
+})();

@@ -1,5 +1,5 @@
 // Match artwork only. Resolve the event before calling the painter.
-// Geometry is local to a 48 unit die. A card takes the same marks at its top edge.
+// Geometry is local to a 48 unit die. Card prints and die faces each own their own local coordinates.
 const FarkMarks=(()=>{
   'use strict';
   const {sin,cos,PI}=Math,tau=PI*2,cl=t=>Math.max(0,Math.min(1,t));
@@ -1059,13 +1059,29 @@ const FarkMarks=(()=>{
   const prints=typeof FarkPrints==='undefined'?null:FarkPrints.create({
     stamp,stroke,oval,at,seq,light,star,flecks,line,path
   });
+  const inlays=typeof FarkInlays==='undefined'?null:FarkInlays.create({
+    stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path
+  });
+  function icon(c,id){
+    return !!(ready()&&inlays&&brands[id]&&inlays.icon(c,brands[id]));
+  }
+  function surface(d,b){
+    if(d&&inlays)try{return FarkInlays.project(window.D3X,d,b);}catch(e){return null;}
+  }
+  function bankExit(){
+    try{
+      if(inlays&&layer&&!_quietMotion()&&!_cues.busy('center')){
+        FarkInlays.bank(window.D3X,layer.parentNode,batch());
+      }
+    }catch(e){console.warn('Bank exit',e);}
+  }
   function face(c,id,t,broken){
     const def=famDef(id);
     return !!(cards[id]&&def&&prints?.ready()&&complete()&&ready()&&
       prints.draw(c,cards[id],def.fam,FAMILIES[def.fam].color,t,broken));
   }
   function release(item){
-    unlight(item);
+    unlight(item);item.tile=null;
     item.cover?.remove();item.cover=null;
     item.number?.remove();item.number=null;
     if(item.print)item.print.style.visibility=item.prev;
@@ -1111,15 +1127,30 @@ const FarkMarks=(()=>{
     el.style.top=y*h+side*(dy+lift)+'px';
     el.style.opacity=Math.min(1,(t-.17)*10,(.97-t)*6);
   }
-  function render(root){
+  // A throw can be drawn after the cue clock on a slow frame. Reproject
+  // moving attachments after WebGL presents, without advancing their clocks.
+  function syncDice(){
+    if(!layer||!active.size||_cues.paused())return;
+    const root=layer.parentNode;
+    if(!root)return;
+    for(const item of active){
+      if(!item.follow||item.card||item.tile||!item.chip?.isConnected||item.t==null)continue;
+      const b=box(item.chip,root);
+      if(b&&['x','y','w','h'].some(k=>Math.abs(b[k]-item.b[k])>.0001)){
+        render(root,true);return;
+      }
+    }
+  }
+  function render(root,repose=false){
     if(!layer||!active.size)return;
     const w=root.clientWidth,h=root.clientHeight;
     if(!w||!h)return;
     const now=_cues.now();
-    let dirty=false;
+    let dirty=repose;
     for(const item of active){
+      if(repose&&item.t==null)continue;
       if(!item.valid()||now>=item.end){release(item);active.delete(item);dirty=true;continue;}
-      if(now<item.start)continue;
+      if(now<item.start){if(item.tile)dirty=true;continue;}
       let anchor;
       if(item.follow){
         anchor=item.follow();
@@ -1129,7 +1160,13 @@ const FarkMarks=(()=>{
           item.b=b;dirty=true;
         }
       }
-      if(item.t==null||!item.still){
+      if(item.surface&&item.chip?.isConnected&&!item.tile&&!item.still){
+        const d=window.D3X?._dieOfChip?.(item.chip);
+        const b=anchor===item.chip?item.b:d&&box(item.chip,root);
+        const pose=b&&surface(d,b);
+        if(pose){item.surface=pose;item.b=b;}
+      }
+      if(!repose&&(item.t==null||!item.still)){
         if(item.sound){
           const sound=item.sound;item.sound=null;
           try{FKFX.snd(sound,1);}catch(e){}
@@ -1137,7 +1174,7 @@ const FarkMarks=(()=>{
         item.t=item.still ? .45 : (now-item.start)/(item.end-item.start);
         dirty=true;
       }
-      if(item.card&&anchor){
+      if(!repose&&item.card&&anchor){
         try{animatePrint(item,anchor);}catch(e){release(item);item.full=false;}
       }
     }
@@ -1149,9 +1186,30 @@ const FarkMarks=(()=>{
     const c=ctx;c.imageSmoothingQuality="high";c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
     const centerBusy=root.classList.contains('coin-reading')||
       root.querySelector('#hot-ov.flash,#bust-ov.flash');
+    // Hold all departing dice from the very first frame, including those
+    // waiting for a stagger. A turn change drops the tiles with their cues.
+    if(!centerBusy)for(const item of active){
+      if(!item.tile)continue;
+      const t=item.t||0,fade=cl((t-.67)/.32),k=1-fade*fade;
+      if(!k)continue;
+      const b=item.b,x=b.x*w,y=b.y*h,bw=b.w*w,bh=b.h*h;
+      c.save();c.globalAlpha*=k;
+      oval(c,x+bw*.06,y+bh*.36,bw*.44,bh*.17,'#230f0c48');
+      oval(c,x,y+bh*.36,bw*.32,bh*.12,'#210f0b44');
+      const tile=item.tile;
+      c.drawImage(tile.canvas,tile.x*w,tile.y*h,tile.w*w,tile.h*h);
+      c.restore();
+    }
     for(const item of active){
-      if(item.t==null)continue;
-      if(!centerBusy||item.card)receipt(root,item,w,h);
+      if(item.t==null){
+        if(item.tile&&item.enchant&&item.painted&&!centerBusy){
+          const b=item.b;
+          c.save();c.translate(b.x*w,b.y*h);c.scale(b.w*w/48,b.w*w/48);
+          inlays.paint(c,{...item,t:0},item.surface);c.restore();
+        }
+        continue;
+      }
+      if(!centerBusy||item.card){if(!repose)receipt(root,item,w,h);}
       else if(item.number)item.number.style.opacity=0;
       if(item.card)continue;
       if(item.flight){if(!centerBusy)collect(c,item.flight,item.t,w,h);continue;}
@@ -1174,10 +1232,20 @@ const FarkMarks=(()=>{
           if(item.full&&item.tooth&&!item.still)gestures.tooth(c,item.t);
           continue;
         }
+        if(item.surface&&item.painted&&inlays){
+          c.save();
+          c.scale(b.w*w/48,b.w*w/48);
+          if(!centerBusy)wash(c,item);else unlight(item);
+          const attached=inlays.paint(c,item,item.surface);
+          c.restore();
+          if(attached)continue;
+        }
         const reach=34*s;
         c.translate(Math.max(-4,Math.min(4,Math.max(reach-x,Math.min(0,w-x-reach)))),0);
         c.scale(s,s);
-        if(!centerBusy)wash(c,item);else unlight(item);
+        if(!item.surface||!item.painted){
+          if(!centerBusy)wash(c,item);else unlight(item);
+        }
         paint(c,item.kind,item.t,item.still,item.palette,item.seed,item.painted,false,item.info,item.full);
       }finally{c.restore();}
     }
@@ -1220,8 +1288,9 @@ const FarkMarks=(()=>{
       if(!layer)return false;
       const palette=opts.material&&paletteFor(opts.material);
       const info=opts.trade?{outgoing:paletteFor(opts.trade.mine),incoming:paletteFor(opts.trade.theirs)}:opts.info;
-      const chip=!opts.card&&gels[kind]&&window.D3X?._dieOfChip?.(el)?.chip;
-      active.add({kind,chip,info,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+      const d=!opts.card&&!opts.fracture&&el.matches?.('.die,.d3chip')&&window.D3X?._dieOfChip?.(el);
+      const chip=d?.chip,pose=surface(d,origin);
+      active.add({kind,chip,info,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
@@ -1232,12 +1301,16 @@ const FarkMarks=(()=>{
     if(kind!=='palm')return play(kind,die.el,{amount});
     const i=row.indexOf(die),neighbors=[-1,1].filter(s=>row[i+s]&&kept.includes(row[i+s]));
     if(i<0||!neighbors.length)return false;
-    const origin=capture(die.el),reach={};
+    const origin=capture(die.el),reach={},targets={};
+    const rect=document.getElementById('screen-match')?.getBoundingClientRect();
     for(const s of neighbors){
       const b=capture(row[i+s].el);
-      if(b&&origin?.w)reach[s]=Math.min(52,Math.max(22,Math.abs(b.x-origin.x)*39/origin.w));
+      if(b&&origin?.w){
+        reach[s]=Math.min(52,Math.max(22,Math.abs(b.x-origin.x)*39/origin.w));
+        if(rect?.width)targets[s]=[(b.x-origin.x)*48/origin.w,(b.y-origin.y-b.h*.16)*48*rect.height/(rect.width*origin.w)];
+      }
     }
-    return play(kind,die.el,{origin,amount,info:{neighbors,reach}});
+    return play(kind,die.el,{origin,amount,info:{neighbors,reach,targets}});
   }
   function card(actor,id,slot,amount){
     const kind=cards[id];
@@ -1276,7 +1349,8 @@ const FarkMarks=(()=>{
       if(!groups.has(item.kind))groups.set(item.kind,[]);
       groups.get(item.kind).push(item);
     }
-    const rich=!quiet&&ms>=590&&(list.filter(m=>!m.enchant).length>=3||amount>=1000||list.length>=2&&amount>=500);
+    const scoring=list.filter(m=>!m.enchant).length;
+    const rich=!quiet&&ms>=590&&(scoring>=3||amount>=1000||scoring>=2&&amount>=500);
     const slots=[],span=Math.max(1,Math.min(ms-36,850));
     let i=0;
     for(const group of groups.values()){
@@ -1419,6 +1493,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,snuffed,commit,paint,face});
+  return Object.freeze({cards,brands,materials,awards,icon,inlays,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,snuffed,commit,paint,face});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

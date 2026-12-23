@@ -11040,7 +11040,8 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=1"></script>
-<script src="assets/fark/marks.js?v=9"></script>
+<script src="assets/fark/inlays.js?v=1"></script>
+<script src="assets/fark/marks.js?v=10"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
@@ -11061,7 +11062,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/fark/props.js?v=1"></script>
-<script src="assets/models/dice/ench_icons.js"></script>
+<script src="assets/fark/brands.js?v=1"></script>
 <script src="assets/models/dice/skins.js"></script>
 <script src="assets/models/dice/materials-v1.js"></script>
 <script src="assets/models/dice/finish-v1.js"></script>
@@ -26134,13 +26135,9 @@ function famQuicksilver(){
   if(!d)return;
   G._qsTurn=G.turnNum;G.phase='rolling';setBtns(false,false);
   _paintQuick();
-  /* P684 recorded this reroll as invisible - "the face just changed" - and
-     the spray it added is the only thing that ever marked it. In quicksilver's
-     own ink, which is that spray's. */
-  if(d.el)_dieReroll(d.el,D3X.BEAT_INK.quicksilver);
   _setDieVal(d,_rollD(d));d.sel=false;/* P846: the R1 gap no card list could cover */
-  /* P684: the free reroll was invisible - the face just changed */
-  FarkMarks.play('mercury',d.el,{follow:()=>d.el,duration:1050});
+  // The ribbon is the reroll cue. Reserve the bright rim for fallback.
+  if(!FarkMarks.play('mercury',d.el,{follow:()=>d.el,duration:1050})&&d.el)_dieReroll(d.el,D3X.BEAT_INK.quicksilver);
   famLog('FREE REROLL');
   if(d.el)d.el.classList.remove('selected');
   _afterRowSettle('#playerDiceRow',140,function(){
@@ -26412,11 +26409,20 @@ var D3X={
     /* wipe the pips, then lay the brand on the flat part of the face */
     x.save();
     x.beginPath();x.rect(ix,iy,iw,ih);x.clip();
-    /* sample the face's own corner as the blank colour so the wipe matches
-       whatever material this is - bone, amber, jade all differ */
-    var px=x.getImageData(Math.round(ix+iw*0.06),Math.round(iy+ih*0.06),1,1).data;
-    x.fillStyle='rgb('+px[0]+','+px[1]+','+px[2]+')';
-    x.fillRect(ix,iy,iw,ih);
+    // Patch the pits individually from the blank area between pips.
+    // Retain the worn shoulder and the die's own grain around the inlay.
+    var self=this;
+    (this.PIP.LAY[v]||[]).forEach(function(pos){
+      var px=self.PIP.GRID[pos[0]],py=self.PIP.GRID[pos[1]];
+      // The central patch above the middle pip is clear even on
+      // Bone, whose corner pips sit closer to the centre.
+      var sx=.5,sy=.22;
+      x.save();x.beginPath();
+      x.ellipse((col+px)*cw,(row+py)*ch,.169*cw,.169*ch,0,0,Math.PI*2);x.clip();
+      x.drawImage(img,(col+sx-.08)*cw,(row+sy-.08)*ch,cw*.16,ch*.16,
+        (col+px-.172)*cw,(row+py-.172)*ch,cw*.344,ch*.344);
+      x.restore();
+    });
     /* The pips come off, and the icon's SILHOUETTE goes down in black. The
        colour is carried by the emissive map alone; leaving the face colour
        under it meant a pale die was already at 247 before the emissive was
@@ -30713,6 +30719,7 @@ var D3X={
     try{this._drawGlow();}catch(e){}
     try{this._drawStates();}catch(e){}
     try{if(window.JADE_MAGIC)JADE_MAGIC.sync();}catch(e){}
+    try{FarkMarks.syncDice?.();}catch(e){}
   },
   /* rebuild the die list from the .d3chip placeholders inside the mount */
   sync:function(root){
@@ -36858,7 +36865,9 @@ function handleBank(){
   if(G._featShatterPend&&!_bankRefused&&total>0)G._featShatterBanked=true;
   G._featJadePend=false;G._featShatterPend=false;
   if((G.turnRollCount||0)>(G._featMaxRolls||0))G._featMaxRolls=G.turnRollCount||0;
-  updHUD();refreshKeptTray();_turnTableClear();setBtns(false,false);
+  updHUD();refreshKeptTray();
+  if(!_bankRefused)FarkMarks.bankExit?.();
+  _turnTableClear();setBtns(false,false);
   try{_renderSelTags([],0,true);}catch(e){}
   /* P854 (Denis): the sacrifice slice of this turn's pot cannot be the
      points that end the match. Banked, credited, shown - but a win has
@@ -38231,7 +38240,11 @@ function runOppTurn(){
       G.oppDice.forEach(d=>{if(d.el){d.el.classList.remove('die-blind');d.el.classList.add('die-reveal');}});
     }
     const clear=()=>{clearRow('oppDiceRow');G.oppDice=[];};
-    if(reveal)_oppFinishLater(clear,_oppDelay(600));else clear();
+    if(reveal)_oppFinishLater(clear,_oppDelay(600));
+    else{
+      if(pts>0&&!rescue)FarkMarks.bankExit?.();
+      clear();
+    }
     if(G.oPts>=G.target){
       if(window.DLG)_afterCenter(_oppScope,()=>DLG.trigger('OPP_WINS'),0,true);
       _finishAfter(false,3000);return;
@@ -43113,6 +43126,7 @@ function _wardOwned(skipIdx){
    no face at all, so it skips the brand step entirely). */
 var ENCH_GRID=['tithe','ward','snare','break','trade','snuff','fog','quicksilver'];
 var ENCH_ICON_DIR=FK_ART.enchIcons;
+function _signArt(k){return window.FK_ENCH_ICONS?.[k]||ENCH_ICON_DIR+k+'.png';}
 
 function _enchShopHTML(){
   _getS();_enchInit();
@@ -43143,7 +43157,7 @@ function _enchShopHTML(){
          would mean one animation silently replacing the other's transform. */
       +'<div class="stEnchTilt" style="transform:rotate('+j[2]+'deg)">'
       +'<div class="stEnchBod" style="animation-delay:'+(n*430)+'ms">'
-        +'<img class="stEnchIcon" src="'+ENCH_ICON_DIR+k+'.png" alt="">'
+        +'<img class="stEnchIcon" src="'+_signArt(k)+'" alt="">'
         +'<div class="stEnchName'+(e.name.length>5?' long':'')+'">'+e.name+'</div>'
         +'<div class="stEnchPrice">'+e.price+'</div>'
       +'</div></div></div>';
@@ -43209,7 +43223,7 @@ function _stEnchTap(k){
     gbx.appendChild(box);
   }
   var _ic=document.getElementById('stEnchPickIcon');
-  if(_ic)_ic.src=ENCH_ICON_DIR+k+'.png';
+  if(_ic)_ic.src=_signArt(k);
   document.getElementById('stEnchPickTitle').textContent=e.name;
   /* a coin and a number, the way the plaques out on the shelf price things -
      'g' was a third way of saying the same thing */
@@ -46617,7 +46631,7 @@ function _commitVagabondDrag(){
      once after the glide settles. */
   try{_famRefloatGhosts();}catch(e){}
   setTimeout(function(){try{_famRefloatGhosts();}catch(e){}},350);
-  FarkMarks.play('stride',st.die,{follow:()=>st.die,duration:640});
+  FarkMarks.play('stride',st.die,{follow:()=>st.die,duration:640,info:{direction:Math.sign(to-from)}});
   try{_haptic(20);}catch(e){}
   try{SFX.commit&&SFX.commit();}catch(e){}
   setStatusMsg('REARRANGED','active');

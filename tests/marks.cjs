@@ -67,7 +67,7 @@ for(const kind of styles){
 // Also check that the animated pose moves and the stack balances throughout.
 const sandbox={Image:class{naturalWidth=1024;naturalHeight=1024},module:{}};
 const runtime=require('node:vm');
-runtime.runInNewContext(['ink','gestures','prints','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
+runtime.runInNewContext(['ink','gestures','inlays','prints','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
 const painter=sandbox.module.exports;
 assert.equal(runtime.runInNewContext('typeof FarkInk.fire+typeof FarkGestures.create',sandbox),'functionfunction');
 for(const kind of styles){
@@ -134,6 +134,61 @@ for(const ms of [320,590,700,800,900,2300]){
 }
 assert.equal(M.choreography([],900,100).rich,false);
 assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.5}})),900,100).rich,false);
+
+// A tall phone uses width as the common scale for BOTH projected axes.
+// A clipped bank can still leave every score correct, so check the pixels'
+// projected bounds separately from the game rules.
+{
+  const V=class{
+    constructor(x,y,z){Object.assign(this,{x,y,z});}
+    applyMatrix4(){return this;}
+    project(cam){this.x=this.x*96/cam.w;this.y=this.y*96/cam.h;return this;}
+  };
+  const basis=[[1,0,0],[0,1,0],[0,0,1]];
+  const I=runtime.runInNewContext('FarkInlays',sandbox);
+  sandbox.THREE={Vector3:V};
+  const chip={_trueVal:5},d={match:true,chip,obj:{visible:true,updateWorldMatrix(){}}};
+  const env={FACE:{5:basis},PIP:{GRID:[.225,.5,.775],LAY:{5:[[0,0],[2,0],[1,1],[0,2],[2,2]]}}};
+  let surface;
+  for(const [w,h] of [[375,568],[390,844],[920,520]]){
+    const b={x:.5,y:.5,w:48/w,h:48/h},cam={w,h};
+    const sys={...env,cam,mount:{getBoundingClientRect:()=>({width:w,height:h})},
+      _hullOf:()=>[[24,24],[-24,24],[-24,-24],[24,-24]].map(([x,y])=>[x+w/2,y+h/2])};
+    surface=I.project(sys,d,b);
+    assert.equal(surface.value,5);
+    assert.ok(surface.axes.every((n,i)=>Math.abs(n-[1,0,0,1][i])<1e-6));
+    assert.equal(surface.pips.length,5);
+    for(const p of surface.hull)for(const z of p)assert.ok(Math.abs(Math.abs(z)-24)<1e-6);
+    assert.equal(I.project(sys,{...d,match:false},b),undefined);
+    assert.equal(I.project(sys,d,{...b,w:0}),undefined);
+  }
+  const board={window:{}};
+  runtime.runInNewContext(fs.readFileSync('assets/fark/brands.js','utf8'),board);
+  assert.deepEqual(Object.keys(board.window.FK_ENCH_ICONS).sort(),brands);
+  assert.equal(new Set(Object.values(board.window.FK_ENCH_ICONS)).size,8);
+  const styles=new Set([...Object.values(M.brands),...'sprout trellis bloom luck honey prism sky polish iron lead flint square fang stitch ledger palm stride debt'.split(' ')]);
+  // Exercise the integrated painter using the production brush functions.
+  const m=painter;
+  const inlays=m.inlays;
+  for(const id of brands)assert.ok(m.icon(ctx,id));
+  const info={targets:{1:[55,-12]},neighbors:[1],outgoing:['#001','#002','#003'],incoming:['#004','#005','#006']};
+  for(const kind of styles){
+    const frames=[];
+    for(let i=0;i<=48;i++){
+      const item={kind,t:i/48,seed:7,enchant:Object.values(M.brands).includes(kind),info};
+      trace=[];ctx.globalAlpha=1;draws=0;
+      ctx.save();assert.ok(inlays.paint(ctx,item,surface),kind);ctx.restore();
+      assert.equal(depth,0,kind);
+      if(i===21)assert.ok(draws,kind);
+      frames.push(JSON.stringify(trace));trace=null;
+    }
+    assert.notEqual(frames[11],frames[23],kind);
+  }
+  const group=Array.from({length:5},(_,i)=>({enchant:true,b:{x:i/6,y:.45}}));
+  assert.equal(M.choreography(group,900,500).rich,false);
+  assert.equal(M.choreography([...group,{b:{x:.9,y:.46}}],900,500).rich,false);
+}
+
 
 // A re-render during a bob must restore the old print. A shortened bank
 // may compress the remaining flight, but must never jump back a frame.
