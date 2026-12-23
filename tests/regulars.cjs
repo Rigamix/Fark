@@ -89,8 +89,51 @@ for(const id of rules){
 assert.equal(api.tell({id:'first_strike',perRoll:7}).replace(/\s/g,' '),'Each roll costs you 7 gold.');
 assert.match(api.tell({id:'first_strike'},true),/Snare, Trade, Snuff or Fog/);
 assert.match(api.tell({id:'last_call',minBank:650}),/650/);
+// All introductions work in either direction, including already-seated friends.
+const visits=new Set();
+for(const a of pool){
+  let s=state();
+  const g=guest(s,a),room=pool.map(name=>guest(s,name).rung);
+  s.run.night={roster:room,seatsPlayed:pool.map(name=>name===a)};
+  api.finish(s,g,{seatIdx:pool.indexOf(a),win:pool.indexOf(a)%2===0},5);
+  const b=api.destination(s);
+  assert(pool.includes(b)&&b!==a);
+  visits.add(b);
+  assert.equal(room.filter(p=>p._visit.invite).length,1);
+  const friend=room[pool.indexOf(b)];
+  assert.equal(api.hint(friend),a+' sent you');
+  assert(api.stake(friend,10,100,false)>0);
+  const meet={rung:friend};
+  assert(api.line(s,meet,'MATCH_START').includes(a));
+  assert(api.line(s,meet,'PLAYER_IDLE').includes(a));
+  settle(s,{rung:friend,_fled:true},false);
+  assert.equal(api.destination(s),b);
+  s=JSON.parse(JSON.stringify(s));
+  s.run={tier:0};
+  const party=api.roster(s,pool,4,rng);
+  assert(party.includes(b));
+  api.seat(s,party);
+  assert(!api.roster(s,pool,4,rng).includes(b));
+  settle(s,guest(s,b),false);
+  assert.equal(api.destination(s),a);
+  s.run={tier:0};
+  assert(api.roster(s,pool,4,rng).includes(a));
+  const paid=guest(s,a);
+  assert.equal(api.hint(paid.rung),'On the house');
+  assert.equal(api.stake(paid.rung,10,100,true),0);
+  assert(api.line(s,paid,'MATCH_START'));
+  assert.equal(api.destination(s),a);
+  api.sit(s,paid.rung);
+  assert.equal(api.destination(s),null);
+  assert.equal(api.stake(paid.rung,10,100,false),0);
+  settle(s,paid,true,0);
+  assert(api.stake(guest(s,a).rung,10,100,false)>0);
+  settle(s,guest(s,b),true);
+  assert.equal(api.destination(s),null);
+}
+assert.equal(visits.size,pool.length);
 const heard=new Set();
-for(let i=0;i<18;i++){
+for(let i=0;i<27;i++){
  const g=guest(s,'Twill'),text=api.line(s,g,'PLAYER_IDLE');
  assert(text&&!heard.has(text));heard.add(text);
  assert.equal(api.line(s,g,'OPP_TURN_START'),null);
@@ -101,4 +144,4 @@ for(let i=0;i<500;i++){
  api.seat(s,room);
  settle(s,guest(s,room[0]),rng()>.5);
 }
-console.log('30 distinct regulars, 90 poses, 18 room beats, 500 rosters and rematch checks passed');
+console.log('30 distinct regulars, 90 poses, 30 introductions, 27 room beats, 500 rosters and rematch checks passed');

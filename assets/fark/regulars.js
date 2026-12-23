@@ -172,9 +172,86 @@ const room=[
    "Fiddler’s come for his supper. Cook’s still playing."],
   ["That dog’s been watching the door since noon.",
    "There’s the miller’s cart! Listen to that tail.",
-   "Miller’s gone. Dog’s curled up in his old coat."]
+   "Miller’s gone. Dog’s curled up in his old coat."],
+  ["That’s the third sailor to ask for a bit of string.",
+   "Look up. They’re racing walnut boats in the gutter.",
+   "A walnut just sailed into the soup. Won by a nose."],
+  ["Little lad’s measuring the door with a bit of chalk.",
+   "He’s marked how tall we are. Hats count, apparently.",
+   "See that mark above the door? That’s the cook’s hat."],
+  ["Hear that clatter coming down the stairs?",
+   "Two lads bringing down a harp. One stair at a time.",
+   "Ah. We’ve got a harp on the landing now."]
 ];
-const mates={Nell:'Squib',Squib:'Nell',Osgood:'Rilla',Rilla:'Osgood',Tam:'Tuck',Tuck:'Tam',Nebb:'Eira',Eira:'Nebb',Poll:'Peck',Peck:'Poll'};
+// A friend puts in a word. Each side has its own welcome and payoff.
+// [other regular, greeting when sent here, greeting when returning here]
+const welcomes={
+  Twill:['Dunstan',"Dunstan sent you? Help me stitch his pocket.","Dunstan made me a thimble. Look, it fits!"],
+  Dunstan:['Twill',"Twill sent you? Aye, her thimble’s nearly done.","Twill’s sewn me a pocket. Big enough for a hammer."],
+  Nell:['Squib',"Squib sent you? He’s been practising in my spoon.","Got my spoon back. He’s polished it bald."],
+  Squib:['Nell',"Nell wants her spoon? Just one more game.","Nell gave me a ladle. My head’s upside down!"],
+  Osgood:['Rilla',"Rilla sent you? Shh. I love the pink cushion.","Rilla’s done the whole bench. Pick a cushion."],
+  Rilla:['Osgood',"Uncle Osgood sent you? How wide’s his bench?","Uncle brought me a cushion. Pink, of course."],
+  Tam:['Tuck',"Tuck sent you? Try the heel. All the salt’s there.","Tuck baked us a loaf of nothing but crust!"],
+  Tuck:['Tam',"Tam sent you? Tell me which end he eats first.","Tam’s left me a tip. Half a salt cellar."],
+  Nebb:['Eira',"Eira sent you? Read this bit after ‘dear’ for me.","Eira says that little mark’s a kiss. Oh."],
+  Eira:['Nebb',"Nebb sent you? I’ll put a kiss on the end, then.","Nebb’s learnt to write. Just the one word so far."],
+  Poll:['Peck',"Peck sent you? Can you make out that buzzing?","Peck was right. A whole comb under the eaves!"],
+  Peck:['Poll',"Poll sent you? There’ll be bees. Best shut the window.","Poll’s brought honey. I do like being right."],
+  Corbin:['Regis',"Regis sent you? Count his words for me, would you?","Regis managed a whole wedding in six words."],
+  Regis:['Corbin',"Corbin wants a shorter wedding speech? Ahem. ‘Kiss!’","Corbin’s paid me by the breath. A grave error!"],
+  Thorne:['Pell',"Pell sent you? Duck. That goose has a temper.","Pell’s got his feathers. I’ve lost a boot."],
+  Pell:['Thorne',"Thorne sent you? Hold this sack open. Wider.","Thorne’s put a little bell on the goose. Hear it?"],
+  Mudge:['Sparr',"Sparr sent you? I’ll take one boot. Two pay full fare.","Sparr paid the fare. Ought to leak less now."],
+  Sparr:['Mudge',"Mudge sent you? Does he take letters as well as boots?","Mudge brought the other boot. Full of river."],
+  Odo:['Sil',"Sil sent you? These fingers still work. Watch.","Sil’s knitted me a pair. One’s on a string now."],
+  Sil:['Odo',"Odo sent you? Hold this wool. Both hands.","Odo brought me a trout. Still got my hook in it."],
+  Rask:['Nix',"Nix sent you? See if that grin scares my hen.","Nix took the job. The hen’s in charge."],
+  Nix:['Rask',"Rask sent you? Is that hen still looking at me?","Rask’s hen laid an egg in my hat. We’re friends."],
+  Golgoth:['Ollis',"The beak dips. A gloved hand sketches Ollis’s shield.","A tiny pie slides across the table. Two forks."],
+  Ollis:['Golgoth',"Golgoth sent you? Does this look like a pie dish?","Golgoth’s made me a crest. Little crossed forks."],
+  Vess:['Remny',"Remny sent you? My girl’s selling him a new ring.","Remny bought two. Says one’s bound to go missing."],
+  Remny:['Vess',"Vess sent you? I’ve a ring for every finger but one.","Vess found it in my cuff. Sold it back to me."],
+  Ferrand:['Fenn',"Fenn sent you? HAH! Pick a fist. Which one’s the die in?","Fenn’s carved my sword on the one. See the hilt?"],
+  Fenn:['Ferrand',"Ferrand sent you? How big’s that sword, exactly?","Ferrand wants a matching pair. Two swords. Of course."],
+  Krox:['Roan',"Roan sent you? Stand on this scrap. Need a boot size.","Roan paid me in ale. Bootful apiece."],
+  Roan:['Krox',"Krox sent you? New boots squeak on the cellar steps.","Krox fixed the squeak. Now I can sneak a pint."]
+};
+const mates=Object.fromEntries(Object.entries(welcomes).map(([a,[mate]])=>[a,mate]));
+function destination(s){
+  const note=s.regulars?.invite;
+  if(!note||!known(note.from)||!own(s,note.from))return null;
+  return note.returning?note.from:mates[note.from];
+}
+function invitation(s,a){
+  if(a!==destination(s))return null;
+  const note=s.regulars.invite;
+  return {from:note.from,hosted:!!note.returning};
+}
+function sit(s,pat){
+  const a=pat?._art;
+  if(!pat?._visit?.invite?.hosted||!invitation(s,a)?.hosted)return;
+  // Reserve the house's one free seat at the same point as a normal buy-in.
+  own(s,a).hosted=true;
+  delete s.regulars.invite;
+}
+function introduce(s,a,g){
+  const book=s.regulars,night=s.run.night;
+  if(g.rung._visit?.invite?.hosted)return;
+  if(destination(s)){
+    if(book.invite.returning||destination(s)!==a)return;
+    book.invite.returning=true;
+  }else{
+    if(!mates[a]||own(s,a).hosted||own(s,mates[a])?.hosted)return;
+    book.invite={from:a};
+  }
+  delete s.run.invitedHere;
+  // A friend may already be here. Never change the match or a spent seat.
+  night.roster.forEach((pat,i)=>{
+    if(!night.seatsPlayed?.[i]&&pat!==g.rung&&pat?._visit)
+      pat._visit.invite=invitation(s,pat._art);
+  });
+}
 const whispers={
  Nell:"Squib showed me your grip. Mind if I steal it?",
  Squib:"Nell said you’d be here. She saved me this chair.",
@@ -225,19 +302,25 @@ function roster(s,pool,n,rng=Math.random){
       - Math.min(3,r?.visits||0);
   }
   const familiar=list.filter(a=>own(s,a)).sort((a,b)=>weight(b)-weight(a));
-  const chosen=familiar.slice(0,1);
-  if(n>=4&&familiar.length>1&&weight(familiar[1])>=7)chosen.push(familiar[1]);
+  const next=destination(s);
+  const chosen=familiar.filter(a=>a!==next&&weight(a)>0).slice(0,1);
+  // Include the guest alongside an old rival. Give an ignored invitation a night off.
+  if(next&&list.includes(next)&&s.run.invitedHere!==next)
+    chosen.unshift(next);
+  if(chosen.length===1&&chosen[0]===familiar[0]&&n>=4&&familiar.length>1&&familiar[1]!==next&&weight(familiar[1])>=7)chosen.push(familiar[1]);
   const mate=mates[chosen[0]];
-  if(chosen.length<2&&mate&&list.includes(mate)&&!last.includes(mate)&&n>2&&rng()<.5)chosen.push(mate);
+  if(chosen.length<2&&mate&&mate!==next&&list.includes(mate)&&!last.includes(mate)&&n>2&&rng()<.5)chosen.push(mate);
   // Bias the rest towards discovery. After meeting everyone, rotate the room.
   const rest=list.filter(a=>!chosen.includes(a));
-  const cost=a=>(local(s,a)?7:own(s,a)?2:0)+(last.includes(a)?4:0);
+  const cost=a=>(a===next?10:0)+(local(s,a)?7:own(s,a)?2:0)+(last.includes(a)?4:0);
   rest.sort((a,b)=>cost(a)-cost(b));
   return shuffle(chosen.concat(rest).slice(0,n),rng);
 }
 function seat(s,guests){
   const here=s.run.regulars||{};
   for(const a of Object.keys(here))here[a].metHere=false;
+  const next=destination(s);
+  s.run.invitedHere=next&&guests.includes(next)?next:null;
   s.run.lastRoom=guests;
 }
 function persona(s,a){
@@ -251,7 +334,7 @@ function dress(s,pat){
   const p=own(s,a),r=local(s,a);
   kit(pat,voices[a][0]);
   if(p?.lucky&&pat.lucky)pat.lucky.name=p.lucky;
-  pat._visit={byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,
+  pat._visit={invite:invitation(s,a),byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,
     claim:r?.claim||null,stake:r?.stake||0,lesson:r?.lesson||
       (p?.trick&&s.run.fcards?.some(c=>c?.id===p.trick)?p.trick:null)};
   if(r?.claim){
@@ -290,7 +373,16 @@ function tell(t,full=false,shared=false){
   const both=shared&&!['first_strike','kindred','zero_hour'].includes(t.id);
   return rule.join(' ')+(both?' This applies to both players.':'');
 }
-function table(a,seed){
+function table(a,seed,visit){
+  // Use the existing prop sets to put the object in their story on the table.
+  if(visit?.invite){
+    const set={
+      Nell:'supper',Squib:'late_cup',Tam:'bread_and_ale',Tuck:'traveller',
+      Twill:'late_cup',Dunstan:'bread_and_ale',Vess:'merchant',Remny:'merchant',
+      Mudge:'traveller',Sparr:'merchant',Roan:'bread_and_ale',Krox:'traveller'
+    }[a];
+    if(set)return 'patron_'+set;
+  }
   const pair={
     Twill:'lb',Tuck:'bs',Tam:'sw',Pell:'bl',Poll:'tb',Odo:'tb',Nebb:'tl',Peck:'lt',
     Osgood:'bs',Rilla:'ms',Roan:'lb',Dunstan:'bw',Krox:'bt',Sparr:'mt',Thorne:'wt',
@@ -300,11 +392,13 @@ function table(a,seed){
   return pair?'patron_'+({b:'bread_and_ale',s:'supper',t:'traveller',w:'wine',m:'merchant',l:'late_cup'})[pair[seed%3===0?1:0]]:null;
 }
 function stake(pat,limit,gold,double){
+  if(pat?._visit?.invite?.hosted)return 0;
   return Math.min(gold,Math.min(limit,pat?._visit?.cap||limit)*(double?2:1));
 }
 function bonus(pat){return pat?._visit?.stake||0;}
 function hint(pat){
   const v=pat?._visit;
+  if(v?.invite&&!v.stake)return v.invite.hosted?'On the house':v.invite.from+' sent you';
   if(!v?.games)return '';
   if(v.claim)return 'Wants a rematch';
   if(v.stake)return 'Win back '+v.stake+'g';
@@ -334,6 +428,7 @@ function finish(s,g,route,buy){
   p.hot=!!g._featHotDiceCount;
   p.bank=g._featMaxBank||0;
   const here=s.run.regulars||(s.run.regulars={});
+  introduce(s,a,g);
   here[a]={visits:(here[a]?.visits||0)+1,metHere:true,stake:route.win?0:buy||0};
 }
 function claim(s,g,mat){
@@ -368,6 +463,7 @@ function line(s,g,cat){
   const fresh=t=>t&&!g._heardHere?.includes(t)&&!p?.heard?.includes(t);
   const choose=lines=>lines.find(fresh);
   if(opening(cat)){
+    if(v?.invite)return welcomes[a][v.invite.hosted?2:1];
     if(a==='Golgoth')return v?.stake?"A gloved finger nudges your coins back into play.":
       v?.claim?"The beak tilts towards your dice. A long pause.":
       ["The mask turns. A chair slides out for you.","A gloved hand dusts off your usual seat.","Two taps on the table. Your turn."][i%3];
@@ -421,7 +517,11 @@ function line(s,g,cat){
   g._dlgAmbientDone=true;
   const book=s.regulars||(s.regulars={});
   const friend=mates[a];
-  if(friend&&local(s,friend)){
+  if(v?.invite&&!v.invite.hosted){
+    return a==='Golgoth'?'A note from '+friend+'. Your next stake is paid.':
+      friend+' saved you a seat. Your stake there’s paid.';
+  }
+  if(!v?.invite&&friend&&local(s,friend)){
     const news=own(s,friend);
     const report=news.beat?({
       Nell:"Squib lost to you? He said he’d paid for a lesson.",
@@ -500,7 +600,7 @@ function pose(kind){
   f.timer=setTimeout(()=>{if(face===f){f.index=-1;paint(f);}},kind==='talk'?2050:1440);
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
-return Object.freeze({identity,roster,seat,persona,tell,table,dress,stake,bonus,hint,finish,claim,learn,
+return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,stake,bonus,hint,finish,claim,learn,
   line,heard,used,canSpeak,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;
