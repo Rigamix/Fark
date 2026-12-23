@@ -1,0 +1,88 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const api=require('../assets/fark/regulars.js');
+const root=path.join(__dirname,'..');
+const html=fs.readFileSync(path.join(root,'fark_proto.html'),'utf8');
+const pool=html.match(/var PT_ART_POOL=\[([^\]]+)/)[1].replaceAll("'","").split(',');
+const styles=['aggro','ones','hoard','triples','straights','combo'];
+let seed=20;
+const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+const state=()=>({run:{tier:0}});
+const guest=(s,a)=>{
+  const rung={_art:a,persona:api.persona(s,a),agg:.65,lucky:{name:'Bess'},
+    dice:['lucky','silver','amber','jade','starstone','obsidian']};
+  api.dress(s,rung);
+  return {rung,pPts:2600,oPts:2200};
+};
+function settle(s,g,win,buy=10){
+  s.run.night={roster:[g.rung]};
+  for(let i=0;i<2;i++)api.finish(s,g,{seatIdx:0,win},buy);
+}
+assert.equal(pool.length,30);
+const lines=new Set();
+for(const a of pool){
+  const s=state(),g=guest(s,a);
+  assert(styles.slice(0,3).includes(g.rung.persona));
+  const first=api.line(s,g,'MATCH_START');
+  assert(first&&!lines.has(first));
+  lines.add(first);
+  const sheet=fs.readFileSync(path.join(root,'assets/fark/regulars',a+'.webp'));
+  assert.equal(sheet.toString('ascii',8,12),'WEBP');
+  assert.equal(sheet.readUIntLE(24,3)+1,540);
+  assert.equal(sheet.readUIntLE(27,3)+1,180);
+  assert(api.table(a,5).startsWith('patron_'));
+  settle(s,g,false,5);
+  assert.equal(s.regulars.people[a].games,1);
+  const names=api.roster(s,pool,4,rng);
+  assert(names.includes(a));
+  const next=guest(s,a);
+  assert.equal(api.bonus(next.rung),5);
+  assert.match(api.hint(next.rung),/5g/);
+  assert.notEqual(api.line(s,next,'MATCH_START'),first);
+  settle(s,next,true,20);
+  assert.equal(api.bonus(guest(s,a).rung),0);
+  api.claim(s,next,'silver');
+  const rival=guest(s,a);
+  assert(rival.rung.grudge&&rival.rung.agg>.65);
+  assert.equal(guest(s,a==='Pell'?'Twill':'Pell').rung.grudge,undefined);
+  settle(s,rival,true);
+  assert(!guest(s,a).rung.grudge);
+  api.learn(s,rival,'slow_cook');
+  const pupil=guest(s,a);
+  api.used(pupil,'o','slow_cook');api.used(pupil,'p','retort');
+  assert(!pupil._lessonDue);
+  api.used(pupil,'p','slow_cook');
+  assert(api.line(s,pupil,'OPP_TURN_START'));
+  assert(pupil._lessonSaid);
+  s.run={tier:4};
+  const later=guest(s,a);
+  assert(styles.includes(later.rung.persona));
+  assert.equal(later.rung._visit.byname,g.rung.persona);
+  assert.equal(later.rung._visit.games,3);
+  assert(!later.rung._visit.lesson&&!later.rung.grudge&&!api.bonus(later.rung));
+}
+const s=state(),maid=guest(s,'Twill'),herald=guest(s,'Regis');
+assert.equal(api.stake(maid.rung,100,500,false),5);
+assert.equal(api.stake(maid.rung,100,500,true),10);
+assert.equal(api.stake(maid.rung,100,3,true),3);
+assert.equal(api.stake(herald.rung,100,500,true),200);
+assert.equal(api.stake({},100,500,true),200);
+assert.equal(maid.rung.dice.filter(d=>['iron','bone'].includes(d)).length,4);
+assert.deepEqual(herald.rung.dice,['lucky','silver','amber','jade','starstone','obsidian']);
+for(const flag of ['_isBoss','_practice','_fled'])settle(s,{...maid,[flag]:true},false);
+assert(!s.regulars);
+const heard=new Set();
+for(let i=0;i<18;i++){
+ const g=guest(s,'Twill'),text=api.line(s,g,'PLAYER_IDLE');
+ assert(text&&!heard.has(text));heard.add(text);
+ assert.equal(api.line(s,g,'OPP_TURN_START'),null);
+}
+for(let i=0;i<500;i++){
+ const n=4+i%3,room=api.roster(s,pool,n,rng);
+ assert.equal(new Set(room).size,n);
+ api.seat(s,room);
+ settle(s,guest(s,room[0]),rng()>.5);
+}
+console.log('30 distinct regulars, 90 poses, 18 room beats, 500 rosters and rematch checks passed');
