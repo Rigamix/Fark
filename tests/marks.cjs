@@ -195,6 +195,35 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
     assert.notEqual(render(true,.4),render(false,.4));
     assert.notEqual(render(true,.3),render(true,.62));
   }
+  const replies=new Set();
+  for(const kind of ['sew','net','wind','plume','sap','flip','pot','anvil','pluck','hook',
+    'eclipse','riposte','again','brace','parry','hide']){
+    const snapshots=[];
+    for(let i=0;i<=40;i++){
+      trace=[];ctx.globalAlpha=1;
+      m.reaction(ctx,kind,i/40,-99,99,true);
+      snapshots.push(JSON.stringify(trace));trace=null;
+      assert.equal(depth,0,kind);
+    }
+    assert.notEqual(snapshots[11],snapshots[25],kind);
+    assert.ok(!replies.has(snapshots[17]),kind);
+    replies.add(snapshots[17]);
+  }
+  for(const kind of ['nudge','slip','bump','flask','recast','rope','mist','coin','shield','snuff']){
+    const impact=['nudge','slip','bump','flask','recast'].includes(kind);
+    const render=(t,boost)=>{
+      trace=[];ctx.globalAlpha=1;ctx.save();
+      assert.ok(inlays.paint(ctx,{kind,t,enchant:!impact,info:{impact,boost}},surface));
+      ctx.restore();assert.equal(depth,0,kind);
+      const result=JSON.stringify(trace);trace=null;return result;
+    };
+    for(let i=0;i<=40;i++)render(i/40,true);
+    assert.notEqual(render(.25,true),render(.55,true),kind);
+    if(!impact)assert.notEqual(render(.71,true),render(.71,false),kind);
+  }
+  const twins=[.88,.46,.63,.09].map(x=>({enchant:true,kind:'rope',b:{x,y:.45}}));
+  const chain=M.choreography(twins,1220,1000).slots;
+  assert.ok(chain.every(({at,length},i)=>length>=900&&at+length<1220&&(!i||at>chain[i-1].at)));
   const big=M.choreography(Array.from({length:9},(_,i)=>({
     card:i>=6,kind:i,b:{x:(i%6)/6,y:.5}
   })),1220,1250);

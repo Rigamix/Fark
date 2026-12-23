@@ -26,7 +26,7 @@ const FarkInlays=(()=>{
     for(let i=1;i<4;i++)if(corners[i][1]+corners[(i+1)%4][1]>corners[j][1]+corners[(j+1)%4][1])j=i;
     const edge=[corners[j],corners[(j+1)%4]].sort((a,b)=>a[0]-b[0]);
     const hull=sys._hullOf(d,rect,1).map(([x,y])=>[(x/rect.width-b.x)*k,(y/rect.height-b.y)*k*rect.height/rect.width]);
-    const pip=i=>(sys.PIP.GRID[i]-.5)*(d.mat==='bone'?221/256:1)/.96875;
+    const pip=i=>(sys.PIP.GRID[i]-.5)*(221/256)/.96875;
     const pips=(sys.PIP.LAY[value]||[]).map(([x,y])=>pos(pip(x),pip(y)));
     const room=Math.min(b.x,1-b.x)*k;
     return {o,edge,hull,pips,axes,corners,value,room};
@@ -436,11 +436,42 @@ const FarkInlays=(()=>{
       stamp(c,42,x,y-4*hit,31*p,.12*sin(t*14),1+.19*hit);
       flecks(c,x,y-8,(t-.58)*2.8,gold,4,5,14);
     }
+    // A stronger mark answers its own first accent. No second game event.
+    function answer(c,k,t,caught){
+      const p=cl((t-.47)*2.12),f=beat(p);
+      if(p<=0||p>=1)return;
+      if(k==='coin')toss(c,-12+20*p,-25-18*f,p,18*f**.52);
+      if(k==='shield')stamp(c,9,-12*f,-24+8*p,23*f,-.28*f);
+      if(k==='rope'){
+        const y=caught?12:5;
+        braid(c,seq(19,u=>[-21*cos(PI*u)*f,y+7*sin(PI*u)-5*f]),3.4*f);
+        stamp(c,28,6*f,y+5,14*f,-.37*f);
+      }
+      if(k==='mist')stamp(c,24,16-26*p,4-17*p,22*f,-.4*f);
+      if(k==='snuff')stamp(c,25,9*f,-14-22*p,24*f,.54*f);
+    }
+    function impact(c,k,t,s,direction){
+      const dir=direction||1,x=s.o[0],y=s.o[1]-18;
+      const swing=step(t,.04,.38),out=step(t,.37,.92),hit=beat((t-.35)*4.2);
+      const a=x+dir*(23-19*swing+11*out),b=y-15+17*swing-10*out;
+      const h=step(t,0,.18)*(1-out);
+      if(k==='nudge')stamp(c,34,a,b,23*h,dir*(.74-.72*swing),-dir);
+      if(k==='bump')stamp(c,37,a,b,29*h,dir*(1.12-1.7*swing+.71*out),-dir,.5,.8);
+      if(k==='slip')stamp(c,29,a,b,23*h,dir*(.14-.94*swing),-dir);
+      if(k==='flask')stamp(c,23,a,b-8,24*h,dir*(-.25-1.69*swing+1.4*out),dir);
+      if(k==='recast')stamp(c,14,a,b,24*h,-dir*1.3*swing,dir);
+      if(hit)for(let j=0;j<3;j++){
+        const v=j-.9;
+        stroke(c,[[x-5*dir,y+3+v*3],[x-(7+hit*(7-j))*dir,y+3+v*(4+6*hit)]],j?ivory:gold,1.95*hit);
+      }
+      if(k==='flask')stamp(c,2,x,y+7*hit,11*hit,-.2*dir);
+    }
     function paint(c,item,s){
       const {kind:k,t}=item;
       c.lineCap=c.lineJoin='round';
       c.globalAlpha*=cl((1-t)*5);
-      if(k==='sprout'||k==='bloom'||k==='trellis'||k==='luck')garden(c,t,k,s,item.seed);
+      if(item.info?.impact)impact(c,k,t,s,item.info.direction);
+      else if(k==='sprout'||k==='bloom'||k==='trellis'||k==='luck')garden(c,t,k,s,item.seed);
       else if(k==='honey')syrup(c,t,s);
       else if(k==='sky'||k==='prism')sky(c,t,s,k==='prism');
       else if(k==='polish')polish(c,t,s);
@@ -462,6 +493,7 @@ const FarkInlays=(()=>{
       else if(k==='debt')debt(c,t,s);
       else if(k==='swap'&&item.info?.outgoing&&item.info?.incoming)barter(c,t,s,item.info);
       else return false;
+      if(item.info?.boost&&!item.still)answer(c,k,t,item.info.caught);
       return true;
     }
     return {icon,paint};

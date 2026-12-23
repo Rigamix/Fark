@@ -11075,14 +11075,14 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=1"></script>
-<script src="assets/fark/inlays.js?v=3"></script>
-<script src="assets/fark/marks.js?v=12"></script>
+<script src="assets/fark/inlays.js?v=4"></script>
+<script src="assets/fark/marks.js?v=13"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
 if(typeof FarkMarks==='undefined'){
   const skipMark=()=>false;
-  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,ripple:skipMark,cash:skipMark,pace:skipMark,catchLane:skipMark,bankTime:win=>win?700:900};
+  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,ripple:skipMark,cash:skipMark,pace:skipMark,respond:skipMark,impact:skipMark,catchLane:skipMark,bankTime:win=>win?700:900};
 }
 </script>
 <script>
@@ -11099,11 +11099,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/props.js?v=1"></script>
 <script src="assets/fark/brands.js?v=1"></script>
 <script src="assets/models/dice/skins.js"></script>
-<script src="assets/models/dice/materials-v1.js"></script>
-<script src="assets/models/dice/finish-v1.js"></script>
-<script src="assets/models/dice/bevel-v2.js"></script>
-<script src="assets/models/dice/pbr-v3.js"></script>
-<script src="assets/fark/bone.js?v=2"></script>
+<script src="assets/fark/bone.js?v=3"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -13792,7 +13788,8 @@ function _flashTellRule(){
 function _consumeWard(label){
   if(!G||!G._wardCharges||G._wardCharges<=0)return false;
   G._wardCharges--;
-  setStatusMsg('🛡️ WARDED — '+(label||'DISRUPTION')+' FIZZLED','silver');
+  FarkMarks.respond?.('p','warded',{flag:true});
+  setStatusMsg('WARDED — '+(label||'DISRUPTION')+' BLOCKED','silver');
   triggerCard('warded','WARDED!',true);
   try{SFX.commit&&SFX.commit();}catch(e){}
   return true;
@@ -15620,11 +15617,11 @@ function _familyBustBurn(ev,flag,present){
    so two Retorts never bounce forever. Only the bust hook owns bust payment. */
 function _retortPay(ev,reason){
   _familyScore(ev,'loss',ev.P,reason,false,function(outcome){
-    if(outcome.actual)FarkMarks.card(ev.owner,'retort');
-    if(ev.owner==='p'){famLog('RETORT — THEY LOSE '+outcome.actual);
-    cardFx('steal',{myCard:'retort'},{to:{score:'o'},color:'#c4404f'});}
-  else{setStatusMsg('THEIR RETORT — YOU LOSE '+outcome.actual,'red');
-    cardFx('steal',{oppCard:'retort'},{to:{score:'p'},color:'#c4404f'});}
+    if(!outcome.actual)return;
+    FarkMarks.card(ev.owner,'retort');
+    FarkMarks.respond?.(ev.owner==='p'?'o':'p','retort',{flag:true,delay:180});
+    if(ev.owner==='p')famLog('RETORT — THEY LOSE '+outcome.actual);
+    else setStatusMsg('THEIR RETORT — YOU LOSE '+outcome.actual,'red');
   });
   try{updHUD();}catch(e){}
 }
@@ -18557,7 +18554,7 @@ function famFoolsGold(free){
   if(anyScoring(fv,effectiveCards(),fm,free)){
     _steadyDisarm();G.phase='rolling';setBtns(false,false);
     _afterRowSettle('#playerDiceRow',180,function(){
-      try{_bustShieldFX('#ffd98a');}catch(e){}
+      _rescueFX('p','fools_gold_f',{dice:free});
       free.forEach(function(d){if(d.el)d.el.onclick=function(){toggleDie(d);};});
       G.phase='choosing';try{refreshSelUI();}catch(e){}
     });
@@ -19098,9 +19095,10 @@ CFX.ill_omen={
       if(_meP){G.oPts-=take;G.pPts+=take;
         G._featOmenTrue=true;/* OMENS TRUE */
         famLog('THE OMEN LANDS — YOU TAKE '+take);
-        if(take)JADE_MAGIC.steal('p');
+        if(take)FarkMarks.respond?.('o','ill_omen',{flag:true});
         if(take)try{famFire('cardHit',{actor:'o',src:'ill_omen'});}catch(e){}/* P814 */}
       else{G.pPts-=take;G.oPts+=take;
+        if(take)FarkMarks.respond?.('p','ill_omen',{flag:true});
         famLog('THEIR OMEN LANDS — THEY TAKE '+take);
         if(take)try{famFire('cardHit',{actor:'p',src:'ill_omen'});}catch(e){}}
     }else{
@@ -23268,12 +23266,11 @@ D3.make=function(host,opts){
 };
 /* The CSS renderer uses the same authored faces when WebGL is unavailable. */
 D3._paint=function(d){
-  var art=window.FK_DICE_ART,pbr=window.FK_DICE_PBR;if(!window.D3X)return;
+  if(!window.D3X)return;
   if(!d._forceFallback&&window.FarkOffline?.local&&D3X.ready&&d.slot.closest('#gbShop,#nrStage,#playerDiceRow,#oppDiceRow')){d._needPaint=true;return;}
   d._needPaint=false;
   var dt=typeof getDie==='function'&&getDie(d.matKey);
-  var faces=pbr&&pbr.has(d.matKey)?pbr.cssFaces(d.matKey,dt&&dt.faces,D3X.PIP):null;
-  if(!faces&&art&&art.available(d.matKey))faces=art.cssFaces(d.matKey,dt&&dt.faces,D3X.PIP);
+  var faces=typeof FarkBone!=='undefined'?FarkBone.cssFaces(d.matKey,dt&&dt.faces,D3X.PIP,D3X.MATCOL[d.matKey]):null;
   var host=d.slot&&d.slot.parentNode,sl=host&&host.closest&&host.closest('[data-slot]');
   var ench=(sl&&typeof S!=='undefined'&&S&&S.run&&S.run.dieEnch&&S.run.dieEnch[+sl.getAttribute('data-slot')])||(host&&host._ench);
   d.faces.forEach(function(f,i){
@@ -23286,10 +23283,7 @@ D3._paint=function(d){
     else f.el.style.removeProperty('--d3-ench-icon');
   });if(faces)d.tint='';
 };
-Promise.all([window.FK_DICE_ART&&FK_DICE_ART.ready,window.FK_DICE_PBR&&FK_DICE_PBR.ready]).then(function(){
-  D3.list.forEach(function(d){D3._paint(d);D3.draw(d);});
-  if(window.D3X&&D3X.ready)D3X._reskin();
-});
+
 D3.remove=function(d){
   var i=D3.list.indexOf(d);if(i>=0)D3.list.splice(i,1);
   if(d.slot&&d.slot.parentNode)d.slot.parentNode.removeChild(d.slot);
@@ -24838,7 +24832,7 @@ function _iconFire(d,side){
       brand==='ward'?!ward&&G._wardArmed:true;
   }catch(e){console.error('Icon',brand,e);}
   if(applied&&window.FKFX?.on){
-    FarkMarks.play(FarkMarks.brands[brand],source,{origin,enchant:true,replacement:brand==='trade'?d.el:null,trade:brand==='trade'?G._tradeSwaps.at(-1):null});
+    FarkMarks.play(FarkMarks.brands[brand],source,{origin,enchant:true,info:{boost:mult===2},replacement:brand==='trade'?d.el:null,trade:brand==='trade'?G._tradeSwaps.at(-1):null});
     const sound={snare:'set',snuff:'scratch',fog:'shimmer',trade:'set',break:'thud',tithe:'coin'};
     if(sound[brand]&&!_quietMotion())FarkMarks.chime?.(sound[brand],brand);
   }
@@ -26637,7 +26631,7 @@ var D3X={
       if(gm){m.emissiveMap=gm;if(m.emissive)m.emissive.setRGB(1,1,1);}
       m.needsUpdate=true;
     }
-    if(this._isWildMat(mat)&&m.map){
+    if(this._isWildMat(mat)&&m.map&&typeof FarkBone==='undefined'){
       m.map=this._wildMap(m.map);
       m.needsUpdate=true;
     }
@@ -26645,11 +26639,6 @@ var D3X={
        original the settle dim starts from - stamping it here means
        every build/rebrand/reskin path restamps it (P552). */
     m.userData.liveMap=m.map;
-    if(window.FK_DICE_FINISH&&window.FK_DICE_ART){
-      var excluded=[];if(ench&&ench.face)excluded.push(ench.face);if(this._isWildMat(mat))excluded.push(6);
-      if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat)&&m.isMeshStandardMaterial)FK_DICE_PBR.dress(m,mat,m.userData.baseMap,excluded);
-      else FK_DICE_FINISH.attach(m,FK_DICE_ART.finishFamily(mat),FK_DICE_ART.maskFor(THREE,m.userData.baseMap,excluded));
-    }
   },
   _rebrand:function(d){
     if(!d||!d.obj)return;
@@ -26682,9 +26671,6 @@ var D3X={
   },
   /* wire one material: painted set as-is, else the stock texture + tint */
   _dress:function(m,mat,sk){
-    if(((window.FK_DICE_PBR&&FK_DICE_PBR.available(mat))||(window.FK_DICE_ART&&FK_DICE_ART.available(mat)))&&m.userData.fkSourceMap){
-      m.userData.baseMap=this._pipSheet(m.userData.fkSourceMap,mat,m.userData.fkFaces)||m.userData.baseMap;
-    }
     if(sk&&sk.map){
       m.map=sk.map;
       m.color=new THREE.Color(0xffffff);/* as painted */
@@ -27586,7 +27572,7 @@ var D3X={
   /* Denis's outline colours per die type; anything not listed falls back to
      the painted dice's own OUT table */
   OUTCOL:{bone:'#291d11', amber:'#3f1000'},
-  OUT_DARK:0.26, OUT_SAT:1.7,
+  OUT_DARK:0.23, OUT_SAT:0.62,
   /* an inked line is heavier where the form turns away from the light.
      Nudging the outline hull DOWN the screen thins it along the top edge
      and thickens it along the bottom - in screen space, whatever way the
@@ -27616,7 +27602,6 @@ var D3X={
     g.traverse(function(o){
       if(!o.isMesh)return;
       if(typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
-      else if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat)&&D3X._pbrReady)o.geometry=FK_DICE_PBR.geometry(THREE);
       var c3=new THREE.Color(col);
       if(!forceCol){
         var hsl={};c3.getHSL(hsl);
@@ -29928,45 +29913,8 @@ var D3X={
       self._suspend('the WebGL context was lost');/* P729: revivable */
     },false);}catch(e){}
     this.renderer=r;
-    this._pbrReady=false;
-    if(window.FK_DICE_PBR&&window.FK_DICE_BEVEL){try{FK_DICE_PBR.init(r);this._pbrReady=true;}catch(pbrError){console.warn('Dice reflections unavailable; painted dice remain usable.');}}
     var sc=new THREE.Scene();this.scene=sc;
-    /* the tavern's candle rig, matched to the painted screens */
-    /* soft warm key from above, warm ambient so shadows stay warm */
-    /* the candle sits above the table, so the face turned up to it takes
-       the light and the sides fall away. Ambient is a warm brown at low
-       strength: the shaded faces go dark but stay SATURATED, where a grey
-       ambient would just wash them out. */
-    /* P545: THIS RIG IS D3.draw's FACE RAMP, ARITHMETICALLY.
-       D3.draw shades every face as `0.55 + 0.55*max(0,dot)` where dot is the
-       rotated normal against D3.LIGHT [0,-0.33,0.94]. A Lambert surface under
-       a white ambient A and one white directional K outputs A + K*max(0,N.L),
-       so A = K = 0.55 aimed along LIGHT is the SAME expression, not an
-       approximation of it. CSS Y points down and three's points up, hence the
-       flipped sign on Y.
-       Lambert stays, and it is doing what the brief asks: the cube's 24
-       vertices carry FLAT normals, so all four corners of a face share one
-       normal and therefore one value. No gradient can cross a face. Together
-       with Lambert having no specular term at all, that is "flat, one
-       multiplier per face, no specular" exactly.
-       THIS REPLACES A DELIBERATE WARM RIG, and the reason it is safe to: that
-       rig's comment said a grey ambient would wash the shaded faces out, and
-       it was written for the BEVELLED model, where smooth normals made every
-       face a gradient. A hard cube's face is one flat value - there is no
-       gradient to wash. And the warmth in the DOM dice comes from the ART and
-       D3.TINT, never from a light, so a warm rig here and none there is the
-       exact same-die-different-look this unification exists to delete. */
-    /* P550: THE FLOOR COMES UP, THE CEILING STAYS. P545 used 0.55/0.55 to
-       reproduce D3.draw's `0.55 + 0.55*max(0,dot)` exactly, and that WAS the
-       brief - but the context changed under it. The DOM die showed one face at
-       a time, flat on, with its shaded faces mostly hidden; a cube shows three
-       at once, two of them shaded and at grazing angles. Measured on the real
-       render at 0.55/0.55: brightest die pixel 0.863, darkest 0.350.
-       0.72 + 0.38 still peaks at 1.10 on a face pointing at the light, exactly
-       as before, while a face turned away lifts from 0.55 to 0.72. Same
-       brightest, lifted darkest, less contrast between adjacent faces.
-       This is a DELIBERATE departure from "match D3's constant", not a drift:
-       the constant was right for a renderer that showed one face. */
+    // The shared Lambert rig lights the base. FarkBone adds a moving brush stroke.
     /* P732 set the first approved rig; P757 bakes the second: key 0.998,
        ambient 0.533, bounce 0.296. His export carried THREE stacked warm
        fills (the game's, P754's fkBounce, the lab's own) - same colour,
@@ -29991,7 +29939,7 @@ var D3X={
         self.frame();
         try{self._applyLabLook();}catch(e){}
       };
-      Promise.all([window.FK_DICE_ART&&FK_DICE_ART.ready,window.FK_DICE_PBR&&FK_DICE_PBR.ready]).then(finish,finish);/* P754: the approved look */
+      finish();
     };
     /* P551: THE SECOND HALF-RECORDED FAILURE, and the one I did not know was
        here - the gate on the first patch found it. A model that fails to load
@@ -30110,8 +30058,6 @@ var D3X={
      new material a readable pip for free. */
   PIPINK:{dark:'#14100c',light:'#e8dcc0',cut:0.30},
   _pipInk:function(mat){
-    if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat))return FK_DICE_PBR.ink(mat);
-    if(window.FK_DICE_ART&&FK_DICE_ART.available(mat))return FK_DICE_ART.ink(mat);
     var c=(this.MATCOL&&this.MATCOL[mat]!==undefined)?this.MATCOL[mat]:0xffffff;
     /* the ART is a cream ~0.88, so the face lands at roughly tint*0.88 */
     var r=((c>>16)&255)/255,g=((c>>8)&255)/255,b=(c&255)/255;
@@ -30164,14 +30110,10 @@ var D3X={
     /* keyed by MATERIAL now: the tint is baked in and the "?" cells depend on
        this die's own face list, so one shared pool can no longer serve. */
     var key=mat+'|'+((faces||[]).join(''));
-    var art=window.FK_DICE_ART,pbr=window.FK_DICE_PBR,physical=pbr&&pbr.has(mat),painted=art&&art.available(mat),cached=this._pipPool[key];
-    var revision=physical?pbr.version:(painted?art.version:null);
-    if(cached&&(!revision||(cached.userData&&cached.userData.fkArtRevision===revision)))return cached;
+    if(this._pipPool[key])return this._pipPool[key];
     if(!this._pipVariants)this._pipVariants={};
     var variants=this._pipVariants[key];
     if(!variants){variants=[];for(var vi=0;vi<6;vi++)variants.push(Math.floor(Math.random()*6));this._pipVariants[key]=variants;}
-    if(physical){var polished=pbr.build(THREE,baseTex,mat,faces,variants,this.PIP);if(polished){this._pipPool[key]=polished;return polished;}}
-    if(painted){var authored=art.build(THREE,baseTex,mat,faces,variants,this.PIP);if(authored){this._pipPool[key]=authored;return authored;}}
     var P=this.PIP,cw=W/3,ch=H/2;
     var tint=(this.MATCOL&&this.MATCOL[mat]!==undefined)?this.MATCOL[mat]:0xffffff;
     var ink=this._pipInk(mat);
@@ -30183,8 +30125,8 @@ var D3X={
       /* ANY variant on ANY face - that is the point of the blank art */
       var sv=variants[v-1],sc=sv%3,sr=Math.floor(sv/3);
       x.drawImage(img,sc*cw,sr*ch,cw,ch,dc*cw,dr*ch,cw,ch);
-      if(mat==='bone'&&has[v]&&typeof FarkBone!=='undefined'){
-        FarkBone.face(x,dc*cw,dr*ch,cw,ch,v,sv,P);continue;
+      if(typeof FarkBone!=='undefined'){
+        FarkBone.face(x,dc*cw,dr*ch,cw,ch,v,sv,P,mat,tint,!!has[v]&&!(v===6&&this._isWildMat(mat)));continue;
       }
       x.fillStyle=ink;
       if(!has[v]){
@@ -30209,7 +30151,7 @@ var D3X={
        the pewter tint. Near-white multiplication alone left it looking like
        another bone die. This runs once per cached Silver sheet; pixel math
        also works on browsers that do not support canvas filters. */
-    if(mat==='silver'){
+    if(typeof FarkBone==='undefined'&&mat==='silver'){
       var neutral=x.getImageData(0,0,W,H),np=neutral.data;
       for(var ni=0;ni<np.length;ni+=4){
         if(!np[ni+3])continue;
@@ -30222,7 +30164,7 @@ var D3X={
        the art, so a light pip on a dark die is impossible that way - obsidian
        would put a white pip at 0.17 against art at 0.15. Tinting the ART here
        and rendering with color=white makes the pip colour absolute. */
-    if(tint!==0xffffff){
+    if(typeof FarkBone==='undefined'&&tint!==0xffffff){
       x.globalCompositeOperation='multiply';
       x.fillStyle='#'+('000000'+tint.toString(16)).slice(-6);
       x.fillRect(0,0,W,H);
@@ -30255,13 +30197,10 @@ var D3X={
     var g=new THREE.Group();
     var m=this.proto.clone(true);
     var col=this.MATCOL[mat]||this.MATCOL.bone;
-    var rough=this.ROUGH[mat]!==undefined?this.ROUGH[mat]:.62;
     var self=this,sk=this._skinFor(mat);
     m.traverse(function(o){
       if(o.isMesh){
         var src=o.material;
-        /* Keep the painted Lambert base. Special finishes add only the
-           highlights described by their aligned surface masks. */
         /* P548: resolve the pip sheet ONCE. _pipSheet picks at random, so calling
            it twice would hand the material and its baseMap two different sheets -
            the die would change variant the first time _dress restored it. */
@@ -30269,12 +30208,10 @@ var D3X={
            material renders WHITE. Tinting again here would double it. */
         var _dt=(typeof getDie==='function'&&getDie(mat))||null;
         var _pipTex=D3X._pipSheet(src.map,mat,_dt&&_dt.faces)||src.map||null;
-        if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat)&&D3X._pbrReady){
-          if(typeof FarkBone==='undefined')o.geometry=FK_DICE_PBR.geometry(THREE);
-          o.material=FK_DICE_PBR.material(THREE,mat,_pipTex);
-        }else o.material=new THREE.MeshLambertMaterial({
-          map:_pipTex,color:new THREE.Color(_pipTex?0xffffff:col)});/* P548/P549 */
-        if(typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
+        if(typeof FarkBone!=='undefined'){
+          o.geometry=FarkBone.geometry(THREE,D3X.FACE);
+          o.material=FarkBone.material(THREE,mat,_pipTex,col);
+        }else o.material=new THREE.MeshLambertMaterial({map:_pipTex,color:new THREE.Color(_pipTex?0xffffff:col)});
         o.material.userData.pipTinted=!!_pipTex;
         /* the pristine texture this mesh started from, so _dress can put an
            unskinned material back to a clean base before the brand and the
@@ -30760,8 +30697,7 @@ var D3X={
       this.focus=zoomed;
     }
     var now=performance.now();
-    if(window.FK_DICE_FINISH)FK_DICE_FINISH.update(now);
-    if(window.FK_DICE_PBR)FK_DICE_PBR.update(now);
+    if(typeof FarkBone!=='undefined')FarkBone.update(_quietMotion()?0:now);
     /* the table is ONE shared group, so its scale must not be derived from
        a die that might be mid tap-animation - setting it per die meant the
        last one iterated won, and a single tap rescaled every die */
@@ -33573,13 +33509,17 @@ function _bankCelebrate(amount){
   }
 }
 /* ── Bust impact: vignette + table shake + scatter ── */
-/* P716: THE SHIELD. A save reads as protection AROUND THE ROW, not a
-   bust: one bloom ring over the dice row (the orphaned Silver shieldFire
-   look re-homed row-wide, no emoji - P684's rule), an FX diamond ring
-   pushed outward, SFX.shield - in the saver's own colour. */
-function _shieldBeat(){return _quietMotion()?750:1250;}
-function _bustShieldFX(color){
-  try{if(JADE_MAGIC.shield(color))try{SFX.shield&&SFX.shield();}catch(e){}}catch(e){}
+// Wait for the die response, including its exit. The same clock owns refills.
+function _rescueBeat(){return _quietMotion()?680:1150;}
+function _rescueFX(actor,id,opts={}){
+  try{
+    if(!FarkMarks.respond?.(actor,id,opts)&&!opts.flag&&window.FKFX?.on&&!_quietMotion())
+      JADE_MAGIC.shield('#cba367',actor);
+    if(_quietMotion()||!window.FKFX?.on)return;
+    if(id==='ward'||id==='aegis'||id==='warded')SFX.shield?.();
+    else FKFX.snd(({mabels_stitch:'scratch',iron_stomach:'thud',brutus_grit:'thud',
+      second_wind:'shimmer',fools_gold_f:'coin',martyr:'shimmer'})[id]||'set',1);
+  }catch(e){}
 }
 /* P734: THE AMBER CRACKS WHEN THE THROW IS DONE. Called on every roll;
    it only does something while a preserved die is parked. The wait is
@@ -35205,6 +35145,7 @@ function _afterRollImpl(){
         var _sbSorted=scoring.slice().sort(function(a,b){return(b.val===1?100:50)-(a.val===1?100:50);});
         var _sbVictims=_sbSorted.slice(0,_sbN);
         _sbVictims.forEach(d=>_alreadyHit.add(d));
+        FarkMarks.impact?.('bump',_sbVictims);
         _sbVictims.forEach(function(victim){
         delete victim._keg;victim.val=_sbTo;
           if(victim.el){
@@ -35213,8 +35154,6 @@ function _afterRollImpl(){
             var dots=victim.el.children;var nd=FACE_DOTS[_sbTo]||FACE_DOTS[1];
             for(var i=0;i<49;i++){if(!dots[i])continue;dots[i].className=nd.includes(i)?'dc dot':'dc';}
             }
-            _dieBeat(victim.el,'rim',D3X.BEAT_INK.red,900);
-            spawnPixelSparks(victim.el,8);
           }
         });
         /* Pulse the NPC card so it's obvious which card fired - inside the
@@ -35231,17 +35170,9 @@ function _afterRollImpl(){
     /* crown_authority / blessed_dice / corvus_writ: reroll ALL kept dice (once) */
     if(eff.mechanic==='reroll_all_kept'&&(G.npcCardState.usedOnce[cid]||0)<_useCap(cid)&&G.kept.length>0&&G.turnNum>=2){
       G.npcCardState.usedOnce[cid]=(G.npcCardState.usedOnce[cid]||0)+1;
-      /* Flash every kept die red + spark before wiping */
-      try{
-        /* P896: this one had NO removal - the class lived until a sweep
-           list happened to clear it, which is what an armed clock replaces.
-           Staggered, because it is a set and a set that flashes as one block
-           reads as a screen effect rather than as something done to dice. */
-        document.querySelectorAll('#keptTray .die').forEach(function(el,_i){
-          _dieBeat(el,'rim',D3X.BEAT_INK.red,{ms:700,delay:_i*70});
-          spawnPixelSparks(el,6);
-        });
-      }catch(e){}
+      // Kept dice stay in their lanes in 3D. The old tray is a hidden preview.
+      const recastLanes=new Set(G.kept.flatMap(k=>k?.dice||[]).map(d=>d.lane).filter(Number.isInteger));
+      FarkMarks.impact?.('recast',G.pool.filter(d=>d.committed&&recastLanes.has(d.lane)));
       /* P475 - A REAL REROLL (Law 7: the card says reroll, so it rerolls).
          This used to be `G.kept=[];G.turnPts=0;` - a wipe, which is not what
          any of the card's three text fields promise. Every selected die now
@@ -35699,6 +35630,7 @@ function _bustConsequences(actor,lost){
 function _creditRescue(actor,id,points,dice=[],deferCue=false){
   if(!(points>0))return;
   G[actor+'Pts']+=points;
+  if(points>0&&(id==='aegis'||id==='safety_net'))FarkMarks.respond?.(actor,id,{flag:true,duration:actor==='o'?690:980});
   if(!deferCue)FarkTable.record(G,'saved',actor,{points,source:id});
   _bsRecordBank(actor,points,'banked',[],dice.length?[{pts:points,dice,parts:[{name:_bsName(id),pts:points}]}]:[],
     actor==='p'?G.turnNum:G.oppTurnCount,dice.length?[]:[{name:id==='safety_net'?'Safety Net':id==='thick_skin'&&G[actor+'Cards'].includes('aegis')?'Thick Skin + Aegis':_bsName(id),source:id,pts:points}]);
@@ -35744,8 +35676,8 @@ function _tryBustSave(free){
   var _bankable=G.kept.length>0||(G._turnBonusPot||0)>0;
   if(_drillCapped&&!_bankable)return false;
   function _runSave(label,text){
-    try{_bustShieldFX('#ffd98a');}catch(e){}/* P716: every card save shields */
-    free.forEach(function(d){if(d.el){d.el.onclick=null;_playerLater(function(){if(d.el)d.el.remove();},1250);}});
+    _rescueFX('p',label,{dice:free,half:_plan.kind==='halve'});
+    free.forEach(function(d){if(d.el){d.el.onclick=null;_playerLater(function(){if(d.el)d.el.remove();},_rescueBeat()-40);}});
     // Retain occupied lanes. The continuation deals only into the freed seats.
     G.pool=G.pool.filter(d=>d.committed);G.phase='idle';
     /* Flag the turn as a bust-save turn. Subsequent dialogue triggers
@@ -35771,7 +35703,7 @@ function _tryBustSave(free){
       if(G!==_bsG||!G||G._endMatchFired||_pendingPlayerRescues.get(G)!==_rescue)return;
       _pendingPlayerRescues.delete(G);G._rollLocked=false;
       _scope.refilling=true;try{handleRoll();}finally{_scope.refilling=false;}
-    },1700);
+    },_rescueBeat());
   }
   const risk=G.kept.reduce((n,k)=>n+k.pts,0)+(G._turnBonusPot||0);
   const _plan=_rescuePlan('p',risk,'dead',_drillCapped);
@@ -35931,7 +35863,7 @@ function doBust(){
     // The save is already consumed; its playable hand must finish the throw
     // before the shield, selection preview or fallback bank can resolve.
     _afterRowSettle('#playerDiceRow',_amOK?180:400,function(){
-      try{_bustShieldFX('#e8a23c');}catch(e){}
+      if(_amOK)_rescueFX('p','amber',{dice:_amFree});
       _owner.busting=false;G.phase='choosing';
       if(!_amOK){
         /* The bounded retry still banks what was kept. Enter the decision
@@ -36018,7 +35950,7 @@ function doBust(){
     var _half=rescue.points;
     try{setStatusMsg('WARD HOLDS — '+(_wardBoosted?'TWO-THIRDS':'HALF')+' SURVIVES: '+_half,'gold');
       famLog('WARD — '+(_wardBoosted?'TWO-THIRDS':'HALF')+' THE TURN SURVIVES ('+_half+')');}catch(e){}
-    try{_bustShieldFX('#9ab0d0');}catch(e){}/* P716: the ward's shield */
+    _rescueFX('p','ward',{boost:_wardBoosted});
     G.pPts=(G.pPts||0)+_half;
     FarkTable.record(G,'saved','p',{points:_half,lost:_wardTotal-_half});
     if(_half>0){
@@ -36043,7 +35975,7 @@ function doBust(){
         if(G.pPts>=G.target){endMatch(true);return;}
         endPTurn();
       }catch(e){}
-    },_shieldBeat());
+    },_rescueBeat());
     return;
   }
   /* Ward returned above having paid these itself. Everything from here down
@@ -36069,7 +36001,7 @@ function doBust(){
   if(rescue?.kind==='roll'){
     _clearTurnPot();
     G.activeCardState.secondWindActive=false;clearCardLabel('second_wind');
-    try{_bustShieldFX('#ffd98a');}catch(e){}/* P716: the points survive - it reads as a save */
+    _rescueFX('p','second_wind');
     /* Apply bust to all visible dice in the row (not just G.pool — see comment in main bust path) */
     (function(){var _r=document.getElementById('playerDiceRow');if(_r)Array.prototype.forEach.call(_r.querySelectorAll('.die'),function(el){el.style.opacity='';el.style.filter='';el.onclick=null;if(el._d3)D3.draw(el._d3);});})();
     setStatusMsg('SECOND WIND — 3-DICE RESCUE!','gold');triggerCard('second_wind','RESCUE ROLL!',true);
@@ -36106,7 +36038,7 @@ function doBust(){
         },1100);
         });
       },520);
-    },_shieldBeat());
+    },_rescueBeat());
     return;
   }
   /* Thick Skin: first bust, bank half turn pts.
@@ -36123,7 +36055,7 @@ function doBust(){
     _playBust(Math.max(0,risk-_tsSaved));
     _creditRescue('p',rescue.cid,_tsSaved,[],true);
     _playerLater(function(){
-      try{_bustShieldFX('#ffd98a');}catch(e){}
+      _rescueFX('p',rescue.cid,{flag:true,half:true,boost:G.pCards.includes('aegis')});
       FarkTable.record(G,'saved','p',{points:_tsSaved,source:rescue.cid});
       triggerCard(rescue.cid,'SAVED '+_tsSaved,true);
       setStatusMsg(rescue.label+' SAVED '+_tsSaved+'!','gold');
@@ -36133,7 +36065,7 @@ function doBust(){
        won the match (Thick Skin can push pPts past the target). */
     _playerLater(function(){_turnTableClear();
       if(G.pPts>=G.target){endMatch(true);return;}
-      endPTurn();},FarkCues.outcome(false).word+1250);
+      endPTurn();},FarkCues.outcome(false).word+_rescueBeat());
     return;
   }
 
@@ -36145,7 +36077,7 @@ function doBust(){
      decisive use of the one charge. */
   if(rescue?.kind==='fresh'){
     G.activeCardState.stitchActive=false;clearCardLabel('mabels_stitch');
-    try{_bustShieldFX('#ffd98a');}catch(e){}/* P716 */
+    _rescueFX('p','mabels_stitch');
     const saved=G.kept.reduce((a,k)=>a+k.pts,0)+(G._turnBonusPot||0);
     _clearTurnPot();/* P855 */
     /* Apply bust to all visible dice in the row */
@@ -36196,7 +36128,7 @@ function doBust(){
   /* Loose Thread: +400 after 2 consecutive busts */
   G._consecutiveBusts=(G._consecutiveBusts||0)+1;
   if(G.pCards.includes('loose_thread')&&G._consecutiveBusts>=2){
-    G.pPts+=400;triggerCard('loose_thread','+400 LOOSE THREAD',true);G._consecutiveBusts=0;
+    G.pPts+=400;FarkMarks.respond?.('p','loose_thread',{flag:true});triggerCard('loose_thread','+400 LOOSE THREAD',true);G._consecutiveBusts=0;
   }
   let insured=0;
   if(G.activeSynergies?.includes('safety_net')){
@@ -36373,10 +36305,14 @@ function _settleBank(actor,base,rolls){
         FarkMarks.play('scales',document.getElementById(p?'pScore':'oScore'));
       if(x.source==='starstone'&&credited&&x.amount>0&&!flips.length)
         FarkMarks.play('sky',document.getElementById(p?'pScore':'oScore'));
-      if(['pickpocket','reprisal'].includes(x.source)&&!flips.length)JADE_MAGIC.steal(actor);
+      if(!flips.length&&x.amount&&['pickpocket','reprisal','retort'].includes(x.source)){
+        const owner=x.side||actor;
+        FarkMarks.respond?.(owner==='p'?'o':'p',x.source,{flag:true,delay:x.source==='retort'?190:0,duration:p?970:Math.max(560,_oppDelay(800))});
+      }
       if(famDef(x.source)||getCard(x.source)||getNpcCard(x.source))notices.push([x.source,sign+x.amount,(x.side||actor)==='p']);
     }
     for(const c of r.cues){
+      if(!flips.length&&c.id==='retort')FarkMarks.respond?.(c.side==='p'?'o':'p','retort',{flag:true,delay:190});
       if(!flips.length&&(c.id!=='falling_star'||!p))FarkMarks.card(c.side||actor,c.id);
       if(c.id!=='falling_star'||!p)notices.push([c.id,c.label,(c.side||actor)==='p']);
     }
@@ -37343,7 +37279,7 @@ function runOppTurn(){
       for(const m of hits){
         _lmHit(m.lane);
         const caught=G.oppDice.find(d=>d.lane===m.lane);
-        FarkMarks.catchLane('rope',caught?.el);
+        FarkMarks.catchLane('rope',caught?.el,!!m.x2);
         famLog('THE SNARE BITES — '+(m.x2?'HALVED TWICE':'HALVED'));
       }
       _lmSpend('_snare');snares.length=0;
@@ -37646,10 +37582,10 @@ function runOppTurn(){
         const plan=_rescuePlan('o',oppBank,'dead',cap);
         if(plan){
           FarkRescues.apply(G,plan);oppBank=plan.points;
-          try{JADE_MAGIC.shield('#ffd98a','o');}catch(e){}
+          _rescueFX('o',plan.cid,{half:plan.kind==='halve'});
           triggerCard(plan.cid,plan.label,false);
           famFire('bustSaved',{actor:'o',src:plan.cid});
-          _oppLater(()=>plan.bankOnly?finOpp(oppBank):_oResumeAfterBustSave(),_shieldBeat());return;
+          _oppLater(()=>plan.bankOnly?finOpp(oppBank):_oResumeAfterBustSave(),_rescueBeat());return;
         }
         const rescue=_rescuePlan('o',oppBank,'bust');
         if(!rescue){_oppBustOut();return;}
@@ -37659,15 +37595,15 @@ function runOppTurn(){
         G._rsOppStreak=0;G._rsOppMultiplier=1;G._oVowArmed=G._oAllInArmed=false;
         FarkTable.record(G,'bust','o',{atRisk:oppBank});
         famFire('bust',{actor:'o',lost:oppBank});
-        try{JADE_MAGIC.shield('#ffd98a','o');}catch(e){}
+        _rescueFX('o',rescue.cid,{half:rescue.kind==='half',boost:G.oCards.includes('aegis')});
         triggerCard(rescue.cid,rescue.label,false);
         if(rescue.kind==='roll'){
           npcUseActive('second_wind');
           const mats=[0,1,2].map(i=>G.matchOppDice?.[i]||'bone'),vals=mats.map(m=>rollFace(m));
           rescue.points=_scoreRollBest(vals,G.oCards,0,{crowsLuck:false,crowsLuckRemaining:0},mats).total||0;
           rescue.dice=vals.map((val,i)=>({val,mat:mats[i]}));
-          _oppLater(()=>_oppShowRescueRoll({vals,mats},()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);}),_shieldBeat());
-        }else _oppLater(()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);},_shieldBeat());
+          _oppLater(()=>_oppShowRescueRoll({vals,mats},()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);}),_rescueBeat());
+        }else _oppLater(()=>{clearRow('oppDiceRow');finOpp(rescue.points,rescue);},_rescueBeat());
       }
       function _oppBustOut(){
         /* THE OPPONENT'S bust SEAM. At the TOP, before Aegis - Aegis can hand
@@ -37724,12 +37660,15 @@ function runOppTurn(){
         if(!_sc.length)return;
         /* highest-value first, take up to 2 */
         var _v=_sc.slice().sort(function(a,b){return(b.val===1?100:50)-(a.val===1?100:50);}).slice(0,2);
+        FarkMarks.impact?.(cid==='quick_hands'?'nudge':'bump',_v);
         _v.forEach(d=>{delete d._keg;d.val=face;reDrawDieFace(d,{tableReroll:true});});
         triggerCard(cid,name+' → '+face,true);
-        setStatusMsg(name+" — "+G.rung.name+"'S "+(_v.length>1?_v.length+" DICE → "+face:"DIE → "+face),'gold');
+        _knockNames.push(name+' → '+face);
+        setStatusMsg(_knockNames.join('  ·  '),'gold');
         var _rr=_oppRescore();total=_rr.total;used=_rr.used;
         return true;
       }
+      const _knockNames=[];
       var _knockChanged=false;
       if(G._playerQuickHandsArmed&&_playerKnock('quick_hands',2,'QUICK HANDS')){G._playerQuickHandsArmed=false;_knockChanged=true;}
       if(G._playerGrogsBumpArmed&&_playerKnock('grogs_bump',3,"GROG'S BUMP")){G._playerGrogsBumpArmed=false;_knockChanged=true;}
@@ -37744,12 +37683,13 @@ function runOppTurn(){
       // whether the hand is dead. The trigger is consumed on a real target.
       if(G._playerRerollKeptArmed&&_oSel.length){
         const id=G._playerRerollKeptArmed;G._playerRerollKeptArmed=null;
+        FarkMarks.impact?.('recast',_oSel);
         for(const d of _oSel){
           d.kept=false;d.el?.classList.remove('selected','oppkeep');
-          if(d.el)_dieReroll(d.el,D3X.BEAT_INK.red);
           d.val=_rollD(d);reDrawDieFace(d,{tableReroll:true});
         }
         triggerCard(id,'REROLLED!',true);
+        setStatusMsg((getNpcCard(id)?.name||'DICE')+' — REROLL','gold');
         _afterRowSettle('#oppDiceRow',180,()=>{
           const roll=_oppRescore();total=roll.total;used=roll.used;
           _oppAfterKnock();
@@ -37764,11 +37704,9 @@ function runOppTurn(){
           var _stVic=_stKept[Math.floor(_matchRandom('effects')*_stKept.length)];
           _stVic.kept=false;if(_stVic.el){_stVic.el.classList.remove('selected','oppkeep');if(_stVic.el._d3)D3.draw(_stVic.el._d3);}
           /* Re-roll the slipped die */
-          /* P901: the slip already fires a red beat; the rim says the die is
-             being re-thrown, in the same red, so the two read as one idea. */
-          if(_stVic.el)_dieReroll(_stVic.el,D3X.BEAT_INK.red);
+          setStatusMsg('SLIPPERY TABLE','gold');
+          FarkMarks.impact?.('slip',[_stVic]);
           _stVic.val=_rollD(_stVic);reDrawDieFace(_stVic,{tableReroll:true});
-          if(_stVic.el){_dieBeat(_stVic.el,'rim',D3X.BEAT_INK.red,_oppDelay(700));spawnPixelSparks(_stVic.el,4);}
           _slipChanged=true;
         }
       }
@@ -40706,7 +40644,7 @@ function _npcRescueSet(d,v){
      not this function's own source. */
   d.val=v;
   try{reDrawDieFace(d,{tableReroll:true});}catch(e){}
-  try{if(d.el)spawnPixelSparks(d.el,3);}catch(e){}
+  FarkMarks.impact?.('flask',[d]);
 }
 var NPC_RESCUES=[
 {id:'grogs_flask',need:function(bl){return bl.length>=2;},fix:function(bl){

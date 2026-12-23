@@ -92,3 +92,26 @@ for(const n of edges.values())assert.equal(n,2);
   }
 }
 console.log('256 fracture layouts conserve six faces and volume. Bone mesh closed, UVs and normals checked.');
+
+const allDice=Array.from(html.match(/const DICE_TYPES=\[[\s\S]*?\n\];/)[0].matchAll(/\{id:'(\w+)'/g),m=>m[1]);
+const clockKeys=new Set(),programs=new Set();
+for(const mat of allDice){
+  assert.ok(bone.dye(mat)[0]||mat==='bone',mat);
+  const T={Color:class{},MeshLambertMaterial:class{}};
+  const m=bone.material(T,mat,{},0xffffff);
+  const shader={uniforms:{},vertexShader:'#include <defaultnormal_vertex>',fragmentShader:'#include <map_fragment>'};
+  m.onBeforeCompile(shader);
+  clockKeys.add(shader.uniforms.fkLampTime);programs.add(m.customProgramCacheKey());
+  assert.match(shader.fragmentShader,/sin\(fkLampTime/);
+  const dots=[];
+  const c=new Proxy({ellipse(...args){dots.push(args);},createRadialGradient(){return {addColorStop(){}};}},
+    {get:(obj,k)=>obj[k]||(()=>{})});
+  const P={GRID:[.22,.5,.78],R:.085,LAY:{3:[[0,0],[1,1],[2,2]]}};
+  bone.face(c,0,0,256,256,3,2,P,mat);
+  assert.equal(dots.length,3,mat);
+  assert.equal(dots[1][0],128);near(dots[2][0]-128,.28*221);
+}
+assert.equal(programs.size,1);assert.equal(clockKeys.size,1);
+bone.update(555);near([...clockKeys][0].value,.555);
+assert.doesNotMatch(html,/FK_DICE_PBR/);
+console.log(allDice.length+' finishes share a brush shader, flat pips and one clock.');

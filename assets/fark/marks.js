@@ -1164,6 +1164,10 @@ const FarkMarks=(()=>{
     for(const item of active){
       if(repose&&item.t==null)continue;
       if(!item.valid()||now>=item.end||!hasHost(item,now)){release(item);active.delete(item);dirty=true;continue;}
+      if(item.reply?.row){
+        item.reply.boxes=replyBoxes(item,root);
+        if(!item.reply.boxes.length){release(item);active.delete(item);dirty=true;continue;}
+      }
       if(now<item.start){if(item.tile)dirty=true;continue;}
       let anchor;
       if(item.follow&&!item.tile){
@@ -1225,6 +1229,10 @@ const FarkMarks=(()=>{
         }
         continue;
       }
+      if(item.reply){
+        if(!centerBusy||!item.reply.row)drawReply(c,item,w,h);
+        continue;
+      }
       if(!centerBusy||item.card){if(!repose)receipt(root,item,w,h);}
       else if(item.number)item.number.style.opacity=0;
       if(item.card)continue;
@@ -1250,6 +1258,7 @@ const FarkMarks=(()=>{
           if(item.full&&item.tooth&&!item.still)gestures.tooth(c,item.t);
           continue;
         }
+        if(item.info?.impact&&!item.surface)continue;
         if(item.surface&&item.painted&&inlays){
           c.save();
           c.scale(b.w*w/48,b.w*w/48);
@@ -1291,6 +1300,9 @@ const FarkMarks=(()=>{
       if(kind==='pennant'&&!opts.card)for(const item of active){
         if(item.flag===el&&item.valid())return true;
       }
+      if(opts.reply||opts.info?.impact){for(const i of active){
+        if(i.valid()&&i.kind===kind&&i.queued===_cues.now()&&((opts.reply&&i.actor===opts.actor)||(opts.info?.impact&&i.host===el)))return true;
+      }}
       if(active.size>=16)return false;
       if(opts.card)for(const item of active){
         if(item.card&&item.actor===opts.actor&&Math.abs(item.b.x-origin.x)<.02&&item.valid()){
@@ -1308,10 +1320,10 @@ const FarkMarks=(()=>{
       const info=opts.trade?{outgoing:paletteFor(opts.trade.mine),incoming:paletteFor(opts.trade.theirs)}:opts.info;
       // Fragments replace the die. Other die art needs a live host or
       // its captured bank tile. Trade immediately replaces its original.
-      const host=!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
+      const host=!opts.reply&&!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
       const d=host&&window.D3X?._dieOfChip?.(el);
       const chip=d?.chip,pose=surface(d,origin);
-      active.add({kind,host,chip,info,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+      active.add({kind,reply:opts.reply,host,chip,info,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
@@ -1339,10 +1351,154 @@ const FarkMarks=(()=>{
     const find=()=>_liveCard(actor,id,slot);
     try{return play(kind,find(),{actor,id,amount,card:true,follow:find});}catch(e){return false;}
   }
-  function catchLane(kind,el){
+  // One response per resolved event. Row gestures use the outside edges of
+  // the dice that were actually saved. A banked rescue belongs to the flag.
+  const responses={
+    ward:'brace',warded:'parry',aegis:'brace',safety_net:'net',thick_skin:'hide',
+    mabels_stitch:'sew',second_wind:'wind',iron_stomach:'pot',brutus_grit:'anvil',
+    martyr:'plume',loose_thread:'sew',amber:'sap',fools_gold_f:'flip',
+    pickpocket:'pluck',reprisal:'hook',ill_omen:'eclipse',retort:'riposte'
+  };
+  function reaction(c,kind,t,L,R,boost){
+    const span=R-L,hit=beat((t-.34)*4),u=cl((t-.075)/.77),arc=beat(u);
+    const grow=ease(t*4)*(1-cl((t-.74)*4)**2);
+    const x=L+span*u,y=5-9*arc;
+    c.save();c.lineCap=c.lineJoin='round';
+    c.globalAlpha*=cl(t*8)*cl((1-t)*6);
+    const mark=(id,a,b,h,r=0,s=1)=>stamp(c,id,a,b,h*grow,r,s);
+    const ribbon=(pts,tone,width)=>{
+      stroke(c,pts,ink,width+1.5);stroke(c,pts,tone,width);
+    };
+    if(kind==='sew'||kind==='net'){
+      // One continuous thread. The needle alternates under and over the seam.
+      const stitch=kind==='sew',n=Math.max(3,Math.round(span/17));
+      const point=p=>[L+span*p,3+4*sin(p*PI*n)+3*sin(p*PI)];
+      for(let j=0;j<n*u;j++){
+        const a=j/n,b=Math.min((j+1)/n,u);
+        ribbon(seq(7,v=>point(a+(b-a)*v)),j%2?'#bf7240':cream,2.4);
+        if(!stitch)ribbon(seq(7,v=>{const [p,q]=point(a+(b-a)*v);return [p,7-q];}),butter,1.65);
+      }
+      const [a,b]=point(u);
+      if(stitch){
+        const r=.38*cos(u*n*PI);
+        at(c,a,b,r,grow,()=>{
+          path(c,[[-11,0],[-8,-2],[15,0],[-8,2]],'#dce5d7',ink,1.15);
+          oval(c,-7,0,1.7,.87,ink);
+        });
+        mark(31,a-6,b-12-4*arc,18,.23*sin(21*t));
+      }else mark(28,a,b,18,.5*u);
+    }else if(kind==='wind'||kind==='plume'||kind==='sap'||kind==='flip'){
+      for(let j=0;j<2;j++){
+        const f=cl(t*1.3-.085*j);
+        if(!f||f>=1)continue;
+        const tail=seq(18,v=>{
+          const p=Math.max(0,u-(.12+.11*j)*v);
+          return [L+span*p,6-9*beat(p)+j*4+3*sin(p*10+j)];
+        });
+        stroke(c,tail,j?'#e5a456':cream,beat(f)*(j?1.5:2.8));
+      }
+      if(kind==='flip')toss(c,x,y-8*beat(2*u%1),u*2,22*grow);
+      else if(kind==='sap'){
+        for(let i=1;i<=3;i++)mark(2,x-7*i,y+5*sin(i*2+11*t),14-i*3,.9);
+        mark(3,x,y,23,.37*sin(9*t));
+      }else{
+        mark(14,x,y-2,30,.28+.58*sin(8*t));
+        if(kind==='wind')for(let i=0;i<3;i++){
+          const z=cl((t-.09-i*.18)*2.45);
+          if(z>0&&z<1)stamp(c,25,L+span*(.18+i*.29),3-13*z,16*beat(z),1.1+z);
+        }
+      }
+    }else if(kind==='anvil'||kind==='pot'){
+      const fall=ease(t/.35),lift=beat((t-.35)*2);
+      mark(kind==='pot'?32:38,0,5+4*hit,30,-.1*hit);
+      if(kind==='pot')mark(33,0,-6-24*(1-fall)-11*lift,16,-.49*lift);
+      else mark(37,4,-14-27*(1-fall)-12*lift,28,-1.3+1.6*fall-1.17*lift);
+      flecks(c,0,-3,(t-.345)*2.2,butter,3,6,19);
+    }else if(kind==='pluck'||kind==='hook'||kind==='eclipse'){
+      const reach=ease(t*3.1)-ease((t-.48)*2.4),a=-17*reach;
+      if(kind==='pluck')mark(34,a+7,5,19,.14,-1);
+      else if(kind==='hook')mark(16,a+7,0,26,-1.5+1.45*reach);
+      else mark(17,a+5,1,27,t*3);
+      toss(c,a-3,2-12*hit,t,15*grow);
+    }else if(kind==='riposte'){
+      for(const side of [-1,1])mark(16,side*(15-9*ease(t*3)+6*hit),1,31,side*(.25-1.25*ease(t*3)+.45*hit));
+      flecks(c,0,-3,(t-.31)*2.1,cream,1,5,17);
+    }else if(kind==='again'){
+      for(let i=0;i<2;i++)mark(19,(i-.5)*17,3-13*beat(cl(u*1.65-.4*i)),19,5*u+i);
+      mark(30,0,8,21,PI);
+    }else{
+      const brace=kind==='brace'||kind==='parry',f=ease(t*3.3);
+      const n=boost?2:1;
+      if(span>65)for(const side of [-1,1]){
+        const ps=seq(14,v=>[side*v*f*span*.48,6-9*v*v+hit*4*(1-v)]);
+        ribbon(ps,brace?'#86ada7':'#c07445',3);
+      }
+      if(kind==='hide')mark(29,-7,-13-16*(1-f)-7*hit,26,.22-hit*.3);
+      if(kind==='parry')mark(16,16+15*(1-f)+8*hit,-13-13*hit,26,-2.14+hit);
+      for(let j=0;j<n;j++)mark(9,(j-(n-1)/2)*13,3+13*(1-f)+3*hit,30,.21*(j-.5)-.24*hit);
+      if(hit)flecks(c,0,-6,(t-.34)*3,cream,4,4,18);
+    }
+    c.restore();
+  }
+  function respond(actor,id,opts={}){
+    try{
+      if(!complete()||!ready())return false;
+      const kind=responses[id]||(opts.half?'hide':'again');
+      const flag=!!opts.flag;
+      const row=flag?[]:(opts.dice||(actor==='p'?G.pool:G.oppDice)||[])
+        .filter(d=>!d.kept&&!d.committed&&d.el?.isConnected).map(d=>d.el);
+      const el=row[0]||document.getElementById(actor==='p'?'pScore':'oScore');
+      if(!el)return false;
+      const target=row.length?row:null;
+      if(!target&&!flag&&opts.dice)return false;
+      const same=[...active].filter(i=>i.reply&&i.actor===actor&&!!i.reply.row===!!target&&i.valid());
+      // Retract an earlier gesture at the same flag before a second reaches it.
+      if(!target)for(const i of same)i.end=Math.min(i.end,_cues.now()+195);
+      const delay=_quietMotion()?0:Math.min(320,Math.max(opts.delay||0,same.length*165));
+      const duration=opts.duration||(_quietMotion()?560:1060);
+      return play(kind,el,{actor,reply:{row:target,boost:opts.boost},delay,duration:Math.max(380,duration-delay),follow:target?null:()=>el});
+    }catch(e){return false;}
+  }
+  function replyBoxes(item,root){
+    const boxes=[];
+    for(const el of item.reply.row){
+      if(!el?.isConnected)continue;
+      const d=window.D3X?._dieOfChip?.(el);
+      if(d&&(!d.obj.visible||d.roll))continue;
+      const b=box(el,root);
+      if(b?.w)boxes.push(b);
+    }
+    return boxes.sort((a,b)=>a.x-b.x);
+  }
+  function drawReply(c,item,w,h){
+    const row=item.reply.boxes,scale=Math.min(w/360,1.32);
+    let x=item.b.x*w,y=item.b.y*h,span=35;
+    if(row){
+      const l=row[0],r=row.at(-1);
+      x=(l.x+r.x)*w*.5;
+      y=Math.min(...row.map(b=>b.y*h-b.w*w*.54))-17*scale;
+      span=Math.max(35,(r.x-l.x)*w/scale);
+      span=Math.min(span,Math.max(0,2*(Math.min(x,w-x)/scale-20)));
+    }
+    c.save();c.translate(x,y);c.scale((!row&&x<w/2?-1:1)*scale,scale);
+    reaction(c,item.kind,item.t,-span/2,span/2,item.reply.boost);
+    c.restore();
+  }
+  function impact(kind,dice){
+    try{
+      if(!ready()||!complete()||_quietMotion())return;
+      const live=dice.map(d=>d.el).filter(el=>el?.isConnected);
+      live.forEach((el,i)=>{
+        const delay=live.length<2?0:Math.round(120*i/(live.length-1));
+        play(kind,el,{follow:()=>el,delay,duration:820-delay,info:{impact:true,direction:i%2?-1:1}});
+      });
+    }catch(e){}
+  }
+  function catchLane(kind,el,boost=false){
     if(!el)return false;
-    return play(kind,el,{enchant:true,follow:()=>el,info:{caught:true},
-      duration:Math.max(730,_oppDelay(kind==='mist'?1240:1130))});
+    const ms=Math.max(730,_oppDelay(kind==='mist'?1240:1130));
+    const delay=Math.min(180,batch().filter(i=>i.info?.caught).length*85);
+    return play(kind,el,{enchant:true,follow:()=>el,info:{caught:true,boost},delay,duration:ms-delay});
   }
   // Ordinary banks and motion-reduced play keep the original handoff.
   function bankTime(win,paid){
@@ -1366,6 +1522,8 @@ const FarkMarks=(()=>{
     const rich=!quiet&&ms>=590&&(scoring>=3||amount>=1000||scoring>=2&&amount>=500);
     const slots=[],span=Math.max(1,Math.min(ms-36,1180));
     let i=0;
+    // Group scoring twins. Enchants read left to right, even twin seals.
+    const chain=ordered.filter(item=>item.enchant&&!item.card&&item.b.y>=.21);
     for(const group of groups.values()){
       const beat=groups.size<2?0:i++/(groups.size-1);
       for(const item of group)slots.push({item,at:beat*.205,length:.795});
@@ -1375,6 +1533,7 @@ const FarkMarks=(()=>{
     cards.forEach((item,j)=>slots.push({item,at:(groups.size ? .125:0)+.065*j,length:.81}));
     flags.forEach((item,j)=>slots.push({item,at:.19+.09*j,length:.74}));
     for(const slot of slots){
+      if(chain.length>1&&chain.includes(slot.item))slot.at=.21*chain.indexOf(slot.item)/(chain.length-1);
       slot.at=rich?Math.round(Math.min(.30,slot.at)*span):0;
       slot.length=rich?Math.min(span-slot.at,Math.round(span*slot.length)):span;
     }
@@ -1390,7 +1549,7 @@ const FarkMarks=(()=>{
   function rewards(){return batch().filter(i=>!i.info?.caught);}
   function batch(){
     const now=_cues.now();
-    return [...active].filter(item=>item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
+    return [...active].filter(item=>!item.reply&&!item.info?.impact&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
   }
   function chime(sound,brand){
     const item=batch().reverse().find(m=>m.kind===brands[brand]);
@@ -1511,6 +1670,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,icon,inlays,catchLane,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
+  return Object.freeze({cards,brands,materials,awards,icon,inlays,catchLane,reaction,respond,impact,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;
