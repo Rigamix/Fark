@@ -179,6 +179,7 @@ const poses=()=>G.pool.map(d=>{
   const p=D3X._dieOfChip(d.el)?.phys;
   return p&&[p.x,p.y,p.z,p.q.x,p.q.y,p.q.z,p.q.w];
 });
+check('decoded foley',await until(()=>SFX.ready,4500));
 const rest=poses();check('settled',rest.length===6&&rest.every(Boolean),rest);
 tap(q('#matchPause'));await sleep(530);
 const menu=q('#matchMenuPanel'),close=menu.querySelector('.painted-sheet-close');
@@ -186,7 +187,12 @@ const bottom=close.getBoundingClientRect(),paper=menu.querySelector('.painted-sh
 check('tray',menu.querySelectorAll('#matchMenuDice canvas').length===6&&D3X.mount===q('#screen-match'));
 check('clearance',bottom.width>=44&&bottom.bottom<=innerHeight-34&&
     menu.querySelector('.flee').getBoundingClientRect().bottom<paper.top+.89*paper.height,bottom.bottom);
-tap(close);await sleep(520);
+const box=menu.querySelector('.mm-tray').getBoundingClientRect();
+check('tray ratio',Math.abs(box.width/box.height-1188/271)<.02);
+check('close seal',Math.abs((bottom.top+bottom.height/2-paper.top)/paper.height-.936)<.01);
+tap(menu.querySelector('.flee'));await sleep(380);
+check('confirm',q('#quit-ov.show #btnStay')&&q('#fleeCost').textContent.length>0);
+tap(q('#btnStay'));await sleep(520);
 check('resume',JSON.stringify(poses())===JSON.stringify(rest));
 for(const d of G.pool)await keep(d);const total=_bankQuote().amount;handleBank();check('paid',total===G.pPts&&total>1000,[total,G.pPts]);
 const pace=FarkMarks.pace(q('#pScore'),G.pPts);check('beat',!!pace);witnesses.pace=pace;
