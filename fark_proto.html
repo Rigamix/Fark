@@ -11099,7 +11099,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/props.js?v=1"></script>
 <script src="assets/fark/brands.js?v=1"></script>
 <script src="assets/models/dice/skins.js"></script>
-<script src="assets/fark/bone.js?v=3"></script>
+<script src="assets/fark/bone.js?v=4"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -23673,7 +23673,8 @@ function _diceShadowPaint(pts,scx,scy,size,d,ground){
      dark brown. The canvas multiplies against the table (see #dsCanvas), so
      the wood reads through it - which is what the old per-die offscreen +
      table-mask + darkening-rect was doing at about ten times the cost. */
-  var a=(st.alphaB||0.5)*(ground?ground.opacity:1);
+  var transmission=typeof FarkBone!=='undefined'&&FarkBone.glass[d.mat];
+  var a=(st.alphaB||0.5)*(ground?ground.opacity:1)*(1-(transmission?transmission[0]:0));
   if(a<=0.004)return;
   x.save();
   x.globalAlpha=a>1?1:a;
@@ -23720,6 +23721,8 @@ function _diceShadowPaint(pts,scx,scy,size,d,ground){
     x.shadowColor='transparent';x.shadowBlur=0;x.shadowOffsetY=0;
   }
   x.restore();
+  if(typeof FarkBone!=='undefined'&&ground)
+    FarkBone.poolLight(x,d.mat,scx,scy,size,ground,ddx/dl);
 }
 /* the shadow's colour, as a multiplier on the table. Darker = deeper. */
 window.DICE_SHADOW_COL='#3a2110';
@@ -26638,6 +26641,7 @@ var D3X={
     /* P702: whatever this function decided a face shows IS the bright
        original the settle dim starts from - stamping it here means
        every build/rebrand/reskin path restamps it (P552). */
+    if(m.userData.fkBrand)m.userData.fkBrand.value=ench?.face||0;
     m.userData.liveMap=m.map;
   },
   _rebrand:function(d){
@@ -27568,7 +27572,7 @@ var D3X={
 
   /* a silhouette in the die's own colour, drawn as a back-face hull just
      behind it - the same per-material outline the painted dice had */
-  OUTLINE:0.040,
+  OUTLINE:0.048,
   /* Denis's outline colours per die type; anything not listed falls back to
      the painted dice's own OUT table */
   OUTCOL:{bone:'#291d11', amber:'#3f1000'},
@@ -27577,7 +27581,7 @@ var D3X={
      Nudging the outline hull DOWN the screen thins it along the top edge
      and thickens it along the bottom - in screen space, whatever way the
      die happens to be turned. */
-  OUT_WEIGHT:0.022,
+  OUT_WEIGHT:0.013,
   /* selection: the same hull trick, thicker and gold, so the ring hugs the
      die silhouette wherever physics has left it - a box drawn on the DOM
      host cannot, now that the dice sit at angles */
@@ -27614,7 +27618,15 @@ var D3X={
          the outline with the die's texture - it is not a face */
       o.userData.outline=true;
     });
-    grp.add(g);grp.renderOrder=-1;
+    // Transparent glass must write the front depth before the back-face
+    // ink pass. Otherwise its opaque outline fills the entire interior.
+    const glass=typeof FarkBone!=='undefined'&&!!FarkBone.glass[mat];
+    if(glass)g.traverse(o=>{
+      if(!o.isMesh)return;
+      o.material.transparent=true;o.material.depthWrite=false;
+      o.material.userData.transmits=true;o.renderOrder=2;
+    });
+    grp.add(g);grp.renderOrder=glass?2:-1;
     return grp;
   },
 
@@ -29258,8 +29270,9 @@ var D3X={
             if(previous)previous.call(this,shader,renderer);
             shader.uniforms.fkTableUp=uniforms.up;shader.uniforms.fkFaceStrength=uniforms.strength;
             shader.uniforms.fkHearth=uniforms.heat;shader.uniforms.fkBounce=uniforms.bounce;
-            shader.vertexShader='varying vec3 fkFaceNormal;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\nfkFaceNormal = normalize(transformedNormal);');
-            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkHearth;\nuniform vec3 fkBounce;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.46,0.37,0.28),vec3(1.0),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);\ndiffuseColor.rgb *= vec3(1.0) + fkBounce * (1.0-0.67*fkFacing);');
+            const axis=data.fkBrand?'normalMatrix * fkPlane':'transformedNormal';
+            shader.vertexShader='varying vec3 fkFaceNormal;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\nfkFaceNormal = normalize('+axis+');');
+            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkHearth;\nuniform vec3 fkBounce;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.65,0.56,0.50),vec3(1.0),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);\ndiffuseColor.rgb *= vec3(1.0) + fkBounce * (1.0-0.67*fkFacing);');
           };
           m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v3';};m.needsUpdate=true;
         }
@@ -29334,7 +29347,7 @@ var D3X={
     d._keptLook=on;
     d.obj.traverse(function(o){
       if(!o.isMesh||!o.material)return;
-      o.material.transparent=!!on;
+      o.material.transparent=on||!!o.material.userData.transmits;
       o.material.opacity=on?(o.userData.outline?0.42:0.5):1;
       /* DEPTH WRITES STAY ON for the die itself. Turning them off made a
          closed cube composite in geometry order instead of depth order, so
@@ -29345,7 +29358,7 @@ var D3X={
          the look this is for. The outline is the exception: a back-faces-only
          shell drawn fatter than the die, which would fight the body it wraps
          if it wrote depth while translucent. */
-      o.material.depthWrite=o.userData.outline?!on:true;
+      o.material.depthWrite=!o.userData.outline||!o.material.transparent;
       o.material.needsUpdate=true;
     });
   },
@@ -29914,7 +29927,7 @@ var D3X={
     },false);}catch(e){}
     this.renderer=r;
     var sc=new THREE.Scene();this.scene=sc;
-    // The shared Lambert rig lights the base. FarkBone adds a moving brush stroke.
+    // FarkBone uses painted planes. The light rig remains for shells and fallback meshes.
     /* P732 set the first approved rig; P757 bakes the second: key 0.998,
        ambient 0.533, bounce 0.296. His export carried THREE stacked warm
        fills (the game's, P754's fkBounce, the lab's own) - same colour,
@@ -30210,7 +30223,7 @@ var D3X={
         var _pipTex=D3X._pipSheet(src.map,mat,_dt&&_dt.faces)||src.map||null;
         if(typeof FarkBone!=='undefined'){
           o.geometry=FarkBone.geometry(THREE,D3X.FACE);
-          o.material=FarkBone.material(THREE,mat,_pipTex,col);
+          o.material=FarkBone.material(THREE,mat,_pipTex,col,_dt&&_dt.faces);
         }else o.material=new THREE.MeshLambertMaterial({map:_pipTex,color:new THREE.Color(_pipTex?0xffffff:col)});
         o.material.userData.pipTinted=!!_pipTex;
         /* the pristine texture this mesh started from, so _dress can put an

@@ -51,6 +51,7 @@ for(let i=0;i<model.tri.length;i+=3){
     edges.set(edge,(edges.get(edge)||0)+1);
     const [u,v]=model.uv[k],id=Math.floor(3*u)+3*Math.floor(2*v)+1;
     assert(dot(ps[j],basis[id][2])>.38);
+    assert.deepEqual(model.fkPlane[k],basis[id][2]);
   }
 }
 for(const n of edges.values())assert.equal(n,2);
@@ -98,11 +99,19 @@ const clockKeys=new Set(),programs=new Set();
 for(const mat of allDice){
   assert.ok(bone.dye(mat)[0]||mat==='bone',mat);
   const T={Color:class{},MeshLambertMaterial:class{}};
-  const m=bone.material(T,mat,{},0xffffff);
+  const faces=mat==='crystal'?[1,1,2,3,5,5]:[1,2,3,4,5,6];
+  const m=bone.material(T,mat,{},0xffffff,faces);
   const shader={uniforms:{},vertexShader:'#include <defaultnormal_vertex>',fragmentShader:'#include <map_fragment>'};
   m.onBeforeCompile(shader);
   clockKeys.add(shader.uniforms.fkLampTime);programs.add(m.customProgramCacheKey());
   assert.match(shader.fragmentShader,/sin\(fkLampTime/);
+  assert.equal(shader.uniforms.fkMissing.value,mat==='crystal'?40:/^jade/.test(mat)?32:0);
+  const glass=['amber','jade','jade2','jade3','ruby','vagabond','crystal','starstone'].includes(mat);
+  assert.equal(m.userData.transmits,glass);
+  const alpha=shader.uniforms.fkThrough.value;
+  assert.ok(glass?alpha>0&&alpha<.45:alpha===0);
+  assert.match(shader.fragmentShader,/paperMask\(fkIsland\)/);
+  assert.doesNotMatch(shader.vertexShader,/transformedNormal/);
   const dots=[];
   const c=new Proxy({ellipse(...args){dots.push(args);},createRadialGradient(){return {addColorStop(){}};}},
     {get:(obj,k)=>obj[k]||(()=>{})});
@@ -114,4 +123,8 @@ for(const mat of allDice){
 assert.equal(programs.size,1);assert.equal(clockKeys.size,1);
 bone.update(555);near([...clockKeys][0].value,.555);
 assert.doesNotMatch(html,/FK_DICE_PBR/);
+assert.ok(bone.glass.amber[0]>bone.glass.jade[0]&&bone.glass.crystal[0]>bone.glass.amber[0]);
+const silence=new Proxy({},{get(){throw Error('unexpected cast light');}});
+bone.poolLight(silence,'amber',0,0,40,{height:2},0);
+bone.poolLight(silence,'bone',0,0,40,{height:0},0);
 console.log(allDice.length+' finishes share a brush shader, flat pips and one clock.');

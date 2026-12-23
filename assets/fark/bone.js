@@ -14,7 +14,7 @@ const FarkBone=(()=>{
   }
   function geometry(T,faces){
     if(mesh)return mesh;
-    const g=new T.BufferGeometry(),pos=[],norm=[],uv=[],index=[];
+    const g=new T.BufferGeometry(),pos=[],planes=[],norm=[],uv=[],index=[];
     const knots=[-.5,-.47,-.438,-.397,-.36,-.18,0,.18,.36,.397,.438,.47,.5],n=knots.length;
     for(const [id,[u,v,w]] of Object.entries(faces)){
       for(let j=0;j<n;j++)for(let i=0;i<n;i++){
@@ -26,13 +26,14 @@ const FarkBone=(()=>{
         const V=N.map((a,k)=>a+.24*P[k]);
         const vl=Math.hypot(...V);
         const a=pos.length/3;
-        pos.push(...P);norm.push(...V.map(t=>t/vl));
+        planes.push(...w);pos.push(...P);norm.push(...V.map(t=>t/vl));
         const coord=dir=>dir.reduce((s,t,k)=>s+t*P[k],0)*.96875;
         uv.push(((id-1)%3+.5+coord(u))/3,(Math.floor((id-1)/3)+.5-coord(v))/2);
         if(i&&j)index.push(a-n-1,a-n,a,a-n-1,a,a-1);
       }
     }
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('fkPlane',new T.Float32BufferAttribute(planes,3));
     g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(index);
     g.computeBoundingSphere();mesh=g;return g;
@@ -40,12 +41,12 @@ const FarkBone=(()=>{
   // Glaze, pale pips, strength of the broad reflected brush stroke.
   // The same underpainting, corner wear and flat pip spacing are used throughout.
   const dyes={
-    bone:['',0,.02],silver:['#9cabbe',0,.25],iron:['#697484',1,.11],
-    flint:['#aa8463',0,.03],lead:['#646075',1,.04],amber:['#e58931',0,.16],
-    jade:['#478577',1,.08],jade2:['#75ab79',0,.10],jade3:['#abc985',0,.11],
-    brass:['#be8239',0,.18],crystal:['#b4ced5',0,.17],ruby:['#a53945',1,.15],
-    obsidian:['#382b45',1,.09],starstone:['#394f86',1,.10],
-    vagabond:['#b54d35',1,.03],lucky:['#edb447',0,.14],
+    bone:['',0,.02],silver:['#9cabbe',0,.19],iron:['#697484',1,.11],
+    flint:['#aa8463',0,.03],lead:['#646075',1,.04],amber:['#df7719',0,.16],
+    jade:['#48836b',1,.08],jade2:['#75ab79',0,.10],jade3:['#abc985',0,.11],
+    brass:['#be8239',0,.18],crystal:['#a2c6d8',0,.17],ruby:['#a53945',1,.15],
+    obsidian:['#2b203a',1,.15],starstone:['#394f86',1,.10],
+    vagabond:['#af3530',1,.13],lucky:['#edb447',0,.14],
     grogs_tooth:['#d6bf8c',0,.02],mabels_thimble:['#935936',1,.18],
     finnicks_palm:['#d38264',0,.04],corvus_ledger_d:['#34446b',1,.08],
     brutus_shield:['#546978',1,.17],aldrics_square:['#22625c',1,.06],
@@ -56,33 +57,127 @@ const FarkBone=(()=>{
     if(tint==null)return dyes.bone;
     return ['#'+tint.toString(16).padStart(6,'0'),((tint>>8)&255)<110,.04];
   }
-  // One Lambert program. Split the light into two broad planes with a
-  // feathered edge. A broken, moving brush of window light catches the
-  // shoulder, never the dark pip cavities. Keep table light downstream.
+  // Transmission, the light scattered back through the material, and
+  // the tint it leaves on the table. Pigment and light are independent.
+  const glass={
+    amber:[.34,[1,.54,.038],'#ffb636'],crystal:[.39,[.53,.94,1],'#8cddff'],
+    jade:[.13,[.25,.74,.39],'#8bc878'],jade2:[.15,[.36,.82,.29],'#a4d876'],
+    jade3:[.17,[.57,.87,.38],'#c5da72'],ruby:[.23,[1,.115,.085],'#fa623b'],
+    vagabond:[.22,[1,.12,.061],'#ff703c'],starstone:[.105,[.13,.35,.82],'#859dda']
+  };
   const clock={value:0};
   function update(ms){clock.value=(ms*.001)%(Math.PI*200);}
-  function material(T,mat,map,col){
-    const m=new T.MeshLambertMaterial({map,color:new T.Color(map?0xffffff:col)});
-    const sheen={value:dye(mat,col)[2]};
+  // A broad cel tone belongs to each painted plane. The highlight travels
+  // across the whole projection in die widths. It never samples the vertex
+  // normals, so it cannot trace the bevels or the triangles of a rounded edge.
+  const vertex=`
+    attribute vec3 fkPlane;
+    varying vec3 fkSide;
+    varying vec3 fkPaper;
+    varying vec2 fkIsland;
+  `;
+  const contact=`
+    fkSide=normalize(normalMatrix*fkPlane);
+    fkPaper.xy=(mat3(modelViewMatrix)*position).xy/length(modelViewMatrix[0].xyz);
+    // One continuous swivel for the whole die, including across a face seam.
+    fkPaper.z=normalize(normalMatrix*vec3(.78,-.34,.52)).x;
+    fkIsland=uv*vec2(3.,2.);
+  `;
+  const frag=`
+    varying vec3 fkSide;
+    varying vec3 fkPaper;
+    varying vec2 fkIsland;
+    uniform float fkBrush,fkLampTime,fkThrough,fkBrand,fkMissing;
+    uniform vec3 fkDye;
+    // Protect the flat marks in atlas coordinates, even on pale crystal
+    // or a die with a dark body and light dots.
+    float paperMask(vec2 uv){
+      vec2 cell=floor(uv),p=abs(fract(uv)-.5);
+      float face=cell.x+cell.y*3.+1.;
+      if(abs(face-fkBrand)<.1)return smoothstep(.30,.45,length(p));
+      if(mod(floor(fkMissing/exp2(face-1.)),2.)>.5)
+        return smoothstep(.245,.40,length(p));
+      vec2 q=fract(uv)-.5;
+      float dist=1.;
+      if(face==1.||face==3.||face==5.)dist=length(p);
+      if(face>=4.||((face==2.||face==3.)&&q.x*q.y>0.))
+        dist=min(dist,length(p-vec2(.2374)));
+      if(face==6.)dist=min(dist,length(p-vec2(.2374,0.)));
+      return smoothstep(.093,.114,dist);
+    }
+    // Two broken brushstrokes with a taper and a dry skip.
+    float dab(vec2 p,float halfWidth){
+      float a=p.x/halfWidth;
+      float bend=p.y+.021*a*a-.013*abs(a+.27);
+      float w=.029*max(0.,1.-a*a)*(.86+.14*sin(11.*a));
+      return (1.-smoothstep(.72,1.02,abs(a)))*(1.-smoothstep(w,w+.015,abs(bend)));
+    }
+  `;
+  const wash=`
+    vec2 paper=fkPaper.xy;
+    float inkFree=paperMask(fkIsland);
+    float t=fkLampTime+fkPaper.z;
+    float drift=sin(fkLampTime*1.10+fkPaper.z)*.097+.033*sin(t*1.90)+.146*fkPaper.z;
+    vec2 b=mat2(.928,-.372,.372,.928)*paper;
+    b-=vec2(-.13+drift,.346+drift*.24+.055*fkPaper.z);
+    float glint=dab(b,.181)+.72*dab((b-vec2(.22,-.018))*vec2(1.,1.48),.054)
+      +.43*dab((b+vec2(.072,.071))*vec2(1.,2.6),.096);
+    float luma=dot(diffuseColor.rgb,vec3(.27,.60,.13));
+    float tooth=.72+.28*smoothstep(.04,.5,luma);
+    float keyWash=smoothstep(.17,.67,dot(fkSide,vec3(-.42,.72,.55)));
+    float cover=inkFree*smoothstep(.003,.028,luma);
+    vec3 body=diffuseColor.rgb*mix(vec3(.57,.49,.49),vec3(1.01,.98,.92),keyWash);
+    // The far lower corner fills with colour as the painted material
+    // turns. Less light travels through the thick centre.
+    float pool=1.-smoothstep(.055,.53,length(paper-vec2(.10+drift,-.48)));
+    float band=smoothstep(.29,.34,paper.x*.27-paper.y+drift*.36+.03*sin(17.*paper.x));
+    float fleck=dab((paper-vec2(.08+drift,-.44))*vec2(1.,.77),.21);
+    float thin=clamp(.52+.37*pool+.11*band,0.,1.);
+    float transmit=cover*fkThrough;
+    body+=transmit*fkDye*(.043+1.72*pool+.46*band+.80*fleck)*tooth;
+    vec3 reflectedInk=vec3(1.,.94,.76)*tooth;
+    body+=cover*fkBrush*reflectedInk*(glint*1.34+.78*dab((b-vec2(.035,.015))*vec2(1.,1.65),.092));
+    diffuseColor.rgb=body;
+    diffuseColor.a*=1.-transmit*thin;
+  `;
+  function material(T,mat,map,col,faces){
+    const profile=glass[mat];
+    const m=new T.MeshLambertMaterial({map,color:new T.Color(map?0xffffff:col),transparent:!!profile});
+    let missing=0;
+    for(let i=1;i<=6;i++)if((faces&&!faces.includes(i))||(i===6&&/^jade\d?$/.test(mat)))missing|=1<<(i-1);
+    const ink={value:0};
+    m.userData=m.userData||{};
+    m.userData.fkBrand=ink;
+    m.userData.transmits=!!profile;
     m.onBeforeCompile=shader=>{
-      shader.uniforms.fkBrush=sheen;shader.uniforms.fkLampTime=clock;
-      shader.vertexShader='varying vec3 fkClay;\n'+shader.vertexShader.replace(
-        '#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\nfkClay=normalize(transformedNormal);');
-      shader.fragmentShader='varying vec3 fkClay;uniform float fkBrush,fkLampTime;\n'+shader.fragmentShader.replace(
-        '#include <map_fragment>',`#include <map_fragment>
-        vec3 nClay=normalize(fkClay);
-        float planeClay=smoothstep(.43,.63,dot(nClay,vec3(-.44,.56,.70)));
-        vec3 clay=diffuseColor.rgb;
-        float washClay=dot(clay,vec3(.3,.56,.14));
-        float lampClay=.19*sin(fkLampTime*1.10)+.055*sin(fkLampTime*1.90);
-        float sweepClay=nClay.x-(.44+.12*lampClay)*nClay.y+.40+washClay*.09+lampClay;
-        float brushClay=1.-smoothstep(.066,.118,abs(sweepClay));
-        diffuseColor.rgb*=mix(vec3(.86,.83,.83),vec3(.985),planeClay);
-        diffuseColor.rgb+=fkBrush*brushClay*vec3(1.,.94,.77)*smoothstep(.031,.115,washClay)*(1.-smoothstep(.64,.94,washClay));`);
+      Object.assign(shader.uniforms,{fkLampTime:clock,fkBrush:{value:dye(mat,col)[2]},
+        fkThrough:{value:profile?.[0]||0},fkDye:{value:profile?.[1]||[0,0,0]},fkBrand:ink,fkMissing:{value:missing}});
+      shader.vertexShader=vertex+shader.vertexShader.replace('#include <defaultnormal_vertex>',
+        '#include <defaultnormal_vertex>\n'+contact);
+      shader.fragmentShader=frag+shader.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n'+wash)
+        .replace('reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance',
+          'diffuseColor.rgb + totalEmissiveRadiance');
     };
-    m.customProgramCacheKey=()=>'fark-wash-1';
+    m.customProgramCacheKey=()=>'fark-gouache-2';
     return m;
   }
+  function poolLight(ctx,mat,x,y,size,ground,dir){
+    const data=glass[mat];
+    if(!data||!ground||ground.height>.24||size<2)return;
+    const amount=data[0]*(1-ground.height/.24);
+    // Short coloured footprint inside the existing contact shadow pass.
+    ctx.save();ctx.translate(x+size*.09*dir,y+size*.23);
+    ctx.scale(size*.86,size*.42);ctx.rotate(-.14*dir);
+    ctx.globalAlpha=amount*.94;
+    const stain=ctx.createRadialGradient(0,0,.07,0,0,.48);
+    stain.addColorStop(0,data[2]);stain.addColorStop(1,data[2]+'00');
+    ctx.fillStyle=stain;ctx.fillRect(-.5,-.5,1,1);
+    ctx.fillStyle=data[2];ctx.globalAlpha=amount*.51;
+    ctx.beginPath();ctx.moveTo(-.26,.095);ctx.quadraticCurveTo(-.085,.24,.235,.055);
+    ctx.quadraticCurveTo(.125,.33,-.26,.095);ctx.fill();ctx.restore();
+  }
+
   const fallback=new Map();
   function cssFaces(mat,faces,P,tint){
     const key=mat+'|'+(faces||[]).join('');
@@ -97,6 +192,79 @@ const FarkBone=(()=>{
     }
     return fallback.get(key);
   }
+  // Stable, sparse pigment shapes in the underpainting. No painted reflections.
+  function pigment(c,mat,rand){
+    if(mat==='vagabond')mat='ruby';
+    function patch(col,points){
+      c.fillStyle=col;c.beginPath();
+      for(let j=0;j<points.length;j+=2)c.lineTo(points[j],points[j+1]);
+      c.closePath();c.fill();
+    }
+    function seam(col,w,points){
+      c.strokeStyle=col;c.lineWidth=w;c.beginPath();
+      for(let j=0;j<points.length;j+=2)c.lineTo(points[j],points[j+1]);
+      c.stroke();
+    }
+    c.save();c.beginPath();c.rect(0,0,256,256);c.clip();
+    c.translate(128,128);c.rotate(Math.floor(rand()*4)*Math.PI/2);c.translate(-128,-128);
+    if(/^jade/.test(mat)){
+      // Thin cloudy layers that cut across each other, broken by a mineral vein.
+      for(let i=0;i<7;i++){
+        const x=rand()*255,y=rand()*266;
+        const cloud=c.createRadialGradient(x,y,5,x,y,87);
+        cloud.addColorStop(0,i%2?'#e9edab90':'#0f454789');
+        cloud.addColorStop(1,i%2?'#afdd9700':'#0f454700');
+        c.fillStyle=cloud;c.fillRect(0,0,256,256);
+      }
+      const a=rand()*80;
+      const vein=[-5,a+125,30,a+115,68,a+122,93,a+106,103,a+109,141,a+80,150,a+79,190,a+45,228,a+53,266,a+12];
+      patch('#184a4060',[...vein,260,a+61,189,a+67,137,a+85,100,a+138,42,a+120,-3,a+165]);
+      seam('#224134b0',2.6,vein);seam('#32504299',1.8,[141,a+80,148,a+92,165,a+102,169,a+119]);
+      patch('#cce79950',[0,23,55,34,90,6,102,7,137,0,0,0]);
+    }else if(mat==='amber'){
+      const s=rand()*34;
+      patch('#7124277e',[0,0,240,0,220,34+s,189,42,183,54,138,49,85,73+s,40,78+s,0,138]);
+      patch('#ffc43169',[0,200,53,189,77,161,72,176,117,149,156,160,256,75,260,256,0,256]);
+      patch('#ad311a50',[256,76,218,102,193,185,89,257,256,256]);
+      for(let i=0;i<10;i++){
+        const x=rand()*202+27,y=rand()*202+27,r=i<3?8+rand()*6:2+rand()*5;
+        c.beginPath();c.arc(x,y,r,0,Math.PI*2);
+        c.strokeStyle='#783321a9';c.lineWidth=2.7;c.stroke();c.fillStyle='#ffe28977';c.fill();
+      }
+    }else if(['crystal','ruby','obsidian','starstone'].includes(mat)){
+      const colors={
+        crystal:['#3e87aa','#e6ffff','#71a1c9','#28557a'],
+        ruby:['#83142e','#f35746','#d32c30','#610f2c'],
+        obsidian:['#191220','#6d5175','#513358','#14111e'],
+        starstone:['#273e75','#5674b3','#334786','#192749']
+      }[mat];
+      const x=rand()*97+44,y=rand()*62+101;
+      patch(colors[0]+'b8',[0,0,88,0,x,y,0,217]);
+      patch(colors[1]+'98',[0,48,x,y,219,0,112,0]);
+      patch(colors[3]+'93',[x,y,214,173,256,76,241,0]);
+      patch(colors[2]+'ba',[x,y,214,173,186,256,0,256]);
+      patch(colors[1]+'74',[214,173,256,76,256,140,177,256]);
+      patch(colors[3]+'6b',[0,165,x,y,36,220,0,229]);
+      seam(colors[3]+'93',2,[13,205,x,y,210,174,255,105]);
+      if(mat==='starstone')for(let i=0;i<14;i++){
+        const a=rand()*225+10,b=rand()*200+17;
+        patch('#e8bb68a0',[a,b,a+6,b-2,a+4,b+6,a-1,b+3]);
+      }
+    }else{
+      const metal=['iron','lead','silver','brass','brutus_shield','mabels_thimble','ambrose_weight'].includes(mat);
+      const cut=rand()*53;
+      patch(metal?'#39446650':'#7d45262a',[0,0,228,0,110,32+cut,126,17+cut,54,45+cut,0,145]);
+      patch(metal?'#4e375d32':'#7c482324',[0,256,256,256,256,118,215,160,120,199,156,176]);
+      if(metal)patch('#50576c38',[0,96,196,11,185,42,0,130]);
+    }
+    // Asymmetric hatching just inside the contour.
+    for(let i=0;i<4;i++){
+      const x=17+6*i,y=65-9*i;
+      patch('#382120a0',[x,y,x+4,y-17,x+11,y-27,x+6,y-14]);
+    }
+    c.restore();
+  }
+
   function pip(c,x,y,r,angle,light){
     c.beginPath();c.ellipse(x,y,r,r*.982,angle,0,Math.PI*2);
     c.fillStyle=light?'#ffedcd':'#2f201c';c.fill();
@@ -113,17 +281,18 @@ const FarkBone=(()=>{
     const [colour,light]=dye(mat,tint);
     if(colour){
       // Tint the blank before adding ink so an ivory pip stays ivory.
-      c.fillStyle=colour+'eb';c.fillRect(0,0,256,256);
+      c.fillStyle=colour+'f7';c.fillRect(0,0,256,256);
     }
+    pigment(c,mat,rand);
     // Dry, tapered brush marks and worn corners stay attached to their face.
-    for(let i=0;i<46;i++){
+    for(let i=0;i<28;i++){
       const a=rand()*216+20,b=rand()*208+24,s=6+rand()*29;
       c.save();c.translate(a,b);c.rotate(-.38+.57*rand());
       c.beginPath();c.moveTo(-s*.5,0);c.quadraticCurveTo(-.25*s,-.22*s,s*.6,-s*.09);
       c.lineTo(s*.14,s*.04);c.lineTo(s*.31,s*.09);c.lineTo(-s*.36,s*.14);
       c.fillStyle=i%3?'#87644427':'#fffde43d';c.fill();c.restore();
     }
-    for(let i=0;i<160;i++){
+    for(let i=0;i<81;i++){
       const a=10+rand()*236,b=10+rand()*236,s=i<13?2+rand()*9:.4+rand()*1.8;
       c.fillStyle=i<13?'#95684255':i%4?'#71482759':'#fff8e5aa';
       c.beginPath();c.moveTo(a-s,b);c.lineTo(a-s*.2,b-s*.46);c.lineTo(a+s,b-s*.19);
@@ -131,9 +300,9 @@ const FarkBone=(()=>{
     }
     for(let j=0;j<4;j++){
       c.save();c.translate(128,128);c.rotate(Math.PI*.5*j);c.translate(-128,-128);
-      for(let i=0;i<5;i++){
+      for(let i=0;i<3;i++){
         const a=25+rand()*176,b=9+rand()*13,s=5+rand()*29;
-        c.fillStyle=i%2?'#fff6dca3':'#7a513870';
+        c.fillStyle=i%2?'#eed59e49':'#6b433489';
         c.beginPath();c.moveTo(a,b+4);c.quadraticCurveTo(a+6,b-2,a+s,b);
         c.quadraticCurveTo(a+5,b+1,a,b+4);c.fill();
       }
@@ -150,6 +319,6 @@ const FarkBone=(()=>{
     }else for(const [i,j] of P.LAY[value])pip(c,center(i),center(j),256*P.R*.935,(rand()-.5)*.47,light);
     c.restore();
   }
-  return {geometry,face,rounded,material,dye,cssFaces,update};
+  return {geometry,face,rounded,material,dye,cssFaces,update,poolLight,glass};
 })();
 if(typeof module!=='undefined')module.exports=FarkBone;
