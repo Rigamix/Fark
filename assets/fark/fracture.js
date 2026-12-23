@@ -39,8 +39,14 @@ const FarkFracture=(()=>{
     function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
     const cube=Object.entries(basis).map(([id,[u,v,n]])=>({id:+id,u,v,n,
       ps:[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>mul(add(n,add(mul(u,i),mul(v,j))),.5))}));
-    const sites=Array.from({length:9},(_,i)=>[1,2,4].map(j=>i===8?.12*rnd()-.06:
-      (i&j?1:-1)*(.13+.3*rnd())));
+    const sites=Array.from({length:9},(_,i)=>[1,2,4].map(j=>i===8?.2*rnd()-.1:
+      (i&j?1:-1)*(.075+.39*rnd())));
+    // A skewed fracture avoids the four-square seams of an octant grid.
+    const tilt=.32+.34*rnd();
+    for(const p of sites){
+      const [x,y,z]=p;
+      p[0]=x*.78-y*tilt*.55;p[1]=y*.78-z*tilt*.55;p[2]=z*.78+x*tilt*.55;
+    }
     return sites.map((p,i)=>{
       let faces=cube;
       for(const q of sites)if(q!==p){
@@ -67,7 +73,18 @@ const FarkFracture=(()=>{
     let image;
     d.obj.traverse(o=>{if(o.material?.userData?.baseMap)image=o.material.map?.image;});
     const seed=Math.floor(713*b.x+3117*b.y+_cues.now());
-    return {pieces:split(sys.FACE,seed),view,image,material,seed,
+    const pieces=split(sys.FACE,seed);
+    // Split long edges at the roundover so the cut follows the same shoulder
+    // as the live mesh. Leave the face bases alone for UV projection.
+    for(const part of pieces)for(const face of part.faces){
+      const points=face.ps;
+      face.ps=points.flatMap((p,i)=>{
+        const q=points[(i+1)%points.length];
+        const steps=Math.ceil(Math.hypot(...sub(p,q))*11);
+        return Array.from({length:steps},(_,k)=>FarkBone.rounded(mix(p,q,k/steps)));
+      });
+    }
+    return {pieces,view,image,material,seed,
       cx:((center.x+1)*.5-b.x)*48/b.w,cy:((1-center.y)*.5-b.y)*rect.height*scale*2,
       left:48*b.x/b.w,right:48*(1-b.x)/b.w};
   }
@@ -100,22 +117,22 @@ const FarkFracture=(()=>{
     const mid=avg(points);
     // Broad facets and a broken sliver of polished edge.
     c.save();c.clip();
-    poly(c,[points[0],mid,...points.slice(2)]);
+    poly(c,[points[0],mid,...points.slice(Math.ceil(points.length*.32))]);
     tint(c,'#150f1e',.28*open);
-    const a=points[0],b=points[1],rim=dark?'#ffe6ff':'#fff5cc';
+    const a=points[0],b=points[Math.floor(points.length*.23)],rim=dark?'#ffe6ff':'#fff5cc';
     poly(c,[a,b,mix(b,mid,.18),mix(a,mid,.42)]);
     tint(c,rim,open*(.12+.59*light));
     c.restore();
     poly(c,points);
-    c.strokeStyle=edge;c.lineWidth=.64+.85*open;c.stroke();
+    c.strokeStyle=edge;c.lineWidth=.22+1.19*open;c.stroke();
     if(open<.94){
       const alpha=c.globalAlpha;c.globalAlpha*=Math.sin(Math.PI*open);
-      c.strokeStyle=dark?'#ecc2ff':'#fff6c6';c.lineWidth=1.26;c.stroke();c.globalAlpha=alpha;
+      c.strokeStyle=dark?'#ecc2ff':'#fff6c6';c.lineWidth=1.06;c.stroke();c.globalAlpha=alpha;
     }
   }
   function paint(c,art,t,palette){
     const {view,pieces,cx,cy,seed}=art;
-    const open=cl((t-.016)*3.36),alpha=c.globalAlpha;
+    const open=cl((t+.009)*3.24),alpha=c.globalAlpha;
     c.translate(cx,cy);c.lineJoin='round';
     const draws=[];
     for(const part of pieces){

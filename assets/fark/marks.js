@@ -660,6 +660,7 @@ const FarkMarks=(()=>{
       const ids=new Set(ev._bsEffects.map(e=>e.source));
       if(ev.wildJade.length&&(ev.actor==='p'?G.pF:G.oF)?.some(c=>c.id==='cultivate'&&!c.broken))ids.add('cultivate');
       for(const id of ids)card(ev.actor,id);
+      FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
   return Object.freeze({cards,brands,materials,awards,capture,play,card,snuffed,commit,paint});

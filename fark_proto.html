@@ -4823,7 +4823,16 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 #hot-ov{position:fixed;inset:0;z-index:8950;pointer-events:none;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden}
 #hot-ov.flash{visibility:visible;animation:hFlash 1.38s ease-out forwards}
 #hot-ov::before{content:'';position:absolute;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at 50% var(--impact-y,48%),#ffd07855 0%,#e4762728 24%,#6c2b0712 52%,transparent 76%);mix-blend-mode:screen}
-#hot-ov.flash::before{animation:hearthPulse 1.05s ease-out both}
+#hot-ov.flash::before{animation:hearthPulse 1.05s ease-out both;filter:opacity(.38)}
+#screen-match .die.hot-ready{opacity:1;pointer-events:none}
+.spop[data-ink],.selTag[data-ink],.oppTag[data-ink],#oppTotal[data-ink],.fk-flight[data-ink],.card-trig-label[data-ink]{transform-origin:0 50%}
+.spop[data-ink]{font-family:'JMH Beda',serif;font-size:clamp(20px,5.6vw,29px);-webkit-text-stroke:1.8px #402313;paint-order:stroke fill}
+.die-eff-pop[data-ink]{background:none;border:0;font-family:'JMH Beda',serif}
+.bust-loss{position:absolute;left:50%;top:calc(var(--impact-y,46%) + clamp(33px,10vw,63px));translate:-50% 0;
+  font:clamp(22px,7vw,38px)/1 var(--font-ui);color:#ffb472;paint-order:stroke fill;-webkit-text-stroke:2.8px #41190d;opacity:0}
+#screen-match.hot-table #famRowO{opacity:var(--hot-mute,1)!important}
+#screen-match.hot-table :is(#matchProps,#matchShadows){opacity:var(--hot-props,1)!important}
+
 @keyframes hFlash{0%,82%{opacity:1}100%{opacity:0}}
 @keyframes hearthPulse{0%{opacity:0}18%{opacity:.95}35%{opacity:.55}49%{opacity:.85}100%{opacity:0}}
 .hot-word{font-family:'Uncial Antiqua',serif;font-weight:bold;text-transform:uppercase;font-size:clamp(34px,10.5vw,64px);letter-spacing:.025em;line-height:1.45;white-space:nowrap;opacity:0;
@@ -11018,12 +11027,14 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/turns.js?v=3"></script>
 <script src="assets/fark/rolls.js?v=1"></script>
 <script src="assets/fark/ink.js?v=1"></script>
-<script src="assets/fark/hearth.js?v=2"></script>
+<script src="assets/fark/hearth.js?v=3"></script>
+<script src="assets/fark/score-ink.js?v=1"></script>
 <script src="assets/fark/cues.js?v=1"></script>
-<script src="assets/fark/fracture.js?v=1"></script>
-<script src="assets/fark/marks.js?v=4"></script>
+<script src="assets/fark/fracture.js?v=2"></script>
+<script src="assets/fark/marks.js?v=5"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
+if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
 if(typeof FarkMarks==='undefined'){
   const skipMark=()=>false;
   window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,snuffed:skipMark};
@@ -11035,18 +11046,19 @@ const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelecto
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=7"></script>
+<script src="assets/fark/table.js?v=8"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/table.css?v=4">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
+<script src="assets/fark/props.js?v=1"></script>
 <script src="assets/models/dice/ench_icons.js"></script>
 <script src="assets/models/dice/skins.js"></script>
 <script src="assets/models/dice/materials-v1.js"></script>
 <script src="assets/models/dice/finish-v1.js"></script>
 <script src="assets/models/dice/bevel-v2.js"></script>
 <script src="assets/models/dice/pbr-v3.js"></script>
-<script src="assets/fark/bone.js?v=1"></script>
+<script src="assets/fark/bone.js?v=2"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -15287,7 +15299,7 @@ function _famPop(msg,source){
     var anchor=source&&source.nodeType===1?source:null;
     if(!anchor&&typeof source==='string')anchor=document.querySelector('#famRowP .fcv[data-cid="'+source+'"],#famRowO .fcv[data-cid="'+source+'"]')
       ||document.querySelector('#playerDiceRow .die[data-mat="'+source+'"],#keptRow .die[data-mat="'+source+'"]');
-    spawnPop(msg,anchor||document.getElementById('pScore'));
+    spawnPop(msg,anchor||document.getElementById('pScore'),0,typeof source==='string'?source:null);
   }catch(e){}
 }
 /* dev helper: famGive('slow_cook',2) from console */
@@ -23805,7 +23817,7 @@ function _drawDiceShadows(tSec){
     x.drawImage(d._dsc,0,0,TW,TW,tlx,tly,tw,tw);
   });
 }
-window.addEventListener('resize',function(){_mLightCalc();_drawPropShadows();try{_drawCandle(performance.now()/1000);_drawDiceShadows(performance.now()/1000);}catch(e){}});
+window.addEventListener('resize',function(){document.getElementById('matchProps')?._refit?.();_mLightCalc();_drawPropShadows();try{_drawCandle(performance.now()/1000);_drawDiceShadows(performance.now()/1000);}catch(e){}});
 /* Presentation only: no game state, random draws, or additional dialogue. */
 var _patronCueOwner=null,_patronCueAnimation=null,_patronCueUntil=0,_patronCueRank=0;
 function _patronCueClear(){
@@ -23901,19 +23913,7 @@ function _matchDress(isBoss){
      between sessions depending on which ran last. Denis: one setting for
      all matches. The gate goes; bosses dress like everyone else. */
   if(!G._propSeed)G._propSeed=1+((Math.random()*1e9)|0);
-  var a0=G._propSeed;
-  var rnd=function(){a0|=0;a0=a0+0x6D2B79F5|0;var t=Math.imul(a0^a0>>>15,1|a0);
-    t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
-  /* PLACEMENT RULES: every prop has an intrinsic real-world size; two
-     DIAGONAL corner clusters carry two props each (tight offsets), plus
-     singles in the side zones; coin + cup always present; coins NEVER
-     appear alone (extras scatter beside the anchor); a jug or bottle
-     always has a mug beside it; jitter on everything; the dice band
-     (y32-56 centre) never spawns anything. Perspective: props closer to
-     the player (bottom) render bigger. */
-  var SIZE={singleCoin:11,coins:15,spoon:18,bread:21,cheese:21,olives:19,
-    pouch:18,pouch02:19,package:22,bottle:18,jug:23,mug01:20,mug_empty:20,
-    candle:26,towel:28};
+  const owner=G;
   /* EVERY PROP, MEASURED, not typed. This is load-bearing twice over: it sets
      the prop's own layout height AND the shadow silhouette's height in
      _drawPropShadows (h0=w0*a[1]/a[0]). A prop missing from here falls back to
@@ -23943,130 +23943,27 @@ function _matchDress(isBoss){
   function _propBase(n){return String(n||'').replace(/_?\d+$/,'');}
   function _propAspect(n){return ASPECT[n]||ASPECT[_propBase(n)]||[1,1];}
   var PP=FK_ART.props;
-  var TOP={TL:[-4,15],TR:[78,15]};
-  var COIN=['coins','singleCoin'],CUP=['mug01','mug_empty','jug','bottle'];
-  var REST=['bread','candle','cheese','olives','package','pouch','pouch02','spoon','towel'];
-  var topKey=(rnd()<0.5)?'TL':'TR';
-  var picks=[COIN[(rnd()*COIN.length)|0],CUP[(rnd()*CUP.length)|0]];
-  var used={},want=6+((rnd()*2)|0);
-  while(picks.length<want){
-    var pi=(rnd()*REST.length)|0;
-    if(used[pi])continue;used[pi]=1;picks.push(REST[pi]);
+  // Retain the match seed on resume. Refit when the window changes, without
+  // rebuilding the portrait or triggering an extra character reaction.
+  let lastRatio=0,spaces;
+  function measureHands(){
+    // Use actual dealt slots once, then keep props still when cards are spent.
+    const gap=(id,size,min)=>Math.max(min,document.querySelectorAll('#'+id+' .fcv').length*size/2+3);
+    return {near:gap('famRowP',21,12),far:gap('famRowO',16,9)};
   }
-  var slots=[];
-  (function(){
-    var base=TOP[topKey];
-    slots.push([base[0]+(rnd()*4-2),base[1]+(rnd()*3-1)]);      /* top cluster base   */
-    slots.push([base[0]+(rnd()*5-1),base[1]+6+rnd()*3]);        /* partner below, same column */
-    slots.push([74+(rnd()*4-2),55+rnd()*3]);                    /* BR cluster base    */
-    slots.push([76+(rnd()*5-1),64+rnd()*3]);                    /* partner below      */
-    slots.push([(topKey==='TL')?(84+rnd()*3):(-5+rnd()*3),24+rnd()*4]); /* opposite top single */
-    slots.push([-5+(rnd()*3),57+rnd()*3]);                      /* BL small single    */
-    slots.push([(topKey==='TL')?(-5+rnd()*3):(85+rnd()*3),26+rnd()*3]); /* cluster-side mid edge */
-  })();
-  /* keep companions out of the dice band */
-  var bandY=function(y,anchorY,w){
-    var h=(w||0)*0.5;/* keep the prop BODY out of the band, not just its top */
-    if(y+h>31&&y<57)return(anchorY>43)?57+rnd()*3:Math.min(y,29-h);
-    return y;
-  };
-  /* big props anchor the cluster bases; smaller ones ride beside;
-     the BL edge single is always the smallest pick */
-  picks.sort(function(x,y){return SIZE[y]-SIZE[x];});
-  var order=[0,2,1,3,4,5,6];
-  var placed=[];
-  for(var k=0;k<picks.length&&k<slots.length;k++){
-    var si=order[k]!==undefined?order[k]:k;
-    var slot=slots[si];
-    var w=SIZE[picks[k]]*(0.92+rnd()*0.18);
-    if(si===5)w=Math.min(w,13);
-    placed.push({n:picks[k],x:slot[0],y:slot[1],w:w,rot:(rnd()*18-9)|0});
-  }
-  /* RULE: coins never alone — scatter extra singles beside the coin anchor */
-  var coinAnchor=null;
-  placed.forEach(function(q){if(!coinAnchor&&(q.n==='coins'||q.n==='singleCoin'))coinAnchor=q;});
-  if(coinAnchor){
-    var nEx=(coinAnchor.n==='singleCoin')?2:1+((rnd()<0.5)?1:0);
-    for(var ci=0;ci<nEx;ci++){
-      placed.push({n:'singleCoin',
-        x:Math.max(-6,Math.min(88,coinAnchor.x+(rnd()*12-4))),
-        y:bandY(coinAnchor.y+(rnd()*7-2),coinAnchor.y,SIZE.singleCoin),
-        w:SIZE.singleCoin*(0.75+rnd()*0.3),rot:(rnd()*40-20)|0});
-    }
-  }
-  /* RULE: a jug or bottle wants a mug beside it */
-  var pour=null;
-  placed.forEach(function(q){if(!pour&&(q.n==='jug'||q.n==='bottle'))pour=q;});
-  if(pour&&!placed.some(function(q){return q.n==='mug01'||q.n==='mug_empty';})){
-    var mug=(rnd()<0.5)?'mug01':'mug_empty';
-    placed.push({n:mug,
-      x:Math.max(-6,Math.min(88,pour.x+((pour.x<40)?(6+rnd()*4):-(9+rnd()*4)))),
-      y:bandY(pour.y+(rnd()*6-1),pour.y,SIZE[mug]),
-      w:SIZE[mug]*(0.9+rnd()*0.15),rot:(rnd()*18-9)|0});
-  }
-  /* perspective baked into the widths BEFORE separation */
-  placed.forEach(function(q){q.w*=0.86+0.42*(q.y/100);});
-  /* separation pass: props may kiss but never bury each other.
-     Distances in width-pct space (y scaled ~1.9); 3 relax iterations,
-     then margins + dice band re-clamped. */
-  var _pc=function(q){var a=ASPECT[q.n]||[1,1];return{x:q.x+q.w/2,y:(q.y+q.w*(a[1]/a[0])*0.26)*1.9};};
-  for(var it=0;it<7;it++){
-    for(var i2=0;i2<placed.length;i2++)for(var j2=i2+1;j2<placed.length;j2++){
-      var A=placed[i2],B=placed[j2],ca=_pc(A),cb=_pc(B);
-      /* loose coins are allowed to pile up */
-      if(A.n==='singleCoin'||B.n==='singleCoin')continue;
-      var ddx=cb.x-ca.x,ddy=cb.y-ca.y,dist=Math.sqrt(ddx*ddx+ddy*ddy);
-      var min=(A.w+B.w)*0.42;
-      if(dist>=min)continue;
-      if(dist<0.01){ddx=1;ddy=0;dist=1;}
-      var push=(min-dist)/2,ux=ddx/dist,uy=ddy/dist;
-      A.x-=ux*push;A.y-=uy*push/1.9;
-      B.x+=ux*push;B.y+=uy*push/1.9;
-    }
-    placed.forEach(function(q){
-      q.x=Math.max(-6,Math.min(88,q.x));
-      q.y=Math.max(14.5,Math.min(68,q.y));
-      var a=ASPECT[q.n]||[1,1];
-      var cy=q.y+q.w*(a[1]/a[0])*0.26,cx=q.x+q.w/2;
-      if(cy>32.5&&cy<55.5&&cx>13&&cx<69){
-        if(cy<44)q.y-=(cy-32);else q.y+=(56-cy)+1;
-      }
-    });
-  }
-  /* painter's order: what is further (higher on the table) sits BELOW
-     what is closer (lower) — sort by visual base line, then append */
-  placed.sort(function(A,B){
-    var aa=_propAspect(A.n),ab=_propAspect(B.n);
-    return (A.y+A.w*(aa[1]/aa[0])*0.52)-(B.y+B.w*(ab[1]/ab[0])*0.52);
-  });
-  /* Composed sets: pick once, retain through redraw/resume. Boss dressing stays authored. */
-  if(window.FK_PROP_TEMPLATES&&FK_PROP_TEMPLATES.length){
-    var all=FK_PROP_TEMPLATES,explicit=window.FK_PROP_PIN;
-    var pool=all.filter(function(t){return isBoss?t.name==='commoner_01':t.patronSet===true;});
-    if(explicit)pool=all.filter(function(t){return t.name===explicit;});
-    if(!pool.length)pool=[all[0]];
-    var tpl=pool.find(function(t){return t.name===G._propSet;})||pool[(rnd()*pool.length)|0];
-    G._propSet=tpl.name;
-    placed=(tpl.props||tpl).map(function(q){return {n:q.n,x:+q.x,y:+q.y,w:+q.w,rot:+(q.rot||0),fx:+(q.fx||1),fy:+(q.fy||1),cluster:q.cluster||''};});
-    /* The authored order includes deliberate cloth/plate/food overlap. Only
-       translate whole companion clusters if a short screen brings them near dice. */
-    if(tpl.patronSet){
-      var bounds=pr.getBoundingClientRect(),ratio=bounds.width/Math.max(1,bounds.height);
-      var groups={};placed.forEach(function(q,i){(groups[q.cluster||('single'+i)]||(groups[q.cluster||('single'+i)]=[])).push(q);});
-      Object.keys(groups).forEach(function(key){
-        var group=groups[key],lo=Infinity,hi=-Infinity,cross=false;
-        group.forEach(function(q){var ar=_propAspect(q.n),h=q.w*ar[1]/ar[0],r=q.rot*Math.PI/180;
-          var rx=(Math.abs(q.w*Math.cos(r))+Math.abs(h*Math.sin(r)))/2;
-          var ry=(Math.abs(q.w*Math.sin(r))+Math.abs(h*Math.cos(r)))*ratio/2;
-          var cx=q.x+q.w/2,cy=q.y+h*ratio/2;
-          if(cy+ry>38&&cy-ry<60){cross=true;lo=Math.min(lo,cx-rx);hi=Math.max(hi,cx+rx);}
-        });
-        if(cross){var left=group.reduce(function(n,q){return n+q.x+q.w/2;},0)/group.length<50;
-          var shift=left?Math.min(0,12-hi):Math.max(0,88-lo);
-          group.forEach(function(q){q.x+=shift;});}
-      });
-    }
-  }
+  const refit=pr._refit=function(dealt=false){
+    if(owner!==G||G?._endMatchFired)return;
+    const bounds=pr.getBoundingClientRect();
+    const ratio=bounds.width&&bounds.height?bounds.width/bounds.height:innerWidth/innerHeight;
+    if(!dealt&&Math.abs(lastRatio-ratio)<.0005)return;
+    if(dealt||!spaces)spaces=measureHands();
+    lastRatio=ratio;
+    const all=window.FK_PROP_TEMPLATES||[];
+    const table=typeof FarkProps==='undefined'?null:FarkProps.layout(all,ASPECT,G._propSeed,G._propSet,
+      isBoss?_bossKey(G.rung):'',ratio,window.FK_PROP_PIN,spaces);
+    const placed=table?.placed||all.find(t=>t.patronSet)?.props||[];
+    if(table)G._propSet=table.id;
+    pr.replaceChildren();
   /* How far a prop's shadow is allowed to travel, as a fraction of normal.
      1 = a tall object, 0.2 = something lying flat on the wood. The gap between
      a thing and its shadow is what makes it read as HOVERING, so anything
@@ -24112,17 +24009,17 @@ function _matchDress(isBoss){
     /* silhouette shadow job: offset radially away from the overhead
        light centre (50%/44%); drawn on the shadow canvas */
     var a=_propAspect(q.n);
-    var cx=q.x+w/2,cy=q.y+w*(a[1]/a[0])*0.26;   /* prop centre, approx (h% ~ w%*ratio/1.9) */
+    var cx=q.x+w/2,cy=q.y+w*(a[1]/a[0])*ratio/2;
     img._pcx=cx/100;img._pcy=cy/100;
     /* away from the candle. 44 was left behind when the pool moved to 52. */
-    var dx=cx-FK_LIGHT.cx*100,dy=(cy-FK_LIGHT.cy*100)*1.9;
+    var dx=cx-FK_LIGHT.cx*100,dy=(cy-FK_LIGHT.cy*100)/ratio;
     var len=Math.sqrt(dx*dx+dy*dy)||1;
     /* A flat thing lying ON the table cannot throw its shadow out to one
        side - the gap is what makes it read as hovering. Coins, the towel and
        the spoon keep theirs tucked underneath. */
     var flat=_flatOf(q.n);
     var mag=Math.max(0.7,len*0.045)*flat;
-    var ox=dx/len*mag,oy=(dy/len*mag)/1.9;
+    var ox=dx/len*mag,oy=(dy/len*mag)*ratio;
     _jobs.push({src:PP+'optimized/'+q.n+'_opt.webp',/* P721 */x:+(q.x+ox).toFixed(2),y:+(q.y+oy).toFixed(2),
       /* P592: THE SILHOUETTE'S INFLATION SCALES WITH `flat` TOO. This was a flat
          w*1.1 for every prop - a shadow 10% wider than its object, sticking out
@@ -24135,9 +24032,11 @@ function _matchDress(isBoss){
          (flat 1) keeps its 1.10 and the towel (flat 0.05) drops to 1.014. */
       baseX:q.x,baseY:q.y,baseW:w,
       w:+(w*(1+0.10*Math.min(1,flat/0.35))).toFixed(1),rot:q.rot,fx:q.fx||1,fy:q.fy||1,a:a,flat:flat,
-      ux:+(dx/len).toFixed(3),uy:+((dy/len)/1.9).toFixed(3),
+      ux:+(dx/len).toFixed(3),uy:+(dy/len*ratio).toFixed(3),
       bl:+(Math.min(1.6,0.4+len*0.02)*flat).toFixed(2)});
   });
+  };
+  refit();
   try{_firstStrikeRender();}catch(e){}
   _mLightCalc();_drawPropShadows();_litProps(_candleF(0.8));_drawDiceShadows(0.8);_candleLoop();
   try{_drawCandle(0.8);}catch(e){}
@@ -27659,7 +27558,7 @@ var D3X={
     var g=this.proto.clone(true),grp=new THREE.Group();
     g.traverse(function(o){
       if(!o.isMesh)return;
-      if(mat==='bone'&&typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
+      if(typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
       else if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat)&&D3X._pbrReady)o.geometry=FK_DICE_PBR.geometry(THREE);
       var c3=new THREE.Color(col);
       if(!forceCol){
@@ -29655,18 +29554,20 @@ var D3X={
         if(!data.liveMap)data.liveMap=m.map;
         if(m.map!==data.liveMap){m.map=data.liveMap;m.needsUpdate=true;}
         if(!data.fkFaceShade){
-          var uniforms={up:{value:up.clone()},strength:{value:strength}},previous=m.onBeforeCompile;
+          var uniforms={up:{value:up.clone()},strength:{value:strength},heat:{value:0}},previous=m.onBeforeCompile;
           var previousProgramKey=m.customProgramCacheKey?m.customProgramCacheKey():'';
           data.fkFaceShade=uniforms;
           m.onBeforeCompile=function(shader,renderer){
             if(previous)previous.call(this,shader,renderer);
             shader.uniforms.fkTableUp=uniforms.up;shader.uniforms.fkFaceStrength=uniforms.strength;
+            shader.uniforms.fkHearth=uniforms.heat;
             shader.vertexShader='varying vec3 fkFaceNormal;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\nfkFaceNormal = normalize(transformedNormal);');
-            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.46,0.37,0.28),vec3(1.0),fkFacing),fkFaceStrength);');
+            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkHearth;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.46,0.37,0.28),vec3(1.0),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);');
           };
-          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v1';};m.needsUpdate=true;
+          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v2';};m.needsUpdate=true;
         }
         data.fkFaceShade.up.value.copy(up);data.fkFaceShade.strength.value=strength;
+        data.fkFaceShade.heat.value=D3X.hearth||0;
       });
     });
   },
@@ -29927,7 +29828,10 @@ var D3X={
     /* one playback per die: two throws can be in the air at once without
        either being dropped */
     var clock={t0:null};
-    mine.forEach(function(d,i){d.roll={sol:sol,i:i,t0:null,_playClock:clock,val:b.vals[i]};d.phys=null;d.kick=null;});/* P702 val rides; P716 kick clears with the pose */
+    mine.forEach(function(d,i){
+      d.roll={sol,i,t0:null,_playClock:clock,val:b.vals[i],launch:d.sweepPose};
+      d.sweepPose=null;d.phys=null;d.kick=null;
+    });
   },
   /* untransformed centre of every tracked match die, in mount space */
   /* A die's home is where its box sits with no transform. Clearing the
@@ -30182,6 +30086,13 @@ var D3X={
           :performance.now()};d.roll=null;/* P702/P703/P725 */
       if(!this._rolling())this._shDirty=true;/* they have landed: draw them */
       this._landed(d,'physPose');/* P884b: one of TWO settle exits - see _landed */
+    }
+    if(R.launch&&!done){
+      const t=Math.min(1,idx/(.125/this.PHYS.dt)),f0=R.launch;
+      if(t<1){
+        const u=t*t*(3-2*t);
+        return {x:f0.x+(f.x-f0.x)*u,y:f0.y+(f.y-f0.y)*u,z:f0.z+(f.z-f0.z)*u,q:f0.q.clone().slerp(q,u),done};
+      }
     }
     return {x:f.x,y:f.y,z:f.z,q:q,done:done};
   },
@@ -30608,10 +30519,11 @@ var D3X={
         var _dt=(typeof getDie==='function'&&getDie(mat))||null;
         var _pipTex=D3X._pipSheet(src.map,mat,_dt&&_dt.faces)||src.map||null;
         if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat)&&D3X._pbrReady){
-          o.geometry=FK_DICE_PBR.geometry(THREE);o.material=FK_DICE_PBR.material(THREE,mat,_pipTex);
+          if(typeof FarkBone==='undefined')o.geometry=FK_DICE_PBR.geometry(THREE);
+          o.material=FK_DICE_PBR.material(THREE,mat,_pipTex);
         }else o.material=new THREE.MeshLambertMaterial({
           map:_pipTex,color:new THREE.Color(_pipTex?0xffffff:col)});/* P548/P549 */
-        if(mat==='bone'&&typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
+        if(typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
         o.material.userData.pipTinted=!!_pipTex;
         /* the pristine texture this mesh started from, so _dress can put an
            unskinned material back to a clean base before the brand and the
@@ -32806,7 +32718,7 @@ function _refreshTurnEffects(){
   else if(v.quote&&!v.quote.held&&!v.quote.refused&&!v.quote.blocked&&v.quote.bankTotal>0&&(G.pF||[]).some(function(c){return c&&!c.broken&&c.id==='double_or_nothing'&&c.state&&c.state.armed;}))parts.push('Flip on bank');
   if(v.extra>0&&v.quote&&v.quote.exact&&!v.quote.blocked&&!v.quote.refused)parts.push(number(v.extra)+(v.quote.held?' held':' on bank'));
   var text=parts.join(' · ');
-  if(el.textContent!==text){el.textContent=text;if(text&&!((S.settings||{}).reducedMotion)&&!matchMedia('(prefers-reduced-motion: reduce)').matches){el.animate([{opacity:.35,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:280});}}
+  if(el.textContent!==text){el.textContent=text;if(text)FarkScoreInk.accent(el,v.paid<0?'loss':'gold',v.paid||v.extra);}
   el.classList.toggle('loss',v.paid<0);el.hidden=!text;
 }
 function _refreshBankLabel(){
@@ -33264,6 +33176,7 @@ function triggerCard(cardId,msg,isPlayer,persist){
       label.textContent=msg;
       label.style.cssText='animation:none;transform:translate(-50%,-50%);max-width:94%;white-space:normal;text-align:center;width:max-content';
       root.appendChild(label);
+      if(/[0-9×]/.test(msg))FarkScoreInk.accent(label,cardId,parseFloat(msg)||0,true);
     },
     paint(t){
       if(!pulse)return false;
@@ -33822,7 +33735,7 @@ function spawnSawdust(el,count){
       shape:'diamond', color:['#8a6a42','#6a5232','#a5825a'][i%3]});
   }
 }
-function spawnPop(txt,anchorEl,clearance=0){
+function spawnPop(txt,anchorEl,clearance=0,source){
   if(txt&&txt[0]==='+')SFX.coins();
   const root=document.getElementById('screen-match'),box=root.getBoundingClientRect();
   const r=_effectBounds(anchorEl)||_effectBounds(document.getElementById('keptTotal'))||
@@ -33846,6 +33759,15 @@ function spawnPop(txt,anchorEl,clearance=0){
     top=hit.y-d.offsetHeight-5;
   }
   d.style.top=Math.max(44,top)+'px';
+  const amount=parseFloat(String(txt).replace('−','-').replace(/,/g,''));
+  const key=source||anchorEl?._trueMat||anchorEl?.dataset?.cid;
+  if(Number.isFinite(amount)||/[×+−]/.test(txt)){
+    FarkScoreInk.accent(d,key,amount||0,true);
+    if(key!=='obsidian'&&anchorEl?.closest?.('#playerDiceRow,#oppDiceRow')){
+      const rival=anchorEl.closest('#oppDiceRow');
+      FarkScoreInk.tally(rival?'o':'p',key,amount||0);
+    }
+  }
   _cueAnimation(d,1250,()=>d.remove());
 }
 /* RETIRED (playtest): the big "+N" used to fly from the dice row up to the
@@ -33872,6 +33794,7 @@ function _tweenScore(el,to){
   if(!Number.isFinite(from)||from===to||_quietMotion()){
     el.textContent=to.toLocaleString();return;
   }
+  FarkScoreInk.accent(el,to<from?'loss':'gold',to-from);
   const duration=Math.min(750,200+Math.abs(to-from)*.55);
   el._tw=_cues.play({duration,
     paint(t){el.textContent=Math.round(from+(to-from)*(1-(1-t/duration)**3)).toLocaleString();},
@@ -33991,7 +33914,7 @@ function _outcomeWord(ov,hot){
   _cueAnimation(ov,FarkCues.outcome(hot).word,()=>ov.classList.remove('flash'),true);
   try{FarkTable.outcome(G,hot);}catch(e){}
 }
-function _playBust(){
+function _playBust(lost=0){
     var _bustRow=document.getElementById('playerDiceRow');
     if(_bustRow){
       Array.prototype.forEach.call(_bustRow.querySelectorAll('.die'),function(el){
@@ -34005,7 +33928,9 @@ function _playBust(){
         if(el._d3)D3.draw(el._d3);
       });
     }
-    _outcomeWord(document.getElementById('bust-ov'),false);
+    const bust=document.getElementById('bust-ov');
+    _outcomeWord(bust,false);
+    FarkScoreInk.loss(bust,lost);
     try{SFX.bust();Haptic.bust();}catch(e){}
     try{var _kr=document.getElementById('keptRow');
       if(_kr)_kr.classList.add('bust-wipe');
@@ -34074,7 +33999,13 @@ function _alignOverlayWord(wordEl){
      box is centered including margin), so the word landed at half the
      intended offset. translateY moves the rendered element directly. */
   var parent=wordEl.parentElement,overlay=(parent||document.body).getBoundingClientRect();
-  var anchorY=anchor.top+anchor.height/2,offset=Math.round(anchorY-(overlay.top+overlay.height/2));
+  let anchorY=anchor.top+anchor.height/2;
+  if(wordEl.classList.contains('hot-word')&&pd){
+    const edge=_diceEdge(pd);
+    const s=Math.min(overlay.width/390,overlay.height/550,1.42);
+    anchorY=Math.max(overlay.top+105*s,(edge?.top||anchor.top)-49*s);
+  }
+  const offset=Math.round(anchorY-(overlay.top+overlay.height/2));
   wordEl.style.transform='';
   wordEl.style.marginTop='0';
   wordEl.style.translate='0 '+offset+'px';
@@ -34954,11 +34885,16 @@ function handleRoll(){
   if(_zeroHourClose())return;
   // Hot dice check
   if(!_activeTurn(G)?.refilling&&G.pool.filter(d=>!d.committed).length===0&&G.pool.length>0){
-    /* hot dice: a whole new set of six, so the kept line starts empty again.
-       The turn total lives in G.kept and carries on across it. */
-    G.pool=[];clearRow('playerDiceRow');
-    (function(){var kt=document.getElementById('keptTotal');
-      if(kt)kt.textContent=(G.turnPts||0)?G.turnPts.toLocaleString():'';})();
+    // Release the old hand logically, but keep its settled meshes until launch.
+    const sweep=G.pool;
+    G.pool=[];
+    _renderSelTags([],0,true);
+    for(const d of sweep){
+      d.el?.classList.remove('kept-still','committed','selected','die-frozen');
+      d.el?.classList.add('hot-ready');
+      if(window.D3X)D3X._keptLook(D3X._dieOfChip(d.el),false);
+    }
+    _dsDirty();
     /* P517: hot dice restores your hand, it does not GROW it. This was
    G.numDice=matchDice.length, which handed back a die that Whisper's Hex or
    Pocket Sand had taken THIS TURN - the player was told "YOU HAVE 5 DICE"
@@ -35015,20 +34951,36 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
     G.turnPts=G.kept.reduce(function(a,k){return a+k.pts;},0)+(G._turnBonusPot||0);
     (function(){var kt2=document.getElementById('keptTotal');
       if(kt2)kt2.textContent=(G.turnPts||0)?G.turnPts.toLocaleString():'';})();
-    updHUD();
+    updHUD();FarkScoreInk.tally('p','hot',G.turnPts);
     const hotSpur=!!G.spurActive;if(typeof G.spurActive==='number'&&G.spurActive>0)G.spurActive--;else G.spurActive=0;
     _playerLater(()=>{
-      setStatusMsg('ROLLING...','active');const row=document.getElementById('playerDiceRow');
+      const row=document.getElementById('playerDiceRow');
       var hotN=G.numDice||6;
-      for(let i=0;i<hotN;i++){const mat=G.matchDice[i%G.matchDice.length]||'bone';
-        const _en=(G._enchArr||[])[i%G.matchDice.length]||null;
-        const val=hotSpur?rollFaceSpur(mat):_enchRollM(mat,_en);
-        const el=mkDie(val,mat,null,false,_en);el.classList.add('rolling');_appendDie(row,el);
-        G.pool.push({val,mat,ench:_en,sel:false,committed:false,el,lane:i%G.matchDice.length});}
-      famApplyRollForces(true);/* Hot dice uses the same synchronous face resolution. */
+      const reused=new Set();
+      for(let i=0;i<hotN;i++){
+        const lane=i%G.matchDice.length,mat=G.matchDice[lane]||'bone',ench=G._enchArr?.[lane]||null;
+        const val=hotSpur?rollFaceSpur(mat):_enchRollM(mat,ench);
+        const old=sweep.find(d=>!reused.has(d.el)&&d.lane===lane&&d.mat===mat&&d.el?._d3&&d.el.isConnected
+          &&!d._shattered&&d.ench?.t===ench?.t&&d.ench?.face===ench?.face);
+        const el=old?.el||mkDie(val,mat,null,false,ench);
+        el.classList.remove('hot-ready');el.classList.add('rolling');
+        if(old)reused.add(el);
+        G.pool.push({val,mat,ench,sel:false,committed:false,el,lane});
+      }
+      for(const d of sweep)if(!reused.has(d.el)&&d.el)(d.el.closest('.die-wrap')||d.el).remove();
+      famApplyRollForces(true);
+      for(const d of G.pool){
+        if(reused.has(d.el)){
+          const mesh=window.D3X&&D3X._dieOfChip(d.el);
+          if(mesh?.phys)mesh.sweepPose=mesh.phys;
+          const wrap=d.el.closest('.die-wrap')||d.el;
+          if(row.children[d.lane]!==wrap)row.insertBefore(wrap,row.children[d.lane]||null);
+          reDrawDieFace(d,{tableReroll:true});
+        }else row.insertBefore(_wrapDie(d.el),row.children[d.lane]||null);
+      }
       SFX.roll(hotN);
       _closePlayerThrow(480);
-    },FarkCues.outcome(true).impact);
+    },FarkCues.outcome(true).word);
     return;
   }
   _turns.beginRoll('p');G.phase='rolling';setBtns(false,false);setStatusMsg('ROLLING...','active');
@@ -35307,7 +35259,7 @@ function _afterRollImpl(){
           // Shatter is anchored to the die. It has no card to reveal.
         spawnPop('+'+_ob,d.el,68);
         updHUD();
-        try{refreshKeptTray();}catch(e){}
+        try{refreshKeptTray();FarkScoreInk.tally('p','obsidian',_ob);}catch(e){}
       }
     });
     /* remove each shattered die by seat, highest first so earlier seats stay
@@ -35647,6 +35599,7 @@ function _showDieEffects(selDice,effects){
     pop.className='die-eff-pop '+color;
     pop.textContent=label;
     el.appendChild(pop);
+    FarkScoreInk.accent(pop,dObj.mat,eff.bonus||0,true);
     _cueAnimation(pop,1150,()=>pop.remove());
     // Add glow
     /* P896: THE SITE THAT DECIDED THE ROSTER SHAPE. `color` is chosen from
@@ -35757,7 +35710,7 @@ function _rememberLabels(actor,draw,args){
 function _layoutTable(){
   const el=document.getElementById('screen-match');
   if(!el?.offsetWidth||!G||G._endMatchFired)return;
-  _famRefloatGhosts();
+  _famRefloatGhosts();document.getElementById('matchProps')?._refit?.();
   const item=_scoreLayouts.get(G);
   if(item&&_turnCurrent(item.scope,false)&&document.getElementById(item.actor==='p'?'selTotal':'oppTotal'))
     item.draw(...item.args);
@@ -35807,6 +35760,7 @@ function _renderOppTags(rollPts,justKept,result){
         e.style.left=Math.max(12,Math.min(la.width-12,(dr.left+dr.width/2)-la.left))+'px';
         e.style.bottom=oTagBottom+'px';
         area.appendChild(e);
+        if(t[0]._trueMat!=='bone'||t[1]>=500)FarkScoreInk.accent(e,t[0]._trueMat,t[1],true);
       });
     }
   }
@@ -35819,6 +35773,7 @@ function _renderOppTags(rollPts,justKept,result){
     tot.style.color=acc;
     tot.style.textShadow='0 0 12px rgba('+c[0]+','+c[1]+','+c[2]+',.7),0 2px 0 rgba(16,10,4,.85)';
   }else{tot.style.color='';tot.style.textShadow='';}
+  if(rollPts>0)FarkScoreInk.accent(tot,(justKept||kept).find(d=>d.mat!=='bone')?.mat||'loss',rollPts);
   /* anchored to the TOP of the row, so it rides above the dice however tall
      the number itself turns out to be */
   /* above whatever the tags took, which is itself above the dice */
@@ -35852,6 +35807,7 @@ function _renderSelTags(selD,total,valid,result,scorers){
     t.style.left=((dr.left+dr.width/2)-ar.left)+'px';
     t.style.top=tagY+'px';
     area.appendChild(t);
+    if(host._trueMat!=='bone'||total>=500)FarkScoreInk.accent(t,host._trueMat,total,true);
   }
   if(valid&&total>0&&!(result?.hand?.patterns.filter(p=>p.type==='kind'&&p.indices.length===3).length===2&&total===G.turnPts)){
     /* A lone single still gets its tag. The old rule dropped a lone tag whose
@@ -35928,6 +35884,9 @@ function refreshSelUI(){
   /* Die effect visuals */
   _clearDieEffects();
   if(ok&&_sr.effects&&_sr.effects.length){_showDieEffects(_scoreD,_sr.effects);}
+  if(ok&&pts>0&&(pts>=500||_scoreD.some(d=>d.mat!=='bone'))){
+    FarkScoreInk.tally('p',_scoreD.find(d=>d.mat!=='bone')?.mat,pts);
+  }
   const allFreeSelected=G.pool.filter(d=>!d.committed).every(d=>d.sel);
   const rem=G.pool.filter(d=>!d.sel&&!d.committed).length;
   setBtns(ok&&(rem>0||allFreeSelected),ok);
@@ -36407,7 +36366,7 @@ function doBust(){
        bust-save banks half the turn and used to leave the tally full */
     /* Apply bust class to all visible dice in the row */
     G.safeTurnStreak=0;_turnScoreClear();updHUD();refreshKeptTray();setBtns(false,false);
-    _playBust();
+    _playBust(Math.max(0,risk-_tsSaved));
     _creditRescue('p',rescue.cid,_tsSaved,[],true);
     _playerLater(function(){
       try{_bustShieldFX('#ffd98a');}catch(e){}
@@ -36532,7 +36491,7 @@ function doBust(){
        Cutpurse palm, or persistent frozen-die preview, leaving a visible die
        that was never touched by the bust pass. Iterating the row guarantees
        every die the player sees grays out together. */
-    _playBust();
+    _playBust(Math.max(0,risk-insured));
     /* No status-msg 'BUST' — the large bust-ov overlay covers it */
     /* Fire NPC card animations AFTER bust overlay appears */
     updHUD();
@@ -41730,7 +41689,7 @@ var _rdTs=params._resumeData._tradeSwaps;
   /* P670: and the row renders NOW rather than at the first turnStart -
      before this, a resumed match sat ~200ms (a fresh one ~800ms) with the
      rival's hand missing or holding the previous match's markup. */
-  try{if(typeof famRenderRow==='function')famRenderRow();}catch(e){}
+  try{if(typeof famRenderRow==='function')famRenderRow();document.getElementById('matchProps')?._refit?.(true);}catch(e){}
   _updateNpcCardVisuals();_updatePlayerCardVisuals();_applyMetaBoostVisuals();
   /* Synergies removed in tier restructure */
   G.activeSynergies=[];

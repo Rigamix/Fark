@@ -3,6 +3,15 @@
 const FarkBone=(()=>{
   'use strict';
   let mesh;
+  // One profile for the shell, its outline and the fractured surface.
+  function rounded(p){
+    const q=p.map(a=>Math.min(.36,Math.max(-.36,a)));
+    const d=p.map((a,k)=>a-q[k]),len=Math.hypot(...d);
+    if(len<=.14)return p;
+    const N=d.map(a=>a/len);
+    const r=.14-Math.abs(N[0]*N[1]*N[2])*(.12+.018*Math.sin(8*p[0]-3*p[1]+6*p[2]));
+    return q.map((a,k)=>a+r*N[k]);
+  }
   function geometry(T,faces){
     if(mesh)return mesh;
     const g=new T.BufferGeometry(),pos=[],norm=[],uv=[],index=[];
@@ -13,10 +22,7 @@ const FarkBone=(()=>{
         const q=p.map(a=>Math.min(.36,Math.max(-.36,a)));
         const d=p.map((a,k)=>a-q[k]),len=Math.hypot(...d);
         const N=d.map(a=>a/len);
-        // Ease the corners just a little more where three surfaces meet.
-        const round=Math.abs(N[0]*N[1]*N[2]);
-        const r=.14-round*(.15+.028*Math.sin(8*p[0]-3*p[1]+6*p[2]));
-        const P=q.map((a,k)=>a+r*N[k]);
+        const P=rounded(p);
         const V=N.map((a,k)=>a+.24*P[k]);
         const vl=Math.hypot(...V);
         const a=pos.length/3;
@@ -55,14 +61,22 @@ const FarkBone=(()=>{
     // Keep the grain of the original painting under the cream glaze.
     c.fillStyle='#e7cfacb0';c.fillRect(0,0,256,256);
     const cream=c.createRadialGradient(104,99,22,128,128,150);
-    cream.addColorStop(0,'#ffefd48a');cream.addColorStop(.77,'#fae7c567');
+    cream.addColorStop(0,'#f4e6cc85');cream.addColorStop(.77,'#ead9ba6a');
     cream.addColorStop(1,'#bf955d42');c.fillStyle=cream;c.fillRect(0,0,256,256);
     const glaze=c.createLinearGradient(0,0,0,256);
-    glaze.addColorStop(0,'#fffae7ce');glaze.addColorStop(.22,'#fffbe000');glaze.addColorStop(.84,'#e9c88b00');glaze.addColorStop(1,'#7d532d35');
+    glaze.addColorStop(0,'#fff4d5a6');glaze.addColorStop(.22,'#fffbe000');glaze.addColorStop(.84,'#e9c88b00');glaze.addColorStop(1,'#7d532d35');
     c.fillStyle=glaze;c.fillRect(0,0,256,256);
-    for(let i=0;i<190;i++){
+    // Dry, tapered brush marks and worn corners stay attached to their face.
+    for(let i=0;i<46;i++){
+      const a=rand()*216+20,b=rand()*208+24,s=6+rand()*29;
+      c.save();c.translate(a,b);c.rotate(-.38+.57*rand());
+      c.beginPath();c.moveTo(-s*.5,0);c.quadraticCurveTo(-.25*s,-.22*s,s*.6,-s*.09);
+      c.lineTo(s*.14,s*.04);c.lineTo(s*.31,s*.09);c.lineTo(-s*.36,s*.14);
+      c.fillStyle=i%3?'#87644427':'#fffde43d';c.fill();c.restore();
+    }
+    for(let i=0;i<160;i++){
       const a=10+rand()*236,b=10+rand()*236,s=i<13?2+rand()*9:.4+rand()*1.8;
-      c.fillStyle=i<13?'#996f453c':i%4?'#71482759':'#fff8e5aa';
+      c.fillStyle=i<13?'#95684255':i%4?'#71482759':'#fff8e5aa';
       c.beginPath();c.moveTo(a-s,b);c.lineTo(a-s*.2,b-s*.46);c.lineTo(a+s,b-s*.19);
       c.lineTo(a+s*.4,b+s*.41);c.lineTo(a,b+s*.34);c.fill();
     }
@@ -81,11 +95,11 @@ const FarkBone=(()=>{
       c.restore();
     }
     // Keep pip rims inside the flatter part of the rounded face.
-    c.fillStyle='#61380f24';c.fillRect(0,0,256,256);
+    c.fillStyle='#53362243';c.fillRect(0,0,256,256);
     const center=i=>128+(P.GRID[i]-.5)*221;
-    for(const [i,j] of P.LAY[value])pip(c,center(i),center(j),256*P.R*.89,(rand()-.5)*.47);
+    for(const [i,j] of P.LAY[value])pip(c,center(i),center(j),256*P.R*.935,(rand()-.5)*.47);
     c.restore();
   }
-  return {geometry,face};
+  return {geometry,face,rounded};
 })();
 if(typeof module!=='undefined')module.exports=FarkBone;

@@ -130,6 +130,7 @@ const FarkTable=(()=>{
     if(!a||!r.width||!r.height)return;
     const [x,y]=center(a),node=document.createElement('div');
     node.className='fk-flight '+kind;node.textContent=label;
+    FarkScoreInk.accent(node,kind,parseFloat(label),true);
     const still=quiet();
     clip(game,node,1140,t=>{
       const b=_effectBounds(document.getElementById(rival?'oScore':'pScore'))||
