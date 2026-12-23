@@ -1,8 +1,8 @@
 // A single decoded mono reel. Times in milliseconds, including each natural tail.
 // A short gap between slices keeps MP3 padding away from the next attack.
 const SFX=(()=>{
-  const clips={"cup": [0, 315], "dry": [387, 209], "oak": [668, 241], "tick": [980, 103], "tock": [1155, 197], "flick": [1424, 196], "latch": [1692, 259], "boom": [2023, 243], "spill": [2338, 882], "ding": [3292, 1170], "many": [4534, 1207], "pair": [5813, 548], "slap": [6433, 260], "press": [6765, 208], "gold": [7045, 318], "clink": [7436, 197], "crack": [7705, 898], "wind": [8675, 155], "fire": [8902, 1321]};
-  const url='assets/Audio/tavern-foley.mp3';
+  const clips={"drop": [0, 520], "lute": [592, 1800], "stone": [2464, 2097], "spark": [4633, 335], "hand": [5040, 1085], "one": [6197, 153], "few": [6422, 465], "touch": [6959, 292], "press": [7323, 279], "paper": [7674, 359], "slide": [8104, 371], "flip": [8548, 592], "sap": [9212, 393], "leaf": [9676, 495], "coins": [10243, 1048], "ping": [11363, 377], "purse": [11812, 893], "boom": [12777, 243], "wind": [13092, 155], "ding": [13319, 1170], "fire": [14561, 1321], "cup": [15954, 315], "spill": [16341, 882], "tock": [17295, 197], "clink": [17564, 197], "gold": [17833, 318], "pair": [18223, 548]};
+  const url='assets/Audio/tavern-foley.mp3?v=2';
   const playing=new Set(),last=Object.create(null);
   let ctx,bus,buffer,loading=false,retry=0,seed=12345;
   const on=()=>S?.settings?.sfx!==false;
@@ -50,120 +50,181 @@ const SFX=(()=>{
     if(!on()||document.hidden||t-last[key]<ms)return false;
     last[key]=t;return true;
   }
-  // The offline install includes the reel. If a first gesture arrives before
-  // decoding, give it an immediate short damped wood contact instead of replaying it late.
-  function fallback(v,rate,delay){
-    const t=ctx.currentTime+delay;
-    const o=ctx.createOscillator(),g=ctx.createGain();
-    o.type='triangle';o.frequency.setValueAtTime(530*rate,t);
-    o.frequency.exponentialRampToValueAtTime(142*rate,t+.045);
-    g.gain.setValueAtTime(v*.32,t);g.gain.exponentialRampToValueAtTime(.0001,t+.085);
-    o.connect(g);g.connect(bus);track(o,g);o.start(t);o.stop(t+.09);
-  }
   function track(o,g){
     playing.add(o);o.onended=()=>{playing.delete(o);o.disconnect();g.disconnect();};
   }
   function hit(key,v=.55,rate=1,delay=0,trim=Infinity){
-    if(!on()||document.hidden||playing.size>=16||!clips[key])return;
+    if(!on()||document.hidden||playing.size>=20||!clips[key])return;
     try{
       if(!get())return;
-      if(!buffer){if(delay<.2)fallback(v,rate,delay);return;}
+      if(!buffer)return;
       const [at,length]=clips[key],dur=Math.min(trim,length/1000);
       const t=ctx.currentTime+delay,end=t+dur/rate;
       const o=ctx.createBufferSource(),g=ctx.createGain();
       o.buffer=buffer;o.playbackRate.value=rate;
-      g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,Math.max(t,end-.018));
+      g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,Math.max(t,end-Math.min(.075,dur*.35)));
       g.gain.linearRampToValueAtTime(0,end);o.connect(g);g.connect(bus);track(o,g);
       o.start(t,at/1000,dur);
     }catch(e){/* Audio is optional and can never break a turn. */}
   }
+  // Keep the meaning fixed. Vary texture and intensity independently of game RNG.
+  const recent=(key,ms)=>performance.now()-last[key]<ms;
   function nav(){
-    if(!allow('nav',72)||performance.now()-last.fire<100)return;
-    hit('press',.48,1.07*drift());hit('tick',.23,1.25*drift(),.024);
+    if(!allow('nav',80)||recent('fire',140)||recent('bank',120))return;
+    hit(drift()>1?'press':'touch',.34,.74*drift());
   }
   function select(n=1){
-    const p=(.91+Math.min(n,6)*.048)*drift();
-    hit('tock',.64,p);hit('tick',.28,p*1.39,.034);
+    const i=Math.max(0,Math.min(5,n-1));
+    // One tactile sample per tap. Even very fast taps keep an unambiguous pitch order.
+    hit('drop',(.49+.035*i)*drift(),.61+.105*i);
+    hit('touch',.18,.65*drift());
   }
-  function coins(){if(allow('coins',85))hit('gold',.54,drift());}
-  function bell(v=.23,p=1,t=0){hit('ding',v,p,t,.64);}
+  function complete(){
+    if(!allow('row',1550))return;
+    hit('lute',.54,1,.088);
+  }
+  function coins(){if(allow('coins',120))hit('coins',.33,.81*drift());}
+  function bell(v=.23,p=1,t=0){hit('ding',v*.62,p*.79,t,.62);}
   function bank(){
-    if(!allow('bank',205))return;
-    hit('press',.57,.78);hit('gold',.68,.94,.052);hit('clink',.39,1.13,.185);
-    if(G?.pPts>=G?.target*.8)bell(.19,1.1,.22);
+    if(!allow('bank',240))return;
+    const loud=recent('row',920) ? .28:.46;
+    hit('touch',.41,.68);hit('coins',loud,.92*drift(),.04);
+    if(G?.pPts>=G?.target*.8&&!recent('row',1200))bell(.26,1.05,.23);
   }
   function bust(){
-    if(!allow('bust',320))return;
-    hit('boom',.87,.78);hit('slap',.55,.69,.012);hit('spill',.55,.9,.081);
+    if(!allow('bust',420))return;
+    hit('boom',.64,.81);hit('spill',.34,.77*drift(),.069);
   }
-  // The cup follows release. Each impact comes from the first contact of
-  // one simulated die. A single late die gets a lone wooden tick, never six.
   function cup(n,far){
-    const v=(far ? .78:1)*(.35+.058*n);
-    hit(n>=4?'cup':n>1?'dry':'oak',v,(n>=4?1.29:1.09)*drift(),0,n===1 ? .105:.235);
-    hit('wind',.31*drift(),far?1.15:.98,.012);
+    const v=(far ? .72:1)*(.21+.031*n);
+    hit(n>=4?'cup':n>1?'few':'one',v,(n>=4?1.15:.86)*drift(),0,n===1 ? .136:.212);
+    hit('slide',v*.39,.87*drift(),.018,.25);
   }
-  function land(i,n,far,table){
-    const power=(far ? .79:1)*(table ? .85:1)/Math.sqrt(Math.max(1,n*.67)),p=drift();
-    hit(['tock','tick','press'][i%3],.72*power,(.91+.045*(i%4))*p);
-    if(!i){
-      hit('slap',.38,p*.75);
-      if(n>=4)hit('many',.55*power*Math.sqrt(n/3),1.29*p,0,.76);
-      else if(n>1)hit('pair',.34,1.22*p,0,.39);
+  // The first contact starts the tumble. Let a late die answer it, instead of
+  // stacking six full-volume attacks when they land in the same frame.
+  function land(i,n,far,table,group){
+    const first=group?!group.heard:!i;
+    if(group)group.heard=true;
+    const v=(far ? .74:1)*(table ? .81:1);
+    if(!first){
+      if(allow('contact',54))hit('one',v*.14,(.75+i*.056)*drift());
+      return;
     }
-    if(i<3||n<=3)hit(i%2?'tock':'tick',.36*power,1.14*p,.061+.021*i);
-    if(!i)hit('tock',.2*power,1.15*p,.17+.032*p);
+    last.contact=performance.now();
+    const p=(far?1.06:1)*drift();
+    hit('tock',.22*v,.78*p);
+    if(n>=4)hit('hand',.38*v,(1.05+.032*n)*p,0,.87);
+    else if(n>1)hit('few',.39*v,.92*p);
+    else{hit('one',.4*v,.81*p);hit('one',.17*v,1.02*p,.1*p);hit('one',.07*v,1.15*p,.176*p);}
   }
   function roll(n=6,far=false){
-    // Flat renderer fallback. The 3D path calls cup/land from the playback clock.
     if((window.D3X?.PHYS?.on&&!D3X.fail)||!n)return;
     cup(n,far);land(0,n,far,false);
   }
-  function cardFire(id,far=false){
-    const v=far ? .65:1;
-    last.fire=performance.now();
-    hit('flick',.48*v,1.1*drift());hit('slap',.83*v,.92*drift(),.054);
-    hit('press',.43*v,.66,.063);
-    const k=({double_or_nothing:'gold',ill_omen:'boom',tamper:'latch',sacrifice:'crack',
-      encore:'ding',stargazer:'ding',transmute:'clink',honeytrap:'tock',preserve:'latch',powder_keg:'fire'})[id];
-    if(k)hit(k,.27*v,k==='ding'?1.3:1,.105,.46);
+  // Shared materials, separate gestures. Offsets are seconds from the painted beat.
+  const cards={
+    steady_hand:[['one',.44,.88],['one',.16,1.14,.092]],
+    transmute:[['spark',.26,.8],['sap',.5,1.23,.07]],
+    fools_gold_f:[['purse',.28,1.18],['ping',.35,.79,.12]],
+    cultivate:[['leaf',.38,.81],['sap',.37,1.06,.12]],
+    bloom:[['sap',.37,1.35],['spark',.26,1.1,.095]],
+    preserve:[['sap',.52,.68],['touch',.27,.74,.12]],
+    honeytrap:[['sap',.49,.9],['few',.25,1.18,.12]],
+    slow_cook:[['sap',.46,.79],['leaf',.2,.72,.08]],
+    retort:[['wind',.24,1.24],['ping',.34,.68,.08]],
+    reprisal:[['purse',.28,.85],['boom',.26,1.17,.09]],
+    powder_keg:[['boom',.46,1.16],['fire',.33,1.22,.02]],
+    short_fuse:[['leaf',.2,1.21],['fire',.27,1.55,.042]],
+    sacrifice:[['wind',.32,.75],['boom',.3,.72,.12]],
+    double_or_nothing:[['ping',.42,.96],['purse',.2,1.29,.075]],
+    encore:[['hand',.34,1.38],['spark',.21,.84,.07]],
+    stargazer:[['spark',.24,.66],['ding',.15,1.02,.1]],
+    ill_omen:[['wind',.34,.52],['ding',.22,.46,.085]],
+    falling_star:[['spark',.29,1.1],['stone',.17,1.34,.045]],
+    sleight:[['flip',.24,1.27],['few',.23,1.18,.099]],
+    pickpocket:[['purse',.31,1.31],['clink',.23,.87,.075]],
+    tamper:[['slide',.3,1.29],['leaf',.31,1.16,.08]],
+    vanguard_f:[['tock',.31,.86],['wind',.23,.79,.048]],
+    double_stakes:[['coins',.31,.81],['ping',.19,1.05,.12]],
+    high_table:[['ding',.16,.83],['purse',.17,1.18,.085]],
+    marked_table:[['wind',.26,.56],['spark',.18,.61,.11]],
+    the_tab:[['paper',.26,.82],['coins',.3,.84,.13]],
+    hair_of_the_dog:[['sap',.4,.76],['purse',.25,.98,.07]],
+    for_keeps:[['one',.36,.79],['ping',.23,.85,.078]]
+  };
+  function motif(list,v,delay){
+    const pitch=drift();
+    for(const [k,g,r,t=0] of list)hit(k,v*g,r*pitch,delay+t);
   }
-  function cardFlip(){if(allow('flip',85))hit('flick',.38,.88*drift());}
+  function cardFire(id,far=false,passive=false){
+    if(!on()||document.hidden)return;
+    if(id==='anchor_f'||id==='bookends_f')id='vanguard_f';
+    const key=(far?'far:':'near:')+id;
+    if(passive&&recent(key,460))return;
+    last[key]=last.fire=performance.now();
+    const v=(far ? .74:1)*(passive ? .77:1);
+    if(!passive)hit(drift()>1?'paper':'slide',.31*v,1.26*drift(),0,.25);
+    const stack=passive&&!allow('print',80);
+    const list=cards[id]||[['flip',.23,1.15]];
+    motif(stack?list.slice(0,1):list,stack ? .52*v:v,passive?0:.061);
+  }
+  function cardFlip(){if(allow('flip',90))hit('slide',.22,1.4*drift());}
+  // Per-material articulation. Repeating dice of one kind share a single accent.
+  const timbres={
+    glass:['spark',.24,.79],skull:['boom',.32,.73],snuff:['wind',.25,.69],
+    rope:['slide',.26,.69],shield:['ping',.29,.61],brace:['tock',.32,.8],
+    coin:['coins',.28,1.17],mercury:['ping',.29,1.23],sprout:['leaf',.29,1.03],
+    set:['touch',.33,1],chime:['ping',.28,1],thud:['boom',.34,1.1],
+    shimmer:['spark',.19,1.03],bell:['ding',.16,1],drum:['boom',.29,.92],
+    scratch:['paper',.23,1.17],mist:['slide',.2,.64],crack:['leaf',.25,1.04],
+    polish:['ping',.24,.87],bloom:['sap',.38,1.38],prism:['spark',.25,1.12],
+    sky:['ding',.16,1.32],hook:['clink',.21,.9],stitch:['paper',.26,1.43],
+    fang:['one',.3,.88],riposte:['ping',.26,.78],iron:['clink',.22,.65],
+    flint:['leaf',.23,1.28],lead:['tock',.38,.59],trellis:['leaf',.26,.74],
+    honey:['sap',.4,.81],stride:['few',.21,.93],debt:['purse',.19,.88],
+    luck:['drop',.26,1.25],palm:['slide',.24,1.23],ledger:['paper',.21,.76],
+    square:['one',.27,1.06],scales:['coins',.21,.72],swap:['flip',.2,.98],
+    seed:['sap',.32,1.13],sap:['sap',.32,.93],anvil:['boom',.24,1.03],
+    net:['slide',.2,.9],parry:['ping',.28,.82],pennant:['flip',.22,.86]
+  };
   function accent(kind,rank=0,volume=1){
-    if(!allow('accent',60))return;
-    const tones={glass:'crack',skull:'boom',snuff:'wind',rope:'latch',shield:'clink',brace:'press',coin:'gold',mercury:'clink',sprout:'tock',set:'tick',chime:'ding',thud:'slap',shimmer:'clink',bell:'ding',drum:'boom',scratch:'flick',mist:'wind',crack:'crack',polish:'gold',bloom:'ding',prism:'ding',sky:'ding',hook:'latch',stitch:'tick',fang:'tock',riposte:'clink'};
-    const k=tones[kind]||'dry',r=Math.min(5,rank);
-    hit(k,.31*volume/(1+r*.12),(.9+.078*r)*drift(),0,k==='ding' ? .46:.29);
+    if(!allow('ink:'+kind,155)||!allow('accent',42))return;
+    const [key,v,p]=timbres[kind]||['touch',.27,.9];
+    const duck=recent('stone',790)||recent('row',920) ? .48:recent('fire',145) ? .72:1;
+    hit(key,v*volume*duck/(1+Math.min(5,rank)*.12),p*drift());
   }
-  const win=()=>{hit('latch',.53,.91);hit('gold',.71,.87,.1);bell(.29,1.1,.22);};
+  const win=()=>{hit('coins',.49,.85);if(!recent('row',1350))hit('lute',.54,1,.14);};
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
-  // Only controls with no bespoke action need the common wooden button.
+  // Only controls with no bespoke action need the soft button cue.
   document.addEventListener('click',e=>{
     if(!e.target.closest?.('button,.hsBtn,.hsIcon,.go-btn,.menu-btn,.tab-btn,.sbtn,.gm-btn,#matchPause,#setSheet .row,[role=button]')||
-       e.target.closest('.fcv,.die,.disabled,:disabled,#btnRoll,#btnBank,[aria-disabled=true]'))return;
+       e.target.closest('.fcv,.die,.cft-play,.disabled,:disabled,#btnRoll,#btnBank,[aria-disabled=true]'))return;
     nav();
   });
   return {
-    get _ctx(){return ctx;},get ready(){return !!buffer;},_get:get,_sfxOn:on,sync,nav,roll,cup,land,cardFlip,cardFire,accent,bank,bust,win,coins,
-    // Interoperability with older score and coin cues. Use actual metal for the two taps.
-    _tone(f,type,v,a,d,t=0){hit(f>600?'clink':'tick',v*4,Math.min(1.42,.72+f/1350),t);},
-    select,commitAt:select,commit(){hit('oak',.48,1.17*drift());},release(){hit('tick',.46,.85*drift());},
-    posCard(){hit('flick',.33,1.24,.06);},
-    coinLand(){hit('tock',.58,.83);hit('clink',.63,drift(),.016);},
-    coinExplode(){hit('crack',.36,1.18);hit('gold',.52,1.28,.068);},
-    coinScatter(n=4){coins();if(n>2)hit('gold',.36,.84,.12);if(n>5)hit('clink',.4,1.31,.255);},
-    deadAir(){hit('wind',.29,.55);},
-    heartLose(){hit('boom',.63,.8);hit('crack',.39,.74,.064);},
-    heartGain(){hit('tock',.48,.79);bell(.27,1.21,.084);},
-    synergy(){hit('wind',.32,1.08);bell(.23,1.36,.075);},
-    shield(){hit('latch',.51,.95);bell(.3,.74,.042);},
-    sand(){hit('spill',.31,.73);},lastCallFail(){hit('boom',.58,.84);hit('latch',.49,.73,.11);},
-    hotDice(){hit('fire',.86,.96);hit('cup',.36,1.35,.09);},
-    perfectStraight(){hit('dry',.5,1.1);bell(.27,1.34,.105);},angelChoir(){bell(.28,.91);},
-    cardTrigger(){if(!(performance.now()-last.fire<170))cardFlip();},
-    pop(){hit('tick',.46,1.43);},lose(){hit('boom',.56,.73);hit('spill',.37,.7,.105);},
-    err(){if(allow('err',140))hit('latch',.46,.7);},
-    combo(n){hit('dry',.36,.93+Math.min(6,n||3)*.08);},crit(){hit('press',.49,.76);bell(.22,1.19,.052);},
-    split(glass){hit('crack',.64,glass?1.05:.82);}
+    get _ctx(){return ctx;},get ready(){return !!buffer;},_get:get,_sfxOn:on,sync,nav,roll,cup,land,cardFlip,cardFire,complete,accent,bank,bust,win,coins,
+    _tone(f,type,v,a,d,t=0){hit(f>600?'ping':'one',Math.min(.23,v*3),drift(),t);},
+    select,commitAt:select,commit(){hit('touch',.28,.78*drift());},release(){hit('press',.23,.61*drift());},
+    posCard(){hit('flip',.18,1.16,.038);},
+    coinLand(){hit('tock',.27,.83);hit('ping',.33,drift(),.018);},
+    coinExplode(){hit('spark',.24,.98);hit('coins',.34,1.1,.06);},
+    coinScatter(n=4){coins();if(n>4)hit('purse',.2,.91,.16);},
+    deadAir(){hit('wind',.25,.61);},
+    heartLose(){hit('boom',.44,.8);hit('slide',.21,.69,.062);},
+    heartGain(){hit('sap',.33,.96);bell(.24,1.21,.084);},
+    synergy(){hit('wind',.21,1.08);bell(.22,1.36,.075);},
+    shield(){hit('ping',.26,.75);bell(.25,.72,.066);},
+    sand(){hit('slide',.25,.73);},lastCallFail(){hit('boom',.38,.76);hit('tock',.28,.68,.105);},
+    hotDice(){if(allow('hot',620))hit('fire',recent('row',820) ? .32:.56,1.04);},
+    perfectStraight(){if(!recent('row',900))complete();},angelChoir(){bell(.27,.91);},
+    cardTrigger(id,far){if(cards[id])cardFire(id,far,true);else if(!recent('fire',170))cardFlip();},
+    pop(){hit('press',.34,1.12);},lose(){hit('boom',.45,.72);hit('spill',.22,.66,.095);},
+    err(){if(allow('err',160))hit('touch',.28,.5);},
+    combo(){if(!recent('row',900))hit('spark',.16,.78,.052);},
+    crit(){if(!recent('row',1100))bell(.24,1.13,.045);},
+    split(glass){
+      if(glass){last.stone=performance.now();hit('drop',.36,.76);hit('stone',.48,.86*drift());}
+      else{hit('one',.33,.73);hit('leaf',.26,.74,.045);}
+    }
   };
 })();

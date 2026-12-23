@@ -1204,7 +1204,7 @@ const FarkMarks=(()=>{
       if(!repose&&(item.t==null||!item.still)){
         if(item.sound){
           const sound=item.sound;item.sound=null;
-          try{FKFX.accent(sound,item.rank||0);}catch(e){}
+          try{if(item.card)SFX.cardFire(item.id,item.actor==='o',true);else FKFX.accent(sound,item.rank||0);}catch(e){}
         }
         const u=(now-item.start)/(item.end-item.start);
         // Keep the attack and release quick, linger on the illustrated pose.
@@ -1359,7 +1359,7 @@ const FarkMarks=(()=>{
       const d=host&&window.D3X?._dieOfChip?.(el);
       const chip=d?.chip,pose=surface(d,origin);
       active.add({kind,reply:opts.reply,host,chip,info,
-        sound:still||opts.card||opts.info?.impact||opts.enchant||opts.fracture||opts.fragments?null:kind,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+        sound:opts.silent||opts.info?.impact||opts.enchant||opts.fracture||opts.fragments?null:kind,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
@@ -1381,11 +1381,11 @@ const FarkMarks=(()=>{
     }
     return play(kind,die.el,{origin,amount,info:{neighbors,reach,targets}});
   }
-  function card(actor,id,slot,amount){
+  function card(actor,id,slot,amount,silent=false){
     const kind=cards[id];
     if(!kind)return false;
     const find=()=>_liveCard(actor,id,slot);
-    try{return play(kind,find(),{actor,id,amount,card:true,follow:find});}catch(e){return false;}
+    try{return play(kind,find(),{actor,id,amount,card:true,silent,follow:find});}catch(e){return false;}
   }
   // One response per resolved event. Row gestures use the outside edges of
   // the dice that were actually saved. A banked rescue belongs to the flag.
