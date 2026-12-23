@@ -475,19 +475,19 @@ const FarkMarks=(()=>{
   // Two painted sheets, sampled by silhouette. Keep the line drawings as
   // fallbacks if the connection is slow. Lock the choice for a whole cue.
   const brush=typeof Image==='undefined'?null:new Image();
-  if(brush)brush.src='assets/fark/brush.webp?v=1';
+  if(brush)brush.src='assets/fark/brush.webp?v=2';
   const detail=typeof Image==='undefined'?null:new Image();
-  if(detail)detail.src='assets/fark/bristles.webp?v=1';
+  if(detail)detail.src='assets/fark/bristles.webp?v=2';
   const ready=()=>[brush,detail].every(img=>img?.naturalWidth===1024&&img.naturalHeight===1024);
   const cells=[
-    [56,45,144,168],[38,42,180,173],[70,43,117,172],[42,43,172,172],
-    [69,40,118,177],[67,37,122,183],[55,42,146,173],[51,39,154,179],
-    [45,46,166,165],[51,37,154,182],[42,44,172,168],[33,53,190,150],
-    [52,39,152,179],[57,36,142,185],[50,39,157,178],[42,41,172,175],
-    [55,35,146,186],[49,46,158,165],[59,47,138,162],[52,50,152,157],
-    [52,34,152,188],[52,34,152,188],[49,35,158,186],[58,34,140,188],
-    [41,36,174,186],[56,35,144,187],[53,43,150,173],[41,39,174,180],
-    [46,41,164,174],[42,45,172,166],[49,46,158,164],[55,52,146,152]
+    [26,18,212,231],[16,20,225,218],[41,21,167,222],[18,19,216,222],
+    [45,17,151,226],[30,21,192,218],[25,19,201,220],[28,33,194,209],
+    [16,34,222,187],[22,17,201,218],[10,16,223,216],[5,39,237,182],
+    [18,11,215,226],[33,4,184,233],[17,17,209,210],[22,18,214,208],
+    [40,18,177,236],[24,29,203,218],[32,31,187,211],[25,42,194,197],
+    [38,24,181,213],[27,26,192,215],[15,16,215,226],[16,21,209,222],
+    [18,16,199,226],[35,14,167,229],[20,14,203,229],[5,35,240,186],
+    [16,30,228,205],[15,21,227,201],[16,21,219,217],[21,28,194,191]
   ];
   const ease=t=>1-(1-cl(t))**3,beat=t=>sin(PI*cl(t));
   const spring=t=>1-Math.exp(-6*t)*cos(t*10);
@@ -512,8 +512,9 @@ const FarkMarks=(()=>{
     const [l,t,w,b]=cells[id],s=h/b;
     c.save();c.translate(x,y);c.rotate(r);c.scale(s*sx,s);
     const sheet=id<16?brush:detail;
-    const tex=h<31?sample(sheet):sheet,k=tex===sheet?1:.25;
-    c.drawImage(tex,(id%4*256+l-4)*k,(((id%16)>>2)*256+t-4)*k,(w+8)*k,(b+8)*k,-px*w-4,-py*b-4,w+8,b+8);
+    const tex=h<54?sample(sheet):sheet,k=tex===sheet?1:.25;
+    const pad=Math.min(4,l,t,256-l-w,256-t-b),sw=w+pad*2,sh=b+pad*2;
+    c.drawImage(tex,(id%4*256+l-pad)*k,(((id%16)>>2)*256+t-pad)*k,sw*k,sh*k,-px*w-pad,-py*b-pad,sw,sh);
     c.restore();
   }
   function stroke(c,pts,color,w,seed=0){
@@ -644,7 +645,7 @@ const FarkMarks=(()=>{
   }
   function snuffer(c,t){
     const drop=cl((t-.12)*4),lift=ease((t-.56)*2.5);
-    const y=6-20*drop;
+    const y=6-24*drop;
     path(c,[[-6,12],[-7,-10],[-4,-13],[6,-12],[5,11]],'#ffd791');
     line(c,[[-2,-8],[-3,6]],'#fff4cc',2);
     line(c,[[0,-10],[1,-17]],ink,2);
@@ -708,7 +709,7 @@ const FarkMarks=(()=>{
         const fan=seq(16,u=>[x+sin(angle+s*u*1.16)*44,11-cos(angle+s*u*1.16)*44]);
         stroke(c,fan,'#623622',6*w);stroke(c,fan,'#ffeabd',4*w);
       }
-      stamp(c,16,x,11,48*spring(cl(t*5)),angle-.62,1,.16,.88);
+      stamp(c,16,x,11,50*spring(cl(t*5)),angle,1,.50,.89);
     }
     const f=beat((t-.245)*2.55);
     if(f){light(c,0,-6,31,'#ffaf52',.44*f);star(c,0,-7,16*f);}
@@ -760,7 +761,7 @@ const FarkMarks=(()=>{
     const x=r-4,y=9-8*pull;
     const tail=seq(18,f=>[x+f*10,y-31*f*pull+sin(f*5-t*8)*3*f]);
     line(c,tail,'#50220c',4.5);stroke(c,tail,'#ebb668',3.3);
-    stamp(c,28,x,y,23+3*k,-.4+.45*pull);
+    stamp(c,28,x,y,19+3*k,-.4+.45*pull);
     flecks(c,x,y,(t-.33)*3,'#efac57',1,4,13);
   }
   function run(c,t){
@@ -844,7 +845,7 @@ const FarkMarks=(()=>{
       case 'tear':{
         const k=cl(t*2.8);
         blade(c,t,kind);
-        if(t<.54)stamp(c,16,-14+37*k,-46+45*k,41*cl(t*14)*cl((.54-t)*6),-1.42);
+        if(t<.54)stamp(c,16,-14+37*k,-46+45*k,42*cl(t*14)*cl((.54-t)*6),-.79);
         flecks(c,0,0,(t-.22)*2,'#f9e4bd',seed,9,30);break;
       }
       case 'sacrifice':
@@ -865,8 +866,8 @@ const FarkMarks=(()=>{
       case 'meteor':comet(c,t);break;
       case 'ledger':{
         relic(c,t,kind);
-        const x=cl(3*t);
-        stamp(c,14,-6+13*((3*t)%1),-16-13*beat(t)+Math.floor(3*t)*6,32*x,
+        const pos=Math.min(t*3,2.999),row=Math.floor(pos);
+        stamp(c,14,-6+13*(pos-row),-16-13*beat(t)+row*6,32*cl(pos),
           -.2+.11*sin(t*27),1,.07,.94);break;
       }
       case 'purse':{
@@ -881,7 +882,7 @@ const FarkMarks=(()=>{
         for(const s of [-1,1])at(c,s*12*p,y+11*p*p,s*p*.65,k,()=>{
           const seam=[[0,-21],[-4,-8],[3,-6],[-3,1],[4,5],[-2,10],[0,20]];
           path(c,[...seam,[21*s,20],[21*s,-21]],null,null);
-          c.clip();stamp(c,8,0,0,37);
+          c.clip();stamp(c,8,0,0,34);
           if(p)line(c,seam,s>0?cream:'#733916',2.5);
         });
         flecks(c,0,y,(t-.32)*1.78,butter,seed,8,29);break;
@@ -1056,7 +1057,7 @@ const FarkMarks=(()=>{
         dirty=true;
       }
     }
-    const dpr=Math.min(2,window.devicePixelRatio||1);
+    const dpr=Math.min(2,Math.max(1.5,window.devicePixelRatio||1));
     if(layer.width!==Math.round(w*dpr)||layer.height!==Math.round(h*dpr)){
       layer.width=Math.round(w*dpr);layer.height=Math.round(h*dpr);dirty=true;
     }
