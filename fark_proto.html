@@ -958,7 +958,7 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
 /* Out of reach greys the ICON and the number, never the wood - a whole
    plaque going grey read as the shop being closed rather than as one brand
    being unaffordable. */
-.stEnch.dim{cursor:default}
+.stEnch.dim{cursor:pointer}
 .stEnch.dim .stEnchIcon{filter:grayscale(1) brightness(.62);opacity:.75}
 .stEnch.dim .stEnchName{color:#b3a58c}
 /* up from under the counter, overshoot, settle. 300% of a panel's own height
@@ -996,8 +996,7 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
   font-family:'JMH Beda',serif;font-size:4.3cqw;letter-spacing:.075em;color:#f2e2be;
   text-shadow:1px 0 0 #2a1a0c,-1px 0 0 #2a1a0c,0 1px 0 #2a1a0c,0 -1px 0 #2a1a0c,
               0 0.25cqw 0 rgba(24,12,4,.8);line-height:.98}
-/* the one name that will not fit on a plaque this wide */
-.stEnchName.two{top:49%;font-size:3.8cqw}
+.stEnchName.long{font-size:3.8cqw;letter-spacing:.035em}
 /* Centred on the PLATE, not on the gap the painted coin leaves. A three-digit
    price at this size spans roughly 38-64% of the panel, so it still clears
    the coin at 18-33% without being shoved to the right. Same cream as the
@@ -1042,9 +1041,8 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
 #stEnchPickSub{position:absolute;left:8%;right:8%;top:51.5%;text-align:center;
   font-family:'JMH Beda',serif;font-size:2.3cqh;line-height:1.42;color:#f2e9d8}
 /* the instruction, not the point */
-#stEnchPickHint{position:absolute;left:10%;right:10%;
-  bottom:calc(env(safe-area-inset-bottom,0px) + 29.5cqh);text-align:center;
-  font-family:'Macondo',serif;font-size:1.6cqh;line-height:1.3;color:#b9a887}
+#stEnchPickHint{position:absolute;left:6%;right:6%;top:62.5%;text-align:center;
+  font-family:'Macondo',serif;font-size:clamp(12px,1.85cqh,17px);line-height:1.15;color:#e1cfac}
 #stEnchPickTray{position:absolute;left:4%;right:4%;
   bottom:calc(env(safe-area-inset-bottom,0px) + 17.5cqh)}
 #stEnchPickTray>img{width:100%;display:block;pointer-events:none}
@@ -11020,9 +11018,10 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/turns.js?v=3"></script>
 <script src="assets/fark/rolls.js?v=1"></script>
 <script src="assets/fark/ink.js?v=1"></script>
-<script src="assets/fark/hearth.js?v=1"></script>
+<script src="assets/fark/hearth.js?v=2"></script>
 <script src="assets/fark/cues.js?v=1"></script>
-<script src="assets/fark/marks.js?v=3"></script>
+<script src="assets/fark/fracture.js?v=1"></script>
+<script src="assets/fark/marks.js?v=4"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkMarks==='undefined'){
@@ -11047,6 +11046,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/models/dice/finish-v1.js"></script>
 <script src="assets/models/dice/bevel-v2.js"></script>
 <script src="assets/models/dice/pbr-v3.js"></script>
+<script src="assets/fark/bone.js?v=1"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -15718,7 +15718,7 @@ function _paintQuick(){
   const visible=G&&G.phase==='choosing'&&(G.pool||[]).some(d=>d.ench&&d.ench.t==='quicksilver'&&!d.committed&&!d._frozen);
   btn.hidden=!visible;btn.disabled=!visible||G._qsTurn===G.turnNum;
   btn.textContent=btn.disabled?'Spent':'Reroll';
-  btn.setAttribute('aria-label',btn.disabled?'Quicksilver spent':'Reroll Quicksilver alone');
+  btn.setAttribute('aria-label',btn.disabled?'Free reroll spent':'Reroll this die for free');
 }
 function famRenderRow(){
   /* P750: A DRAG IS A LIVE GESTURE AND THE REBUILD WAS DELETING IT. This
@@ -17738,7 +17738,7 @@ function _effectBounds(el){
   }
   if(el.matches&&el.matches('.die,.d3chip'))try{
     var d=window.D3X&&D3X._dieOfChip(el);
-    if(d&&d.obj.visible)hull=D3X._hullOf(d,{left:0,top:0},1);
+    if(d&&(d.obj.visible||d.burst))hull=D3X._hullOf(d,{left:0,top:0},1);
   }catch(e){}
   if(hull&&hull.length){
     var xs=hull.map(function(p){return p[0];}),ys=hull.map(function(p){return p[1];});
@@ -18684,8 +18684,7 @@ CFX.sacrifice={
     if(!free.length||!(G.matchDice&&G.matchDice.length>1))return false;
     var d=free[free.length-1];
     d._shattered=true;
-    if(d.el){FarkMarks.play('sacrifice',d.el);
-      try{if(window.D3X&&D3X.shatter)D3X.shatter(d.el);}catch(e){}
+      if(d.el){_splitDie(d.el,d.mat,'sacrifice');
       d.el.classList.add('die-shatter');
       const el=d.el;_cues.play({duration:360,cleanup:()=>el.remove()});}
     /* P513: the decrement that used to sit here is gone - the one below does
@@ -24296,7 +24295,7 @@ function isCombo(vals){
 var ENCHANTS={
   /* The only enchant with no face. A whole-die passive, so the
      one-face law below cannot apply to it and it skips the face step. */
-  quicksilver:{name:'Quicksilver',price:250,desc:'Coat a die; once per turn you may reroll it alone, free.'}
+  quicksilver:{name:'Reroll',price:250,desc:'Reroll this die for free, once per turn.'}
 };
 /* ═══ ICON ENCHANTS ═══
    Branded onto ONE natural face. When that face lands and is kept it banks
@@ -24318,13 +24317,13 @@ var ENCHANTS={
    no coherent 2x of a die-destruction or of a one-time swap, and their
    absence from this whitelist IS the ruling, not an omission to tidy up. */
 var ENCH_ICONS={
-  tithe:{name:'Tithe',price:150,glyph:'\u25C9',ink:'#d8b054',doubles:true,
-    desc:'Brand a coin on one face. Keep it: it banks nothing and pays you 15 gold.',
+  tithe:{name:'Gold',price:150,glyph:'\u25C9',ink:'#d8b054',doubles:true,
+    desc:'Keep the gold drop to earn 15 gold.',
     fire:function(c){
       _getS();var g=15*(c.mult||1);
       S.run.gold=(S.run.gold||0)+g;try{save();}catch(e){}
       FarkTable.record(G,'tithe',c.side,{die:FarkTable.die(c.die),gold:g},c.die.el);
-      try{famLog('TITHE — +'+g+'g');}catch(e){}
+      // The shared gold flight shows the total, even on a multi-die keep.
     }},
 
   /* Never a full save - that was the old, broken Silver behaviour. Only the
@@ -24333,7 +24332,7 @@ var ENCH_ICONS={
      because a second warded die is a second CHANCE TO ARM and the save-cap
      alone does not restrict that. */
   ward:{name:'Ward',price:350,glyph:'\u25B2',ink:'#9ab0d0',
-    desc:'Brand a shield on one face. Keep it: it banks nothing and arms this turn — bust, and HALF the turn is saved to your bank instead of losing it all.',
+    desc:'Keep the shield to save half your points if you bust this turn.',
     doubles:true,
     fire:function(c){
       /* WARD'S LIFETIME (Phase 3), and it is NOT a lane marker - it is armed on
@@ -24378,7 +24377,7 @@ var ENCH_ICONS={
      97.7% within six turns - not a bet at all. The short window is what
      makes it a wager. */
   snare:{name:'Snare',price:400,glyph:'\u2442',ink:'#a888c0',
-    desc:'Keep for no points. If their die here scores on the next throw, halve that roll.',
+    desc:'Keep the trap. If the die opposite scores next roll, halve that roll.',
     doubles:true,
     fire:function(c){
       /* stamped with the opponent turn it is FOR. "Until it fires" tested at
@@ -24403,7 +24402,7 @@ var ENCH_ICONS={
      property name, and matching the art filename beats inventing an
      abbreviation nothing else uses. */
   'break':{name:'Break',price:300,glyph:'\u2620',ink:'#c66058',
-    desc:'Brand a skull on one face. Keep it: it banks nothing and breaks another of your dice for the rest of the match — and whatever that die was dies loudly.',
+    desc:'Keep the skull to break another die of yours for this match.',
     /* only ARMS here. Targeting cannot start inside the commit: the caller
        carries on and re-throws the row, wiping the tap handlers in the same
        call that set them. handleRoll/handleBank pick this up once the commit
@@ -24432,7 +24431,7 @@ var ENCH_ICONS={
      their dice before the match - so it is a commitment risk, not a
      hidden-information one. */
   trade:{name:'Trade',price:350,glyph:'\u21C4',ink:'#8cb28c',
-    desc:'Brand crossed arrows on one face. Keep it: it banks nothing and trades this die for the rival\u2019s, in the same seat, for the rest of the match.',
+    desc:'Keep the arrows to swap with the die opposite for this match.',
     fire:function(c){
       var L=c.lane;
       if(L<0||!G.matchDice||!G.matchOppDice||L>=G.matchDice.length||L>=G.matchOppDice.length)return;
@@ -24496,7 +24495,7 @@ var ENCH_ICONS={
      it returns. Pulling one die from a six-die hand drops that turn's
      average value ~36%. */
   snuff:{name:'Snuff',price:300,glyph:'\u2716',ink:'#b09470',
-    desc:'Brand a snuffed candle on one face. Keep it: it banks nothing and takes the rival\u2019s die in this seat away for one turn.',
+    desc:'Keep the candle. Your rival loses the die opposite for one turn.',
     doubles:true,
     fire:function(c){
       /* KINDRED (#32): two opponent turns, not two lanes - a second lane would
@@ -24510,7 +24509,7 @@ var ENCH_ICONS={
      than assuming threat-assessment it does not have. (Whisper, an earlier
      concept, was cut for needing an opponent smart enough to be fooled.) */
   fog:{name:'Fog',price:250,glyph:'\u2601',ink:'#a8b0b8',
-    desc:'Brand a cloud on one face. Keep it: it banks nothing and blinds the rival to this seat next turn — the fogged die goes dark on their table and they play around it.',
+    desc:'Keep the cloud. Your rival overlooks the die opposite on their next roll.',
     doubles:true,
     fire:function(c){
       /* KINDRED (#32): two opponent turns, same reading as Snuff */
@@ -25889,12 +25888,7 @@ function _breakDie(d){
   const fracture=FarkMarks.capture(d.el);
   _removeDieAt(lane,{permanent:true});
   try{if(d.el){
-    /* the class alone animates a box nobody can see - see D3X.shatter */
-    try{if(window.D3X&&D3X.shatter)D3X.shatter(d.el);}catch(e2){}
-    /* P684: the flagship enchant destroyed a die with NO burst at all -
-       counted in the census: obsidian shatter had one, Sacrifice had one,
-       Break had nothing. The die's own material colour. */
-    FarkMarks.play('glass',d.el,{material:d.mat,origin:fracture});
+    _splitDie(d.el,d.mat,'glass',fracture);
     d.el.classList.add('die-shatter');var _w=d.el.parentElement;
     const removed=_w||d.el;
     _cues.play({duration:420,cleanup:()=>removed.remove()});}}catch(e){}
@@ -26216,7 +26210,7 @@ function _enchRollM(mat,ench){var f=_enchFaces(mat,ench);return f[Math.floor(_di
 function _rollD(d){return _enchRollM(d.mat,d.ench||null);}
 function famQuicksilver(){
   if(!_playerCanAct('die'))return;
-  if(G._qsTurn===G.turnNum){famLog('QUICKSILVER — ONCE PER TURN');return;}
+  if(G._qsTurn===G.turnNum){famLog('REROLL SPENT');return;}
   var d=(G.pool||[]).filter(function(x){return x.ench&&x.ench.t==='quicksilver'&&!x.committed&&!x._frozen;})[0];
   if(!d)return;
   G._qsTurn=G.turnNum;G.phase='rolling';setBtns(false,false);
@@ -26228,7 +26222,7 @@ function famQuicksilver(){
   _setDieVal(d,_rollD(d));d.sel=false;/* P846: the R1 gap no card list could cover */
   /* P684: the free reroll was invisible - the face just changed */
   FarkMarks.play('mercury',d.el,{follow:()=>d.el,duration:1050});
-  famLog('QUICKSILVER — FREE REROLL');
+  famLog('FREE REROLL');
   if(d.el)d.el.classList.remove('selected');
   _afterRowSettle('#playerDiceRow',140,function(){
     const free=G.pool.filter(x=>!x.committed&&!x._shattered);
@@ -26768,18 +26762,15 @@ var D3X={
     return {x:(Math.min.apply(null,xs)+Math.max.apply(null,xs))/2,
             y:ys.reduce(function(a,b){return a+b;},0)/ys.length};
   },
-  /* A die coming apart. The CSS keyframes animate the host box, which is
-     invisible - this is the die itself. Swell, then collapse with a tumble;
-     the lift is what stops it reading as a die simply being deleted. */
-  BURST:{ms:300,swell:0.20,peak:1.32,lift:0.85,spin:11},
-  shatter:function(el){
-    var d=null;this.dice.forEach(function(q){if(q.chip===el)d=q;});
-    if(!d||d.burst||!window.THREE)return;
-    _dsDirty();/* P686: the shadow tracks the burst instead of outliving it */
-    d.burst={t0:_cues.now(),
-      ax:new THREE.Vector3(Math.random()-0.5,Math.random()-0.5,Math.random()-0.5)
-           .normalize()};
-    _cues.play({duration:this.BURST.ms});
+  // Transfer the pose before the host leaves the row. Only retire the mesh
+  // after the effect layer accepts ownership of the pieces.
+  shatter:function(el,material,kind,origin){
+    var d=this._dieOfChip(el);
+    if(!d||!window.THREE||!origin||typeof FarkFracture==='undefined')return false;
+    if(d.burst)return true;
+    const fracture=FarkFracture.capture(this,d,material,origin);
+    if(!fracture||!FarkMarks.play(kind,el,{origin,material,fracture,duration:1080}))return false;
+    d.burst=true;d.obj.visible=false;_dsDirty();return true;
   },
   /* One impact, independent impulse/contact tapes. Randomness is local to
      this visual event and never consumes the game's face-roll generator. */
@@ -26917,20 +26908,7 @@ var D3X={
     },cleanup(){ls.forEach(l=>l.color.copy(l.userData._bcBase));}});
     return true;
   },
-  _burstPose:function(d){
-    var B=this.BURST,t=(_cues.now()-d.burst.t0)/B.ms;
-    if(t<0)t=0;
-    if(t>=1){d.obj.visible=false;return;}
-    /* up fast to the peak, then down the far side steeply - a break, not a
-       deflation */
-    var sc=(t<B.swell)?1+(B.peak-1)*(t/B.swell)
-                      :B.peak*Math.pow(1-((t-B.swell)/(1-B.swell)),2.2);
-    d.obj.scale.setScalar(Math.max(0.001,sc));
-    d.obj.position.y+=B.lift*Math.sin(Math.PI*t);
-    var q=(this._bq||(this._bq=new THREE.Quaternion()))
-      .setFromAxisAngle(d.burst.ax,B.spin*t*t);
-    d.obj.quaternion.multiply(q);
-  },
+  _burstPose:function(d){d.obj.visible=false;},
   /* A die asking to be picked. Only ever grows - a swell reads as offering
      itself, where a shrink reads as a die pulling away. */
   PULSE:{amp:0.06,ms:1050},
@@ -27681,7 +27659,8 @@ var D3X={
     var g=this.proto.clone(true),grp=new THREE.Group();
     g.traverse(function(o){
       if(!o.isMesh)return;
-      if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat)&&D3X._pbrReady)o.geometry=FK_DICE_PBR.geometry(THREE);
+      if(mat==='bone'&&typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
+      else if(window.FK_DICE_PBR&&FK_DICE_PBR.has(mat)&&D3X._pbrReady)o.geometry=FK_DICE_PBR.geometry(THREE);
       var c3=new THREE.Color(col);
       if(!forceCol){
         var hsl={};c3.getHSL(hsl);
@@ -30542,6 +30521,9 @@ var D3X={
       /* ANY variant on ANY face - that is the point of the blank art */
       var sv=variants[v-1],sc=sv%3,sr=Math.floor(sv/3);
       x.drawImage(img,sc*cw,sr*ch,cw,ch,dc*cw,dr*ch,cw,ch);
+      if(mat==='bone'&&has[v]&&typeof FarkBone!=='undefined'){
+        FarkBone.face(x,dc*cw,dr*ch,cw,ch,v,sv,P);continue;
+      }
       x.fillStyle=ink;
       if(!has[v]){
         /* THIS DIE CANNOT ROLL THIS VALUE - lead has no 6, iron no 3, flint no
@@ -30629,6 +30611,7 @@ var D3X={
           o.geometry=FK_DICE_PBR.geometry(THREE);o.material=FK_DICE_PBR.material(THREE,mat,_pipTex);
         }else o.material=new THREE.MeshLambertMaterial({
           map:_pipTex,color:new THREE.Color(_pipTex?0xffffff:col)});/* P548/P549 */
+        if(mat==='bone'&&typeof FarkBone!=='undefined')o.geometry=FarkBone.geometry(THREE,D3X.FACE);
         o.material.userData.pipTinted=!!_pipTex;
         /* the pristine texture this mesh started from, so _dress can put an
            unskinned material back to a clean base before the brand and the
@@ -33817,26 +33800,11 @@ function spawnShards(el,color){
    for the rest of the match; it should land like it. */
 /* P684: same glass-and-ember palette, the game's shapes - dark diamonds with
    ember stars in them instead of 32 flat squares. */
-function spawnObsidianBurst(el,material){
-  if(FarkMarks.play('glass',el,{duration:1180,material}))return;
-  if(!el)return;
-  var r=el.getBoundingClientRect();if(!(r.width>0))return;
-  var cx=r.left+r.width/2, cy=r.top+r.height/2;
-  var glass=['#1a1a28','#0a0a14','#7a7aa0'];
-  for(var i=0;i<14;i++){
-    var a=Math.random()*Math.PI*2, sp=100+Math.random()*130;
-    FX.emit({x:cx, y:cy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-70, g:280,
-      life:0.45+Math.random()*0.5, size:6+Math.random()*7,
-      rot:Math.random()*Math.PI, vr:(Math.random()-0.5)*11,
-      shape:'diamond', color:glass[i%3]});
-  }
-  for(var k=0;k<6;k++){
-    var a2=Math.random()*Math.PI*2;
-    FX.emit({x:cx, y:cy, vx:Math.cos(a2)*70, vy:Math.sin(a2)*70-90, g:180,
-      life:0.6+Math.random()*0.5, size:6+Math.random()*4,
-      rot:Math.random()*Math.PI, vr:(Math.random()-0.5)*8,
-      shape:'star', color:'#d4552f'});
-  }
+function _splitDie(el,material,kind='glass',origin=FarkMarks.capture(el)){
+  try{
+    if(!window.D3X?.shatter(el,material,kind,origin))
+      FarkMarks.play(kind,el,{origin,material});
+  }catch(e){console.warn('Die fracture',e);}
 }
 /* Sawdust burst — brown flecks that drift DOWN from a die dampened by the
    Sawdust card. Distinct from spawnPixelSparks (which radiates evenly) so
@@ -33854,13 +33822,13 @@ function spawnSawdust(el,count){
       shape:'diamond', color:['#8a6a42','#6a5232','#a5825a'][i%3]});
   }
 }
-function spawnPop(txt,anchorEl){
+function spawnPop(txt,anchorEl,clearance=0){
   if(txt&&txt[0]==='+')SFX.coins();
   const root=document.getElementById('screen-match'),box=root.getBoundingClientRect();
   const r=_effectBounds(anchorEl)||_effectBounds(document.getElementById('keptTotal'))||
     _effectBounds(document.getElementById('pScore'));
   if(!r||!box.width)return;
-  const x=r.left+r.width/2,y=r.top<box.top+95?r.bottom+52:r.top-4;
+  const x=r.left+r.width/2,y=r.top<box.top+95?r.bottom+52:r.top-4-clearance;
   const d=document.createElement('div');d.className='spop';d.textContent=txt;
   d.style.left=x+'px';
   d.style.top=Math.max(44,Math.min(innerHeight-55,y))+'px';
@@ -34180,7 +34148,7 @@ function toggleDie(d){
      through the announce queue, so this cannot be overwritten by another effect
      resolving in the same tick. */
   if(d&&_brandSpent(d)){
-    try{famLog(((d.ench&&d.ench.t)||'BRAND').toUpperCase()+' — ALREADY CAST THIS TURN');}catch(e){}
+    try{famLog((_enchDef(d.ench.t)?.name||'Brand').toUpperCase()+' — ALREADY USED');}catch(e){}
     try{_haptic(8);}catch(e){}
     return;
   }
@@ -35322,18 +35290,11 @@ function _afterRollImpl(){
         G._featShatterPend=true;
         G.turnPts=G.kept.reduce(function(a,k){return a+k.pts;},0)+G._turnBonusPot;
         if(d.el){
-          /* Break it apart. D3X.shatter is the one that is actually SEEN: the
-             class below animates the host box, and the host box is invisible
-             - the die is drawn on the WebGL canvas. Without it the die blinked
-             out and left its shards hanging in the air. The class stays for
-             the flat fallback. */
-          try{if(window.D3X&&D3X.shatter)D3X.shatter(d.el);}catch(e){}
-          try{spawnObsidianBurst(d.el,d.mat);}catch(e){}
+          _splitDie(d.el,d.mat);
           try{SFX.coinExplode&&SFX.coinExplode();}catch(e){}
           d.el.classList.add('die-shatter');
           var _shEl=d.el;
-          /* 420, not 360: the chip is what keeps the mesh registered, so it
-             has to outlive the 300ms burst. */
+          // Allow the flat fallback to finish before releasing its chip.
           _cues.play({duration:420,cleanup:()=>_shEl?.remove()});
         }
         /* By SEAT, through the shared path. indexOf(d.mat) removed the first
@@ -35344,7 +35305,7 @@ function _afterRollImpl(){
            back next match. */
         d._shatterLane=(d.lane!==undefined?d.lane:-1);
           // Shatter is anchored to the die. It has no card to reveal.
-        spawnPop('+'+_ob+' SHATTER',d.el);
+        spawnPop('+'+_ob,d.el,68);
         updHUD();
         try{refreshKeptTray();}catch(e){}
       }
@@ -37788,14 +37749,13 @@ function runOppTurn(){
           shattered+=_obAmt;oppBank+=_obAmt;
           G.oppDice.splice(_obI,1);
           if(_obD.el){
-            try{if(window.D3X&&D3X.shatter)D3X.shatter(_obD.el);}catch(e){}
-            try{spawnObsidianBurst(_obD.el,_obD.mat);}catch(e){}
+            _splitDie(_obD.el,_obD.mat);
             try{_obD.el.classList.add('die-shatter');}catch(e){}
             const wrap=_obD.el.closest('.die-wrap')||_obD.el;
             _cues.play({duration:420,cleanup:()=>wrap.remove()});
           }
           try{SFX.coinExplode&&SFX.coinExplode();}catch(e){}
-          if(_obD.el)spawnPop('+'+_obAmt+' SHATTER',_obD.el);
+          if(_obD.el)spawnPop('+'+_obAmt,_obD.el,68);
           setStatusMsg((G.rung&&G.rung.name||'RIVAL')+' — OBSIDIAN SHATTERS +'+_obAmt,'red');
           try{updHUD();}catch(e){}
         }
@@ -43136,8 +43096,7 @@ function _wardOwned(skipIdx){
    no face at all, so it skips the brand step entirely). */
 var ENCH_GRID=['tithe','ward','snare','break','trade','snuff','fog','quicksilver'];
 var ENCH_ICON_DIR=FK_ART.enchIcons;
-/* names that do not fit a plaque on one line, broken where they read best */
-var ENCH_LABEL={quicksilver:'Quick<br>silver'};
+
 function _enchShopHTML(){
   _getS();_enchInit();
   var gold=(S.run&&S.run.gold)||0;
@@ -43161,15 +43120,14 @@ function _enchShopHTML(){
     var L=COLS[n%4]+j[0], T=ROWS[n>>2]+j[1];
     h+='<div class="stEnch'+(dis?' dim':'')+'" style="left:'+L.toFixed(2)+'%;top:'+T.toFixed(2)+'%;'
       +'animation-delay:'+(60+n*70)+'ms"'
-      +(dis?'':' onclick="SFX.nav();_stEnchTap(\''+k+'\')"')+'>'
+      +' onclick="SFX.nav();_stEnchTap(\''+k+'\')">'
       /* three layers, one transform each: the outer floats in, the middle
          holds this panel's fixed lean, the inner sways. Sharing an element
          would mean one animation silently replacing the other's transform. */
       +'<div class="stEnchTilt" style="transform:rotate('+j[2]+'deg)">'
       +'<div class="stEnchBod" style="animation-delay:'+(n*430)+'ms">'
         +'<img class="stEnchIcon" src="'+ENCH_ICON_DIR+k+'.png" alt="">'
-        +'<div class="stEnchName'+(ENCH_LABEL[k]?' two':'')+'">'
-          +(ENCH_LABEL[k]||e.name)+'</div>'
+        +'<div class="stEnchName'+(e.name.length>5?' long':'')+'">'+e.name+'</div>'
         +'<div class="stEnchPrice">'+e.price+'</div>'
       +'</div></div></div>';
   });
@@ -43211,7 +43169,8 @@ function _stEnchTap(k){
   /* P728: window-shopping allowed - the pick panel opens either way, so
      the player learns what to save for (Denis). The apply path stays
      gated: without the tray there is nothing to tap. */
-  var _afford=(S.run.gold||0)>=e.price;
+  var owned=k==='ward'&&_wardOwned(-1);
+  var _afford=!owned&&(S.run.gold||0)>=e.price;
   _stEnchK=k;
   /* Built ONCE, on the shop itself. It used to live in the tab's markup,
      which _gbShop rebuilds on every repaint - so any hoist left a second
@@ -43244,15 +43203,15 @@ function _stEnchTap(k){
   document.getElementById('stEnchPickSub').textContent=e.desc||'';
   var _hint=document.getElementById('stEnchPickHint');
   if(_hint)_hint.textContent=ENCH_ICONS[k]
-    ? 'pick a die to apply the enchant \u2014 the brand lands on its 1 or its 5'
-    : 'pick a die to apply the enchant \u2014 this one works the whole die';
+    ? 'Replaces a 1 or 5. The mark scores no points.'
+    : 'All faces · Tap the wing in play.';
   var row=document.getElementById('stEnchPickTray');
   if(!_afford){
     /* P728: the dice focus's NOT-ENOUGH plaque instead of the die tray */
-    if(_hint)_hint.textContent='';
+    if(_hint)_hint.textContent=owned?'One Ward per set.':_hint.textContent;
     row.innerHTML='<div id="stBuyBtn" class="off" style="position:relative;margin:10px auto 0">'
       +'<img class="plq" src="Art/Assets/Buttons/optimized/Button_new_02_opt.webp" alt=""><span>'
-      +'<img class="pcoin" src="Art/Assets/Icons/optimized/coin_opt.webp" alt="gold">'+e.price+' — NOT ENOUGH</span></div>';
+      +(owned?'ALREADY OWNED':'<img class="pcoin" src="Art/Assets/Icons/optimized/coin_opt.webp" alt="gold">'+e.price+' — NOT ENOUGH')+'</span></div>';
   }else{
   /* the same six painted bays the BUY tray drops into */
   var SLX=[13.3,27.8,42.3,56.8,71.3,85.8];
@@ -43322,6 +43281,7 @@ function _stEnchChoose(i){
   /* The draw happens BEFORE anything moves. A die with no legal face cannot
      take a brand at all, and the player has to be told that instead of
      watching a die spin for 1.3s and land nothing. */
+  if(S.run.dieEnch[i]||(S.run.gold||0)<_enchDef(k).price||(k==='ward'&&_wardOwned(-1)))return;
   var face=ENCH_ICONS[k]?_iconFaceRoll(mat):null;
   if(ENCH_ICONS[k]&&face==null){try{famLog('THAT DIE HAS NO FACE THAT CAN TAKE A BRAND');}catch(x){}return;}
   var el=document.querySelector('#stEnchPickTray .stPickDie[data-i="'+i+'"]');
@@ -43341,6 +43301,7 @@ function _stEnchChoose(i){
      halfway through instead of being replaced at the end. quiet: the shop must
      NOT repaint, or it would tear the panel down around the result. */
   _gbEnchantApply(k,i,face,null,true);
+  _stEnchK=null; // Lock the whole tray until it is reopened.
   var _d0=findDie();
   if(_d0&&face){
     /* its rest pose just became brand-up. Remember where it was standing,
@@ -43355,6 +43316,7 @@ function _stEnchChoose(i){
   var _gd0=document.querySelector('#stHud .gd span');
   if(_gd0){_getS();_gd0.textContent=(S.run.gold||0);}
   _stEnchSpin(findDie,1300,3.5,function(){
+    if(!el?.isConnected)return;
     if(el)el.classList.remove('spinning');
     if(el)el.classList.add('branded');
     var lbl=document.querySelector('#stEnchPickTray .trayLbl[data-i="'+i+'"]');
@@ -43376,12 +43338,17 @@ function _stEnchChoose(i){
       setTimeout(function(){if(_pop.parentNode)_pop.parentNode.removeChild(_pop);},3500);
     }catch(x){}
     var sub=document.getElementById('stEnchPickSub');
-    if(sub)sub.textContent=(_enchDef(k)||{}).name+' is set \u2014 tap the cross when you are done';
-    _stEnchK=null;/* the panel is a result now, not a chooser */
+    if(sub)sub.textContent=_enchDef(k).name+' on '+_dieShortName(mat)+(face?' · Replaced the '+face:' · All faces');
+    const hint=document.getElementById('stEnchPickHint');
+    if(hint)hint.textContent='';
   },function(d){
     /* halfway through the turn: the icon appears on the face, on the same
        mesh that is already spinning. No swap, nothing to cut to. */
-    try{D3X._rebrand(d);try{if(d&&d.el&&typeof _fxSpray==='function'){var _bi=(typeof ENCH_ICONS!=='undefined'&&typeof _stEnchK!=='undefined'&&ENCH_ICONS[_stEnchK]&&ENCH_ICONS[_stEnchK].ink)||'#ffd98a';_fxSpray(d.el,_bi,14,{speed:95,g:90,size:8,spread:2.4});}}catch(eB){};}catch(x){}
+    if(!el?.isConnected)return;
+    try{
+      D3X._rebrand(d);
+      if(d?.el&&typeof _fxSpray==='function'&&!_quietMotion())_fxSpray(d.el,ENCH_ICONS[k]?.ink||'#ffd98a',14,{speed:95,g:90,size:8,spread:2.4});
+    }catch(x){}
   });
 }
 function _gbEnchantPick(k){

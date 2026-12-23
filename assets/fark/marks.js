@@ -574,7 +574,12 @@ const FarkMarks=(()=>{
           const fade=cl((item.t-.06)*5);
           c.globalAlpha*=1-.97*fade;
         }
-        c.translate(x,y);c.scale(s,s);
+        c.translate(x,y);
+        if(item.fracture){
+          const k=b.w*w/48;
+          c.scale(k,k);FarkFracture.paint(c,item.fracture,item.t,item.palette||chips.bone);continue;
+        }
+        c.scale(s,s);
         paint(c,item.kind,item.t,item.still,item.palette,item.seed);
       }finally{c.restore();}
     }
@@ -612,7 +617,7 @@ const FarkMarks=(()=>{
       mount(root);
       if(!layer)return false;
       const palette=opts.material&&(chips[opts.material]||chips[materials[opts.material]==='bloom'?'jade':'bone']);
-      active.add({kind,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+      active.add({kind,fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow,valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
