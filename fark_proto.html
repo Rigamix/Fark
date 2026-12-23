@@ -1618,6 +1618,7 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
   /* P683: 15 -> 19deg - "a touch wider at the bottom", per Denis */
   transform:translateX(-50%) perspective(900px) rotateX(19deg);
   display:flex;gap:0.6cqw;z-index:40}
+#famRowO.compact-forecast{scale:var(--forecast-fit);transform-origin:0 0}
 /* P580: THE FAN, ON `rotate` RATHER THAN `transform`, and that is the point.
    The row's own plane lives on `transform`; the standalone `rotate` property
    composes with it instead of replacing it, so a fan angle costs it nothing and
@@ -3835,6 +3836,7 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
 #screen-match #dlgScroll{scale:.55;transition:scale .34s cubic-bezier(.2,1.3,.35,1)}
 #screen-match .dlg-box.show #dlgScroll{scale:1}
 .dlg-box.show{opacity:1}
+#screen-match .dlg-box.show.yield-prompt{opacity:0;transition-duration:.08s}
 .dlg-inner{display:flex;align-items:center;gap:8px;padding:2px 4px;width:100%;max-width:100vw;justify-content:flex-start}
 .dlg-portrait{
   /* Bumped 60→78 px (~30% larger) per player feedback. The 8px gap above
@@ -11020,7 +11022,7 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/ink.js?v=1"></script>
 <script src="assets/fark/hearth.js?v=1"></script>
 <script src="assets/fark/cues.js?v=1"></script>
-<script src="assets/fark/marks.js?v=1"></script>
+<script src="assets/fark/marks.js?v=2"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkMarks==='undefined'){
@@ -11034,7 +11036,7 @@ const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelecto
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=6"></script>
+<script src="assets/fark/table.js?v=7"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/table.css?v=4">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
@@ -15352,7 +15354,7 @@ CFX.steady_hand={
     var free=(G.pool||[]).filter(function(d){return !d.committed&&!d._frozen;});
     if(!free.length)return false;
     _transDisarm();G._steadyArmed=true;
-    try{setStatusMsg('STEADY HAND — TAP THE DIE TO REROLL','gold');}catch(e){}
+    try{setStatusMsg('TAP A DIE TO REROLL','gold');}catch(e){}
     /* P856 (Denis): the ARM marks nothing - the status line above says
        TAP THE DIE TO REROLL, and marking every candidate was noise. The
        die actually PICKED gets the card's own mark, below. */
@@ -15362,6 +15364,7 @@ CFX.steady_hand={
       d.el.onclick=function(){
         if(!G?._steadyArmed||!_playerCanAct('die')||!G.pool.includes(d)||d.committed||d._frozen||d._shattered||!G.pF.includes(inst)||inst.broken||_cardBlocked('p'))return;
         G._steadyArmed=false;
+        setStatusMsg('','');
         free.forEach(function(q){if(q.el){q.el.classList.remove('break-target');q.el.onclick=function(){toggleDie(q);};}});
         /* disarm first, THEN bill: a card with nothing left must hand the dice
            back rather than eat the tap and leave them outlined */
@@ -15689,7 +15692,7 @@ CFX.double_or_nothing={
   use:function(inst,actor){
     inst.state.armed=true;
     if(actor==='o')setStatusMsg((G.rung&&G.rung.name||'RIVAL')+' ARMS DOUBLE OR NOTHING','red');
-    else famLog('DOUBLE OR NOTHING ARMED — NEXT BANK FLIPS');
+    else famLog('NEXT BANK RIDES ON A FLIP');
     if(actor!=='o')try{_refreshBankLabel();}catch(e){}
     return true;},
 
@@ -17726,6 +17729,13 @@ function _legalKeeps(free,actor,locked,cardsOverride,row,scoreContext){
 function _effectBounds(el){
   if(!el||!el.isConnected)return null;
   var r=el.getBoundingClientRect(),hull=null;
+  // The score flags center their lettering in a zero-height flex box.
+  // Measure the painted text so flights and effects share the same anchor.
+  if(!r.height&&r.width&&(el.id==='pScore'||el.id==='oScore')){
+    var textBox=document.createRange();
+    textBox.selectNodeContents(el);
+    r=textBox.getBoundingClientRect();
+  }
   if(el.matches&&el.matches('.die,.d3chip'))try{
     var d=window.D3X&&D3X._dieOfChip(el);
     if(d&&d.obj.visible)hull=D3X._hullOf(d,{left:0,top:0},1);
@@ -18311,16 +18321,33 @@ function _famLaneRecords(){
   return out;
 }
 function _famRefloatGhosts(){
+  if(!G||(!window._pkGhosts?.length&&!window._htMarks?.length))return;
   try{
-    var byLane={};(G&&G.pool||[]).forEach(function(d){if(d.el)byLane[d.lane]=d;});
-    _famLaneGhosts().forEach(function(g){
-      if(!g.isConnected)return;
-      var d=byLane[+g.dataset.lane];
-      if(!d||(d.committed&&g.classList.contains('peek-float'))){g.remove();return;}
-      var r=_effectBounds(d.el);if(!r)return;
-      g.style.left=(r.left+r.width/2)+'px';g.style.top=(g.classList.contains('peek-float')?r.top-8:r.top+r.height/2)+'px';
-    });
-  }catch(e){}
+    const byLane=new Map(G.pool.filter(d=>d.el).map(d=>[d.lane,d]));
+    const first=G.pool.find(d=>!d.sel&&!d.committed&&!d._frozen);
+    for(const g of _famLaneGhosts()){
+      if(!g.isConnected)continue;
+      const d=byLane.get(+g.dataset.lane),peek=g.classList.contains('peek-float');
+      if(!d||(d.committed&&peek)){g.remove();continue;}
+      const r=_effectBounds(d.el);
+      if(!r)continue;
+      if(peek){
+        const honey=!!G._famHoneyVal&&d===first;
+        const value=honey?G._famHoneyVal:+g.dataset.forecast;
+        g.hidden=!!(d.sel||d._frozen);
+        g.style.borderColor=honey?'#ffd174':'';
+        if(+g.dataset.value!==value){
+          g.replaceChildren();g.dataset.value=String(value);
+          g.setAttribute('aria-label','Next roll: '+(/^jade\d?$/.test(d.mat||'')&&value===6?'wild':value));
+          _stargazerFacePreview(g,d,value);
+        }
+        g.style.width=g.style.height=Math.max(26,Math.min(40,r.width*.66,innerWidth*.091))+'px';
+      }
+      const x=r.left+r.width/2;
+      g.style.left=Math.max(20,Math.min(innerWidth-20,x))+'px';
+      g.style.top=(peek?r.top-8:r.top+r.height/2)+'px';
+    }
+  }catch(e){console.warn('Forecast position',e);}
 }
 /* P846: THE ONE WAY TO REWRITE A DIE'S FACE OUTSIDE A ROLL - write,
    redraw, R1 void, at the MUTATION. Replaces the dispatch id roster,
@@ -18378,8 +18405,8 @@ function famApplyRollForces(preflight){
       if(owner.roll)owner.roll.sleight=true;
     }
   }
-  if(G._famPeekVals&&G._famPeekVals.length){
-    function apply(d,val){d.val=val;if(!preflight)try{reDrawDieFace(d);}catch(e){}}
+  if(preflight&&G._famPeekVals&&G._famPeekVals.length){
+    function apply(d,val){d.val=val;}
     /* Keep the historical exact-count contract for bare-number saves.
        Current promises follow lanes; kept and frozen dice never consume one. */
     if(typeof G._famPeekVals[0]==='number'){
@@ -18390,24 +18417,22 @@ function famApplyRollForces(preflight){
     }
   }
   if(preflight){
-    /* Existing hosts queue their throw at 100ms; detached new hosts retry
-       adoption at 40ms. This synchronous stamp precedes both queues. */
+    // A pair overrides a forecast only on the first free die. Save the
+    // presentation cue on this throw, then stamp before mesh adoption.
+    if(G._famHoneyVal&&free.length){
+      free[0].val=G._famHoneyVal;
+      if(owner.roll)owner.roll.honey={die:free[0],value:free[0].val};
+    }
     free.forEach(_famStampRollFace);
     _clearRollForces(true);
     return;
   }
-  /* honeytrap runs SECOND and overwrites lane 0 even when the peek just set
-     it. Left that way on purpose: its promise is the stronger of the two
-     ("guaranteed triple"), so it winning is the defensible reading. Recorded
-     rather than incidental - apv_roll_forces_scope measures the order. */
-  if(G._famHoneyVal&&free.length){
-    var d0=free[0];d0.val=G._famHoneyVal;try{reDrawDieFace(d0);}catch(e){}
-    /* P827: the pull lands ON the pulled die - spawnPop has always taken
-       an anchor (P-note at its head); _famPop just never passed one. */
-    try{spawnPop('HONEYTRAP \u2192 '+G._famHoneyVal,d0.el);}catch(e){_famPop('HONEYTRAP \u2192 '+G._famHoneyVal);}
-    FarkMarks.play('honeycomb',d0.el);
+  const honey=_activeTurn(G)?.roll?.honey;
+  if(honey&&free.includes(honey.die)&&honey.die.val===honey.value){
+    FarkMarks.play('honeycomb',honey.die.el);
+    famLog('HONEYTRAP — '+honey.value);
   }
-  _clearRollForces();/* P556 - spent by this roll either way */
+  _clearRollForces();
   /* P827: VANGUARD AIMS - as the roll settles, the paying end spots wear
      a brief gold hint so the player knows where the card pays. Self-
      expiring; per-roll, from the one per-roll visual moment this
@@ -18533,7 +18558,7 @@ CFX.transmute={
     const scope=_activeTurn(G);
     _steadyDisarm();G._transArmed=true;
     if(Ferrand.active)window.DLG?.hide();
-    try{setStatusMsg('TRANSMUTE — TAP THE DIE TO CHANGE','gold');}catch(e){}
+    try{setStatusMsg('TAP A DIE TO CHANGE IT','gold');}catch(e){}
     free.forEach(function(d){
       if(!d.el)return;
       d.el.classList.add('break-target');/* P856: affordance only */
@@ -18600,7 +18625,7 @@ CFX.powder_keg={
     G.numDice=Math.max((G.numDice||0),G.pool.length);
     G.turnRollCount++;
     try{SFX.roll();}catch(e){}
-    famLog('POWDER KEG — THE WHOLE TABLE BLOWS');
+    famLog('POWDER KEG — ALL DICE REROLL');
     /* each _setDieVal above fired the R1 void */
     G.phase='rolling';setBtns(false,false);
     _afterRowSettle('#playerDiceRow',140,function(){
@@ -18712,7 +18737,7 @@ CFX.sacrifice={
        it, subtracted at the win check in handleBank. The points still
        BANK - the match just does not END on them. */
     G._sacPot=(G._sacPot||0)+P;
-    famLog('SACRIFICE — THE DIE SHATTERS FOR '+P+' ON THE TURN');_famPop('+'+P,'sacrifice');
+    famLog('SACRIFICE — ONE DIE LOST');_famPop('+'+P,'sacrifice');
     try{updHUD();refreshSelUI();refreshKeptTray();}catch(e){}
     return true;
   }
@@ -18776,7 +18801,7 @@ CFX.stargazer={
        dice roll next take their promised face; a kept die's promise
        goes unused. */
     G._famPeekVals=free.map(function(d){return {lane:d.lane,val:_rollD(d)};});
-    famLog('STARGAZER — A GLIMPSE OF THE NEXT ROLL');
+    famLog('STARGAZER — YOUR NEXT ROLL');
     /* P827: GHOST DICE - each free die shows its promised face, floating
        in starstone blue over the die itself (the fog-float pattern; chip
        overlays are invisible under the canvas). Cleared with the promise
@@ -18790,14 +18815,11 @@ CFX.stargazer={
         var g=document.createElement('div');
         g.className='peek-float';
         g.setAttribute('role','img');
-        g.setAttribute('aria-label','Next roll: '+(/^jade\d?$/.test(d.mat||'')&&G._famPeekVals[i].val===6?'wild':G._famPeekVals[i].val));
-        g.dataset.value=String(G._famPeekVals[i].val);
-        g.style.width=g.style.height=Math.max(30,Math.min(40,r.width*.66))+'px';
-        _stargazerFacePreview(g,d,G._famPeekVals[i].val);
-        g.dataset.lane=String(G._famPeekVals[i].lane);/* P844: refloat key */
-        g.style.left=(r.left+r.width/2)+'px';g.style.top=(r.top-8)+'px';
+        g.dataset.forecast=String(G._famPeekVals[i].val);
+        g.dataset.lane=String(d.lane);
         document.body.appendChild(g);window._pkGhosts.push(g);
       });
+      _famRefloatGhosts();
     }catch(e){}
     return true;
   }
@@ -18944,10 +18966,10 @@ CFX.honeytrap={
     if(!pairVal)return false;
     if(actor==='o'){
       G._oHoneyVal=pairVal;
-      setStatusMsg((G.rung&&G.rung.name||'RIVAL')+': HONEYTRAP — THEIR NEXT ROLL PULLS A '+pairVal,'red');
+      setStatusMsg('THEIR HONEYTRAP DRAWS A '+pairVal,'red');
     }else{
       G._famHoneyVal=pairVal;
-      famLog('HONEYTRAP SET — THE NEXT ROLL PULLS A '+pairVal);
+      famLog('HONEYTRAP — A '+pairVal+' NEXT ROLL');
       /* P827: the pair wears the honey - marks float over the dice that
          made it (selected or kept chips both stay in G.pool). Cleared
          with the force in _clearRollForces. */
@@ -18965,6 +18987,7 @@ CFX.honeytrap={
           g.style.left=(r.left+r.width/2)+'px';g.style.top=(r.top+r.height/2)+'px';
           document.body.appendChild(g);window._htMarks.push(g);
         });
+        _famRefloatGhosts();
       }catch(e){}
     }
     return true;
@@ -19007,14 +19030,14 @@ CFX.ill_omen={
   use:function(inst,actor){
     if(actor==='o'){
       G._oIllOmen={tier:inst.tier};
-      famLog((G.rung&&G.rung.name||'RIVAL')+' FINGERS A CARD — AN ILL OMEN. BUST NEXT TURN AND PAY','red');
+      famLog('ILL OMEN — BUST NEXT TURN AND PAY','red');
       return true;
     }
     G._famIllOmen={tier:inst.tier};
     /* P708: name the RIGHT turn and both outcomes plainly - the old line
        said 'THIS TURN, OR PAY YOU DO', which was wrong twice over. */
     var _ioPu=famDef('ill_omen').p[inst.tier-1];
-    famLog('ILL OMEN — THEY BUST THEIR NEXT TURN: YOU TAKE '+_ioPu[0]+'. THEY SCORE: THEY GAIN '+_ioPu[1]);
+    famLog('THEY BUST NEXT TURN, YOU TAKE '+_ioPu[0]+'. THEY BANK, THEY GAIN '+_ioPu[1]+'.');
     return true;
   }
 };
@@ -19026,7 +19049,7 @@ CFX.tamper={
     /* break their highest-tier card */
     live.sort(function(a,b){return b.tier-a.tier;});
     var tgt=live[0];tgt.broken=true;tgt.charges=0;
-    famLog('TAMPERED — THEIR '+famDef(tgt.id).name.toUpperCase()+' IS BROKEN FOR THE NIGHT');
+    famLog('THEIR '+famDef(tgt.id).name.toUpperCase()+' IS BROKEN FOR THE NIGHT');
     if(inst.tier===3){var st=Math.min(300,G.oPts);G.oPts-=st;G.pPts+=st;if(st)_famPop('+'+st+' LIFTED','tamper');try{updHUD();}catch(e){}}
     try{famRenderRow();}catch(e){}
     // The broken card is already grey in the rebuilt row. Tear it in place.
@@ -19047,11 +19070,11 @@ CFX.sleight={
   use:function(inst,actor){
     if(actor==='o'){
       G._oSleight=true;
-      famLog((G.rung&&G.rung.name||'RIVAL')+' FINGERS A CARD — SLEIGHT. YOUR NEXT ROLL COMES BACK','red');
+      famLog('SLEIGHT — THEY REROLL YOUR NEXT THROW','red');
       return true;
     }
     G._famSleight=true;
-    famLog('SLEIGHT READY — THEIR NEXT ROLL COMES BACK');
+    famLog('SLEIGHT — THEIR NEXT THROW REROLLS');
     /* The card arms now; the altered dice do not appear until their next
        throw, so no dice burst should suggest they changed already. */
     return true;
@@ -19103,14 +19126,14 @@ CFX.preserve={
       if(!_kd)return false;
       G._ovDie={val:_kd.val,mat:_kd.mat||'bone',ench:_kd.ench||null,lane:_kd.lane};
       if(_kd.el){_amberRide(_kd.el,{spray:false});FarkMarks.play('honey',_kd.el);}
-      setStatusMsg((G.rung&&G.rung.name||'RIVAL')+' TRAPS A DIE IN AMBER FOR NEXT TURN','red');
+      setStatusMsg('THEY SAVE A '+_kd.val+' IN AMBER','red');
       return true;
     }
     /* CAPTURE THE MATERIAL, NOT JUST THE NUMBER. The old version stored a bare
        value and the consumer rebuilt it as bone, so preserving an amber or jade
        die quietly downgraded it - the player paid for a family trait and got a
        plain die back. The kept entry it came from already carries `mat`. */
-    var found=null,foundMat=null;
+    var found=null,foundMat=null,selectedCarrier=null;
     var foundEnch=null;/* P559 - the brand, captured with the material */
     var foundLane=null;/* P726 - see the capture below */
     /* P514: take the material of the DIE that carries the 1 or the 5, not
@@ -19139,7 +19162,7 @@ CFX.preserve={
       var _sc=_tableDice().filter(function(e){
         return e.val===want&&!(e.die&&_dieIsIcon(e.die));})[0];
       if(_sc){found=_sc.val;foundMat=_sc.mat||'bone';foundEnch=_sc.ench||null;
-        foundLane=_sc.lane;return true;}
+        foundLane=_sc.lane;selectedCarrier=_sc.die||null;return true;}
       return (G.kept||[]).some(function(k){
         var _pd=_keptScorers(k).filter(function(dd){return dd&&dd.val===want;})[0];
         if(_pd){found=_pd.val;foundMat=_pd.mat||k.mat||'bone';foundEnch=_pd.ench||null;
@@ -19169,17 +19192,21 @@ CFX.preserve={
         var _cm=(G.pool||[]).filter(function(d){return d.committed&&d.val===found&&d.el;});
         var _lane=(typeof foundLane==='number')?foundLane:null;
         var _byLane=_lane===null?null:_cm.filter(function(d){return d.lane===_lane;})[0];
-        var _pick=_byLane||_cm[0];
+        var _pick=selectedCarrier||_byLane||_cm[0];
         if(_pick)_hit=_pick.el.classList&&_pick.el.classList.contains('die')
           ?_pick.el:(_pick.el.querySelector&&_pick.el.querySelector('.die'))||_pick.el;
       }catch(e){}
       var _kr2=document.getElementById('keptRow');
       var _cands=(!_hit&&_kr2)?[].slice.call(_kr2.querySelectorAll('.die')):[];
       _cands.forEach(function(el){if(!_hit&&el._trueVal===found)_hit=el;});
-      if(_hit){_amberRide(_hit,{spray:false});FarkMarks.play('honey',_hit);}
+      if(_hit){
+        // The selected die is still free to roll. Only keep the shell on a held die.
+        if(!selectedCarrier)_amberRide(_hit,{spray:false});
+        FarkMarks.play('honey',_hit);
+      }
       SFX.bank&&SFX.bank();
     }catch(e){}
-    famLog('PRESERVED — A '+found+' WAITS IN AMBER FOR NEXT TURN');
+    famLog('A '+found+' SAVED FOR NEXT TURN');
     return true;
   }
 };
@@ -26201,7 +26228,7 @@ function famQuicksilver(){
   _setDieVal(d,_rollD(d));d.sel=false;/* P846: the R1 gap no card list could cover */
   /* P684: the free reroll was invisible - the face just changed */
   FarkMarks.play('mercury',d.el,{follow:()=>d.el,duration:1050});
-  famLog('QUICKSILVER — IT ROLLS ALONE, FREE');
+  famLog('QUICKSILVER — FREE REROLL');
   if(d.el)d.el.classList.remove('selected');
   _afterRowSettle('#playerDiceRow',140,function(){
     const free=G.pool.filter(x=>!x.committed&&!x._shattered);
@@ -32948,54 +32975,50 @@ function _placeTurnText(){
   if(!zone)return;
   var rr=row.getBoundingClientRect(),zr=zone.getBoundingClientRect();
   if(rr.height<2)return;
-  /* Each side's words sit beyond that side's numbers, and the numbers sit
-     beyond the dice. A fixed clearance off the row assumed the dice were at
-     rest inside it, which they never are - the mesh is drawn above its slot,
-     so the rival's line was written across dice still in the air. */
-  var edge=_diceEdge(document.getElementById('oppDiceRow'))
-        || _diceEdge(document.getElementById('playerDiceRow'));
-  var hiY=edge?edge.top:rr.top;
-  /* P683: loY is set from the FIXED throw line further down - the dice-edge
-     reading is dropped for the bottom strip. Measured: placing it off the
-     live dice put ~80px of jitter into the player's own status line and
-     once teleported it to -1215px, because the 3D layer rewrites the dice
-     translates every frame and 'ROLLING...' lands mid-flight. The top strip
-     was cured of exactly this with the 0.223 reserve; this is its mirror. */
-  var loY=rr.bottom;
-  /* THE RIVAL'S LINE GETS ONE PLACE. It used to stack above whatever was on the
-     table - the dice edge, or the tags and total once they existed - so it sat
-     at y=410 while the rival was rolling and at y=314 once they were scoring,
-     jumping every time the row changed. Measured, that is the same sentence
-     landing in three different places in one turn.
-     A fixed reserve above the rival's row instead: enough to clear the tag and
-     total band at its tallest, expressed against the mount width so it scales
-     with the screen rather than being a phone-sized number.
-     Anchored to the THROW LINE, not to #oppDiceRow: that row collapses to zero
-     height before the rival has thrown anything, so its top reads 28px lower
-     and the opening line landed below the scoring ones. The throw line is the
-     grid cell both rows share and it does not move. */
-  var _mw=(zone.getBoundingClientRect().width)||430;
-  var _tl=document.getElementById('throwLine');
-  var _rowTop=_tl?_tl.getBoundingClientRect().top:rr.top;
+  // Both turn prompts share the same fixed throw line. During a toss the
+  // mesh can travel beyond this area, so never anchor the text to its edge.
+  const _mw=zr.width||430,_rowTop=rr.top;
   // Let the live hand, message height and throw line define the available band.
   const far=document.getElementById('famRowO');
-  const floor=far?.childElementCount?far.getBoundingClientRect().bottom:0;
-  const tall=Math.max(top.offsetHeight,bot.offsetHeight);
-  const reserve=Math.min(_mw*.223,Math.max(_mw*.075,_rowTop-floor-tall-2*_STACK_GAP));
-  if(_rowTop)hiY=_rowTop-reserve;
-  /* P683: a fixed reserve below the throw line instead of chasing the tag
-     rects - same datum the top strip anchors to (it measured constant
-     through 15s of live rolling), sized to clear the per-die tag band. */
-  if(_tl)loY=_tl.getBoundingClientRect().bottom+_mw*0.10;
-  top.style.bottom=(zr.bottom-hiY+_STACK_GAP)+'px';
-  top.style.top='';
-  /* P728: the player's line moves ABOVE the dice, into the same measured
-     reserve the rival's line uses - that slot is empty on the player's
-     turn (the strips swap visibility), and the card-effect announces
-     were landing across the dice and the hand (Denis's screenshot).
-     loY stays computed above: the tag band still reads it. */
-  bot.style.bottom=(zr.bottom-hiY+_STACK_GAP)+'px';
-  bot.style.top='';
+  // Use the final speech bubble size, even during its entrance animation.
+  // A card prompt gets priority if it cannot fit between the patron and dice.
+  const clip=document.getElementById('diceArea')?.getBoundingClientRect();
+  const hand=far?.childElementCount?far.getBoundingClientRect():null;
+  let floor=clip?.top||0;
+  const tall=Math.max(top.offsetHeight,bot.offsetHeight),gap=_STACK_GAP;
+  const speech=document.getElementById('dlgBox'),bubble=document.getElementById('dlgScroll');
+  let limit=_rowTop-gap;
+  for(const ghost of window._pkGhosts||[]){
+    if(ghost.isConnected&&!ghost.hidden)limit=Math.min(limit,ghost.getBoundingClientRect().top-gap);
+  }
+  // A full rival hand can occupy the only line left above the forecast.
+  // Keep its centre fixed and lift the lower edge for as long as needed.
+  if(hand){
+    const fullHeight=hand.height/(+far.style.getPropertyValue('--forecast-fit')||1);
+    const room=limit-tall-gap-hand.top;
+    const scale=limit<_rowTop-gap&&tall?Math.max(.50,Math.min(1,room/fullHeight)):1;
+    // Keep the full-size fan for ordinary throws and after the forecast.
+    const fit=scale.toFixed(3);
+    if(fit!==(far.style.getPropertyValue('--forecast-fit')||'1.000')){
+      far.classList.toggle('compact-forecast',scale<1);
+      if(scale===1)far.style.removeProperty('--forecast-fit');
+      else far.style.setProperty('--forecast-fit',fit);
+    }
+    floor=Math.max(clip?.top||0,hand.top+fullHeight*scale);
+  }
+  let target=Math.max(floor+tall+gap,_rowTop-_mw*.223-gap);
+  if(speech?.classList.contains('show')&&bubble&&tall){
+    const frame=bubble.parentElement.getBoundingClientRect();
+    const below=frame.top+(frame.height+bubble.offsetHeight)/2+tall+gap;
+    speech.classList.toggle('yield-prompt',below>limit);
+    if(below<=limit)target=Math.max(target,below);
+  }else speech?.classList.remove('yield-prompt');
+  const baseline=Math.max(floor+tall+gap,Math.min(target,limit));
+  for(const strip of [top,bot]){
+    strip.style.bottom=(zr.bottom-baseline)+'px';
+    strip.style.top='';
+  }
+
 }
 /* P669: THE SIZE STEP LIVES HERE, once, rather than at 105 famLog call sites.
    Every card, die, enchant and rule announcement reaches the table through
@@ -33958,7 +33981,7 @@ function _amberReturnWhenSettled(){
       try{
         var dd=window.D3X&&D3X._dieOfChip&&D3X._dieOfChip(chip);
         if(dd&&D3X.amberShell)D3X.amberShell(dd,false);
-        _fxSpray(chip,'#ffd98a',16,{speed:95,g:90,size:7,spread:2.4});
+        FarkMarks.play('honey',chip,{duration:790});
         SFX.cardFire&&SFX.cardFire();
       }catch(e){}
       window._fkAmberChip=window._fkAmberWrap=null;
@@ -34200,7 +34223,7 @@ function toggleDie(d){
         d.el.classList.remove('die-pos-pulse');void d.el.offsetWidth;
         d.el.classList.add('die-pos-pulse');
         d.el.addEventListener('animationend',function(){d.el.classList.remove('die-pos-pulse');},{once:true});
-        spawnPixelSparks(d.el,8);
+        FarkMarks.play('pennant',d.el,{duration:620,follow:()=>d.el});
         if(SFX.posCard)SFX.posCard();
         _haptic(24);
       }
@@ -34209,6 +34232,7 @@ function toggleDie(d){
     SFX.commit();
   }
   refreshSelUI();
+  _famRefloatGhosts();
 }
 
 function startPTurn(){
@@ -35762,6 +35786,7 @@ function _rememberLabels(actor,draw,args){
 function _layoutTable(){
   const el=document.getElementById('screen-match');
   if(!el?.offsetWidth||!G||G._endMatchFired)return;
+  _famRefloatGhosts();
   const item=_scoreLayouts.get(G);
   if(item&&_turnCurrent(item.scope,false)&&document.getElementById(item.actor==='p'?'selTotal':'oppTotal'))
     item.draw(...item.args);
@@ -39889,7 +39914,10 @@ function dlgBubbleWatch(scrollEl, textEl, seed) {
   var stopped = false, ro = null, frame = 0;
   function paint() {
     if (stopped || !scrollEl || !textEl || !scrollEl.isConnected || !textEl.isConnected) return;
-    try { dlgBubblePaint(scrollEl, textEl, seed); } catch(e) {}
+    try {
+      dlgBubblePaint(scrollEl, textEl, seed);
+      if(scrollEl.id==='dlgScroll')_placeTurnText();
+    } catch(e) {}
   }
   paint();
   frame = requestAnimationFrame(paint);
@@ -40124,7 +40152,7 @@ const LEDGER_LINES={
       this.busyUntil=Date.now()+dur;
       if(this.hideTimer)clearTimeout(this.hideTimer);this.hideTimer=setTimeout(()=>this.hide(),dur);},
     hide(){if(this._bubbleStop){this._bubbleStop();this._bubbleStop=null;}const box=document.getElementById('dlgBox');if(!box)return;box.classList.remove('show');box.classList.add('hiding');this.active=false;
-      try{document.body.classList.remove('dlg-speaking');}catch(e){}}
+      try{document.body.classList.remove('dlg-speaking');_placeTurnText();}catch(e){}}
   };
   /* ONE HOOK FOR ALL FOUR EVENTS. getLine is the single place a bark is
      chosen, so wrapping it reaches every call site at once and leaves the

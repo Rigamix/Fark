@@ -113,6 +113,7 @@ const FarkTable=(()=>{
   const quiet=()=>_quietMotion();
   function unpin(){document.getElementById('wardPin')?.remove();}
   function clear(){
+    if(G)purses.delete(G);
     _cues.clear();unpin();
     window._fkAmberChip=window._fkAmberWrap=null;
   }
@@ -122,31 +123,62 @@ const FarkTable=(()=>{
       paint,cleanup:()=>node.remove()});
   }
   const center=r=>[r.left+r.width/2,r.top+r.height/2];
-  function flight(game,el,kind,label,actor){
+  function flight(game,el,kind,label,actor,origin){
     const rival=actor==='o',root=host(),r=root.getBoundingClientRect();
-    const a=_effectBounds(el)||_effectBounds(document.querySelector(rival?'#oppDiceRow':'#playerDiceRow'));
+    const a=origin?{left:r.left+origin.x*r.width,top:r.top+origin.y*r.height,width:0,height:0}:
+      _effectBounds(el)||_effectBounds(document.querySelector(rival?'#oppDiceRow':'#playerDiceRow'));
     if(!a||!r.width||!r.height)return;
     const [x,y]=center(a),node=document.createElement('div');
     node.className='fk-flight '+kind;node.textContent=label;
     const still=quiet();
     clip(game,node,1140,t=>{
       const b=_effectBounds(document.getElementById(rival?'oScore':'pScore'))||
-        _effectBounds(document.querySelector(rival?'.tokOImg':'.tokPImg'));
+        _effectBounds(document.querySelector(rival?'.rbFlagL':'.rbFlagR'));
       if(!b)return false;
-      const [u,v]=center(b),box=root.getBoundingClientRect();
+      const box=root.getBoundingClientRect();
+      if(!box.width||!box.height)return false;
       const s=still?1:Math.min(1,t/530),f=1-(1-s)**2;
-      const px=(x-r.left)/r.width*(1-f)+(u-box.left)/box.width*f;
-      const dest=(v+b.height/2-box.top)/box.height*root.clientHeight+Math.max(26,node.offsetHeight);
-      const py=(y-r.top)/r.height*(1-f)+dest/root.clientHeight*f;
-      node.style.left=Math.max(32,Math.min(root.clientWidth-32,px*root.clientWidth))+'px';
-      node.style.top=(py*root.clientHeight-16*Math.sin(s*Math.PI))+'px';
+      const w=root.clientWidth,h=root.clientHeight;
+      const half=node.offsetWidth/2+5;
+      const endX=(b.left+b.width/2-box.left)/box.width*w;
+      // Dock below the score. A lateral curve avoids arcing up through it.
+      const dock=(b.bottom-box.top)/box.height*h+node.offsetHeight/2+9;
+      const px=(x-r.left)/r.width*w*(1-f)+endX*f;
+      const py=(y-r.top)/r.height*h*(1-f)+dock*f;
+      const turn=(endX<w/2?1:-1)*Math.min(w*.08,28)*Math.sin(s*Math.PI);
+      node.style.left=Math.max(half,Math.min(w-half,px+turn))+'px';
+      node.style.top=Math.max(dock,py)+'px';
       node.style.opacity=Math.min(1,(1140-t)/200);
     });
+  }
+  // One flight per keep, including a handful of coins struck together.
+  // Record each die separately and combine only the displayed gold.
+  const purses=new WeakMap();
+  function tithe(game,e,anchor){
+    const owner=_activeTurn(game);
+    let batch=purses.get(game);
+    if(!batch||batch.owner!==owner||batch.actor!==e.actor||batch.roll!==e.roll){
+      batch={owner,actor:e.actor,roll:e.roll,amount:0,bounds:[]};
+      purses.set(game,batch);
+      _cues.later(0,()=>{
+        if(purses.get(game)===batch)purses.delete(game);
+        const a=batch.bounds,n=a.length;
+        if(n){
+          const x=a.reduce((sum,b)=>sum+b.x,0)/n,y=a.reduce((sum,b)=>sum+b.y,0)/n;
+          flight(game,null,'gold','+'+batch.amount+'g',batch.actor,{x,y});
+        }
+      },()=>game===G&&!game._endMatchFired&&owner===_activeTurn(game));
+    }
+    batch.amount+=e.data.gold;
+    const r=host().getBoundingClientRect(),b=_effectBounds(anchor);
+    if(!b||!r.width||!r.height)return;
+    const [x,y]=center(b);
+    batch.bounds.push({x:(x-r.left)/r.width,y:(y-r.top)/r.height});
   }
   function present(game,e,anchor){
     if(e.kind==='transmute')return trick(game,e,anchor);
     if(e.kind==='hot'&&Ferrand.active)window.DLG?.hide();
-    if(e.kind==='tithe')flight(game,anchor,'gold','+'+e.data.gold+'g',e.actor);
+    if(e.kind==='tithe')tithe(game,e,anchor);
     if(e.kind==='ward'){
       unpin();
       const pin=document.createElement('div');pin.id='wardPin';

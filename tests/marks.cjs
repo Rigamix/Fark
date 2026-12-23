@@ -52,4 +52,59 @@ for(const kind of styles){
     if(t===.45)assert.ok(draws>0,kind);
   }
 }
-console.log({styles:styles.size,cards:Object.keys(M.cards).length,brands:brands.length,materials:Object.keys(M.materials).length,pass:true});
+
+// Exercise the actual match adapter on each possible combination of free,
+// frozen and kept lanes. A peek is lane-addressed even after a reorder.
+const vm=require('node:vm');
+const forces=html.slice(html.indexOf('function _famStampRollFace('),html.indexOf('function famFoolsGold('));
+let forceCases=0,rolls=0,current=true;
+const marks=[];
+const scene={G:{},_activeTurn:()=>owner,_turnCurrent:()=>current,
+  _clearRollForces(onlyPeek){scene.G._famPeekVals=null;if(!onlyPeek)scene.G._famHoneyVal=null;},
+  FarkMarks:{play(k,el){marks.push([k,el.lane]);}},
+  famLog(){},_rollD(){rolls++;return 2;},
+  reDrawDieFace(){throw Error('Unexpected second roll');}};
+let owner;
+vm.runInNewContext(forces,scene);
+function hand(mask,legacy,sleight){
+  const pool=[5,0,4,2,1,3].map(lane=>{
+    const state=Math.floor(mask/(3**lane))%3;
+    return {val:4,lane,mat:'jade',committed:state===1,_frozen:state===2,
+      el:{lane,_trueVal:4,children:[],classList:{toggle(key,on){this[key]=on;}}}};
+  });
+  const free=pool.filter(d=>!d._frozen&&!d.committed);
+  const peek=legacy?free.map(d=>1+d.lane):free.map(d=>({lane:d.lane,val:1+d.lane})).reverse();
+  owner={actor:'p',roll:{}};marks.length=rolls=0;
+  const g=scene.G={pool,_famPeekVals:peek,_famHoneyVal:6,_oSleight:sleight};
+  scene.famApplyRollForces(true);
+  assert.equal(rolls,sleight?free.length:0);
+  assert.equal(marks.length,0);
+  assert.equal(g._famPeekVals,null);
+  for(const d of pool){
+    const expected=!free.includes(d)?4:free[0]===d?6:d.lane+1;
+    assert.equal(d.val,expected);
+    assert.equal(d.el._trueVal,expected);
+    assert.equal(!!d.el.classList['die-wild'],expected===6);
+  }
+  const before=pool.map(d=>d.val);
+  scene.famApplyRollForces(false);
+  assert.deepEqual(pool.map(d=>d.val),before);
+  assert.equal(rolls,sleight?free.length:0);
+  assert.equal(g._famHoneyVal,null);
+  assert.deepEqual(marks,free.length?[['honeycomb',free[0].lane]]:[]);
+  forceCases++;
+}
+for(let mask=0;mask<3**6;mask++){
+  hand(mask,false,false);
+  hand(mask,true,true);
+}
+hand(0,false,true);
+current=false;
+scene.G._famPeekVals=[4,4,4,4,4,4];
+scene.G._oSleight=true;
+scene.famApplyRollForces(true);
+assert.equal(rolls,6);
+assert.equal(scene.G._famPeekVals.length,6);
+assert.equal(scene.G._oSleight,true);
+
+console.log({forceCases,styles:styles.size,cards:Object.keys(M.cards).length,brands:brands.length,materials:Object.keys(M.materials).length,pass:true});

@@ -15,3 +15,11 @@ The scoring and turn engines own the outcome. The painter receives a committed r
 The family roster here is the in-hand set. The old Vanguard aliases use Vanguard. Pre-seat wagers, tavern purchases and run modifiers keep their own presentation. Legacy card events still use their existing cues unless explicitly mapped. Bone, Iron, Flint, Lead and retired Ruby have no special trigger. Silver and Lucky get a small reflection on a characteristic scoring face. Boss relics share shatter, Ward and scoring paths where appropriate.
 
 For manual checks, try a wild Jade plus two matching dice including Amber, two adjacent relic awards, and a branded face alongside a scoring face. Open the menu during a reroll, then leave and resume. Check that cancellation, duplicate Ward, a refused lane and a score preview create no extra reward.
+
+## Timing and placement
+
+Resolve roll promises before starting either throw queue. Stargazer maps a face to each lane and Honeytrap takes precedence on the first free die. Keep the promised values intact while the player changes their selection. The landing callback shows the honeycomb only if the same die landed on the promised face. It must never roll or redraw a second time. The roll adapter test checks both save formats, every free, kept and frozen lane combination, and a stale turn.
+
+Tithe stores a separate receipt for every die. Combine only the visible gold label for the same actor, turn and roll in the same tick. Use the actual score text bounds when the flag has a zero-height container. Leave space under the numerals for the landing.
+
+Check the table at 375 × 568 and 390 × 780 with three rival cards, six forecasts and a long speech bubble. Both turn prompts use the fixed throw line. If space runs out, the speech bubble yields to the prompt. The rival fan can contract while a forecast is visible. Reroll and check that the fan returns to full size and the old previews disappear.

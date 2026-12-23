@@ -9,7 +9,7 @@ const FarkMarks=(()=>{
     steady_hand:'steady',transmute:'sprout',fools_gold_f:'fool',cultivate:'sprout',bloom:'bloom',
     preserve:'honey',honeytrap:'honeycomb',slow_cook:'steam',retort:'riposte',reprisal:'reclaim',
     powder_keg:'blast',short_fuse:'fuse',sacrifice:'sacrifice',double_or_nothing:'coin',
-    encore:'orbit',stargazer:'sky',ill_omen:'eclipse',falling_star:'meteor',
+    encore:'orbit',stargazer:'scroll',ill_omen:'eclipse',falling_star:'meteor',
     sleight:'shuffle',pickpocket:'purse',tamper:'tear',vanguard_f:'pennant'
   });
   const brands=Object.freeze({tithe:'coin',ward:'shield',snare:'rope',break:'skull',trade:'swap',
@@ -85,15 +85,10 @@ const FarkMarks=(()=>{
       oval(c,x,14,6,1.8,'#30120766');coin(c,x,y,f+i*.23,.93*cl(f*7));
       if(!loss)star(c,x+5,y-6,4*sin(f*PI));c.restore();
     }
-    if(kind==='purse')at(c,0,5,.2,cl(t*5),()=>{
-      path(c,[[-7,-14],[7,-14],[4,-7],[13,3],[12,11],[4,15],[-8,14],[-13,6],[-5,-7]],'#875037');
-      line(c,[[-6,-7],[6,-8],[9,-5]],butter,2.5);
-    });
-    if(kind==='fool')line(c,[[-14,-22],[-3,-15],[-6,-6],[8,1]],'#663119',2);
   }
   function glass(c,t,kind,palette){
-    const hot=kind==='sacrifice',blast=kind==='blast';
-    if(blast||hot)light(c,0,1,54,'#ff7425',sin(cl(t*1.7)*PI)*.66);
+    const hot=kind==='sacrifice';
+    if(hot)light(c,0,1,54,'#ff7425',sin(cl(t*1.7)*PI)*.66);
     for(let i=0;i<12;i++){
       const a=i*2.4,r=hash(i+1),f=cl((t-r*.1)*1.14);if(!f||f===1)continue;
       const dist=(12+34*r)*(1-(1-f)**3),x=cos(a)*dist,z=sin(a)*dist*.59+7;
@@ -102,7 +97,7 @@ const FarkMarks=(()=>{
       oval(c,x,z+6,6*k,2*k,'#200f0970');
       at(c,x,y,a+f*(i%2?5:-4),k,()=>{
         const gem=i%4!==0;
-        const colors=palette|| (blast?['#824226','#c87c38','#f4bb65']:hot?['#681d16','#ba4531','#ffc784']:['#231b30','#615271','#baa0c9']);
+        const colors=palette||(hot?['#681d16','#ba4531','#ffc784']:['#231b30','#615271','#baa0c9']);
         if(gem){
           path(c,[[-7,0],[-4,-7],[5,-5],[8,2],[1,7]],colors[0],'#190f12',1.8);
           path(c,[[-6,0],[-4,-6],[5,-5],[1,0]],colors[1],null);
@@ -203,7 +198,7 @@ const FarkMarks=(()=>{
       const x=fog?(i-3)*6+sin(i+f*5)*6:7*(i-1)+7*sin(i+f*6);
       const y=fog?-6-20*f+7*sin(i*2):-16-32*f;
       const r=(fog?14:7)*sin(PI*f)**.55;
-      c.save();c.globalAlpha*=warm?.62:.84;
+      c.save();c.globalAlpha*=warm ? .62 : .84;
       if(fog)oval(c,x,y,1.36*r,r,'#8395a2','#3d4652');
       const spiral=Array.from({length:24},(_,i)=>{
         const a=i/23*6.8+2*f,d=r*(1-i/26);return [x+d*cos(a),y+d*sin(a)];
@@ -229,8 +224,8 @@ const FarkMarks=(()=>{
     c.restore();
   }
   function blade(c,t,kind){
-    const flip=kind==='shuffle'||kind==='swap'||kind==='stride',k=cl(t*2.2);
-    const torn=kind==='tear'||kind==='skull';
+    const flip=kind==='swap'||kind==='stride',k=cl(t*2.2);
+    const torn=kind==='tear';
     if(torn){
       const points=[[-18,-25],[-8,-12],[-13,-10],[1,-2],[-3,3],[11,8],[8,11],[19,21]];
       const cut=points.slice(0,2+Math.floor(6*k));
@@ -333,12 +328,160 @@ const FarkMarks=(()=>{
       for(const side of [-1,1])coin(c,side*(10+20*k),-7-18*f,t,.8);
     }
   }
-  function paint(c,kind,t,still,palette){
+  // Stage the first movement on the card illustration. Let the silhouette
+  // travel only as far as its neighbours allow on the three-card shelf.
+  function cutpurse(c,t){
+    const hop=sin(cl(t*1.5)*PI),k=cl(t*7),jump=cl((t-.13)*1.36);
+    oval(c,-5,14,19,4,'#29160857');
+    at(c,-6,1-hop*7,-.2-.18*hop,k,()=>{
+      path(c,[[-5,-8],[-14,-19],[-7,-17],[-3,-20],[3,-16],[12,-19],[6,-8],
+        [14,0],[15,8],[11,14],[2,16],[-10,15],[-16,10],[-17,2],[-12,-5]],'#744026',ink,2);
+      path(c,[[-5,-7],[-13,1],[-13,9],[-6,13],[1,14],[7,11],[8,3],[3,-6]],'#a56539',null);
+      path(c,[[-4,-6],[-10,1],[-11,7],[-7,3]],'#d79952',null);
+      line(c,[[4,-6],[9,0],[9,7]],'#61301d',1.4);
+      line(c,[[-7,-10],[6,-8],[10,-10],[13,-7],[10,-5],[6,-9],[15,3]],ink,3.5);
+      line(c,[[-7,-10],[6,-8],[10,-10],[13,-7],[10,-5],[6,-9],[15,3]],'#edba63',1.7);
+      oval(c,15,4,1.9,2.7,'#e79a45',ink);
+    });
+    if(!jump)return;
+    const x=-6+33*jump,y=-13-36*sin(jump*PI)+19*jump;
+    const trail=Array.from({length:8},(_,i)=>{
+      const f=Math.max(0,jump-i*.015);return [-6+33*f,-13-36*sin(PI*f)+19*f];
+    });
+    line(c,trail,'#f9d38f',1.4);coin(c,x,y,jump,1.38*cl(jump*8));star(c,x+5,y-6,6*sin(jump*PI));
+  }
+  function falseGold(c,t){
+    const k=cl(t*5),split=cl((t-.31)*3.3),lift=sin(PI*t);
+    oval(c,0,13,19-6*lift,4,'#32170b60');
+    for(const side of [-1,1])at(c,side*12*split,-5-17*lift+split*split*10,side*split*.49,k,()=>{
+      const seam=[[0,-18],[-4,-8],[2,-6],[-3,1],[3,4],[-1,12],[0,18]];
+      const rim=Array.from({length:15},(_,i)=>{
+        const a=i*PI/14;return [side*17*sin(a),18*cos(a)];
+      });
+      path(c,seam.concat(rim),'#d37a1b','#582f12',2);
+      line(c,rim.slice(1,-1).map(([x,y])=>[x*.88,y*.88]),'#ffd55d',3.4);
+      line(c,rim.slice(8,13).map(([x,y])=>[x*.94,y*.94]),'#fff2a0',1.8);
+      if(split)line(c,seam,side===1?'#ffe98b':ink,1.9);
+      c.scale(side,1);
+      line(c,[[3,-5],[6,-8],[9,-6]],'#69300c',2);
+      path(c,[[4,2],[10,-1],[6,7],[3,9]],'#743413','#72330c',1);
+      line(c,[[5,3],[8,1]],'#ffdf80',1.6);
+    });
+    for(let i=0;i<5;i++)star(c,(i%2?1:-1)*(18+10*split),-10-i*7,6*sin(split*PI));
+  }
+  function sleight(c,t){
+    const phase=cl((t-.06)*1.35),a=PI*(.05+phase*1.08);
+    const k=cl(t*6),lift=12*sin(t*PI);
+    oval(c,0,9,25,5,'#160f0945');
+    for(const s of [-1,1]){
+      const motion=arc(c,32,-lift,.42,a-1.2,a);
+      c.save();c.scale(s,1);
+      line(c,motion,'#3f241ad9',3.1);
+      line(c,motion.slice(5),'#f8d292',1.7);
+      line(c,motion.slice(15).map(([x,y])=>[x*1.12,y-2]),'#ffe8c2',1);c.restore();
+    }
+    for(const s of [-1,1]){
+      at(c,18*s*cos(a),-lift+s*11*sin(a),s*(.46-.9*phase),k*(1+s*.13*sin(a)),()=>{
+        path(c,[[-10,-15],[8,-15],[11,-13],[10,12],[8,15],[-9,15],[-11,12],[-11,-13]],'#ad7442',ink,2);
+        path(c,[[-9,-14],[8,-14],[10,-12],[9,11],[7,13],[-9,13],[-10,10],[-10,-12]],'#ffe4ac',null);
+        const color=s>0?'#992f22':'#312123';
+        if(s>0)path(c,[[0,-8],[5,0],[0,7],[-6,0]],color,null);
+        else{
+          path(c,[[0,-8],[-6,0],[-6,3],[-3,5],[0,3],[3,5],[6,3],[6,0]],color,null);
+          path(c,[[0,2],[-3,8],[3,8]],color,null);
+        }
+        for(const j of [-1,1])oval(c,j*7,j*10,1.4,1.5,color);
+      });
+    }
+  }
+  function duel(c,t,reclaim){
+    const strike=cl((t-.06)*4.7),bounce=sin(PI*cl((t-.27)*4));
+    const k=cl(t*6),open=1-strike+.13*bounce;
+    oval(c,0,14,19,3,'#23100650');
+    for(const s of [-1,1]){
+      at(c,s*(17+open*9),7,-s*(.7-1.2*open),k,()=>{
+        line(c,[[0,-3],[0,13]],ink,7);line(c,[[0,-3],[0,13]],'#8c4830',4);
+        oval(c,0,13,3.2,3.2,'#e6b661',ink);
+        path(c,[[-4,-3],[-3,-31],[0,-42],[4,-29],[4,-4]],'#89939d',iron,1.8);
+        path(c,[[-3,-4],[-2,-30],[0,-40],[0,-5]],'#fff1cd',null);
+        path(c,[[-10,-7],[-6,-4],[6,-4],[10,-7],[9,-1],[2,1],[-8,0]],reclaim?'#ddb067':'#c7d0ce',ink);
+      });
+    }
+    const f=sin(PI*cl((t-.23)*2.25));
+    if(reclaim&&t>.47)coin(c,0,-16-17*sin((t-.47)*5),t,cl((t-.47)*7));
+    if(f>.01){
+      light(c,0,-12,31,'#ffae37',.62*f);star(c,0,-12,15*f);
+      for(let i=0;i<6;i++){
+        const a=i*2.4,r=12+12*bounce;
+        at(c,cos(a)*r,-12+sin(a)*r,a,f,()=>path(c,[[0,0],[7,-2],[13,1],[3,1]],butter,'#973510',.8));
+      }
+    }
+  }
+  function keg(c,t,seed){
+    const f=cl(t*1.9),flare=sin(PI*f),lift=sin(PI*t);
+    oval(c,0,12,25*lift,6*lift,'#23100660');
+    if(flare>0){
+      light(c,0,-4,44,'#ff9825',.72*flare);
+      const points=Array.from({length:18},(_,i)=>{
+        const a=i*PI/9,r=(i%2?10:22+12*hash(i+seed))*flare;
+        return [cos(a)*r,-3+sin(a)*r];
+      });
+      path(c,points,'#ee691c','#772b13',1.6);
+      path(c,points.map(([x,y])=>[x*.7,y*.7]),'#ffdb60',null);
+      star(c,0,-4,14*flare);
+    }
+    for(let i=0;i<6;i++){
+      const h=hash(i+seed),e=cl((t-h*.14)*1.17);
+      if(!e||e>=1)continue;
+      const a=i*2.4+hash(seed)*2.1,x=cos(a)*(12+24*e),y=sin(a)*(10+15*e)-37*e*e;
+      const s=(.6+h*.5)*sin(PI*e)**.7;
+      at(c,x,y,a+.75*e,s,()=>{
+        path(c,[[-9,0],[-9,-5],[-5,-9],[-1,-8],[3,-11],[8,-8],[8,-3],[11,0],[10,5],[6,8],[1,7],[-4,9],[-9,6],[-11,2]],
+          i%2?'#865939':'#704433','#512819',1.3);
+        path(c,[[-9,2],[-8,-4],[-4,-7],[0,-6],[3,-9],[7,-6],[7,-3],[4,-4],[2,0],[-2,-2],[-5,2],[-5,6]],
+          e<.38?'#f6ae56':'#bd8f62',null);
+        line(c,[[-7,-3],[-4,-6],[-1,-5]],'#efce93',1.2);
+      });
+      const u=cl(e*1.3);
+      at(c,cos(a)*u*(26+18*h),12*u-51*sin(PI*u)+sin(a)*26*u,a+u*5,
+        cl((1-u)*4)*cl(u*7),()=>path(c,[[0,0],[7,-3],[10,-1],[7,1],[9,3]],i%2?butter:'#b4642e','#68300c',1));
+    }
+  }
+  function skyScroll(c,t){
+    const k=1-(1-cl(t*2.2))**3;
+    const trail=Array.from({length:35},(_,i)=>{
+      const f=k*i/34;
+      return [-28+57*f,6-38*f-9*sin(PI*f*1.26)+2*sin(5*t+4*f)];
+    });
+    if(!k)return;
+    line(c,trail,ink,18*k);
+    line(c,trail,'#263056',15*k);
+    line(c,trail.map(([x,y])=>[x,y-5*k]),'#565a8d',2*k);
+    light(c,0,-23,36,'#5f8bfd',.35*sin(t*PI));
+    at(c,...trail[0],-.65,k,()=>{
+      oval(c,-2,1,5,9,'#4c4872',ink);oval(c,-3,1,2,6,'#171e39');
+    });
+    let prev;
+    for(let i=0;i<6;i++){
+      const p=trail[4+i*6],u=cl((t-.036*i)*5);
+      const point=[p[0],p[1]+(i%2?4:-2)];
+      if(prev&&u)line(c,[prev,point],'#e1d79b',.92);
+      star(c,...point,(i%2?4:7)*u*(1+.22*sin(17*t+i*2)),i%2?'#fffcee':cream);
+      if(u>.75)oval(c,p[0]-4,p[1]+(i%2?-4:5),.9,1,cream);
+      prev=point;
+    }
+  }
+  function paint(c,kind,t,still,palette,seed=0){
     c.lineJoin='round';c.lineCap='round';
     if(!still)c.globalAlpha*=cl(t*11)*cl((1-t)*4.6);
     switch(kind){
       case 'scales':case 'ledger':case 'stitch':case 'square':case 'fang':case 'palm':return relic(c,t,kind);
-      case 'glass':case 'sacrifice':case 'blast':return glass(c,t,kind,palette);
+      case 'blast':return keg(c,t,seed);
+      case 'glass':case 'sacrifice':return glass(c,t,kind,palette);
+      case 'scroll':return skyScroll(c,t);
+      case 'purse':return cutpurse(c,t);
+      case 'fool':return falseGold(c,t);
+      case 'shuffle':return sleight(c,t);
       case 'sprout':case 'bloom':return grow(c,t,kind==='bloom');
       case 'sky':case 'prism':case 'polish':case 'orbit':return shine(c,t,kind);
       case 'honey':case 'mercury':return fluid(c,t,kind);
@@ -349,7 +492,7 @@ const FarkMarks=(()=>{
             oval(c,-2,-2,2.8,1.6,cream);
           });
         }return;
-      case 'debt':case 'coin':case 'purse':case 'fool':return payday(c,t,kind);
+      case 'debt':case 'coin':return payday(c,t,kind);
       case 'mist':case 'snuff':case 'steam':return smoke(c,t,kind);
       case 'shield':case 'skull':case 'pennant':case 'eclipse':return crest(c,t,kind);
       case 'rope':return rope(c,t);
@@ -364,11 +507,9 @@ const FarkMarks=(()=>{
           line(c,[[-4,-14],[2,-14],[3,14],[-4,14]],iron,5);
           line(c,[[-4,-14],[2,-14],[3,14],[-4,14]],'#fff5d9',2.3);
         });return;
-      case 'riposte':case 'reclaim':
-        at(c,0,0,-.78,1,()=>path(c,[[-31,-2],[-6,-4],[2,-2],[35,0],[2,4],[-11,4]],
-          kind==='riposte'?'#ee7047':'#c7d5e3',ink));
-        return blade(c,t,kind);
-      default:return blade(c,t,kind);
+      case 'riposte':case 'reclaim':return duel(c,t,kind==='reclaim');
+      case 'tear':case 'stride':case 'swap':return blade(c,t,kind);
+      default:throw new Error('Unknown table artwork '+kind);
     }
   }
   // Use one transparent surface. Freeze a payout at its origin when the keep
@@ -383,7 +524,10 @@ const FarkMarks=(()=>{
   function box(el,root){
     const r=_effectBounds(el),b=root.getBoundingClientRect();
     if(!r||!b.width||!b.height)return;
-    return {x:(r.left+r.width/2-b.left)/b.width,y:(r.top+r.height/2-b.top)/b.height,
+    const flag=el.id==='pScore'||el.id==='oScore';
+    // Leave the numerals clear, even with a five-digit bank on a tiny screen.
+    const x=flag?(el.id==='pScore'?b.right-.213*b.width:b.left+.213*b.width):r.left+r.width/2;
+    return {x:(x-b.left)/b.width,y:(r.top+r.height/2-b.top)/b.height,
       w:r.width/b.width,h:r.height/b.height};
   }
   function render(root){
@@ -404,7 +548,7 @@ const FarkMarks=(()=>{
         }
       }
       if(item.t==null||!item.still){
-        item.t=item.still?.45:(now-item.start)/(item.end-item.start);
+        item.t=item.still ? .45 : (now-item.start)/(item.end-item.start);
         dirty=true;
       }
     }
@@ -414,16 +558,24 @@ const FarkMarks=(()=>{
     }
     if(!dirty)return;
     const c=ctx;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+    const centerBusy=root.classList.contains('coin-reading')||
+      root.querySelector('#hot-ov.flash,#bust-ov.flash');
     for(const item of active){
       if(item.t==null)continue;
       const b=item.b,card=item.card;
-      const size=Math.min(w/325,Math.max(.64*w/390,card?b.w*w/82:b.w*w/50));
+      const size=Math.min(w/325,Math.max(.64*w/390,card?b.w*w/77:b.w*w/50));
+      const strength=item.kind==='blast'&&!card ? .78 : 1;
       const x=b.x*w,y=b.y*h+(card?(item.actor==='o'?1:-1)*b.h*h*.10:0);
-      const s=Math.min(size,Math.max(.6*size,(Math.min(x,w-x)-1)/38));
+      const s=strength*Math.min(size,Math.max(.6*size,(Math.min(x,w-x)-1)/38));
       c.save();
       try{
+        if(centerBusy&&!card&&b.y>.22&&b.y<.78){
+          // Leave the word or toss in charge at the centre of the table.
+          const fade=cl((item.t-.06)*5);
+          c.globalAlpha*=1-.97*fade;
+        }
         c.translate(x,y);c.scale(s,s);
-        paint(c,item.kind,item.t,item.still,item.palette);
+        paint(c,item.kind,item.t,item.still,item.palette,item.seed);
       }finally{c.restore();}
     }
   }
@@ -446,6 +598,10 @@ const FarkMarks=(()=>{
       if(!G||window.FKFX?.on===false||G._endMatchFired||!kind||!el||_currentScreen!=='match')return false;
       const root=document.getElementById('screen-match'),origin=opts.origin||box(el,root);
       if(!origin)return false;
+      // Re-selecting an end die reinforces its flag without stacking two.
+      if(kind==='pennant'&&!opts.card)for(const item of active){
+        if(item.flag===el&&item.valid())return true;
+      }
       if(active.size>=16)return false;
       if(opts.card)for(const item of active){
         if(item.card&&item.kind===kind&&item.actor===opts.actor&&Math.abs(item.b.x-origin.x)<.02
@@ -456,8 +612,8 @@ const FarkMarks=(()=>{
       mount(root);
       if(!layer)return false;
       const palette=opts.material&&(chips[opts.material]||chips[materials[opts.material]==='bloom'?'jade':'bone']);
-      active.add({kind,actor:opts.actor,card:opts.card,b:origin,still,start,end,
-        follow:opts.follow,valid:_tableValid(),palette});
+      active.add({kind,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+        flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow,valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
   }
