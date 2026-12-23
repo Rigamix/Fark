@@ -184,15 +184,6 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
     }
     assert.notEqual(frames[11],frames[23],kind);
   }
-  for(const body of ['cord','cloud','smoke']){
-    const frames=[.14,.65].map(phase=>{
-      trace=[];ctx.globalAlpha=1;draws=0;
-      inlays.seat(ctx,{form:{body,spread:1.4},b:{cx:84,cy:260,w:65},am:.89,phase,lane:2});
-      assert.equal(depth,0,body);assert.ok(draws,body);
-      const out=JSON.stringify(trace);trace=null;return out;
-    });
-    assert.notEqual(...frames);
-  }
   for(const kind of ['mist','rope']){
     const render=(caught,t)=>{
       trace=[];ctx.globalAlpha=1;draws=0;ctx.save();
@@ -246,6 +237,27 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
   assert.ok(painter.card('o','steady_hand',1));
   frame();assert.equal(covers,1);
   live=false;frame();assert.equal(covers,0);job.cleanup();
+
+  // Removing a die must also remove any active or delayed illustration.
+  // An effect on a replacement belongs to the replacement's lifetime.
+  live=true;
+  for(const delay of [0,320]){
+    const die={matches:()=>true,isConnected:true};
+    assert.ok(painter.play('mist',die,{delay}));
+    now+=170;job.paint();
+    die.isConnected=false;
+    assert.equal(job.paint(),false);
+    job.cleanup();
+  }
+  const original={matches:()=>true,isConnected:false},replacement={isConnected:true};
+  assert.ok(painter.play('swap',original,{replacement}));
+  now+=210;assert.equal(job.paint(),true);
+  replacement.isConnected=false;assert.equal(job.paint(),false);job.cleanup();
+  const chip={matches:()=>true,isConnected:true},obj={visible:true};
+  sandbox.window.D3X={_dieOfChip:()=>({chip,obj})};
+  assert.ok(painter.play('mist',chip));
+  now+=210;assert.equal(job.paint(),true);
+  obj.visible=false;assert.equal(job.paint(),false);job.cleanup();
 }
 
 // Exercise the actual match adapter on each possible combination of free,

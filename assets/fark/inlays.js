@@ -39,13 +39,15 @@ const FarkInlays=(()=>{
     if(!canvas?.width||!canvas.height)return;
     const live=items.filter(i=>i.surface&&i.chip&&i.b.w>0&&!i.still&&!i.fracture);
     if(!live.length)return;
-    const tiles=new Set();
+    const tiles=new Map();
     // During a bank the normal dim pass won't see the retiring row. Print
     // each mark as a spent impression underneath its rising colour layer.
     for(const item of live)if(item.enchant)sys._spentLook(sys._dieOfChip(item.chip),true);
     sys.renderer.render(sys.scene,sys.cam);
     for(const item of live){
-      if(tiles.has(item.chip))continue;
+      // Two cues on one die must share both the pixels and the fade.
+      const prior=tiles.get(item.chip);
+      if(prior){item.tile=prior.tile;continue;}
       const b=item.b,x=Math.floor((b.x-b.w*.5)*canvas.width),y=Math.floor((b.y-b.h*.5)*canvas.height);
       const w=Math.ceil(b.w*canvas.width)+1,h=Math.ceil(b.h*canvas.height)+1;
       if(w<2||h<2||w>canvas.width||h>canvas.height)continue;
@@ -55,8 +57,8 @@ const FarkInlays=(()=>{
       g.beginPath();
       for(const p of item.surface.hull)g.lineTo(p[0]/k+b.x*canvas.width-x,p[1]/k+b.y*canvas.height-y);
       g.closePath();g.clip();g.drawImage(canvas,x,y,w,h,0,0,w,h);
-      tiles.add(item.chip);
-      item.tile={canvas:tile,x:x/canvas.width,y:y/canvas.height,w:w/canvas.width,h:h/canvas.height};
+      tiles.set(item.chip,item);
+      item.tile={owner:item,canvas:tile,x:x/canvas.width,y:y/canvas.height,w:w/canvas.width,h:h/canvas.height};
     }
   }
   function create({stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path}){
@@ -169,31 +171,6 @@ const FarkInlays=(()=>{
           stroke(c,[[.4,1.8],[1.5,-.5],[2,-1.5]],'#ffd578',1.5);
         });
       }
-    }
-    // Set the same impressions down on the wood while awaiting the rival.
-    // The mark lives below WebGL. Only an actual hit paints over a face.
-    function seat(c,g){
-      const {form,b,am}=g;
-      const a=g.phase*4+g.lane*1.7,r=b.w/form.spread/48;
-      if(!r||am<=0)return;
-      c.save();c.globalAlpha*=Math.min(.93,am*.91);
-      c.lineCap=c.lineJoin='round';
-      c.translate(b.cx,b.cy);c.scale(r,r);
-      oval(c,0,7,20,6,'#250f1044');
-      if(form.body==='cord'){
-        const w=21+sin(a);
-        braid(c,seq(33,u=>[w*cos(2*PI*u),4+7*sin(2*PI*u)+1.6*cos(2*PI*u)]),3.6);
-        braid(c,seq(8,u=>[7+12*u,10+6*u+2*sin(6*u+a)]),3);
-        stamp(c,28,2,10,18,.16*sin(a));
-      }else if(form.body==='cloud'){
-        stamp(c,24,-9+2*sin(a),3,21,-.19,-1);
-        stamp(c,24,5+2*cos(a),-1+1.5*sin(a),29,.16*sin(a));
-        stroke(c,seq(15,u=>[-16+32*u,9+2*sin(5*u+a)]),'#eedcc2',1.7);
-      }else{
-        stamp(c,11,-1,0,29,-.32+.06*sin(a));
-        stamp(c,25,-7+sin(a),-16,15,.22*sin(a));
-      }
-      c.restore();
     }
     function catchDie(c,s,t){
       // The noose rises from below the die. Split the back edge at the
@@ -487,7 +464,7 @@ const FarkInlays=(()=>{
       else return false;
       return true;
     }
-    return {icon,paint,seat};
+    return {icon,paint};
   }
   return {create,project,bank};
 })();

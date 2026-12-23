@@ -11044,15 +11044,14 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=1"></script>
-<script src="assets/fark/inlays.js?v=2"></script>
-<script src="assets/fark/marks.js?v=11"></script>
+<script src="assets/fark/inlays.js?v=3"></script>
+<script src="assets/fark/marks.js?v=12"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
 if(typeof FarkMarks==='undefined'){
   const skipMark=()=>false;
-  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,ripple:skipMark,cash:skipMark,pace:skipMark,snuffed:skipMark,
-    catchLane:skipMark,seat:skipMark,wick:(_lane,_rect,b)=>b,bankTime:win=>win?700:900};
+  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,ripple:skipMark,cash:skipMark,pace:skipMark,catchLane:skipMark,bankTime:win=>win?700:900};
 }
 </script>
 <script>
@@ -24811,7 +24810,7 @@ function _iconFire(d,side){
       brand==='ward'?!ward&&G._wardArmed:true;
   }catch(e){console.error('Icon',brand,e);}
   if(applied&&window.FKFX?.on){
-    FarkMarks.play(FarkMarks.brands[brand],source,{origin,enchant:true,trade:brand==='trade'?G._tradeSwaps.at(-1):null});
+    FarkMarks.play(FarkMarks.brands[brand],source,{origin,enchant:true,replacement:brand==='trade'?d.el:null,trade:brand==='trade'?G._tradeSwaps.at(-1):null});
     const sound={snare:'set',snuff:'scratch',fog:'shimmer',trade:'set',break:'thud',tithe:'coin'};
     if(sound[brand]&&!_quietMotion())FarkMarks.chime?.(sound[brand],brand);
   }
@@ -25078,29 +25077,6 @@ function _lmArm(type,lane,turns,extra){
    bank that ended that turn, and survives. A mark with no armedOn at all - one
    restored from a snapshot written before this patch - also survives, which is
    the conservative direction for a save that never knew the risk existed. */
-/* P950 (3.12): THE MARK REACHED THE TABLE. Called from the bank seam, once per
-   mark. `flourish` says whether the bank that carried it actually paid - a
-   voided bank (LAST CALL, The Reckoning) still arms and still lands the mark,
-   but lands it quietly.
-   STAMPED ONCE. An older mark that landed on a previous turn keeps its own
-   moment; re-stamping every mark on every bank would restart the entrance
-   animation of a cloud that has been sitting there for a turn, which is a group
-   stamp resetting a per-item ramp. */
-// Presentation time is local to this match. Never save animation timestamps
-// from the pause-aware clock or replay a landing on a resumed turn.
-const _laneTimes=new WeakMap();
-function _lmLand(flourish){
-  if(typeof G==='undefined'||!G)return 0;
-  var M=_lmMap(),n=0;
-  for(var L in M){
-    if(!M.hasOwnProperty(L))continue;
-    var m=M[L];
-    if(!m||!m.live||m.shownAt)continue;
-    m.shownAt=Date.now();m.flourish=!!flourish;n++;
-    _laneTimes.set(m,{land:_cues.now()+(_quietMotion()?0:790)});
-  }
-  return n;
-}
 /* P950: THIS MARK LANDED ON SOMETHING. Reported by lane because the fire sites
    resolve several due marks at once and only the site knows which seat it
    actually took - the snuff's one-die floor can refuse a seat that was due, and
@@ -25148,24 +25124,13 @@ function _lmDue(type){
    mark either fires or misses and both cost an attempt, so two due fogs cost
    two attempts whether one, both or neither landed. Spending only the first
    would let a second fog lurk for ever. */
-/* P950 (3.3 + 3.12): A MARK ENDS ONE OF TWO WAYS AND THE ENDING IS RECORDED
-   HERE, because _lmSpend is the one place a mark dies. `hit` is stamped by the
-   fire site that took a seat; anything that comes due and takes nothing has
-   MISSED, which is a real outcome under 3.2 - a due mark costs an attempt
-   whether it lands or not - and under 3.3 must look different.
-   endedAt is the exit animation's clock. The mark stays in the map, dead, so
-   the ending has something to play; _lmArm tests `live`, so the lane is free
-   again the instant it dies, which is unchanged. */
+// Both a hit and a miss spend the attempt. Keep the outcome in the
+// match record without scheduling a second animation over the empty lane.
 function _lmEnd(m){
   if(!m)return;
   m.live=false;
   m.outcome=m.hit?'fire':'miss';
   m.endedAt=Date.now();
-  const stamp=_laneTimes.get(m)||{};
-  stamp.end=_cues.now();_laneTimes.set(m,stamp);
-  // The rival's turn may go idle during a fade. Keep presentation time
-  // ticking without holding the turn open or adding a blocking track.
-  if(!_quietMotion()&&window.D3X)_cues.play({duration:m.outcome==='miss'?D3X.SEAT_MS.miss:D3X.SEAT_MS.fire,valid:_tableValid()});
 }
 function _lmSpend(type){
   if(typeof G==='undefined'||!G)return;
@@ -27602,7 +27567,7 @@ var D3X={
   /* selection: the same hull trick, thicker and gold, so the ring hugs the
      die silhouette wherever physics has left it - a box drawn on the DOM
      host cannot, now that the dice sit at angles */
-  SEL_COL:'#ffd98a', SEL_SOFT:'#ffa63a', SEL_W:0.085,
+  SEL_COL:'#efc480', SEL_SOFT:'#ca833e', SEL_W:0.085,
   /* a little tooth so the outline is not a dead flat band */
   _grainTex:function(){
     if(this._grn)return this._grn;
@@ -27701,11 +27666,11 @@ var D3X={
   /* P789: the card glow is CSS (Denis's prototype) - every look dial
      is a var on #cardGlowLayer. Only the arm ramp's floor stays here. */
   CARD_GLOW:{floor:0.42},
-  GLOW:{soft:11, rim:3, rimPasses:3, softPasses:1, line:2.35, grow:1, clear:0.7, strength:0.91,
+  GLOW:{soft:7, rim:2, rimPasses:1, softPasses:1, line:2.15, grow:1, clear:0.45, strength:0.72,
         /* P731: the SOFT pass can stretch and lean - sx/sy scale the
            silhouette, dy biases it vertically. 1/1/0 = today's look
            exactly; the rim, line and punch-out stay hull-true. */
-        sx:1.14, sy:1.24, dy:0},/* P732 */
+        sx:1.045, sy:1.065, dy:0},/* P732 */
   /* ctx.filter is the only thing that spreads the halo, and WebKit shipped it
      in Safari 18 - before that the assignment is a silent no-op. See
      window._cfBlur, tested once and shared with the dice shadows. */
@@ -27812,9 +27777,7 @@ var D3X={
        row; the game's `_frozen` flag lives on the pool die, so a predicate
        reading d._frozen would be undefined on every die forever and this row
        would paint nothing while looking right.
-       ORDER against the two rows above does not matter - every form goes
-       through _paintHalo, which composites with 'lighter', and step 7 proved
-       that pass byte-identical with the order swapped. */
+       The narrower edge treatment is drawn after selection. */
     {id:'frozen',layer:'under',through:true,style:'crust',ink:'#64b4ff',
      on:function(d){return d.chip.classList.contains('die-frozen');}},
     /* dampened ends when the fade begins. `dampen-fade` is the class that used
@@ -27872,7 +27835,7 @@ var D3X={
   /* CRUST is the keep glow's painter with a tight profile: a hard edge and
      almost no falloff, so it reads as a treatment ON the edges with the face
      still legible, rather than as light thrown off them. */
-  CRUST:{soft:3,rim:1.6,strength:0.95,line:2.6},
+  CRUST:{soft:3,rim:1.6,strength:0.76,line:2.4},
   VEIL:{alpha:0.42},
   /* P903: THE FLIGHT DIAL - what a mark costs while its die is in the air.
      through:true is about PRESENCE, not fidelity: the requirement is that no
@@ -27896,374 +27859,17 @@ var D3X={
     var out=[];
     for(var i=0;i<this.dice.length;i++){
       var d=this.dice[i];
-      if(!d.match||!d.obj||!d.obj.visible||!d.chip)continue;
+      if(!d.match||!d.obj?.visible||!d.chip?.isConnected)continue;
       try{if(row.on(d))out.push(d);}catch(e){}
     }
     return out;
   },
-  /* ═══ P951 (3.12): THE MARK ON THE TABLE ═══
-     A third ANCHOR, not a third lifetime. MARKS is one row per thing a DIE
-     wears and _markDice requires match && obj.visible && chip; FX_MARKS is
-     die-bound too. A table mark has no die, so it produces its own groups and
-     joins at _markPlan, which is the one anchor-agnostic point in the pipeline.
-     Timings in ms. The miss runs nearly twice as long as the fire: a thing
-     dispersing takes longer than a thing being consumed. */
-  SEAT_MS:{enter:420,fire:620,miss:1100},
-  /* one row per occupying enchant. `ink` names the enchant, so the colour has
-     ONE home - ENCH_ICONS - and this cannot drift from the card, the brand or
-     the beat. `shape` is a silhouette, not a size: three enchants, three forms,
-     because one shape in three colours reads as tooling. */
-  /* P951c: FOG AND SNUFF ARE FILLS, AND THIS IS NOT A TASTE CALL.
-     _paintHalo punches its subject back out of its own glow - destination-out
-     on the hull, widened by GLOW.clear - so it can only ever draw an OUTLINE of
-     whatever hull it is given. The brief states it plainly for the die case:
-     "the ring is a ring by construction, not by occlusion." Screenshotted, that
-     is exactly what happened: the cloud came out as a pale cloud-SHAPED ring
-     and read as nothing, while snare's thin lens came out as a curved line and
-     read as a taut cord - correct by accident of being thin.
-     A cloud has to be filled, and `veil` is the only form that fills. Snuff
-     goes with it for the same reason. Snare keeps `crust`, whose hard edge and
-     near-zero falloff is what made it the one form that worked at full strength.
-     alpha rides ON TOP of VEIL.alpha (0.42), so 1 here is 0.42 on the table. */
-  /* P952: `body` picks the PAINTER, not a halo form - the halo family is what
-     made these read as auras. `dark` says the mark occludes rather than tints:
-     snuff means the die is GONE, and on mid-brown wood a darkening says that
-     where its own tan cannot be seen at any alpha. The tan survives in the
-     wisps, which have the dark body to read against. */
-  SEAT_FORMS:{
-    _fog:{ink:'fog',body:'cloud',alpha:1,spread:1.55},
-    _snare:{ink:'snare',body:'cord',alpha:1,spread:1.30},
-    _snuff:{ink:'snuff',body:'smoke',alpha:1,spread:1.20,dark:'#150f0c'}
-  },
-  /* a hex to rgba, so an ink can carry its own alpha per puff */
-  _seatRGBA:function(hex,a){
-    var h=(hex||'#ffffff').replace('#','');
-    if(h.length===3)h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
-    var n=parseInt(h,16);
-    return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+
-           (Math.max(0,Math.min(1,a))).toFixed(3)+')';
-  },
-  /* DETERMINISTIC JITTER. A mark must be stable frame to frame - Math.random
-     would boil - but every seat should look like its own cloud, so the seed is
-     the lane. Cheap LCG, no state. */
-  _seatRnd:function(n){
-    n=(n*9301+49297)%233280;
-    return n/233280;
-  },
-  /* THE PUFFS. Uneven density and a torn edge are what separate a cloud from a
-     smudge, and no silhouette gets there on its own. Radii and alphas vary,
-     and a third of them are DARKER than the table so the body has depth on a
-     brown surface instead of only adding light to it. */
-  _seatPuffs:function(b,seed,phase,dark){
-    var out=[],N=dark?11:14,i,r1,r2,r3,ang,rad,px,py;
-    for(i=0;i<N;i++){
-      r1=this._seatRnd(seed*97+i*31+7);
-      r2=this._seatRnd(seed*53+i*17+3);
-      r3=this._seatRnd(seed*29+i*11+5);
-      ang=r1*Math.PI*2+phase*(0.25+r2*0.5);
-      rad=(0.18+0.62*r2);
-      px=b.cx+Math.cos(ang)*b.w*(dark?0.22:0.44)*rad;
-      py=b.cy+Math.sin(ang)*b.h*(dark?0.40:0.26)*rad;
-      /* P952b: the BODY carries the mark, so the light puffs roughly doubled.
-         And the shade minority is smaller for a cloud than for smoke: fog is a
-         pale thing with a few dark folds, snuff is a dark thing outright, so
-         one threshold for both made the fog muddy. */
-      /* P952d: PARTIAL overlap, and thin enough that overlapping is what
-         builds density. P952c went too far the other way - big radii on a
-         tight spread merged into one smooth mass at 138/255 mean alpha, which
-         is a brighter smudge rather than smoke. A cloud needs the puffs to
-         disagree: varied radius, only partial overlap so the edge tears, and a
-         low enough per-puff alpha that two overlapping read differently from
-         one alone. */
-      out.push({x:px,y:py,
-                r:b.w*(dark?0.22:0.27)*(0.45+0.95*r3),
-                a:(dark?0.20:0.15)*(0.45+0.9*r1),
-                shade:(r3<(dark?0.55:0.30))});
-    }
-    return out;
-  },
-  /* THE SEAT PAINTER. source-over, no punch, no _paintHalo - the three halo
-     forms exist to ring a die and a table mark has no subject to protect,
-     because the dice land on top of it by z-order. */
-  _paintSeat:function(x,g){
-    var b=g.b,am=g.am,col=g.col,F=g.form,i,p,gr;
-    if(!(am>0))return;
-    x.save();
-    x.globalCompositeOperation='source-over';
-    if(FarkMarks.seat(x,g)){x.restore();return;}
-    /* CONTACT. What sells "lying on the table" rather than "hovering above it
-       glowing", and it is one gradient. */
-    /* P952b: TIGHTER AND WEAKER. At 0.34 the contact was the loudest thing on
-       the surface - the canvas came back with #000000 as its dominant colour
-       and the fog read as a shadow rather than as smoke. Contact is meant to
-       seat the mark, not to be it. */
-    gr=x.createRadialGradient(b.cx,b.cy+b.h*0.15,1,b.cx,b.cy+b.h*0.15,b.w*0.50);
-    gr.addColorStop(0,'rgba(12,7,4,'+(0.15*am).toFixed(3)+')');
-    gr.addColorStop(0.55,'rgba(12,7,4,'+(0.06*am).toFixed(3)+')');
-    gr.addColorStop(1,'rgba(12,7,4,0)');
-    x.fillStyle=gr;
-    x.beginPath();
-    x.ellipse(b.cx,b.cy+b.h*0.15,b.w*0.50,b.h*0.24,0,0,Math.PI*2);
-    x.fill();
-    if(F.body==='cord'){
-      /* the one silhouette that worked, filled along its length rather than
-         ringed, so the ends fade to nothing instead of being outlined */
-      var hull=this._seatShape('cord',b,g.phase,g.grow);
-      var lg=x.createLinearGradient(b.cx-b.w*0.62,b.cy,b.cx+b.w*0.62,b.cy);
-      lg.addColorStop(0,this._seatRGBA(col,0));
-      lg.addColorStop(0.22,this._seatRGBA(col,0.62*am));
-      lg.addColorStop(0.5,this._seatRGBA(col,0.80*am));
-      lg.addColorStop(0.78,this._seatRGBA(col,0.62*am));
-      lg.addColorStop(1,this._seatRGBA(col,0));
-      x.fillStyle=lg;
-      x.beginPath();
-      for(i=0;i<hull.length;i++){
-        if(i===0)x.moveTo(hull[i][0],hull[i][1]);else x.lineTo(hull[i][0],hull[i][1]);
-      }
-      x.closePath();x.fill();
-      x.restore();
-      return;
-    }
-    /* CLOUD and SMOKE: overlapping puffs, some darker than the table */
-    var dark=F.dark||null,puffs=this._seatPuffs(b,g.lane+1,g.phase,!!dark);
-    for(i=0;i<puffs.length;i++){
-      p=puffs[i];
-      var ink=p.shade?(dark||'#3a3026'):col;
-      var pa=p.a*(p.shade&&!dark?0.85:1);/* a fold - legible now the body is thinner */
-      gr=x.createRadialGradient(p.x,p.y,p.r*0.12,p.x,p.y,p.r);
-      gr.addColorStop(0,this._seatRGBA(ink,pa*am));
-      gr.addColorStop(0.55,this._seatRGBA(ink,pa*am*0.52));
-      gr.addColorStop(1,this._seatRGBA(ink,0));
-      x.fillStyle=gr;
-      x.beginPath();x.arc(p.x,p.y,p.r,0,Math.PI*2);x.fill();
-    }
-    /* SMOKE gets its tan back at the top, where the dark body gives it
-       something to read against - identity without depending on it to be seen */
-    if(dark){
-      for(i=0;i<4;i++){
-        var t=i/4,r1=this._seatRnd(g.lane*13+i*7+2);
-        var wx=b.cx+Math.sin(g.phase*0.8+t*2.2+r1*2)*b.w*0.13*(0.3+t);
-        var wy=b.cy-b.h*(0.10+0.34*t);
-        gr=x.createRadialGradient(wx,wy,0.5,wx,wy,b.w*0.10*(1-0.45*t));
-        gr.addColorStop(0,this._seatRGBA(col,0.30*am*(1-t*0.7)));
-        gr.addColorStop(1,this._seatRGBA(col,0));
-        x.fillStyle=gr;
-        x.beginPath();x.arc(wx,wy,b.w*0.10*(1-0.45*t),0,Math.PI*2);x.fill();
-      }
-    }
-    x.restore();
-  },
-  _seatInk:function(type){
-    try{
-      var d=ENCH_ICONS[(type||'').replace(/^_/,'')];
-      if(d&&d.ink)return d.ink;
-    }catch(e){}
-    return '#c8b48a';
-  },
-  /* WHERE LANE N IS, in #screen-match CSS pixels - the space _paintHalo works
-     in. Three answers, in descending order of authority. */
-  _seatBounds:function(lane,sc){
-    var od=[];
-    try{od=(typeof G!=='undefined'&&G&&G.oppDice)||[];}catch(e){od=[];}
-    var mid=function(el){
-      var r=el.getBoundingClientRect();
-      if(!(r.width>2))return null;
-      return {cx:r.left-sc.left+r.width/2,cy:r.top-sc.top+r.height/2,
-              w:r.width,h:r.height};
-    };
-    /* 1. MEASURED. Their own die in that lane is the position, full stop. */
-    var i,b,lo=null,hi=null;
-    for(i=0;i<od.length;i++){
-      if(!od[i]||!od[i].el||typeof od[i].lane!=='number')continue;
-      if(od[i].lane===lane){
-        const chip=od[i].el,d=this._dieOfChip(chip);
-        const r=d?.obj.visible&&!d.roll&&_effectBounds(chip);
-        if(r)return {cx:r.left-sc.left+r.width/2,cy:r.top-sc.top+r.height/2,w:r.width,h:r.height,how:'die'};
-        b=mid(chip);if(b){b.how='die';return b;}
-      }
-      if(od[i].lane<lane&&(!lo||od[i].lane>lo.lane))lo=od[i];
-      if(od[i].lane>lane&&(!hi||od[i].lane<hi.lane))hi=od[i];
-    }
-    /* 2. THE GAP THE ROW CLOSED OVER. A snuffed seat has no die by
-       definition, and the row is justify-content:center so it shuts the gap -
-       the full-grid prediction would point at empty table. The midpoint of the
-       surviving neighbours IS where the missing die was. */
-    if(od.length){
-      var a=lo&&mid(lo.el),c=hi&&mid(hi.el);
-      if(a&&c)return {cx:(a.cx+c.cx)/2,cy:(a.cy+c.cy)/2,w:a.w,h:a.h,how:'gap'};
-      if(a||c){
-        var one=a||c,ref=a?lo:hi,step=one.w*1.28;
-        return {cx:one.cx+(a?step:-step)*Math.abs(lane-ref.lane),
-                cy:one.cy,w:one.w,h:one.h,how:'edge'};
-      }
-    }
-    /* 3. PREDICTED, for the window where their row does not exist. #throwLine
-       is the datum P683 established for exactly this: the rows collapse to
-       zero when empty and the cell does not. Die 13cqw, gap 3.8cqw, container
-       query unit = #screen-match; measured against real seats to the pixel. */
-    var tl=document.getElementById('throwLine');
-    if(!tl)return null;
-    var T=tl.getBoundingClientRect();
-    if(!(T.width>2)||!(sc.width>10))return null;
-    var cq=sc.width/100,n=0;
-    try{n=((G.matchOppDice||[]).length)||0;}catch(e){}
-    if(!n)n=6;
-    return {cx:(T.left-sc.left)+T.width/2+(lane-(n-1)/2)*16.8*cq,
-            cy:(T.top-sc.top)+T.height/2,w:13*cq,h:13*cq,how:'cell'};
-  },
-  /* THE SILHOUETTES. Each returns a closed polygon of [x,y] in the same space,
-     which is all _paintForm asks of a hull. */
-  _seatShape:function(name,b,phase,grow){
-    var pts=[],i,t,e,a,k,N;
-    if(name==='cloud'){
-      /* three frequencies so no two lobes match, and the phase drifts */
-      N=30;
-      var rx=b.w*0.62*grow,ry=b.h*0.34*grow;
-      for(i=0;i<N;i++){
-        a=i/N*Math.PI*2;
-        k=1+0.20*Math.sin(3*a+phase)+0.12*Math.sin(5*a-phase*1.7)
-           +0.06*Math.sin(8*a+phase*0.5);
-        pts.push([b.cx+Math.cos(a)*rx*k,b.cy+Math.sin(a)*ry*k]);
-      }
-      return pts;
-    }
-    if(name==='cord'){
-      /* a lens whose profile reaches zero at both ends - that is what makes
-         them points. The sag is small and constant, so it reads as a line
-         under tension rather than a hanging rope. */
-      N=20;
-      /* P952c: thin. At 0.15h filled to full alpha this came out as a solid
-         lavender slab between two dice - a cord under tension is a LINE. */
-      var cx2=b.w*0.60*grow,th=b.h*0.070*grow,sag=b.h*0.07;
-      for(i=0;i<=N;i++){
-        t=-1+2*i/N;e=Math.pow(Math.max(0,1-t*t),0.72);
-        pts.push([b.cx+t*cx2,b.cy+sag*e-th*e]);
-      }
-      for(i=N;i>=0;i--){
-        t=-1+2*i/N;e=Math.pow(Math.max(0,1-t*t),0.72);
-        pts.push([b.cx+t*cx2,b.cy+sag*e+th*e]);
-      }
-      return pts;
-    }
-    if(name==='wisp'){
-      /* narrow, rising, tapering, and small enough that the seat around it
-         still reads empty - the absence is the mark */
-      N=18;
-      var wx=b.w*0.26*grow,hh=b.h*0.74*grow,up=[],dn=[],x,y,hw;
-      for(i=0;i<=N;i++){
-        t=i/N;
-        x=b.cx+Math.sin(t*Math.PI*1.7+phase)*wx*(0.22+0.78*t);
-        y=b.cy+hh*(0.5-t);
-        hw=b.w*0.085*grow*(1-0.72*t)+0.6;
-        up.push([x-hw,y]);dn.push([x+hw,y]);
-      }
-      return up.concat(dn.reverse());
-    }
-    /* NO SILHOUETTE: fall back to the bounds themselves, deliberately. A
-       missing form should look WRONG - a rectangle on the table is obviously
-       not a cloud - rather than plausible. Same principle as P949's default. */
-    return this._rectHull(b.cx-b.w/2,b.cy-b.h/2,b.w,b.h,Math.min(b.w,b.h)*0.3);
-  },
-  /* IS ANYTHING WORN BY THE TABLE RIGHT NOW. Geometry-free, because the wake
-     test runs before the screen rect is even read. */
-  _seatsLive:function(){
-    try{
-      if(typeof G==='undefined'||!G||!G._laneMark)return false;
-      var M=G._laneMark,now=_cues.now(),S=this.SEAT_MS;
-      for(var L in M){
-        if(!M.hasOwnProperty(L))continue;
-        var m=M[L];
-        if(!m||!m.shownAt||!this.SEAT_FORMS[m.t])continue;
-        if(m.live)return true;
-        const end=_laneTimes.get(m)?.end;
-        if(end!=null&&now-end<(m.outcome==='miss'?S.miss:S.fire))return true;
-      }
-    }catch(e){}
-    return false;
-  },
-  /* THE GROUPS. Same shape _markPlan produces, plus `am` - the per-mark alpha,
-     which the roster never needed because a state is either worn or not. */
-  _seatPlan:function(sc){
-    var groups=[];
-    if(!sc||!(sc.width>10))return groups;
-    var M=null;
-    try{
-      if(typeof G==='undefined'||!G||!G._laneMark)return groups;
-      M=G._laneMark;
-    }catch(e){return groups;}
-    var now=_cues.now(),S=this.SEAT_MS,still=_quietMotion();
-    for(var L in M){
-      if(!M.hasOwnProperty(L))continue;
-      var m=M[L];
-      /* NOT LANDED, NOT PAINTED. An armed brand that has not been banked shows
-         nothing at all - which is what makes 3.13's jeopardy legible. */
-      if(!m||!m.shownAt)continue;
-      var F=this.SEAT_FORMS[m.t];
-      if(!F)continue;
-      const timing=_laneTimes.get(m);
-      var am=1,grow=1,dx=0,dy=0,age=now-(timing?.land??-S.enter);
-      if(age<0)continue;
-      if(m.live){
-        if(!still&&age<S.enter){
-          var p=age/S.enter;
-          am=p;grow=0.70+0.30*p;
-          /* the flourish is the bank's beat: a mark that arrived on a paying
-             bank overshoots on the way in. A voided bank still lands it, flat. */
-          if(m.flourish)grow*=1+0.20*Math.sin(p*Math.PI);
-        }
-      }else{
-        if(!m.endedAt||timing?.end==null||still)continue;
-        var miss=(m.outcome==='miss'),dur=miss?S.miss:S.fire,e=(now-timing.end)/dur;
-        if(e>=1)continue;
-        if(miss){
-          /* THINS AND DRIFTS OFF, their dice untouched */
-          am=(1-e)*(1-e);grow=1+0.45*e;dx=28*e;dy=-15*e;
-        }else{
-          /* BLOOMS, then is consumed */
-          am=(e<0.28)?(1+0.55*(e/0.28)):Math.max(0,1-(e-0.28)/0.72);
-          grow=1+0.32*e;
-        }
-      }
-      if(!(am>0.02))continue;
-      var b0=this._seatBounds(+L,sc);
-      if(!b0)continue;
-      /* THE MARK OCCUPIES THE SEAT. P951's forms were narrower than a die and
-         sat between two of them, which is why they read as something the dice
-         were doing rather than as objects on the table. `spread` widens the
-         footprint past the die that would stand there. */
-      // The snuffer waits below a closed gap, clear of neighbouring dice.
-      if(m.t==='_snuff'&&G.oppDice?.length)b0=FarkMarks.wick(+L,sc,b0);
-      var sp=(F.spread||1.4)*grow;
-      var b={cx:b0.cx+dx,cy:b0.cy+dy,w:b0.w*sp,h:b0.h*sp};
-      var phase=(still?0:Math.floor(age/66)*.066)*(m.t==='_fog'?0.55:0.95);
-      /* P951b: A PER-FORM CEILING, and it is about the PAINTER rather than
-         taste. _paintHalo composites with 'lighter', so a pale ink on this
-         table adds toward white: screenshotted at full alpha, fog's grey and
-         snuff's tan both blew out to a white smear while snare - the one form
-         on `crust`, whose profile is a hard edge with almost no falloff -
-         read exactly as intended. The two halo forms are pulled down to where
-         the ink still reads as its own colour. */
-      var col=this._seatInk(F.ink);
-      var seatAm=am*(F.alpha==null?1:F.alpha);
-      /* `seat` routes this past _paintForm entirely - the halo family is what
-         made these read as auras. `sig` is its own cache key, because there is
-         no hull for _planSig to serialise. */
-      groups.push({seat:true,form:F,b:b,lane:+L,col:col,am:seatAm,
-                   phase:phase,grow:grow,
-                   sig:'seat|'+L+'|'+F.body+'|'+col+'|'+seatAm.toFixed(2)+'|'+
-                       b.cx.toFixed(1)+','+b.cy.toFixed(1)+'|'+
-                       b.w.toFixed(1)+'|'+phase.toFixed(2)});
-    }
-    return groups;
-  },
+  // A trap is a rule on a lane. Its art belongs to the casting die
+  // and to a rival die only when the trap actually catches it.
   /* THE WAKE TEST. Any row on this layer that is allowed to paint right now
      and has at least one die - so adding a row cannot leave it stale, and a
      roll with nothing through:true live still puts the whole pass to sleep. */
   _marksLive:function(layer,rolling){
-    /* P951: THE TABLE WEARS MARKS TOO, and no `rolling` gate - a seat mark's
-       whole job is to be there when their dice land in it, which is the one
-       moment a roll is happening. */
-    if(layer==='under'&&this._seatsLive())return true;
     var M=this.MARKS||[];
     for(var r=0;r<M.length;r++){
       var row=M[r];
@@ -28399,15 +28005,6 @@ var D3X={
       }
       paintSet(row.style,ds,col,soft);
     }
-    /* P951: and the marks worn by the TABLE, which have no roster row because
-       they have no die. Appended here rather than painted separately because
-       _planSig and _paintPlan walk the PLAN - so these are signed and drawn by
-       the machinery that already exists, and a second writer to dgCanvas (which
-       _drawGlow clears every frame) is avoided by construction. */
-    if(layer==='under'){
-      var seats=this._seatPlan(sc);
-      for(var sg=0;sg<seats.length;sg++)groups.push(seats[sg]);
-    }
     return groups;
   },
   /* THE SIGNATURE OF A PAINT. Rounded to a tenth of a CSS pixel: below that no
@@ -28419,15 +28016,6 @@ var D3X={
     var s='',i,j,k,g,h;
     for(i=0;i<groups.length;i++){
       g=groups[i];
-      /* P952: a seat group brings its own key. It has no hull to serialise -
-         its body is built from puffs at paint time - so the fields that can
-         change the picture are named directly. */
-      if(g.seat){s+=g.sig+'#';continue;}
-      /* P951: ALPHA IS PART OF THE PICTURE. It was absent because a state is
-         either worn or not, so every group was opaque and the omission cost
-         nothing. A seat mark fades in, blooms or thins, and without this the
-         cache would hold the first frame of an animation on screen and never
-         repaint it - a signature that cannot see the thing that is changing. */
       s+=g.style+'|'+g.col+'|'+g.soft+'|'+((g.am==null?1:g.am).toFixed(2))+'|';
       for(j=0;j<g.hulls.length;j++){
         h=g.hulls[j];
@@ -28441,10 +28029,6 @@ var D3X={
   _paintPlan:function(groups,cv,x,sc,dpr,layer,cheap){
     for(var i=0;i<groups.length;i++){
       var g=groups[i];
-      /* P952: a seat mark is painted by its own painter - source-over, no
-         punch - because the three forms _paintForm implements are all halos
-         and a halo shaped like a cloud is still a halo. */
-      if(g.seat){this._paintSeat(x,g);continue;}
       this._paintForm(g.style,cv,x,sc,dpr,g.hulls,g.col,g.soft,
                       (g.am==null?1:g.am),layer==='over',cheap);
     }
@@ -28474,11 +28058,7 @@ var D3X={
     if(!d||!d.obj)return false;
     var E=env||null;
     var life=E?(E['in']+E.hold+E.out):(ms||500);
-    /* A TAG IS "THIS BEAT, AGAIN". The combo fires on every selection change
-       while the combo holds, and the CSS version restarted by removing the
-       class and forcing a reflow. Arming stacks instead of restarting, and
-       stacked rims composite with 'lighter', so a player toggling dice would
-       have got a brighter and brighter die. Same die, same tag, one entry. */
+    // A repeated selection restarts its accent on this die.
     if(tag)this.FX_MARKS=(this.FX_MARKS||[]).filter(function(mk){
       return !(mk.d===d&&mk.tag===tag);
     });
@@ -28515,7 +28095,7 @@ var D3X={
      encore is P828's starstone blue from .crr-blue; combo is comboGlow's
      brightest stop. */
   BEAT_INK:{gold:'#ffc83c',green:'#3cc85a',red:'#dc3c28',blue:'#50a0f0',
-            reroll:'#ffb428',encore:'#8fa8ff',combo:'#ffc850',
+            reroll:'#ffb428',encore:'#8fa8ff',combo:'#edba75',
             /* P899: quicksilver's own, taken from the spray P684 added when it
                recorded that enchant's reroll as invisible. */
             quicksilver:'#eef4fb'},
@@ -28571,10 +28151,18 @@ var D3X={
     var beats=this.FX_MARKS=(this.FX_MARKS||[]).filter(function(mk){
       /* the delay is part of the life, or a staggered beat expires before it
          is due and never paints at all */
-      return mk.d&&mk.d.obj&&mk.d.obj.visible&&
+      return mk.d?.obj?.visible&&mk.d.chip?.isConnected&&
              (_now-mk.t0)<((mk.delay||0)+mk.ms);
     });
     var rolling=this._rolling();
+    // A score preview and a combo often fire on the very same frame.
+    // Use the strongest active rim per die and preserve independent flashes.
+    const peaks=new Map();
+    for(const mark of beats){
+      if(mark.kind!=='glow')continue;
+      const prev=peaks.get(mark.d);
+      if(!prev||this._beatAlpha(mark,_now)>this._beatAlpha(prev,_now))peaks.set(mark.d,mark);
+    }
     var live=this._marksLive('over',rolling);
     if(!live&&!beats.length){
       if(cv&&this._stateInk){
@@ -28618,7 +28206,9 @@ var D3X={
     /* P883: beats last, so a transient reads ON TOP of the state it belongs
        to rather than under it. */
     for(i=0;i<beats.length;i++){
-      var mk=beats[i],hb=this._hullOf(mk.d,sc,G.grow);
+      var mk=beats[i];
+      if(mk.kind==='glow'&&peaks.get(mk.d)!==mk)continue;
+      var hb=this._hullOf(mk.d,sc,G.grow);
       if(!hb)continue;
       var am=this._beatAlpha(mk,_now);
       if(am<=0&&mk.kind!=='beam')continue;/* armed, not yet due */
@@ -28629,7 +28219,7 @@ var D3X={
            call with the same arguments _paintForm's rim branch passes - the
            beat and the state were the same drawing by coincidence, and either
            could have been retuned without the other. */
-        this._paintForm('rim',cv,x,sc,dpr,[hb],mk.ink,mk.ink,am,true);
+        this._paintForm('rim',cv,x,sc,dpr,[hb],mk.ink,mk.ink,am*.71,true);
       }else if(mk.kind==='flash'){
         this._paintForm('veil',cv,x,sc,dpr,[hb],mk.ink,mk.ink,am*1.9,true);
       }else if(mk.kind==='beam'){
@@ -28959,10 +28549,11 @@ var D3X={
       });
       gx.globalCompositeOperation='source-over';
     }
-    /* additive, so it reads as light rather than paint */
+    // Retain the table grain. Overlapping marks replace colour instead
+    // of adding RGB values until the edges clip to yellow or white.
     x.save();
-    x.globalCompositeOperation='lighter';
-    x.globalAlpha=STR*(alphaMul===undefined?1:alphaMul);
+    x.globalCompositeOperation='source-over';
+    x.globalAlpha=Math.min(1,STR*(alphaMul===undefined?1:alphaMul));
     x.drawImage(g,0,0,sc.width,sc.height);
     x.restore();
   },
@@ -29177,11 +28768,7 @@ var D3X={
     var anyMatch=false;
     for(var mi=0;mi<this.dice.length;mi++)if(this.dice[mi].match){anyMatch=true;break;}
     var rolling=this._rolling();
-    /* P951: anyMatch was a fair precondition while every mark belonged to a
-       die. A seat mark outlives the dice - it lands when the player's row is
-       cleared at the bank and waits for the rival's row to be dealt - so for
-       the whole window it is the only thing on the surface. */
-    if(!(anyMatch||this._seatsLive())||!this._marksLive('under',rolling)){
+    if(!anyMatch||!this._marksLive('under',rolling)){
       if(cv&&this._glowInk){
         var c0=cv.getContext('2d');
         c0.setTransform(1,0,0,1,0,0);c0.clearRect(0,0,cv.width,cv.height);
@@ -33855,7 +33442,7 @@ function spawnShards(el,color){
 function _splitDie(el,material,kind='glass',origin=FarkMarks.capture(el)){
   try{
     if(!window.D3X?.shatter(el,material,kind,origin))
-      FarkMarks.play(kind,el,{origin,material});
+      FarkMarks.play(kind,el,{origin,material,fragments:true});
   }catch(e){console.warn('Die fracture',e);}
 }
 /* Sawdust burst — brown flecks that drift DOWN from a die dampened by the
@@ -35746,14 +35333,8 @@ function _showDieEffects(selDice,effects){
     el.appendChild(pop);
     FarkScoreInk.accent(pop,dObj.mat,eff.bonus||0,true);
     _cueAnimation(pop,1150,()=>pop.remove());
-    // Add glow
-    /* P896: THE SITE THAT DECIDED THE ROSTER SHAPE. `color` is chosen from
-       the effect's TYPE two dozen lines up - gold for a triple bonus, green
-       for a wild - so the ink belongs to this firing, not to this die, and no
-       declared row could hold it. Armed instead. It also had no removal at
-       all, and two effects on one die used to resolve by stylesheet order
-       rather than by which fired; two entries hold two colours. */
-    _dieBeat(el,'rim',D3X.BEAT_INK[color]||D3X.BEAT_INK.gold,700);
+    // Repricing a keep refreshes its accent once per die.
+    _dieBeat(el,'rim',color==='green'?'#9fb66c':'#e4a85b',{ms:700,tag:'score'});
   });
 }
 function _selPts(){
@@ -36753,7 +36334,7 @@ function _settleBank(actor,base,rolls){
   try{
     _updatePlayerCardVisuals();_updateNpcCardVisuals();
     if(p&&G._handicap==='rising_stakes')_updateRsHUD();
-    if(p){clearCardLabel('all_in');clearCardLabel('corvus_ledger');_lmLand(credited&&total>0);}
+    if(p){clearCardLabel('all_in');clearCardLabel('corvus_ledger');}
     const notices=[];
     for(const x of r.parts){
       if(x.source==='double_or_nothing')continue;
@@ -37855,7 +37436,6 @@ function runOppTurn(){
         FarkMarks.card('p','sleight');
         setStatusMsg('SLEIGHT — THEIR ROLL COMES BACK DIFFERENT','gold');
       }
-      if(oppRollNum===1&&_snuffLanes.length)for(const lane of _snuffLanes)FarkMarks.snuffed(lane);
       G.oppDice.forEach(d=>{if(d.el){
         settleDie(d.el);
         if(G._lanternActive)d.el.classList.add('die-blind');

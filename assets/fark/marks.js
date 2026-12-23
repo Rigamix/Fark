@@ -1141,6 +1141,20 @@ const FarkMarks=(()=>{
       }
     }
   }
+  function hasHost(item,now){
+    if(item.tile){
+      const owner=item.tile.owner;
+      return !!owner.tile&&now<owner.end;
+    }
+    if(!item.host)return true;
+    if(!item.host.isConnected)return false;
+    if(item.chip!==item.host)return true;
+    return Boolean(window.D3X?._dieOfChip?.(item.chip)?.obj?.visible);
+  }
+  function tileAlpha(item){
+    const fade=cl(((item.tile.owner.t||0)-.70)/.29);
+    return 1-fade*fade;
+  }
   function render(root,repose=false){
     if(!layer||!active.size)return;
     const w=root.clientWidth,h=root.clientHeight;
@@ -1149,10 +1163,10 @@ const FarkMarks=(()=>{
     let dirty=repose;
     for(const item of active){
       if(repose&&item.t==null)continue;
-      if(!item.valid()||now>=item.end){release(item);active.delete(item);dirty=true;continue;}
+      if(!item.valid()||now>=item.end||!hasHost(item,now)){release(item);active.delete(item);dirty=true;continue;}
       if(now<item.start){if(item.tile)dirty=true;continue;}
       let anchor;
-      if(item.follow){
+      if(item.follow&&!item.tile){
         anchor=item.follow();
         if(!anchor?.isConnected){release(item);active.delete(item);dirty=true;continue;}
         const b=box(anchor,root);
@@ -1191,8 +1205,8 @@ const FarkMarks=(()=>{
     // Hold all departing dice from the very first frame, including those
     // waiting for a stagger. A turn change drops the tiles with their cues.
     if(!centerBusy)for(const item of active){
-      if(!item.tile)continue;
-      const t=item.t||0,fade=cl((t-.67)/.32),k=1-fade*fade;
+      if(!item.tile||item.tile.owner!==item)continue;
+      const k=tileAlpha(item);
       if(!k)continue;
       const b=item.b,x=b.x*w,y=b.y*h,bw=b.w*w,bh=b.h*h;
       c.save();c.globalAlpha*=k;
@@ -1214,6 +1228,7 @@ const FarkMarks=(()=>{
       if(!centerBusy||item.card){if(!repose)receipt(root,item,w,h);}
       else if(item.number)item.number.style.opacity=0;
       if(item.card)continue;
+      if(item.tile&&centerBusy){unlight(item);continue;}
       if(item.flight){if(!centerBusy)collect(c,item.flight,item.t,w,h);continue;}
       const b=item.b;
       const size=Math.min(w/325,Math.max(.64*w/390,b.w*w/50));
@@ -1222,6 +1237,7 @@ const FarkMarks=(()=>{
       const s=strength*Math.min(size,Math.max(.64*size,(Math.min(x,w-x)-1)/38));
       c.save();
       try{
+        if(item.tile)c.globalAlpha*=tileAlpha(item);
         if(centerBusy&&b.y>.22&&b.y<.78){
           // Leave the word or toss in charge at the centre of the table.
           const fade=cl((item.t-.06)*5);
@@ -1290,9 +1306,12 @@ const FarkMarks=(()=>{
       if(!layer)return false;
       const palette=opts.material&&paletteFor(opts.material);
       const info=opts.trade?{outgoing:paletteFor(opts.trade.mine),incoming:paletteFor(opts.trade.theirs)}:opts.info;
-      const d=!opts.card&&!opts.fracture&&el.matches?.('.die,.d3chip')&&window.D3X?._dieOfChip?.(el);
+      // Fragments replace the die. Other die art needs a live host or
+      // its captured bank tile. Trade immediately replaces its original.
+      const host=!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
+      const d=host&&window.D3X?._dieOfChip?.(el);
       const chip=d?.chip,pose=surface(d,origin);
-      active.add({kind,chip,info,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+      active.add({kind,host,chip,info,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
@@ -1320,35 +1339,10 @@ const FarkMarks=(()=>{
     const find=()=>_liveCard(actor,id,slot);
     try{return play(kind,find(),{actor,id,amount,card:true,follow:find});}catch(e){return false;}
   }
-  function seat(c,g){
-    if(!ready()||!inlays||window.FKFX?.on===false)return false;
-    inlays.seat(c,g);return true;
-  }
   function catchLane(kind,el){
     if(!el)return false;
     return play(kind,el,{enchant:true,follow:()=>el,info:{caught:true},
       duration:Math.max(730,_oppDelay(kind==='mist'?1240:1130))});
-  }
-  function wick(lane,rect,b){
-    const n=G.matchOppDice?.length||6,step=rect.width/n;
-    const x=Math.max(b.w/2,Math.min(rect.width-b.w/2,b.cx));
-    const crowded=(G.oppDice||[]).some(d=>{
-      const r=_effectBounds(d.el);
-      return r&&Math.abs(r.left+r.width/2-rect.left-x)<(r.width+b.w)*.47;
-    });
-    const size=crowded?Math.min(step*.57,b.w):b.w;
-    const y=crowded?b.cy+Math.max(b.h,step*.87):b.cy;
-    return {cx:crowded?(lane+.5)*step:x,cy:Math.min(y,rect.height-size),w:size,h:size};
-  }
-  function snuffed(lane){
-    try{
-      const table=document.getElementById('screen-match'),rect=table.getBoundingClientRect();
-      const b=D3X._seatBounds(lane,rect);
-      if(!b||!rect.width||!rect.height)return false;
-      const p=wick(lane,rect,b);
-      return play('snuff',table,{enchant:true,info:{wick:true},duration:Math.max(730,_oppDelay(1190)),
-        origin:{x:p.cx/rect.width,y:p.cy/rect.height,w:p.w/rect.width,h:p.h/rect.height}});
-    }catch(e){return false;}
   }
   // Ordinary banks and motion-reduced play keep the original handoff.
   function bankTime(win,paid){
@@ -1393,7 +1387,7 @@ const FarkMarks=(()=>{
   }
   // Incoming traps have their own beat at impact, even if a score is
   // committed in the same tick. Never count them twice as a bank reward.
-  function rewards(){return batch().filter(i=>!i.info?.caught&&!i.info?.wick);}
+  function rewards(){return batch().filter(i=>!i.info?.caught);}
   function batch(){
     const now=_cues.now();
     return [...active].filter(item=>item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
@@ -1517,6 +1511,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,icon,inlays,seat,catchLane,wick,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,snuffed,commit,paint,face});
+  return Object.freeze({cards,brands,materials,awards,icon,inlays,catchLane,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;
