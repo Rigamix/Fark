@@ -10,7 +10,7 @@ const FarkInk=(()=>{
       for(let i=0;i<points.length;i++){
         const j=side===1?i:points.length-1-i,pt=points[j],a=points[Math.max(0,j-1)],b=points[Math.min(points.length-1,j+1)];
         const theta=Math.atan2(b[1]-a[1],b[0]-a[0])+PI/2;
-        const k=sin(PI*j/(points.length-1));
+        const k=cl(sin(PI*j/(points.length-1)));
         const pressure=(.08+.92*Math.sqrt(k))*(.63+.52*noise(seed+j*2+side));
         const r=side*width*.55*pressure+width*.21*(noise(j+seed)-.5);
         c.lineTo(pt[0]+cos(theta)*r,pt[1]+sin(theta)*r);
@@ -148,5 +148,5 @@ const FarkInk=(()=>{
     }
     glint(c,...point(end),14,1-p,27);c.restore();
   }
-  return Object.freeze({stroke,flourish,slash,glint,halo,impact,hearth,noise});
+  return Object.freeze({stroke,flourish,slash,glint,halo,impact,hearth,noise,fire});
 })();

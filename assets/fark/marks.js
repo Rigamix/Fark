@@ -472,12 +472,14 @@ const FarkMarks=(()=>{
       prev=point;
     }
   }
-  // Two painted sheets, sampled by silhouette. Keep the line drawings as
+  // Three painted sheets, sampled by silhouette. Keep the line drawings as
   // fallbacks if the connection is slow. Lock the choice for a whole cue.
   const brush=typeof Image==='undefined'?null:new Image();
   if(brush)brush.src='assets/fark/brush.webp?v=2';
   const detail=typeof Image==='undefined'?null:new Image();
   if(detail)detail.src='assets/fark/bristles.webp?v=2';
+  const props=typeof Image==='undefined'?null:new Image();
+  if(props)props.src='assets/fark/actions.webp?v=1';
   const ready=()=>[brush,detail].every(img=>img?.naturalWidth===1024&&img.naturalHeight===1024);
   const cells=[
     [26,18,212,231],[16,20,225,218],[41,21,167,222],[18,19,216,222],
@@ -487,7 +489,11 @@ const FarkMarks=(()=>{
     [40,18,177,236],[24,29,203,218],[32,31,187,211],[25,42,194,197],
     [38,24,181,213],[27,26,192,215],[15,16,215,226],[16,21,209,222],
     [18,16,199,226],[35,14,167,229],[20,14,203,229],[5,35,240,186],
-    [16,30,228,205],[15,21,227,201],[16,21,219,217],[21,28,194,191]
+    [16,30,228,205],[15,21,227,201],[16,21,219,217],[21,28,194,191],
+    [21,60,221,172],[27,67,205,142],[8,66,234,147],[35,41,185,180],
+    [28,59,202,161],[49,21,155,215],[16,51,226,173],[49,35,152,195],
+    [44,31,157,197],[31,21,191,209],[5,33,224,198],[-2,69,250,136],
+    [26,23,216,208],[12,57,238,141],[18,19,212,211],[15,27,207,202]
   ];
   const ease=t=>1-(1-cl(t))**3,beat=t=>sin(PI*cl(t));
   const spring=t=>1-Math.exp(-6*t)*cos(t*10);
@@ -511,9 +517,9 @@ const FarkMarks=(()=>{
     if(h<.1)return;
     const [l,t,w,b]=cells[id],s=h/b;
     c.save();c.translate(x,y);c.rotate(r);c.scale(s*sx,s);
-    const sheet=id<16?brush:detail;
+    const sheet=id<16?brush:id<32?detail:props;
     const tex=h<54?sample(sheet):sheet,k=tex===sheet?1:.25;
-    const pad=Math.min(4,l,t,256-l-w,256-t-b),sw=w+pad*2,sh=b+pad*2;
+    const pad=id===43?2:Math.min(4,l,t,256-l-w,256-t-b),sw=w+pad*2,sh=b+pad*2;
     c.drawImage(tex,(id%4*256+l-pad)*k,(((id%16)>>2)*256+t-pad)*k,sw*k,sh*k,-px*w-pad,-py*b-pad,sw,sh);
     c.restore();
   }
@@ -950,9 +956,13 @@ const FarkMarks=(()=>{
       }
     }
   }
-  function paint(c,kind,t,still,palette,seed=0,painted=ready(),card=false){
+  const gestures=typeof FarkGestures==='undefined'||typeof FarkInk==='undefined'||!FarkInk.fire?null:
+    FarkGestures.create({stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path,hash});
+  const complete=()=>!!gestures&&props?.naturalWidth===1024&&props.naturalHeight===1024;
+  function paint(c,kind,t,still,palette,seed=0,painted=ready(),card=false,info,full=complete()){
     c.lineJoin='round';c.lineCap='round';
     if(!still)c.globalAlpha*=cl(t*11)*cl((1-t)*4.6);
+    if(painted&&full&&gestures.paint(c,kind,t,card,info))return;
     if(painted&&(patina(c,t,kind,seed)||illuminated(c,kind,t,seed,card)))return;
     switch(kind){
       case 'iron':case 'lead':case 'flint':return weight(c,kind,t);
@@ -999,8 +1009,19 @@ const FarkMarks=(()=>{
   const chips={
     obsidian:['#231b30','#615271','#baa0c9'],jade:['#1e472c','#559451','#bade88'],
     silver:['#384352','#82909c','#e9eff9'],amber:['#87360f','#cf6b13','#ffd261'],
+    brass:['#734516','#b9792a','#ffcb62'],crystal:['#30646a','#72c0c6','#dbfaf7'],
+    vagabond:['#752924','#b74232','#ff9169'],lucky:['#855611','#ebae41','#fff19e'],
+    iron:['#38414c','#737e85','#b1c8d7'],lead:['#31303d','#5f6172','#a9abba'],
+    flint:['#4c3832','#876b5d','#d2ae83'],grogs_tooth:['#5d3520','#ac805a','#f9e6c0'],
+    mabels_thimble:['#653714','#ae702d','#ffcd83'],finnicks_palm:['#813e31','#ed916a','#ffc69d'],
+    corvus_ledger_d:['#111d39','#2b4a8f','#88abec'],brutus_shield:['#394050','#6e7d8c','#ccd9ed'],
+    aldrics_square:['#0b392e','#287e57','#90d6a8'],whispers_fang:['#431320','#9b2226','#ef9382'],
+    ambrose_weight:['#654324','#b89a3c','#ffe095'],
     starstone:['#222939','#365786','#a9cfef'],bone:['#6a4331','#d7a76b','#ffeac0']
   };
+  function paletteFor(mat){
+    return chips[mat]||chips[/^jade/.test(mat)?'jade':'bone'];
+  }
   // Reflected light belongs to the chip, outside saved state and game rules.
   const bounce=new WeakMap();
   const gels={honey:[.17,.03,-.18],honeycomb:[.19,.03,-.17],sky:[-.08,.12,.36],
@@ -1035,6 +1056,27 @@ const FarkMarks=(()=>{
     return {x:(x-b.left)/b.width,y:(r.top+r.height/2-b.top)/b.height,
       w:r.width/b.width,h:r.height/b.height};
   }
+  // Let the printed illustration give way to the moving one. Stay inside
+  // the original frame, below the pips, even on a bobbing or rotated card.
+  const ground={steam:'#8f4922',steady:'#31637b',scroll:'#dfbd7c',orbit:'#1e3657',
+    blast:'#94512c',fuse:'#533430',honeycomb:'#24726f',pennant:'#d1ad6d',sacrifice:'#b37b48',purse:'#665173'};
+  function coverPrint(item,anchor){
+    if(!item.card||!item.full||!item.painted||!ground[item.kind])return;
+    const face=anchor.querySelector('.fcvIn');
+    if(item.cover&&item.cover.parentNode!==face){item.cover.remove();item.cover=null;}
+    if(!face)return;
+    if(!item.cover){
+      const el=item.cover=document.createElement('span');
+      el.setAttribute('aria-hidden','true');
+      const inset=item.kind==='scroll'?'52% 11% 10%':'10% 10% 12%';
+      el.style.cssText='position:absolute;pointer-events:none;z-index:1;inset:'+inset+
+        ';border-radius:18%;filter:blur(2px);background:radial-gradient(ellipse at 45% 48%,'
+        +ground[item.kind]+' 32%,'+ground[item.kind]+'e8 67%,transparent 90%)';
+      face.appendChild(el);
+    }
+    item.cover.style.opacity=cl(item.t*10)*cl((1-item.t)*5);
+  }
+  function release(item){unlight(item);item.cover?.remove();}
   function render(root){
     if(!layer||!active.size)return;
     const w=root.clientWidth,h=root.clientHeight;
@@ -1042,11 +1084,12 @@ const FarkMarks=(()=>{
     const now=_cues.now();
     let dirty=false;
     for(const item of active){
-      if(!item.valid()||now>=item.end){unlight(item);active.delete(item);dirty=true;continue;}
+      if(!item.valid()||now>=item.end){release(item);active.delete(item);dirty=true;continue;}
       if(now<item.start)continue;
+      let anchor;
       if(item.follow){
-        const anchor=item.follow();
-        if(!anchor?.isConnected){unlight(item);active.delete(item);dirty=true;continue;}
+        anchor=item.follow();
+        if(!anchor?.isConnected){release(item);active.delete(item);dirty=true;continue;}
         const b=box(anchor,root);
         if(b&&(b.x!==item.b.x||b.y!==item.b.y||b.w!==item.b.w||b.h!==item.b.h)){
           item.b=b;dirty=true;
@@ -1056,6 +1099,7 @@ const FarkMarks=(()=>{
         item.t=item.still ? .45 : (now-item.start)/(item.end-item.start);
         dirty=true;
       }
+      if(anchor)coverPrint(item,anchor);
     }
     const dpr=Math.min(2,Math.max(1.5,window.devicePixelRatio||1));
     if(layer.width!==Math.round(w*dpr)||layer.height!==Math.round(h*dpr)){
@@ -1070,7 +1114,8 @@ const FarkMarks=(()=>{
       const b=item.b,card=item.card;
       const size=Math.min(w/325,Math.max(.64*w/390,card?b.w*w/77:b.w*w/50));
       const strength=item.kind==='blast'&&!card ? .78 : 1;
-      const x=b.x*w,y=b.y*h+(card?(item.actor==='o'?1:-1)*b.h*h*.10:0);
+      const offset=item.cover?(item.kind==='scroll' ? .18:item.kind==='pennant' ? .17:0):(item.actor==='o' ? .1:-.1);
+      const x=b.x*w,y=b.y*h+(card?offset*b.h*h:0);
       const s=strength*Math.min(size,Math.max(.64*size,(Math.min(x,w-x)-1)/38));
       c.save();
       try{
@@ -1082,13 +1127,15 @@ const FarkMarks=(()=>{
         c.translate(x,y);
         if(item.fracture){
           const k=b.w*w/48;
-          c.scale(k,k);FarkFracture.paint(c,item.fracture,item.t,item.palette||chips.bone);continue;
+          c.scale(k,k);FarkFracture.paint(c,item.fracture,item.t,item.palette||chips.bone);
+          if(item.full&&item.tooth&&!item.still)gestures.tooth(c,item.t);
+          continue;
         }
         const reach=34*s;
         c.translate(Math.max(-4,Math.min(4,Math.max(reach-x,Math.min(0,w-x-reach)))),0);
         c.scale(s,s);
         if(!centerBusy)wash(c,item);else unlight(item);
-        paint(c,item.kind,item.t,item.still,item.palette,item.seed,item.painted,card);
+        paint(c,item.kind,item.t,item.still,item.palette,item.seed,item.painted,card,item.info,item.full);
       }finally{c.restore();}
     }
   }
@@ -1101,7 +1148,7 @@ const FarkMarks=(()=>{
     root.appendChild(layer);owner=G;
     _cues.play({duration:Infinity,valid:()=>G===owner&&!owner?._endMatchFired&&root.isConnected,
       paint(){render(root);return active.size>0;},
-      cleanup(){layer?.remove();layer=ctx=owner=null;active.forEach(unlight);active.clear();}});
+      cleanup(){layer?.remove();layer=ctx=owner=null;active.forEach(release);active.clear();}});
   }
   function capture(el){
     try{return box(el,document.getElementById('screen-match'));}catch(e){return null;}
@@ -1121,16 +1168,31 @@ const FarkMarks=(()=>{
           &&_cues.now()-item.start<360&&item.valid())return true;
       }
       const still=_quietMotion(),start=_cues.now()+(still?0:opts.delay||0);
-      const ms={iron:640,flint:680,lead:720,swap:1060,rope:1030,mercury:1050,bloom:1170,honey:1120,honeycomb:1150,snuff:1190,blast:1100,change:890};
+      const ms={steam:1290,steady:1030,ledger:1170,scales:1180,scroll:1260,orbit:1110,
+        fuse:1050,skull:970,shield:1040,iron:780,flint:720,lead:810,swap:1060,rope:1030,mercury:1050,bloom:1170,honey:1120,honeycomb:1150,snuff:1190,blast:1100,change:890};
       const end=start+(still?560:opts.duration||ms[kind]||980);
       mount(root);
       if(!layer)return false;
-      const palette=opts.material&&(chips[opts.material]||chips[materials[opts.material]==='bloom'?'jade':'bone']);
+      const palette=opts.material&&paletteFor(opts.material);
+      const info=opts.trade?{outgoing:paletteFor(opts.trade.mine),incoming:paletteFor(opts.trade.theirs)}:opts.info;
       const chip=!opts.card&&gels[kind]&&window.D3X?._dieOfChip?.(el)?.chip;
-      active.add({kind,chip,rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+      active.add({kind,chip,info,full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow,valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
+  }
+  // A Palm pays only the kept neighbour(s), never a vacant or unselected lane.
+  function playRelic(source,die,row,kept){
+    const kind=materials[source];
+    if(kind!=='palm')return play(kind,die.el);
+    const i=row.indexOf(die),neighbors=[-1,1].filter(s=>row[i+s]&&kept.includes(row[i+s]));
+    if(i<0||!neighbors.length)return false;
+    const origin=capture(die.el),reach={};
+    for(const s of neighbors){
+      const b=capture(row[i+s].el);
+      if(b&&origin?.w)reach[s]=Math.min(52,Math.max(22,Math.abs(b.x-origin.x)*39/origin.w));
+    }
+    return play(kind,die.el,{origin,info:{neighbors,reach}});
   }
   function card(actor,id,slot){
     const kind=cards[id];
@@ -1158,6 +1220,18 @@ const FarkMarks=(()=>{
         y:Math.min(y,rect.height-size)/rect.height,w:size/rect.width,h:size/rect.height}});
     }catch(e){return false;}
   }
+  // Fit only the rest of the performance into the existing handover. Keep
+  // the pose continuous and compress the stagger on cues still waiting.
+  function fit(ms){
+    if(!active.size||!Number.isFinite(ms)||ms<240||_cues.busy('center'))return;
+    const now=_cues.now(),until=now+ms-32;
+    for(const item of active){
+      if(item.still||item.end<=until||!item.valid())continue;
+      if(item.start>=now)item.start=now+Math.min((ms-32)*.15,item.start-now);
+      else item.start=now-(now-item.start)*(until-now)/(item.end-now);
+      item.end=until;
+    }
+  }
   function commit(ev){
     if(ev.preview)return;
     try{
@@ -1173,6 +1247,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,reflected,capture,play,card,snuffed,commit,paint});
+  return Object.freeze({cards,brands,materials,awards,reflected,fit,relic:playRelic,capture,play,card,snuffed,commit,paint});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

@@ -41,15 +41,17 @@ assert.deepEqual(cues([5,1,4,4,4],['iron','lead','flint','bone','bone']),[[0,'ir
 assert.deepEqual(cues([1,5,1],['iron','lead','flint']),[]);
 M.commit({preview:true}); // No DOM, selected dice or game required for a quote.
 const styles=new Set([...Object.values(M.cards),...Object.values(M.brands),...Object.values(M.materials)]);
-let depth=0,draws=0;
+let trace,depth=0,draws=0;
 const ctx=new Proxy({
   drawImage(img,x,y,w,h,...rest){
+    trace?.push([img.src,x,y,w,h,...rest]);
     assert.ok(img&&x>=0&&x+w<=1024&&y>=0&&y+h<=1024);
     assert.ok(rest.every(Number.isFinite));draws++;
   },
   save(){depth++;},restore(){assert.ok(--depth>=0);},
   createRadialGradient(){return {addColorStop(){}};}
 },{get:(target,key)=>key in target?target[key]:(...args)=>{
+  trace?.push([key,...args]);
   if(key==='fill'||key==='stroke')draws++;
   for(const n of args)if(typeof n==='number')assert.ok(Number.isFinite(n),key);
 }});
@@ -65,8 +67,9 @@ for(const kind of styles){
 // Also check that the animated pose moves and the stack balances throughout.
 const sandbox={Image:class{naturalWidth=1024;naturalHeight=1024},module:{}};
 const runtime=require('node:vm');
-runtime.runInNewContext(['ink','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
+runtime.runInNewContext(['ink','gestures','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
 const painter=sandbox.module.exports;
+assert.equal(runtime.runInNewContext('typeof FarkInk.fire+typeof FarkGestures.create',sandbox),'functionfunction');
 for(const kind of styles){
   for(const card of [false,true]){
     for(let i=0;i<=60;i++){
@@ -76,6 +79,55 @@ for(const kind of styles){
       if(i===27)assert.ok(draws>0,kind);
     }
   }
+}
+
+// Two instants must have different geometry, not just a global fade.
+function pose(kind,time,full=true,card=true,info){
+  trace=[];ctx.globalAlpha=1;
+  painter.paint(ctx,kind,time,false,null,13,true,card,info,full);
+  const result=JSON.stringify(trace);
+  trace=null;
+  assert.equal(depth,0,kind);
+  return result;
+}
+for(const kind of 'steam steady scroll orbit honeycomb fuse sacrifice pennant ledger scales skull shield palm swap purse debt iron flint lead'.split(' ')){
+  const a=pose(kind,.23);
+  assert.equal(a,pose(kind,.23),kind);
+  assert.notEqual(a,pose(kind,.65),kind);
+  assert.notEqual(a,pose(kind,.23,false),kind);
+  assert.ok(!pose(kind,.5,false).includes('actions.webp'),kind);
+}
+assert.notEqual(pose('palm',.52,true,false,{neighbors:[1]}),pose('palm',.52,true,false,{neighbors:[-1]}));
+assert.notEqual(pose('steady',.42,true,false),pose('steady',.42,true,true));
+
+// A re-render during a bob must restore the old print. A shortened bank
+// may compress the remaining flight, but must never jump back a frame.
+{
+  let now=0, job, live=true, covers=0;
+  const face=()=>({appendChild(el){el.parentNode=this;covers++;}});
+  const anchor=()=>({isConnected:true,querySelector:()=>current});
+  let current=face();
+  const root={clientWidth:390,clientHeight:780,isConnected:true,
+    appendChild(){},querySelector(){},classList:{contains(){return false;}},
+    getBoundingClientRect:()=>({width:390,height:780,left:0,top:0})};
+  Object.assign(sandbox,{G:{},window:{},_currentScreen:'match',
+    _quietMotion:()=>false,_tableValid:()=>()=>live,_liveCard:anchor,
+    _effectBounds:()=>({width:65,height:91,top:520,left:161}),
+    _cues:{play(spec){job=spec;},now:()=>now,busy:()=>false},
+    document:{getElementById:()=>root,createElement:tag=>({style:{},setAttribute(){},
+      getContext:()=>ctx,remove(){if(tag==='span'){this.parentNode=null;covers--;}}})}});
+  const frame=()=>{ctx.globalAlpha=1;trace=[];job.paint();const s=JSON.stringify(trace,(_,v)=>typeof v==='number'?v.toFixed(7):v);trace=null;return s;};
+  assert.ok(painter.card('p','slow_cook',0));
+  frame();assert.equal(covers,1);
+  current=face();now=280;
+  frame(); // Warm the reduced-size sheets.
+  const before=frame();assert.equal(covers,1);
+  painter.fit(530);
+  assert.equal(frame(),before);
+  now+=510;frame();assert.equal(covers,0);job.cleanup();
+  assert.ok(painter.card('o','steady_hand',1));
+  frame();assert.equal(covers,1);
+  live=false;frame();assert.equal(covers,0);job.cleanup();
 }
 
 // Exercise the actual match adapter on each possible combination of free,

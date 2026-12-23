@@ -201,12 +201,13 @@ html.fkSA #gbSheet,html.fkSA #peekSheet{padding-bottom:env(safe-area-inset-botto
 
 /* A tossed tavern coin: a physical wager, with one settled bank result. */
 .bank-flip{position:absolute;left:50%;top:42%;translate:-50% -50%;width:min(78%,320px);z-index:9600;text-align:center;pointer-events:none;color:#f2e4c3;font-family:var(--font-dlg);text-shadow:0 2px 3px #20160f}
+#screen-match.coin-reading :is(#famRowO,#oppCards){opacity:.12}
 .bank-flip small{display:block;font-size:clamp(15px,4cqw,20px);margin-bottom:12px}
 .bank-flip-stage{position:relative;height:clamp(90px,28cqw,126px);perspective:650px}
 .bank-flip-shadow{position:absolute;bottom:0;left:50%;width:24%;height:9%;translate:-50% 0;border-radius:50%;background:#160e09;filter:blur(5px);opacity:.55}
-.bank-flip-coin{position:relative;margin:auto;width:clamp(72px,23cqw,105px);aspect-ratio:1;transform-style:preserve-3d;animation:bank-coin-toss 650ms cubic-bezier(.2,.65,.35,1) both}
+.bank-flip-coin{position:relative;margin:auto;width:clamp(72px,23cqw,105px);aspect-ratio:1;transform-style:preserve-3d}
 .bank-flip-face{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backface-visibility:hidden;-webkit-backface-visibility:hidden;image-rendering:auto;filter:drop-shadow(1px 3px 1px #34210e)}
-.bank-flip-back{transform:rotateY(180deg)}
+.bank-flip-back{transform:rotateY(180deg);filter:sepia(.42) brightness(.78) drop-shadow(1px 3px 1px #34210e)}
 .bank-flip-result{opacity:0;translate:0 6px;transition:opacity .16s,translate .16s}
 .bank-flip.revealed .bank-flip-result{opacity:1;translate:0 0}
 .bank-flip-result strong{display:block;font-size:clamp(20px,6cqw,29px);color:#e3bb70;letter-spacing:.04em}
@@ -215,7 +216,6 @@ html.fkSA #gbSheet,html.fkSA #peekSheet{padding-bottom:env(safe-area-inset-botto
 .bank-flip-result span{font-size:.55em;font-weight:normal;margin-left:.35em}
 .bank-flip.reduced .bank-flip-coin{animation:none;transform:rotateY(var(--coin-end))}
 #screen-match.coin-reading :is(#statusTop,#statusBot,#turnExtra,.card-trig-label){visibility:hidden!important}
-@keyframes bank-coin-toss{0%{transform:translateY(20px) rotateY(0deg) rotateZ(-12deg) scale(.8)}42%{transform:translateY(-28px) rotateY(540deg) rotateZ(9deg) scale(1)}82%{transform:translateY(4px) rotateY(1000deg) rotateZ(-4deg)}100%{transform:translateY(0) rotateY(var(--coin-end)) rotateZ(0)}}
 
 /* ─── TOP BAR ─── */
 .top-bar{
@@ -11026,18 +11026,19 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <script src="assets/fark/rescues.js?v=1"></script>
 <script src="assets/fark/turns.js?v=3"></script>
 <script src="assets/fark/rolls.js?v=1"></script>
-<script src="assets/fark/ink.js?v=2"></script>
+<script src="assets/fark/ink.js?v=3"></script>
 <script src="assets/fark/hearth.js?v=3"></script>
 <script src="assets/fark/score-ink.js?v=2"></script>
 <script src="assets/fark/cues.js?v=1"></script>
 <script src="assets/fark/fracture.js?v=2"></script>
-<script src="assets/fark/marks.js?v=7"></script>
+<script src="assets/fark/gestures.js?v=1"></script>
+<script src="assets/fark/marks.js?v=8"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
 if(typeof FarkMarks==='undefined'){
   const skipMark=()=>false;
-  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,snuffed:skipMark};
+  window.FarkMarks={cards:{},brands:{},materials:{},capture:()=>null,play:skipMark,card:skipMark,commit:skipMark,relic:skipMark,fit:skipMark,snuffed:skipMark};
 }
 </script>
 <script>
@@ -15664,7 +15665,7 @@ function _presentFlips(match,flips,onReveal){
   }
   flips.forEach((result,index)=>{
     const final=index===flips.length-1;
-    let el,outcome,toss,shown=false;
+    let el,outcome,toss,shade,shown=false;
     _cues.play({track:'center',serial:true,duration:hold,
       valid:()=>_bankScene===scene&&G===match&&!match._endMatchFired&&screen.classList.contains('active'),
       start(){
@@ -15677,15 +15678,25 @@ function _presentFlips(match,flips,onReveal){
         var label=document.createElement('strong');label.textContent=result.won?'DOUBLED':result.tier===3?'A QUARTER LOST':result.tier===2?'A THIRD LOST':'HALF LOST';
         var amount=document.createElement('b');amount.textContent='+'+Math.max(0,Math.round(result.total)).toLocaleString();
         var saved=document.createElement('span');saved.textContent='saved';amount.appendChild(saved);outcome.appendChild(label);outcome.appendChild(amount);el.appendChild(outcome);screen.appendChild(el);
-        toss=stage.querySelector('.bank-flip-coin').getAnimations?.()[0];
-        toss?.pause();
+        toss=stage.querySelector('.bank-flip-coin');
+        shade=stage.querySelector('.bank-flip-shadow');
       },
       paint(t){
-        if(toss&&!shown)toss.currentTime=Math.min(reveal,t);
+        if(!reduced&&toss){
+          // Use cue time for flight and contact, including when the menu pauses a toss.
+          const p=Math.min(1,t/reveal),r=Math.min(1,Math.max(0,(t-reveal)/225));
+          const height=4*p*(1-p),tap=4*r*(1-r),spin=(result.won?1080:1260)*p*(1.16-.16*p);
+          const x=-13*(1-p)+9*height,y=10-38*height-7*tap;
+          const tip=12*Math.sin(5*p)*(1-p)-6*tap;
+          toss.style.transform='translate('+x+'%,'+y+'%) rotateZ('+tip+'deg) rotateY('+spin+'deg)';
+          shade.style.transform='translateX('+x+'%) scale('+(1-.39*height-.1*tap)+')';
+          shade.style.opacity=.66-.46*height-.14*tap;
+        }
         if(t<reveal||shown)return;
         shown=true;
         outcome.removeAttribute('aria-hidden');outcome.setAttribute('role','status');el.classList.add('revealed');
         if(final)expose();
+        FarkScoreInk.accent(outcome.querySelector('b'),result.won?'gold':'loss',result.total,true);
       },
       cleanup(reason){
         el?.remove();
@@ -18104,7 +18115,7 @@ function famCommitBonus(selD,pts,actor,resolved,preview){
     _cev._bsEffects.push(op);
     if(!preview)try{
       _famPop('+'+op.amount,die.el);
-      FarkMarks.play(FarkMarks.materials[op.source],die.el);
+      FarkMarks.relic(op.source,die,_cRow,selD);
     }catch(e){console.warn('Relic cue',e);}
   }
   if(!preview)_bsFamilyMemory(_cAct,selD,_bsBase,pts,_cev,((_cIsO?G._oCultArr:G._cultArr)||[]).reduce(function(n,v){return n+(v||0);},0)-_bsGrowthBefore);
@@ -18622,7 +18633,7 @@ CFX.powder_keg={
       /* P824: the spec's one demand - every die VISIBLY detonates, the
          signal that kept dice are back in play. Same shards sacrifice's
          shatter proved visible over the 3D dice. */
-      if(d.el)FarkMarks.play('blast',d.el,{duration:690,delay:36*G.pool.indexOf(d)});
+      if(d.el)FarkMarks.play('blast',d.el,{duration:690,delay:36*G.pool.indexOf(d),follow:()=>d.el});
       if(d.el){d.el.classList.remove('committed','selected','die-frozen');}
     });
     /* P518: a MAX, not an assignment. This was G.numDice=G.pool.length, and
@@ -24761,7 +24772,7 @@ function _iconFire(d,side){
       brand==='ward'?!ward&&G._wardArmed:true;
   }catch(e){console.error('Icon',brand,e);}
   if(applied&&window.FKFX?.on){
-    FarkMarks.play(FarkMarks.brands[brand],source,{origin});
+    FarkMarks.play(FarkMarks.brands[brand],source,{origin,trade:brand==='trade'?G._tradeSwaps.at(-1):null});
     const sound={snare:'set',snuff:'scratch',fog:'shimmer',trade:'set',break:'thud',tithe:'coin'};
     if(sound[brand]&&!_quietMotion())FKFX.snd(sound[brand],1);
   }
@@ -36900,6 +36911,7 @@ function _turnLater(scope,fn,ms,allowed){
   return _cues.later(ms,_turnCallback(scope,fn,allowed),()=>_turnCurrent(scope,allowed));
 }
 function _afterCenter(scope,fn,ms,allowed,tail=0){
+  if(scope?.settled)FarkMarks.fit(ms);
   return _cues.after('center',ms,_turnCallback(scope,fn,allowed),()=>_turnCurrent(scope,allowed),tail);
 }
 const _resolveHandback=FarkTurns.handback;
