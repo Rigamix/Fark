@@ -39,46 +39,8 @@ const FarkPrints=(()=>{
             stamp(c,25,d*(15+3*a),-12-10*f,19*f,.22*d-.18*d*a,d);
             fire(11*d,35,11+7*s*sin(19*t+d),d);
           }
-          // Draw the ironwork at print resolution. The lid can lift clear
-          // of the rim, revealing the soup beneath it.
-          at(c,0,2*kick,.025*a*sin(31*t),1,()=>{
-            const iron='#533533',coal='#38262b',copper='#c57632';
-            for(const d of [-1,1]){
-              oval(c,21*d,8,6,6.6,iron,ink,d*.4);
-              oval(c,22*d,8,2.6,3.35,'#b6552a',ink,d*.4);
-              path(c,[[12*d,24],[17*d,24],[19*d,32],[15*d,32]],coal,ink,1.1);
-            }
-            c.beginPath();c.moveTo(-16,-6);
-            c.bezierCurveTo(-16,2,-26,9,-20,21);
-            c.bezierCurveTo(-15,33,13,34,20,22);
-            c.bezierCurveTo(26,11,16,3,16,-6);
-            c.closePath();c.fillStyle=iron;c.fill();c.lineWidth=1.35;c.strokeStyle=ink;c.stroke();
-            c.save();c.clip();
-            c.beginPath();c.moveTo(-15,-1);
-            c.bezierCurveTo(-29,25,5,30,23,17);
-            c.lineTo(22,34);c.lineTo(-23,34);c.lineTo(-23,-2);c.fillStyle=coal;c.fill();
-            path(c,[[13,0],[16,1],[20,9],[21,15],[19,18],[18,12]],'#ac6033',null);
-            line(c,[[-11,26],[-6,28],[2,29],[8,28]],'#ad532b',.85);
-            for(let i=-1;i<=1;i++){
-              const x=i*8,y=9-i*i;
-              path(c,[[x-2.5,y+6],[x-.25,y],[x+2.55,y+6.2]],'#e6a144','#3a2426',.75);
-              line(c,[[x-1.8,y+5],[x-.25,y+.8]],'#ffcd73',.55);
-            }
-            c.restore();
-            oval(c,0,-5,19,5.4,'#80503b',ink);
-            oval(c,0,-6.5,19,5.15,coal,ink);
-            oval(c,0,-5.5,15.8,3.15,copper);
-            oval(c,6,-5,5,1,'#f9b548');
-            at(c,lift*.14,-6.6-lift,.018*lift,1,()=>{
-              oval(c,0,-1,18.8,5.3,iron,ink);
-              oval(c,0,-3.4,16.8,6.3,coal,ink);
-              oval(c,0,-5,14.5,4.9,'#68423a');
-              line(c,[[9,-8],[13,-6.6],[15,-4.8]],'#d58c41',1.4);
-              oval(c,0,-8.6,4.6,1.6,coal);
-              oval(c,0,-11.5,3.8,3.2,copper,ink);
-              oval(c,1,-12.7,1.7,.88,gold,null,.16);
-            });
-          });
+          stamp(c,32,0,12+2*kick,43-kick,.025*a*sin(31*t));
+          stamp(c,33,lift*.14,-7-lift+2*kick,23,.018*lift,1.07,.5,.88);
           sparks(0,-9,(t-.7)*4);break;
         }
         case 'steady':{

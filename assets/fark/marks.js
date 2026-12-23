@@ -513,12 +513,12 @@ const FarkMarks=(()=>{
     }
     small.set(sheet,src);return src;
   }
-  function stamp(c,id,x,y,h,r=0,sx=1,px=.5,py=.5){
+  function stamp(c,id,x,y,h,r=0,sx=1,px=.5,py=.5,print=false){
     if(h<.1)return;
     const [l,t,w,b]=cells[id],s=h/b;
     c.save();c.translate(x,y);c.rotate(r);c.scale(s*sx,s);
     const sheet=id<16?brush:id<32?detail:props;
-    const tex=h<54&&c.canvas?.height!==360?sample(sheet):sheet,k=tex===sheet?1:.25;
+    const tex=!print&&h<54?sample(sheet):sheet,k=tex===sheet?1:.25;
     const pad=id===43?2:Math.min(4,l,t,256-l-w,256-t-b),sw=w+pad*2,sh=b+pad*2;
     c.drawImage(tex,(id%4*256+l-pad)*k,(((id%16)>>2)*256+t-pad)*k,sw*k,sh*k,-px*w-pad,-py*b-pad,sw,sh);
     c.restore();
@@ -1057,7 +1057,10 @@ const FarkMarks=(()=>{
       w:r.width/b.width,h:r.height/b.height};
   }
   const prints=typeof FarkPrints==='undefined'?null:FarkPrints.create({
-    stamp,stroke,oval,at,seq,light,star,flecks,line,path
+    // A print can be the animated playing card or its larger focus image.
+    // Its logical brush size is unrelated to the destination pixel count.
+    stamp:(c,id,x,y,h,r,sx,px,py)=>stamp(c,id,x,y,h,r,sx,px,py,true),
+    stroke,oval,at,seq,light,star,flecks,line,path
   });
   const inlays=typeof FarkInlays==='undefined'?null:FarkInlays.create({
     stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path

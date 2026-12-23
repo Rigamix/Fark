@@ -149,6 +149,22 @@ for(const id of Object.keys(M.cards)){
   assert.equal(print(id,0),print(id,1),id);
   assert.notEqual(print(id,.34),print(id,.71),id);
 }
+// Full-size focus prints and live animation must sample the same painted
+// originals. A tiny effect atlas looks passable in hand but blurs on tap.
+let downscales=0;
+sandbox.document={createElement(){downscales++;throw Error('Low resolution card source');}};
+try{
+  for(const id of Object.keys(M.cards)){
+    const sources=(width,height)=>{
+      ctx.canvas={width,height};
+      return JSON.parse(print(id,0)).filter(p=>String(p[0]).startsWith('assets/fark/'));
+    };
+    const live=sources(252,360);
+    assert.deepEqual(sources(420,600),live,id);
+    if(id==='slow_cook')assert(live.filter(p=>p[0].includes('actions.webp')&&p[3]>=150).length>=2);
+  }
+  assert.equal(downscales,0);
+}finally{delete sandbox.document;ctx.canvas={width:252,height:360};}
 for(const ms of [320,590,700,800,900,2300]){
   for(let n=1;n<=12;n++){
     const items=Array.from({length:n},(_,i)=>({kind:i%3,card:i>=6,b:{x:(n-i)/n,y:.5}}));
