@@ -7,6 +7,30 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+(function(){
+  if(!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches)return;
+  const root=document.documentElement;
+  root.classList.add('fkSA');
+  // Some iOS builds clip the last strip even with a full-height document.
+  // Keep the art full bleed. Only move touch targets above a measured clip.
+  let pending=false;
+  function fit(){
+    pending=false;
+    if(!document.body||innerWidth>=520||innerWidth>innerHeight){root.style.removeProperty('--fk-clip');return;}
+    const vv=window.visualViewport;
+    if(vv&&Math.abs(vv.scale-1)>.01)return;
+    const visible=vv?Math.min(innerHeight,vv.height+vv.offsetTop):innerHeight;
+    const gap=Math.ceil(document.body.getBoundingClientRect().bottom-visible);
+    const value=(gap>1&&gap<visible*.15?gap:0)+'px';
+    if(root.style.getPropertyValue('--fk-clip')!==value)root.style.setProperty('--fk-clip',value);
+  }
+  function schedule(){if(!pending){pending=true;requestAnimationFrame(fit);}}
+  for(const event of ['DOMContentLoaded','pageshow','resize','orientationchange'])window.addEventListener(event,schedule);
+  window.visualViewport?.addEventListener('resize',schedule);
+  document.addEventListener('visibilitychange',schedule);
+})();
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/Menu_Art/iOS_icon_180.png">
 <!-- P630: a real favicon. The page had NO rel=icon at all, so every load
@@ -193,11 +217,17 @@ body{
   -webkit-font-smoothing:none;
 }
 @supports (height:100dvh){body{height:100dvh}}
-/* In installed Safari, fixed edges can describe a larger drawable surface
-   than viewport height units. Use those edges, without adding guessed pixels. */
-@media (display-mode:standalone){body{height:auto}}
-html.fkSA body{height:auto}
-html.fkSA #gbSheet,html.fkSA #peekSheet{padding-bottom:env(safe-area-inset-bottom,0px)}
+/* A fixed inset:0 root can inherit the short iPhone launch viewport.
+   Request the large viewport in normal flow, before the first paint. Keep
+   browser tabs on dvh and reserve the swipe area only for controls. */
+:root{--fk-bottom:env(safe-area-inset-bottom,0px)}
+@media (max-width:519px) and (orientation:portrait){
+  html.fkSA,html.fkSA body{height:100vh;overflow:hidden;overscroll-behavior:none}
+  html.fkSA body{position:relative;inset:auto}
+  html.fkSA{--fk-bottom:max(env(safe-area-inset-bottom,0px),var(--fk-clip,0px))}
+  html.fkSA #ptNav{bottom:max(2.2%,var(--fk-bottom))}
+}
+html.fkSA #gbSheet,html.fkSA #peekSheet{padding-bottom:var(--fk-bottom)}
 
 /* A tossed tavern coin: a physical wager, with one settled bank result. */
 .bank-flip{position:absolute;left:50%;top:42%;translate:-50% -50%;width:min(78%,320px);z-index:9600;text-align:center;pointer-events:none;color:#f2e4c3;font-family:var(--font-dlg);text-shadow:0 2px 3px #20160f}
@@ -811,7 +841,7 @@ body{letter-spacing:.045em}
 #nrBackBtn:active{transform:scale(.9)}
 #nrBackBtn img{width:100%;display:block;pointer-events:none}
 /* Keep the offering's actions above the home indicator; only the description yields space. */
-#nrFocusPanel{bottom:calc(env(safe-area-inset-bottom,0px) + 1cqh);display:flex;flex-direction:column;min-height:0}
+#nrFocusPanel{bottom:calc(var(--fk-bottom) + 1cqh);display:flex;flex-direction:column;min-height:0}
 #nrFocusPanel .ffaces,#nrFocusPanel .nr-companion,#nrTakeBtn,#nrBackBtn{flex:0 0 auto}
 #nrFocusPanel .fdesc{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #nrBackBtn{width:min(15.2%,5.5cqh);margin:1.2cqh auto 0}
@@ -824,6 +854,7 @@ body.gbSheetOn #ptGold,body.gbSheetOn #ptStage .pt-ov{filter:blur(6px) brightnes
 #hsStage{position:absolute;left:50%;top:0;height:100%;aspect-ratio:9/16;max-width:100%;
   transform:translateX(-50%);overflow:hidden;background:#0a0806;container-type:size;
   font-family:'JMH Beda',serif}
+html.fkSA #hsStage::after{background:linear-gradient(to top,rgba(6,4,2,.42),rgba(6,4,2,.58) 26%,transparent)}
 #hsStage::after{content:'';position:absolute;left:0;right:0;bottom:0;height:24%;z-index:1;
   background:linear-gradient(to top,rgba(6,4,2,.8),rgba(6,4,2,0));pointer-events:none}
 .hsBtn,#hsAsk{z-index:3}
@@ -841,7 +872,7 @@ body.gbSheetOn #ptGold,body.gbSheetOn #ptStage .pt-ov{filter:blur(6px) brightnes
 .hsBtn span{position:relative;z-index:1;font-size:2.9cqh;letter-spacing:.05em;color:#f7ecd2;white-space:nowrap;
   text-shadow:0 -1px 0 rgba(40,10,5,.6),0 1px 0 rgba(255,225,190,.22)}
 .hsBtn.cream span{color:#402d14;text-shadow:0 -1px 0 rgba(120,85,45,.35),0 1px 0 rgba(255,246,220,.6)}
-#hsA2hs{position:absolute;left:50%;bottom:max(11%,calc(env(safe-area-inset-bottom) + 9%));transform:translateX(-50%);
+#hsA2hs{position:absolute;left:50%;bottom:max(11%,calc(var(--fk-bottom) + 9%));transform:translateX(-50%);
   z-index:5;width:max-content;max-width:88%;background:rgba(20,12,6,.88);color:#e8dcc2;
   font-size:1.7cqh;line-height:1.4;padding:1cqh 1.6cqh;border-radius:8px;text-align:center;cursor:pointer}
 #hsA2hs b{color:#ffd98a}
@@ -855,7 +886,7 @@ body.gbSheetOn #ptGold,body.gbSheetOn #ptStage .pt-ov{filter:blur(6px) brightnes
 #hsShelf{left:7.5%}
 #hsCog{right:7.5%}
 body.gbSetOn #fkOffline,#hsStage.confirming #fkOffline{visibility:hidden}
-#fkOffline{position:absolute;left:24%;width:52%;bottom:max(2.2%,env(safe-area-inset-bottom));height:14.5cqw;z-index:5;border:0;background:none;font:normal min(5cqw,2.55cqh) "JMH Beda",serif;color:#ffdfa1;text-shadow:0 2px 3px #210f04;cursor:pointer;padding:0;transition:transform .1s}
+#fkOffline{position:absolute;left:24%;width:52%;bottom:max(2.2%,var(--fk-bottom));height:14.5cqw;z-index:5;border:0;background:none;font:normal min(5cqw,2.55cqh) "JMH Beda",serif;color:#ffdfa1;text-shadow:0 2px 3px #210f04;cursor:pointer;padding:0;transition:transform .1s}
 #fkOffline:active{transform:scale(.94)}#fkOffline:disabled{opacity:1;cursor:default}
 /* new-run confirm + depth: bg is layered by the painted zdepth map.
    Parallax: near/mid bands (alpha-masked clones) drift with pointer/gyro.
@@ -1047,7 +1078,7 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
 #stEnchPickHint{position:absolute;left:6%;right:6%;top:62.5%;text-align:center;
   font-family:'Macondo',serif;font-size:clamp(12px,1.85cqh,17px);line-height:1.15;color:#e1cfac}
 #stEnchPickTray{position:absolute;left:4%;right:4%;
-  bottom:calc(env(safe-area-inset-bottom,0px) + 17.5cqh)}
+  bottom:calc(var(--fk-bottom) + 17.5cqh)}
 #stEnchPickTray>img{width:100%;display:block;pointer-events:none}
 /* the same fit the BUY tray uses - both racks are dice_row.png */
 .stPickDie{position:absolute;top:35%;transform:translate(-50%,-50%);width:18.5%;aspect-ratio:1;
@@ -1090,7 +1121,7 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
    always the only thing showing. */
 /* the same close the die panel uses, in the same place */
 #stEnchPickCancel{position:absolute;left:50%;transform:translateX(-50%);
-  bottom:calc(env(safe-area-inset-bottom,0px) + 5cqh);width:13.3%;cursor:pointer;
+  bottom:calc(var(--fk-bottom) + 5cqh);width:13.3%;cursor:pointer;
   transition:transform .1s}
 #stEnchPickCancel img{width:100%;display:block;pointer-events:none}
 #stEnchPickCancel:active{transform:translateX(-50%) scale(.9)}
@@ -1203,7 +1234,7 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
    The calc idiom is #matchPause's, whose comment reads "clears ROLL, which is
    the tall plate". */
 #famRowP{position:absolute;left:50%;
-  bottom:calc(env(safe-area-inset-bottom,0px) + 34cqw);
+  bottom:calc(var(--fk-bottom) + 34cqw);
   /* P591: the near row leans into the same plane - see the note on #famRowO. */
   /* P683: REVERSED for the near hand - Denis: "same for mine but the other
      way around". Positive rotateX made both rows taper the same way; the
@@ -1775,7 +1806,7 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
   white-space:nowrap}
 #loTip span{display:block;font-size:1.7cqh;line-height:1.42;font-family:'Macondo',serif;
   letter-spacing:.02em;-webkit-text-stroke:.25px currentColor}
-.stNavBtn{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 1.4cqh);width:29%;
+.stNavBtn{position:absolute;bottom:calc(var(--fk-bottom) + 1.4cqh);width:29%;
   z-index:6;cursor:pointer;transition:transform .1s,opacity .3s}
 .stNavBtn.icon{width:13.5%}
 /* die focus — the offer-screen treatment on the store counter */
@@ -1930,7 +1961,7 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
    the tray now: column-reverse rather than reordering the markup, so the drag
    code that looks up .tray and .cap is untouched. */
 #stTradeRow{display:flex;flex-direction:column-reverse;
-  position:absolute;left:4%;right:4%;bottom:calc(env(safe-area-inset-bottom,0px) + 15.5cqh);
+  position:absolute;left:4%;right:4%;bottom:calc(var(--fk-bottom) + 15.5cqh);
   z-index:56;opacity:0;pointer-events:none;transform:translateY(4%);transition:opacity .4s,transform .4s}
 #gbShop.st-focus #stTradeRow{opacity:1;pointer-events:auto;transform:none;transition-delay:.18s}
 #stTradeRow .cap{text-align:center;font-family:'JMH Beda',serif;font-size:2.2cqh;color:#ffd98a;
@@ -1974,7 +2005,7 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
    below RESTATES the centring translate - the shared rule above sets
    `transform` outright, and a bare scale() would drop the -50% and throw the
    button half its width to the right. */
-#stBackBtn{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 5cqh);
+#stBackBtn{position:absolute;left:50%;bottom:calc(var(--fk-bottom) + 5cqh);
   transform:translateX(-50%);width:13.3%;margin:0;z-index:57;
   opacity:0;pointer-events:none;transition:opacity .4s}
 #gbShop.st-focus #stBackBtn{opacity:1;pointer-events:auto;transition-delay:.18s}
@@ -2240,7 +2271,7 @@ body.dlg-speaking #screen-match #tellBadge{opacity:0;pointer-events:none}
    letterboxed the new icon and rendered it SMALLER than the space reserved for
    it, with the shrinkage read as "the icon didn't update". aspect-ratio off the
    art keeps it filling its box. */
-#matchPause{position:absolute;left:7.7cqw;bottom:calc(32.5cqw + env(safe-area-inset-bottom,0px));top:auto;right:auto;
+#matchPause{position:absolute;left:7.7cqw;bottom:calc(32.5cqw + var(--fk-bottom));top:auto;right:auto;
   /* P675: the NEW icon's own ratio (92x94, full-bleed) - the old 129/150 box
      letterboxed a near-square image, which read as misalignment */
   /* P677: smaller, and on Denis's red line - scaled off his crop against the
@@ -2772,9 +2803,9 @@ html.fk3d #screen-match .kept-row .die-wrap::after{display:none!important}
 #ptHearts{top:max(1.8%,env(safe-area-inset-top))}
 #ptGold{top:max(1.8%,env(safe-area-inset-top))}
 #nrChalk{top:max(7.2%,env(safe-area-inset-top))}
-.hsIcon{bottom:max(2.2%,env(safe-area-inset-bottom))}
+.hsIcon{bottom:max(2.2%,var(--fk-bottom))}
 .gbx{padding-top:max(12px,env(safe-area-inset-top)) !important;
-  padding-bottom:max(14px,env(safe-area-inset-bottom)) !important}
+  padding-bottom:max(14px,var(--fk-bottom)) !important}
 /* ═══ D3 DICE (dice_playground21 port) ═══ */
 .die.d3on{background:none !important;border-color:transparent !important;box-shadow:none !important}
 .die.d3on::before,.die.d3on::after{display:none !important}
@@ -4556,7 +4587,7 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 /* ─── MATCH BUTTONS (pixel-panel styled) ─── */
 .controls{
   display:flex;align-items:flex-end;justify-content:space-between;
-  padding:10px 12px calc(14px + env(safe-area-inset-bottom,0px));flex-shrink:0;
+  padding:10px 12px calc(14px + var(--fk-bottom));flex-shrink:0;
   background:rgb(30,18,10);
   border-top:1px solid rgba(200,160,80,.15);
   position:relative;z-index:15;
@@ -5122,7 +5153,7 @@ body.reduced-motion .hot-word .beat-letter{background-position:50% 100%}
    the span and the deck's margin-top:auto (below) pins the slots to
    the floor, so the dead band above SKIP is spent, not left over. */
 #end-ov.win-art-on .res-card{top:49.5%!important;
-  bottom:calc(28px + env(safe-area-inset-bottom,0px) + 8.5vh);
+  bottom:calc(28px + var(--fk-bottom) + 8.5vh);
   width:80%!important}
 #end-ov.win-art-on .fo-wrap{display:flex;flex-direction:column;
   align-self:stretch;flex:1 1 auto;min-height:0}
@@ -5259,7 +5290,7 @@ body.reduced-motion .hot-word .beat-letter{background-position:50% 100%}
    #end-ov-qualified because `#end-ov>*{position:relative}` below catches
    every direct child and beats a bare class. */
 #end-ov>.fo-skip{position:absolute;left:50%;transform:translateX(-50%);
-  bottom:calc(28px + env(safe-area-inset-bottom,0px));z-index:6;margin:0}
+  bottom:calc(28px + var(--fk-bottom));z-index:6;margin:0}
 #end-ov>.fo-skip:active{transform:translateX(-50%) translateY(1px)}
 .fo-skip:active{transform:translateY(1px)}
 /* the same coin the board uses, not the gradient circle that was here - it was
@@ -5521,7 +5552,7 @@ body:has(#mLoadout-ov.show) #dbgButtons{display:flex !important}
 #end-btns{
   /* Respect the device safe-area inset so iPhones with a home indicator
      don't hide the bottom of the CONTINUE button. */
-  position:absolute!important;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);
+  position:absolute!important;bottom:calc(28px + var(--fk-bottom));left:50%;transform:translateX(-50%);
   /* P644: A WIDTH. This is a flex row sized by its content, so the 82% on
      #btnContinue resolved against nothing meaningful and the loss button came
      out 49.2% wide against the win's 65.6%. */
@@ -6755,7 +6786,7 @@ body::before,body::after{display:none!important}
   /* Tighten the wrap, kill the margin-top:auto gaps, zero out the bottom
      margins on the button rows, and shrink the buttons themselves so the
      STANDARD / LAST CALL buttons aren't cropped behind the bottom-nav. */
-  .tier-wrap{padding:12px 16px calc(78px + env(safe-area-inset-bottom,0px))}
+  .tier-wrap{padding:12px 16px calc(78px + var(--fk-bottom))}
   /* Bottom-align the content block (like wider screens): slack goes ABOVE
      the boss (empty scene area), so the match buttons sit just above the
      bottom nav instead of floating high with a big gap beneath them. On
@@ -6905,7 +6936,7 @@ body::before,body::after{display:none!important}
   position:relative;display:block;
   /* Safe-area bottom margin so iPhone home indicator doesn't clip
      the button on the win-screen card draft. */
-  margin:0 auto calc(env(safe-area-inset-bottom,0px) + 4px);
+  margin:0 auto calc(var(--fk-bottom) + 4px);
   cursor:pointer;overflow:hidden;border-radius:6px;
   font-family:var(--font-ui);font-size:18px;color:var(--textdim);letter-spacing:2px;
   padding:14px 48px;border:none;background:none;min-width:160px;
@@ -6933,7 +6964,7 @@ body::before,body::after{display:none!important}
      home-indicator clearance. Matches the #end-btns (loss CONTINUE)
      pattern at line ~1921. Player feedback: "we still need SOME padding
      at the bottom so it doesn't get cropped on phones". */
-  bottom:calc(env(safe-area-inset-bottom,0px) + 20px);
+  bottom:calc(var(--fk-bottom) + 20px);
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   margin:0 auto;
   width:100%;max-width:340px;
@@ -7230,7 +7261,7 @@ body::before,body::after{display:none!important}
 .bottom-nav{
   position:fixed;bottom:0;left:0;right:0;
   display:flex;justify-content:space-around;align-items:center;
-  padding:4px 0 calc(14px + env(safe-area-inset-bottom,0px));
+  padding:4px 0 calc(14px + var(--fk-bottom));
   background:rgba(30,18,10,1);z-index:50;
   align-items:flex-end;overflow:visible;
 }
@@ -7354,7 +7385,7 @@ body::before,body::after{display:none!important}
   /* ── Compact above-dice info ── */
   .kept-tray{padding:0 3px}
   /* ── Compact controls ── */
-  .controls{padding:6px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+  .controls{padding:6px 10px calc(10px + var(--fk-bottom))}
   .match-btn{min-height:44px}
   .match-btn .btn-inner{font-size:clamp(14px,4vw,17px)}
   /* ── Rising Stakes badge compact (small viewports) ── */
@@ -9020,7 +9051,7 @@ html.fk3d .die-wrap:has(.die.selected)::after{display:none!important}
   background:rgba(0,0,0,.92);
   display:flex;align-items:center;flex-direction:column;
   justify-content:center;gap:0;
-  padding-bottom:calc(56px + env(safe-area-inset-bottom,0px));padding-top:20px;
+  padding-bottom:calc(56px + var(--fk-bottom));padding-top:20px;
   opacity:0;pointer-events:none;transition:opacity .3s;
 }
 .dice-zoom-overlay.open{opacity:1;pointer-events:auto}
@@ -9164,7 +9195,7 @@ html.fk3d .die-wrap:has(.die.selected)::after{display:none!important}
 .bottom-nav{
   position:fixed;bottom:0;left:0;right:0;
   display:flex;justify-content:space-around;
-  padding:4px 0 calc(14px + env(safe-area-inset-bottom,0px));
+  padding:4px 0 calc(14px + var(--fk-bottom));
   background:rgba(30,18,10,1);z-index:50;
   align-items:flex-end;overflow:visible;
 }
@@ -10070,20 +10101,20 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
   #nrFocusPanel .fdesc{margin-top:.8cqh}
 }
 /* Keep inspection actions on the screen; long descriptions scroll within their reading space. */
-#loFocusPanel,#ptFocusPanel,#foFocusPanel{bottom:calc(env(safe-area-inset-bottom,0px) + 2cqh);display:flex;flex-direction:column;align-items:center;min-height:0}
+#loFocusPanel,#ptFocusPanel,#foFocusPanel{bottom:calc(var(--fk-bottom) + 2cqh);display:flex;flex-direction:column;align-items:center;min-height:0}
 #loFocusPanel .ffaces,#ptFocusPanel .ffaces,#foFocusPanel .ffaces{flex:0 0 auto;width:100%;white-space:normal}
 #loFocusPanel .fdesc,#ptFocusPanel .fdesc,#foFocusPanel .fdesc{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin-top:2cqh}
 #loFBack,#ptFBack,#foFBack{flex:0 0 auto;width:min(15.2%,8cqh);margin:1.5cqh auto}
 #foClaimBtn{flex:0 0 auto;max-width:min(300px,42cqh);margin-top:2cqh}
 #gbShop #stFocusPanel .fdesc{max-height:16cqh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #activeDieTooltip{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
-#diceZoom{box-sizing:border-box;padding:16px 12px calc(68px + env(safe-area-inset-bottom,0px));overflow:hidden;gap:8px}
+#diceZoom{box-sizing:border-box;padding:16px 12px calc(68px + var(--fk-bottom));overflow:hidden;gap:8px}
 #diceZoom .dice-3d-wrap{height:clamp(100px,29dvh,200px);margin:0;transform:none;flex:0 0 auto;perspective:500px}
 #diceZoom .dice-3d-cube{scale:1}
 @media(max-height:720px){#diceZoom .dice-3d-cube{scale:.75}}
 @media(max-height:520px){#diceZoom .dice-3d-cube{scale:.55}}
 #diceZoom .dice-zoom-info{width:min(280px,calc(100vw - 32px));box-sizing:border-box;min-height:0;flex:0 1 auto;overflow-y:auto;margin:0;transform:none;overscroll-behavior:contain;touch-action:pan-y}
-#diceZoom .dz-close{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+#diceZoom .dz-close{position:absolute;bottom:calc(12px + var(--fk-bottom));left:50%;transform:translateX(-50%);width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
 #diceZoom .dz-close img{width:100%;height:100%;object-fit:contain}
 @media(max-height:700px){
   #end-ov #foFocusPanel .fname{top:-39cqh}
@@ -11062,7 +11093,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=9"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
-<link rel="stylesheet" href="assets/fark/table.css?v=4">
+<link rel="stylesheet" href="assets/fark/table.css?v=5">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/fark/props.js?v=1"></script>
@@ -23494,9 +23525,6 @@ D3.start=function(){
   }
   requestAnimationFrame(frame);
 };
-/* Safari fallback for the installed body rule; never infer a drawable area
-   from screen.height, which can include pixels the OS has reserved. */
-if(navigator.standalone===true)document.documentElement.classList.add('fkSA');
 /* match dressing: plate + seeded props + opponent portrait token */
 /* WHERE THE CANDLE IS, as a fraction of the match screen. Everything that
    casts a shadow reads it from here: the pool, the prop shadows and the dice

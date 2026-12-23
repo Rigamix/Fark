@@ -80,10 +80,40 @@ async function main() {
   await send('Page.navigate',{url:url+'?reopen=1'});
   await waitFor("window.FarkOffline?.local&&typeof launchSeat==='function'&&document.readyState==='complete'");
   await sleep(800);
+  // Exercise a clipped launch, then a resize to the full iPhone 13 surface.
+  // CDP cannot emulate WebKit's compositor; only the actual device can verify paint.
+  await send('Emulation.setSafeAreaInsetsOverride',{insets:{top:47,bottom:34}});
+  const fit=await evaluate('('+testDisplay.toString()+')()');
+  console.log('title bounds',fit);
+  if(!fit.ok)throw Error('Installed controls clipped');
   if(process.env.SHOT)fs.writeFileSync(process.env.SHOT,Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
   const checks=await evaluate('('+offlineProbe.toString()+')()');
   console.log('checks',checks,'errors',errors.slice(-3),'console',consoleErrors.slice(-6),'missing',requests.slice(-4));
   if(!checks.ok||errors.length||consoleErrors.length||requests.length)process.exitCode=1;
+}
+function testDisplay(){
+ return (async()=>{
+  const frame=()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
+  const root=document.documentElement;
+  const bounds=()=>{
+    const edge=sel=>Math.round(document.querySelector(sel).getBoundingClientRect().bottom);
+    return [edge('#hsStage'),edge('#hsBase'),edge('#hsBook'),edge('#hsCog'),edge('#fkOffline')];
+  };
+  const vv=window.visualViewport;
+  const clipped=innerHeight-47;
+  Object.defineProperty(vv,'height',{value:clipped,configurable:true});
+  vv.dispatchEvent(new Event('resize'));
+  await frame();
+  const short=bounds();
+  delete vv.height;
+  window.dispatchEvent(new Event('pageshow'));
+  await frame();
+  const full=bounds();
+  const ok=root.classList.contains('fkSA')&&short[0]===innerHeight&&full[0]===innerHeight&&short[1]>=innerHeight&&full[1]>=innerHeight&&
+    short.slice(2).every(v=>v<=clipped&&v>clipped-2)&&
+    full.slice(2).every(v=>v===innerHeight-34)&&!window.scrollY;
+  return {short,full,ok};
+ })();
 }
 async function offlineProbe(){
   const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
@@ -125,7 +155,12 @@ try{
   check('unsealedSeatExists',seat>=0);
   launchSeat(seat);
   check('matchLaunch',await until(()=>G&&G.phase==='idle'));
-  await sleep(3000);G.pF=[];G.oF=[];G.oCards=[];G.pCards=[];G.target=99999;
+  await sleep(3000);
+  for(const sel of ['#btnBank','#btnRoll']){
+    const rect=document.querySelector(sel).getBoundingClientRect();
+    check('on screen '+sel,rect.width>0&&rect.bottom<=innerHeight-34,rect.bottom);
+  }
+  G.pF=[];G.oF=[];G.oCards=[];G.pCards=[];G.target=99999;
 
   G._tell=G._sleeve=G._sealRule=G._handicap=null;G.rung._sawdust=false;G.matchOppDice=Array(6).fill('bone');
   G.oPts=G.pPts=0;
