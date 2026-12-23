@@ -62,6 +62,13 @@ for(const a of pool){
   assert.equal(later.rung._visit.byname,g.rung.persona);
   assert.equal(later.rung._visit.games,3);
   assert(!later.rung._visit.lesson&&!later.rung.grudge&&!api.bonus(later.rung));
+  s.run.fcards=[{id:'slow_cook'}];
+  const reunion=guest(s,a);
+  assert.equal(reunion.rung._visit.lesson,'slow_cook');
+  api.used(reunion,'p','slow_cook');
+  assert(api.line(s,reunion,'OPP_TURN_START')&&reunion._lessonSaid);
+  s.run.fcards=[{id:'retort'}];
+  assert(!guest(s,a).rung._visit.lesson);
 }
 const s=state(),maid=guest(s,'Twill'),herald=guest(s,'Regis');
 assert.equal(api.stake(maid.rung,100,500,false),5);
@@ -73,6 +80,15 @@ assert.equal(maid.rung.dice.filter(d=>['iron','bone'].includes(d)).length,4);
 assert.deepEqual(herald.rung.dice,['lucky','silver','amber','jade','starstone','obsidian']);
 for(const flag of ['_isBoss','_practice','_fled'])settle(s,{...maid,[flag]:true},false);
 assert(!s.regulars);
+const rules=html.match(/var _SEAL_POOL=\[([^\]]+)/)[1].replaceAll("'","").split(',');
+for(const id of rules){
+  const short=api.tell({id}),detail=api.tell({id},true,true);
+  assert(short&&detail.startsWith(short)&&detail.length>short.length,id);
+  assert(!/undefined|NaN|both hands|target a rival/i.test(detail));
+}
+assert.equal(api.tell({id:'first_strike',perRoll:7}).replace(/\s/g,' '),'Each roll costs you 7 gold.');
+assert.match(api.tell({id:'first_strike'},true),/Snare, Trade, Snuff or Fog/);
+assert.match(api.tell({id:'last_call',minBank:650}),/650/);
 const heard=new Set();
 for(let i=0;i<18;i++){
  const g=guest(s,'Twill'),text=api.line(s,g,'PLAYER_IDLE');

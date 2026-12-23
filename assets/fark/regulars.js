@@ -252,25 +252,43 @@ function dress(s,pat){
   kit(pat,voices[a][0]);
   if(p?.lucky&&pat.lucky)pat.lucky.name=p.lucky;
   pat._visit={byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,
-    claim:r?.claim||null,stake:r?.stake||0,lesson:r?.lesson||null};
+    claim:r?.claim||null,stake:r?.stake||0,lesson:r?.lesson||
+      (p?.trick&&s.run.fcards?.some(c=>c?.id===p.trick)?p.trick:null)};
   if(r?.claim){
     pat.grudge=true;
     pat.agg=Math.min(.95,pat.agg+.08);
   }else if(r?.stake)pat.agg=Math.max(.15,pat.agg-.04);
 }
-function tell(t){
-  return ({
-    first_strike:t.perRoll+'g a roll. Target a rival to reveal both hands.',
-    last_call:'Bank at least '+t.minBank+'.',
-    mending:'Roll twice before banking.',
-    zero_hour:'Keep an enchanted face and your turn ends.',
-    steeped:'Each extra roll adds 100. Bust and lose it.',
-    pickpocket:Math.round(t.chance*100)+'% risk of a stolen die per roll.',
-    drill_order:t.maxRolls+' rolls per turn. Hot Dice rolls free.',
-    kindred:'Bring two enchanted dice to boost enchants.',
-    reckoning:'Match their last bank or score nothing.',
-    still_waters:'Dice lose their material effects.'
-  })[t.id]||t.desc;
+// Short enough for a seat. Tap for the exact condition and any exceptions.
+function tell(t,full=false,shared=false){
+  if(!t)return '';
+  const cost=t.perRoll??5, chance=Math.round((t.chance??.15)*100), floor=t.minBank??500;
+  const rule={
+    first_strike:['Each roll costs you '+cost+'\u00a0gold.',
+      'You still pay if you bust. Keep a Snare, Trade, Snuff or Fog symbol to see both rows of dice for the rest of the match.'],
+    last_call:['Bank at least '+floor+' points or score zero.',
+      'Below that, keep rolling. Banking too soon ends your turn.'],
+    mending:['Roll at least '+(t.minRolls??2)+' times before you bank.',
+      'The Bank button unlocks after roll '+(t.minRolls??2)+'. If you can’t roll again, you can bank early.'],
+    zero_hour:['Keep an enchant symbol to end your turn.',
+      'The enchant fires first. Any points you have are banked automatically.'],
+    steeped:['Each extra roll adds '+(t.perRoll??100)+' points to your bank.',
+      'The bonus starts on your second roll each turn. Bust and you lose the bonus.'],
+    pickpocket:['Each roll has a '+chance+'% chance of losing a die.',
+      'A die can disappear from the roll, never from your collection. You always keep a scoring option if you had one.'],
+    drill_order:['Up to '+(t.maxRolls??3)+' rolls per turn, plus Hot Dice.',
+      'At the limit, keep all your remaining dice to roll again. Otherwise, bank your points.'],
+    kindred:['Bring 2 enchanted dice to boost some enchants.',
+      'Gold pays double. Ward saves two thirds. Snare halves the score twice. Snuff and Fog last two turns.'],
+    reckoning:['Match or beat your rival’s last bank.',
+      'Bank less and you score nothing this turn. There’s no minimum until your rival banks.'],
+    still_waters:['Special dice lose their powers. Enchants still work.',
+      'A Jade six won’t turn wild, for example. Cards still work too.']
+  }[t.id];
+  if(!rule)return t.desc||'';
+  if(!full)return rule[0];
+  const both=shared&&!['first_strike','kindred','zero_hour'].includes(t.id);
+  return rule.join(' ')+(both?' This applies to both players.':'');
 }
 function table(a,seed){
   const pair={
@@ -324,7 +342,10 @@ function claim(s,g,mat){
 }
 function learn(s,g,id){
   const a=identity(g),r=local(s,a);
-  if(a&&r&&g._metRegular&&own(s,a)?.beat)r.lesson=id;
+  if(a&&r&&g._metRegular&&own(s,a)?.beat&&id){
+    r.lesson=id;
+    own(s,a).trick=id; // Recognise it in a later run only while the player carries it.
+  }
 }
 function used(g,actor,id){
   if(identity(g)&&actor==='p'&&id&&g.rung._visit?.lesson===id&&!g._lessonSaid)g._lessonDue=true;
@@ -382,7 +403,18 @@ function line(s,g,cat){
   if(!quiet.includes(cat))return null;
   if(g._lessonDue){
     g._lessonDue=false;g._lessonSaid=true;
-    return choose(lessons)||lessons[i%3];
+    if(a==='Golgoth')return i%2?'The beak dips. A slow clap.':'A gloved hand gives you a little bow.';
+    const reply={
+      Tam:"My own recipe! You’ve added something.",
+      Twill:"That one was free. Next lesson costs a tip.",
+      Ferrand:"HAH! Now try it left-handed!",
+      Fenn:"I know that click. Taught you that one.",
+      Regis:"Ahem. Kindly credit your tutor.",
+      Vess:"I knew I should’ve charged you for that.",
+      Peck:"There. Just like I showed you tomorrow.",
+      Ollis:"You remembered! I had to write it down."
+    }[a];
+    return (fresh(reply)&&reply)||choose(lessons)||lessons[i%3];
   }
   // Keep the game moving. Room stories borrow a quiet line, never a timer.
   if(g._dlgAmbientDone)return null;
