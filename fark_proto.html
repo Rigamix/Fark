@@ -2143,15 +2143,10 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
 .d3selg2 i{background:#ffbf55;filter:blur(5px);opacity:.8}
 #potTag{display:none !important}
 #screen-match #dlgPortrait{display:none !important}
-/* P701: 13 + half the fixed 24cqw inner = the old 25cqw centre, so the
-   bubble sits exactly where it did - it just stops moving. z 9500: over
-   the card focus (9000/9001) and the dice; the end overlay (same 9500,
-   later in DOM) still covers it. */
-#screen-match .dlg-box{--dlg-y:10cqw;z-index:9500}/* P728: a bit higher (Denis) */
-/* the anchor is the BOX, not the text's own midpoint: with a fixed-height
-   inner, a one-liner and a three-liner centre on the same line instead of
-   raising the top edge a line-height per message */
-#screen-match .dlg-inner{height:24cqw}
+/* The match bubble starts below the score flags, including the taller leader.
+   Keep it on the match surface so a table shake cannot drag the dialogue. */
+#screen-match .dlg-box{z-index:9500}
+#screen-match .dlg-inner{align-items:flex-start;padding-block:0;max-height:none}
 /* P649: THE FLAT PANEL IS GONE - background, border and radius all came off,
    because the bubble is painted now (see dlgBubblePaint). What stays is the
    BOX: this element's border box is the bubble's core, and the tail hangs
@@ -2276,11 +2271,12 @@ body.dlg-speaking #screen-match #tellBadge{opacity:0;pointer-events:none}
 #screen-match img,#matchPlate,#matchProps img,#screen-match .match-btn,#raceWrap,
 #screen-match .tokImg,#screen-match #turnNum{image-rendering:auto;-webkit-font-smoothing:antialiased}
 #matchPlate{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
-/* candlelight (canvas): #matchPlate is the LIT table; #matchDark draws
-   the UNLIT table with a soft breathing ellipse punched out — the pool
-   reveals the lit base, edges stay unlit. No CSS masks (they never
-   rendered on iOS). The pool flicker rides on the base's brightness. */
-#matchDark{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+/* Shade the single table painting. The light moves but can never replace
+   the wood with a second full-screen bitmap or an opaque canvas. */
+#matchDark{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+#matchDark::before{content:'';position:absolute;inset:-8%;
+  background:radial-gradient(ellipse 58.28% 30.26% at 50% 50%,rgba(10,6,3,0) 22%,rgba(10,6,3,.46) 100%);
+  transform:translate3d(var(--wick,0%,1.72%),0) scale(var(--pool,1))}
 /* shadows reveal the UNLIT table through the prop's own silhouette;
    the layer breathes about the light centre in sync with the mask */
 /* z-index:auto, NOT 0. A positioned element with a z-index creates a
@@ -2295,10 +2291,8 @@ body.dlg-speaking #screen-match #tellBadge{opacity:0;pointer-events:none}
    wood, which is what the masked-table trick was for the long way round */
 #dsCanvas,#shCanvas{mix-blend-mode:multiply}
 #matchProps{position:absolute;inset:0;z-index:0;pointer-events:none}
-/* P732: THE LOOK's vignette, from Denis's lab numbers (61% edge
-   darkness, pool to 48%). Same z:0 band as the art it darkens; every
-   later sibling (pause, HUD, rows, the appended canvas) paints above
-   by DOM order. NOT #matchVignette - that is the red danger pulse. */
+/* Keep the vignette on the table, below the cards, dice and scores.
+   The lab adjusts this same layer, even when the dice move to another screen. */
 /* P733: the bust's red breath over the ROOM ART - same z:0 band as
    the look vignette, so the dice, HUD and buttons stay clean. */
 #matchBustRed{position:absolute;inset:0;z-index:0;pointer-events:none;
@@ -2314,9 +2308,9 @@ body.dlg-speaking #screen-match #tellBadge{opacity:0;pointer-events:none}
   mix-blend-mode:screen}
 #fuseSmolder.on{opacity:1;animation:fuseSmolderPulse 1.6s ease-in-out infinite}
 @keyframes fuseSmolderPulse{0%,100%{filter:brightness(.85)}50%{filter:brightness(1.3)}}
-#matchLookVig{position:absolute;inset:0;z-index:0;pointer-events:none;
-  mix-blend-mode:multiply;
-  background:radial-gradient(ellipse at 50% 46%, rgba(16,10,4,0) 48%, rgba(16,10,4,.61) 100%)}
+#labVig,#labCenter{position:absolute;inset:0;z-index:0;pointer-events:none}
+#labVig{background:radial-gradient(ellipse at 50% 46%, rgba(16,10,4,0) 48%, rgba(16,10,4,.72) 100%)}
+#labCenter{mix-blend-mode:screen}
 #matchProps img{position:absolute;transition:filter .12s linear}
 /* clears ROLL, which is the tall plate and now sits on this side - 29cqw
    cleared BANK but ROLL reaches 20px higher */
@@ -3904,17 +3898,9 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
 @keyframes deadAirIn{0%{opacity:0}100%{opacity:1}}
 
 /* ─── DIALOGUE BOX ─── */
-/* FIXED to the viewport (same fix family as .tell-badge): the box must sit in
-   the exact same spot in every match — boss or patron, cards or no cards,
-   dice present or not. Floating in the dice-area flex flow made its position
-   depend on whatever happened to render above it. --dlg-y shrinks on short
-   screens so it never collides with the tell badge below it. */
 .dlg-box{
-  /* P701: absolute, not fixed - #screen-match's container-type already
-     made it the containing block; this says so honestly (the badge
-     pattern), and no ancestor transform can re-anchor it now. */
   position:absolute;
-  top:calc(var(--hud-h) + var(--dlg-y,184px));
+  top:var(--speech-top,calc(env(safe-area-inset-top,0px) + 32cqw + 28px));
   left:0;right:0;
   z-index:90;display:flex;justify-content:center;
   /* P682: .5s -> .34s, matching the scroll's scale - they were mismatched
@@ -3923,8 +3909,7 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
   pointer-events:none;opacity:0;transition:opacity .34s ease;
   height:0;overflow:visible;padding:0;
 }
-@media (max-height:700px){.dlg-box{--dlg-y:128px}}
-@media (max-height:580px){.dlg-box{--dlg-y:100px}}
+
 /* P660: SCALES UP FROM THE SPEAKER'S SIDE. Denis: "scale up from the side of
    the patron portrait rather than a fade". The origin is the bubble's own
    top-left - the corner the tail is on - so it reads as coming out of them.
@@ -7448,7 +7433,6 @@ body::before,body::after{display:none!important}
   .card-bar.bot .mcard{margin-left:-28px}
   .card-bar.top .mcard{margin-left:-28px;--base-ty-top:-70%}
   .card-bar.top{margin-top:14px}
-  .dlg-inner{max-height:72px}
   .dlg-portrait{width:60px;height:60px}
   .dlg-scroll{max-width:calc(100vw - 80px);padding:8px 22px}
   .dlg-text{font-size:clamp(12px,3.2vw,14px)}
@@ -10653,10 +10637,11 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 <!-- SCREEN: MATCH -->
 <div id="screen-match" class="screen">
 <img id="matchPlate" src="Art/Assets/Match/Commoner/optimized/Table_new_opt.webp?v=1" alt=""><!-- P712: same ?v=1 as the shadow preloader - it loaded TWICE as two cache entries -->
-<canvas id="matchDark"></canvas>
+<div id="matchDark" aria-hidden="true"></div>
 <div id="matchShadows"><canvas id="shCanvas"></canvas><canvas id="dsCanvas"></canvas></div>
 <div id="matchProps"></div>
-<div id="matchLookVig"></div><!-- P732: the approved look's vignette - art band, under everything interactive -->
+<div id="labVig" aria-hidden="true"></div>
+<div id="labCenter" aria-hidden="true"></div>
 <div id="matchBustRed"></div><!-- P733: the bust flinch, same band -->
 <div id="fuseSmolder"></div><!-- P824: short_fuse's lit-tray warning, same band -->
 <div id="matchPause" onclick="SFX.nav();openMatchMenu()"><img src="Art/Assets/Match/optimized/pause_new_opt.webp" alt="pause"></div>
@@ -23845,38 +23830,14 @@ function _litProps(f){
     im2.style.filter='brightness('+(0.40+0.36*L+(im2.dataset.from?.length ? .115:0)).toFixed(3)+') saturate('+(0.74+0.18*L).toFixed(3)+')';
   });
 }
-/* the dark layer: unlit table with the candle pool punched out */
 function _drawCandle(tSec){
-  var cv=document.getElementById('matchDark'),ml=window._mLight;
-  if(!cv||!ml||!ml.on||!window._tblImg||!_tblImg.complete||!_tblImg.naturalWidth)return;
-  var sc=document.getElementById('screen-match').getBoundingClientRect();
-  var W=sc.width,H=sc.height;if(W<10)return;
-  var dpr=Math.min(window.devicePixelRatio||1,2);
-  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){
-    cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
-  }
-  var x=cv.getContext('2d');
-  x.setTransform(dpr,0,0,dpr,0,0);
-  x.globalCompositeOperation='source-over';
-  x.clearRect(0,0,W,H);
-  x.drawImage(_tblImg,ml.ox-sc.left,ml.oy-sc.top,ml.bw,ml.bh);
-  /* the lit/unlit paintings differ subtly — tint the unlit layer so the
-     pool contrast actually reads */
-  x.globalCompositeOperation='source-atop';
-  x.fillStyle='rgba(10,6,3,0.46)';x.fillRect(0,0,W,H);
-  /* breathing pool: a soft circle radially expanding/contracting */
-  var f=_candleF(tSec);
-  var cx=W*0.5+W*0.012*Math.sin(tSec*0.7);
-  var cy=H*FK_LIGHT.cy+H*0.004*Math.sin(tSec*1.3+3);/* down with the dice row */
-  var fb=Math.max(f,-0.4);/* the pool contracts less than it flares */
-  var rx=W*0.676*(1+0.08*fb),ry=H*0.351*(1+0.08*fb);/* 30% wider pool */
-  x.globalCompositeOperation='destination-out';
-  x.save();x.translate(cx,cy);x.scale(1,ry/rx);
-  var g=x.createRadialGradient(0,0,rx*0.22,0,0,rx);
-  g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');
-  x.fillStyle=g;x.fillRect(-rx,-rx,rx*2,rx*2);
-  x.restore();
-  x.globalCompositeOperation='source-over';
+  var pool=document.getElementById('matchDark');
+  if(!pool||!window._mLight?.on)return;
+  var k=1+0.08*Math.max(_candleF(tSec),-.4);
+  var cx=100*FK_LIGHT.cx+1.2*Math.sin(tSec*.7);
+  var cy=100*FK_LIGHT.cy+.4*Math.sin(tSec*1.3+3);
+  pool.style.setProperty('--pool',k.toFixed(4));
+  pool.style.setProperty('--wick',((cx-50)/1.16).toFixed(2)+'%,'+((cy-50)/1.16).toFixed(2)+'%');
 }
 function _candleLoop(){
   if(window._candleOn)return;
@@ -23886,10 +23847,7 @@ function _candleLoop(){
   function tick(t){
     var sc=document.getElementById('screen-match');
     if(!sc||!sc.classList.contains('active')||!window._mLight||!window._mLight.on){window._candleOn=false;return;}
-    if(t-last>40){last=t;_drawCandle(t/1000);_drawDiceShadows(t/1000);
-      var pl=document.getElementById('matchPlate');
-      if(pl)pl.style.filter='brightness('+(1+0.08*Math.max(-0.3,_candleF(t/1000))).toFixed(3)+')';
-    }
+    if(t-last>40){last=t;_drawCandle(t/1000);_drawDiceShadows(t/1000);}
     if(t-last2>80){last2=t;_drawPropShadows(t/1000);_litProps(_candleF(t/1000));}
     requestAnimationFrame(tick);
   }
@@ -29282,11 +29240,7 @@ var D3X={
   _applyLabLook:function(){
     if(this._lookApplied)return;this._lookApplied=1;
     var lk=null;try{lk=JSON.parse(localStorage.fkLabLook||'null');}catch(e){}
-    /* P757: no lab save means the APPROVED DEFAULTS, not nothing - the
-       phone and the Pages build have no localStorage record, and the
-       room Denis signed off (vignette 72/48, no centre boost, shadows
-       at normal) must not depend on one. Dials and lights are already
-       authored values above; only the DOM half needs the record. */
+    /* Match the initial table lighting while the model loads. */
     if(!lk)lk={vgA:72,vgR:48,vgC:0,sh:0};
     this._lookRec=lk;/* P759: the lab initialises its sliders from this */
     var self=this;
@@ -29317,33 +29271,14 @@ var D3X={
       this._applyLookDom(lk);
     }catch(e){try{console.warn('[D3X] look apply failed:',e);}catch(e2){}}
   },
-  /* the DOM half: vignette, centre light, shadow depth - ported from the
-     lab's vigSet, SAME element ids so an attached lab edits these very
-     overlays instead of stacking its own */
+  /* These elements belong to the match, independent of the WebGL mount. */
   _applyLookDom:function(lk){
     var a=(+lk.vgA||0)/100,r=(+lk.vgR||45),cc=(+lk.vgC||0)/100;
     var msd=document.getElementById('matchShadows');
     if(msd)msd.style.filter=(lk.sh>0)?('brightness('+(1-lk.sh/100)+')'):'';
-    if(!(a>0)&&!(cc>0))return;
-    var cvs=document.getElementById('d3xCanvas');
-    var ms=document.getElementById('screen-match');
-    var host=(cvs&&cvs.parentElement)||ms;
-    if(!host)return;
-    if(getComputedStyle(host).position==='static')host.style.position='relative';
-    var place=function(el){
-      if(cvs&&cvs.parentElement===host)host.insertBefore(el,cvs);
-      else host.appendChild(el);
-    };
-    var vg=document.getElementById('labVig');
-    if(!vg){vg=document.createElement('div');vg.id='labVig';
-      vg.style.cssText='position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply';
-      place(vg);}
-    vg.style.background='radial-gradient(ellipse at 50% 46%, rgba(16,10,4,0) '+r+'%, rgba(16,10,4,'+a.toFixed(2)+') 100%)';
-    var cl=document.getElementById('labCenter');
-    if(!cl){cl=document.createElement('div');cl.id='labCenter';
-      cl.style.cssText='position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen';
-      place(cl);}
-    cl.style.background='radial-gradient(ellipse at 50% 46%, rgba(255,214,150,'+cc.toFixed(2)+') 0%, rgba(255,214,150,0) '+Math.max(20,r-5)+'%)';
+    var vg=document.getElementById('labVig'),cl=document.getElementById('labCenter');
+    if(vg)vg.style.background=a>0?'radial-gradient(ellipse at 50% 46%, rgba(16,10,4,0) '+r+'%, rgba(16,10,4,'+a.toFixed(2)+') 100%)':'none';
+    if(cl)cl.style.background=cc>0?'radial-gradient(ellipse at 50% 46%, rgba(255,214,150,'+cc.toFixed(2)+') 0%, rgba(255,214,150,0) '+Math.max(20,r-5)+'%)':'none';
   },
   _dimMap:function(tex,v,k){
     if(!tex||!tex.image||!v||!k)return null;
@@ -32941,9 +32876,11 @@ function _placeTurnText(){
     floor=Math.max(clip?.top||0,hand.top+fullHeight*scale);
   }
   let target=Math.max(floor+tall+gap,_rowTop-_mw*.223-gap);
-  if(speech?.classList.contains('show')&&bubble&&tall){
+  if(speech?.classList.contains('show')&&bubble){
     const frame=bubble.parentElement.getBoundingClientRect();
-    const below=frame.top+(frame.height+bubble.offsetHeight)/2+tall+gap;
+    // Empty status strips reserve a line using a CSS space. That isn't a prompt.
+    const prompt=(top.textContent.trim()||bot.textContent.trim())?tall+gap:0;
+    const below=frame.top+bubble.offsetHeight+prompt;
     speech.classList.toggle('yield-prompt',below>limit);
     if(below<=limit)target=Math.max(target,below);
   }else speech?.classList.remove('yield-prompt');
@@ -39942,6 +39879,29 @@ function dlgBubblePaint(scrollEl, textEl, seed) {
   var oldSh = scrollEl.querySelector('.dlg-bubble-shadow');
   if (oldSh) oldSh.remove();
   scrollEl.insertAdjacentHTML('afterbegin', svg);
+  if(scrollEl.id==='dlgScroll'){
+    const host=document.getElementById('screen-match'),bar=document.getElementById('raceWrap');
+    const speech=document.getElementById('dlgBox');
+    if(host&&bar&&speech){
+      const rect=bar.getBoundingClientRect(),style=getComputedStyle(bar);
+      // Reserve the maximum growth even at a tie. The tail and the entrance
+      // overshoot are outside the text box, and vary with the line's shape.
+      const grow=Math.max(0,parseFloat(style.getPropertyValue('--lead-s'))-1);
+      const floor=rect.bottom-host.getBoundingClientRect().top+rect.height*grow;
+      let y=floor+offY*1.06+2;
+      // On tall screens there's room below the rival's cards too. Leave
+      // space above the dice for a turn prompt. Short replies sit beside the hand.
+      const hand=document.querySelector('#famRowO:not(:empty)'),row=document.getElementById('throwLine');
+      if(hand&&row){
+        const cards=hand.getBoundingClientRect(),origin=host.getBoundingClientRect().top;
+        const under=cards.bottom-origin+8;
+        const right=scrollEl.getBoundingClientRect().left+coreW;
+        if(right>cards.left-6&&under+coreH+rect.width*.13<row.getBoundingClientRect().top-origin)
+          y=Math.max(y,under);
+      }
+      speech.style.setProperty('--speech-top',Math.ceil(y)+'px');
+    }
+  }
   /* the emboss is on the TEXT, two offset shadows and not one drop shadow */
   textEl.style.textShadow = (-o.embossDepth) + 'px ' + (-o.embossDepth) + 'px 0 rgba(217,189,144,' + o.embossHighlight + '),'
     + o.embossDepth + 'px ' + o.embossDepth + 'px .4px rgba(74,47,24,' + o.embossShadow + ')';
