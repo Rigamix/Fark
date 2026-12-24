@@ -1811,7 +1811,7 @@ const FarkMarks=(()=>{
     const sound=actor==='p'&&total>0&&G.pPts<G.target;
     _cues.later(land,()=>{
       FarkScoreInk.accent(el,'gold',total);
-      if(sound)SFX.bank();
+      if(sound)SFX.bank(total);
       if(actor==='p')Haptic.bank();
     },valid);
     return note;
@@ -1925,6 +1925,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,bosses,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers:(id,tier)=>prints.layers(cards[id],tier)});
+  return Object.freeze({cards,bosses,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers:(id,tier)=>prints.layers(bosses[id]?id:cards[id],tier)});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

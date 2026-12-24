@@ -1,0 +1,126 @@
+// All preferences apply to legal, priced keeps. Speech reads the completed
+// decision only. Neither sampling candidates nor speaking can change a throw.
+const FarkHabits=(()=>{
+'use strict';
+const stop=(line,alt)=>({bank:true,line,alt});
+const push=(line,alt)=>({bank:false,line,alt});
+const styles={
+  Twill:['save',s=>s.gap<0&&s.pot<350&&s.left>=4?push('Behind again. One more for tips.','I’m short. Pass the cup.'):
+    s.pot>=250&&s.left<=4?stop('That’s supper. I’ll bank it.','These tips go in my apron.'):null],
+  Rask:['press',s=>s.lastOwn>=700&&s.left>=2&&s.pot<700?push('Another haul! Roll again.','I’m on a streak. Again!'):
+    s.lastBust&&s.pot>=350?stop('Lost the last load. Bank it.','I’m guarding this lot.'):
+    s.left>=4&&s.pot<=450?push('Road’s clear. On we go!','I’ll risk another mile.'):null],
+  Dunstan:['forge',s=>s.triple?stop('Three good blows. Bank it.','A set! Down goes the hammer.'):
+    s.left>=3&&s.pot<650?push('I want a set. Roll on.','Still hunting a triple.'):null],
+  Nell:['five',s=>s.roll===1&&s.left>=3&&s.pot<500?push('Fooled you. I’m rolling.','Cup’s still in my hand, love.'):
+    s.roll>=2&&s.pot>=400?stop('That’s my lot, love.','I’ll bank before you blink.'):null],
+  Corbin:['round',s=>s.pot>=300&&s.pot%100===0?stop('A round sum. Close the book.','No odd fifty. I’ll bank.'):
+    s.pot%100===50&&s.left>=4&&s.pot<=450?push('An odd fifty? Roll again.','I’ll try to round that up.'):null],
+  Eira:['ones',s=>s.ones>=2?stop('Two ones. I’ll sign off.','A stroke of ink. I’ll bank.'):
+    !s.ones&&s.left>=4?push('One little stroke, please.','I’ll roll for a one.'):null],
+  Golgoth:['pair',s=>s.left<=2?stop('A glove covers the cup.','The stranger pockets the stake.'):
+    s.left>=4&&s.roll<3?push('Two gloves shake the cup.','A finger asks for another roll.'):null],
+  Krox:['triple',s=>s.triple&&s.left<=2?stop('A fine set. I’ll take it.','Good hide. Sold!'):
+    s.roll<3&&!s.triple&&s.pot<=550&&s.left>=3?push('I’ll stretch it a bit.','Another roll for a set.'):null],
+  Mudge:['pair',s=>s.roll===2&&s.pot>=250?stop('Two trips. I’m docking.','There and back. Bank it.'):
+    s.roll===1&&s.left>=3&&s.pot<550?push('One more crossing.','Back across we go.'):null],
+  Nebb:['ones',s=>s.ones===1&&s.left>=3&&s.pot<500?push('One for me. I’ll try for hers.','Another one for her?'):
+    s.ones>=2?stop('One each. I’m done.','Two ones! Seal the letter.'):null],
+  Nix:['press',s=>s.gap<0&&s.gap+s.pot<=0&&s.left>=3&&s.pot<850?push('I want the lead. Again.','Still behind. Roll on.'):
+    s.gap>=0&&s.left<=3&&s.pot>=400?stop('I’ll guard my lead.','I’ll stand here.'):null],
+  Osgood:['save',s=>s.pot>=400&&s.roll>=2?stop('Time to rest these knees.','That’ll do. I’m sitting tight.'):
+    s.lastBust&&s.pot>=250?stop('No more falls. Bank it.','I’ll sit this roll out.'):null],
+  Pell:['run',s=>s.straight?stop('Straight as a shaft. Bank it.','A straight! That’ll do.'):
+    s.left===5&&s.roll<=2?push('Five left. I’ll try a straight.','One more for a straight.'):null],
+  Poll:['five',s=>s.roll===3?stop('Three rolls. Hat’s full.','Third throw. I’m done.'):
+    s.roll===2&&s.left>=3&&s.pot<=550?push('Once more makes three.','Give me a third throw.'):null],
+  Regis:['round',s=>s.pot>=500?stop('Five hundred met! I bank!','Enough! Count it, good folk!'):
+    s.left>=3?push('Five hundred or better!','Still shy of five hundred!'):null],
+  Remny:['save',s=>s.lastBust&&s.pot>=200?stop('Lost the last lot. Bank it.','I’ll pocket this one fast.'):
+    s.left<=2&&s.pot>=350?stop('Best put this away.','Into the purse it goes.'):null],
+  Rilla:['press',s=>s.roll===1&&s.left>=3&&s.pot<700?push('Room for one more plum!','First pick? I’ll go again.'):
+    s.roll>=2&&s.pot>=600?stop('Basket’s full. Sold!','I’ll take that harvest.'):null],
+  Roan:['press',s=>s.left>=4&&s.pot<750?push('Plenty in the barrel. Again!','Next barrel, please!'):
+    s.left===1?stop('Last drop’s staying put.','I’ll keep the last drop.'):null],
+  Sil:['ones',s=>s.lastBust&&s.roll>=2?stop('Enough after that last bust.','Still recovering. I’ll stop.'):
+    s.left<=2&&s.pot>=300?stop('Small doses. I’ll stop.','Best give the cup a rest.'):null],
+  Sparr:['save',s=>s.roll===1&&s.pot>=350?stop('Post won’t wait. Bank it.','One throw. I’ve miles to go.'):
+    s.roll===1&&s.left>=4?push('Time for a quick one.','Another before I run.'):null],
+  Squib:['pair',s=>s.lastPlayer>=250&&s.pot>=s.lastPlayer?stop('Caught your bank! I’ll stop.','As much as you. I’m done.'):
+    s.pot<s.lastPlayer&&s.left>=3&&s.pot<650?push('I’ll match your bank yet.','I want what you just got.'):null],
+  Thorne:['ones',s=>s.ones>=2?stop('Two hits! Bag them.','Two in the bull. I’m done.'):
+    s.ones===1&&s.left>=4?push('One hit. A second shot?','I’ll try for another one.'):null],
+  Tuck:['triple',s=>s.triple?stop('Three to a tray. Done.','A batch! Out they come.'):
+    s.roll===2&&s.left>=3&&s.pot<=500?push('Needs another minute.','Back in the oven.'):null],
+  Vess:['round',s=>s.gap<0&&s.gap+s.pot>0&&s.pot>=300?stop('Just ahead. Cut it there.','A tidy margin. Sold.'):
+    s.gap>=0&&s.pot>=500&&s.left<=3?stop('Enough profit. I’ll bank.','I’ll take the profit.'):null],
+  Odo:['press',s=>s.roll===2&&s.left>=3&&s.pot<600?push('One last cast.','Let me cast again.'):
+    s.roll>=3&&s.pot>=350?stop('Haul it in!','Three casts. I’ll reel in.'):null],
+  Ollis:['save',s=>s.left<=2&&s.pot>=150?stop('Every bit buys my shield.','I’ll save even that.'):
+    s.pot>=500?stop('That’ll buy the straps.','Enough for the rim. Bank it.'):null],
+  Peck:['five',s=>s.left===3&&s.pot>=300?stop('Three left. I see trouble.','Three’s a warning. I stop.'):
+    s.left>=4&&s.roll===1?push('I see a second throw.','The cup says roll again.'):null],
+  Ferrand:['press',s=>s.pot<750&&s.left>=3&&s.roll<3?push('Once more into the fray!','Another swing!'):
+    s.roll>=3&&s.pot>=550?stop('Sheathe the sword.','Three strikes. I’ll bank.'):null],
+  Fenn:['pair',s=>s.left===2?stop('These two need sanding.','Two rough edges. I’ll stop.'):
+    s.roll===1&&s.left>=4?push('I’ll test the rest.','Another shake for luck.'):null],
+  Tam:['five',s=>s.roll>=2&&s.left>=3&&s.pot<550?push('Room for seconds!','Another helping, please.'):
+    s.pot>=550&&s.left<=3?stop('Full up. Bank it.','I’ll save that for pudding.'):null],
+  grog:['press',s=>s.turn>=4&&s.left>=2&&s.pot<750&&s.dare<Math.min(.72,.28+.055*s.turn)?
+    push('Hear ’em cheering? Again!','One more for the room!'):
+    s.pot>=500&&s.left<=3?stop('Five hundred buys a round!','Right. I’ll drink to that.'):
+    s.pot<500&&s.left>=3?push('Still shy of a round. Again!','Fill the cup back up!'):null],
+  mabel:['save',s=>s.roll>=2&&s.pot>=350?stop('Two stitches hold. Bank it.','That’ll hold, dear. I’ll stop.'):
+    s.roll===1&&s.left>=3&&s.pot<500?push('Needs a second stitch.','One more stitch, dear.'):null],
+  finnick:['five',s=>s.gap>=0&&s.pot>=350&&s.left<=3?stop('In my pocket. I’m off!','I’ll slip away with that.'):
+    s.left>=4&&s.pot<600?push('Another pocket to try.','One more while you blink.'):null],
+  corvus:['round',s=>s.pot>=600&&s.pot%100===0?stop('A tidy sum. Enter it.','Whole hundreds. Book it.'):
+    s.pot%100===50&&s.left>=3&&s.pot<750?push('Another fifty, at least.','Let’s round that up.'):null],
+  brutus:['triple',s=>s.roll>=3||s.triple&&s.pot>=550?stop('Halt! Count the spoils.','Stand down. I’ll bank.'):
+    s.left>=3&&s.pot<750?push('Forward! Shake that cup.','Another volley!'):null],
+  aldric:['run',s=>s.gap<0&&s.gap+s.pot>0&&s.pot>=500?stop('A narrow lead. I’ll hold.','Ahead by a nose. I stop.'):
+    s.straight?stop('A straight. I’ll take it.','True and straight. Bank it.'):
+    s.left>=4&&s.pot<700?push('Once more, for a straight.','I fancy a straight. Again.'):null],
+  whisper:['pair',s=>s.pair&&s.pot>=450?stop('Twins. I shall keep them.','A pair! Mine to keep.'):
+    !s.pair&&s.left>=3&&s.pot<700?push('I want a matching pair.','Let’s find its twin.'):null],
+  ambrose:['save',s=>s.lastPlayer>=400&&s.pot>=s.lastPlayer?stop('Your measure, met. I bank.','I’ve matched you. Enough.'):
+    s.pot>=850?stop('Let that be your mark.','Now meet that sum.'):
+    s.left>=3&&s.pot<800?push('Raise the offering. Again.','A little more, I think.'):null]
+};
+function choose(name,s,rematch){
+  if(!Object.hasOwn(styles,name)||s.final||s.urgent||s.left<1||s.pot<=0||s.pot>=1200||s.gap<-.25*s.target)return null;
+  const move=rematch||styles[name][1](s);
+  if(!move)return null;
+  // Only two daredevils get to push a short hand, at a modest stake.
+  if(!move.bank&&(s.gap>.2*s.target||s.left<3&&
+      !(s.left===2&&s.pot<=500&&(name==='grog'||name==='Rask'))))return null;
+  return move;
+}
+function select(name,choices){
+  if(!Object.hasOwn(styles,name)||choices.length<2)return choices;
+  const style=styles[name][0],top=choices[0].pts;
+  // A single five may be traded for a live die. Never break a made set,
+  // throw away a sweep or spend a valuable scoring die to act in character.
+  if(!choices[0].left)return [choices[0]];
+  const pool=choices.filter(k=>!k.splitsGroup&&k.pts>=top-(style==='forge'||style==='press'?100:50));
+  if(!pool.length)return choices;
+  function rank(k){
+    const n=k.sel.length,ones=k.sel.filter(d=>d.val===1).length;
+    switch(style){
+      case 'forge':return k.isTriple?20+k.left:k.left;
+      case 'triple':return k.isTriple?20+n:k.left;
+      case 'run':return k.runLen>=5?k.runLen+10:k.left;
+      case 'ones':return ones*10+k.left;
+      case 'five':return k.sel.filter(d=>d.val===5).length*10+k.left;
+      case 'pair':return (n-new Set(k.sel.map(d=>d.val)).size)*10+k.left;
+      case 'round':return (k.pts%100===0?10:0)+n;
+      case 'press':return k.left;
+      case 'save':return k.pts;
+    }
+  }
+  const scores=pool.map(rank),best=Math.max(...scores);
+  return pool.filter((k,i)=>scores[i]===best);
+}
+return Object.freeze({choose,select,names:Object.keys(styles)});
+})();
+if(typeof module!=='undefined')module.exports=FarkHabits;

@@ -13,6 +13,12 @@ for(const ratio of [.45,.5,.56,.66,.72]){
       const boss=i<80?Object.keys(signatures)[i%8]:'',seed=i*412987+27;
       const {id,placed}=layout(templates,aspect,seed,null,boss,ratio,null,hands);
       if(i%13===0)assert.deepEqual(placed,layout(templates,aspect,seed,id,boss,ratio,null,hands).placed);
+      if(boss){
+        assert.equal(id,'boss_'+boss);
+        assert(fs.existsSync(signatures[boss]));
+        assert.deepEqual(placed,[]);
+        continue;
+      }
       const has=re=>placed.some(q=>re.test(q.n));
       if(has(/^(bottle|jug)/))assert(has(/^mug/));
       if(has(/^pouch/))assert(has(/^(coins|singleCoin)/));

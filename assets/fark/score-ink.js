@@ -60,5 +60,21 @@ const FarkScoreInk=(()=>{
     _cues.play({duration:1170,valid:()=>host.classList.contains('flash'),
       paint(t){node.style.opacity=Math.min(1,t/150,(1170-t)/200);},cleanup:()=>node.remove()});
   }
-  return {accent,tally,commit,loss};
+  // Never call a projected hand or a held/refused payment a record.
+  // Preserve the receipt when a modifier needs to explain a different amount.
+  function milestone(r,before,after){
+    if(r.status!=='banked'||r.note||r.flips?.length||r.net!==r.total||r.net<=0)return '';
+    if(before.deficit>=Math.max(700,after.target*.18)&&after.pPts>after.oPts)return 'BACK IN FRONT';
+    if(before.record>0&&r.net>before.record&&r.net>=800)return 'NEW BEST BANK';
+    return '';
+  }
+  function heat(pts){return pts>=2200?3:pts>=1400?2:pts>=700?1:0;}
+  function stake(pts){
+    const el=document.getElementById('keptTotal');
+    if(!el)return;
+    const level=String(heat(pts));
+    if(el.dataset.heat!==level)el.dataset.heat=level;
+  }
+  return {accent,tally,commit,loss,stake,milestone,heat};
 })();
+if(typeof module!=='undefined')module.exports=FarkScoreInk;

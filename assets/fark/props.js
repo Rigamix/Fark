@@ -26,14 +26,10 @@ const FarkProps=(()=>{
     Odo:'towel01',Sil:'mug01',Rask:'mug_empty',Nix:'bread',Golgoth:'fork',Ollis:'plateMetal',
     Vess:'towel02',Remny:'pouch02',Ferrand:'knife',Fenn:'mug01',Krox:'bag',Roan:'mug01'
   };
-  const signatures={grog:['jug','mug01','bread','knife','coins'],
-    mabel:['bowl_full','spoon','towel01','pouch','coins'],
-    finnick:['loaf','knife','mug_empty','pouch03','coins'],
-    corvus:['package','key','pouch02','coins','singleCoin_02'],
-    brutus:['bread','knife','jug','mug_empty','key'],
-    aldric:['bottle02','mug01','cheese','knife','key'],
-    whisper:['bottle01','mug_empty','pouch03','singleCoin_02','candle'],
-    ambrose:['candle','olives','pouch','coins','key']};
+  // Each boss owns a complete illustration including the cast shadows.
+  const signatures=Object.freeze(Object.fromEntries(
+    ['grog','mabel','finnick','corvus','brutus','aldric','whisper','ambrose']
+      .map(id=>[id,'assets/fark/tables/'+id+'.webp'])));
   const groupOf=n=>/^(jug|bottle|mug)/.test(n)?'drink':/^(coins|pouch|singleCoin)/.test(n)?'purse':
     /^(knife|spoon|bread|cheese|loaf|bowl|olives)/.test(n)?'meal':n;
   function layout(templates,aspect,seed,id,boss,ratio,pin,hands={}){
@@ -44,15 +40,12 @@ const FarkProps=(()=>{
     const patrons=templates.filter(t=>t.patronSet);
     const fallback=pick(patrons);
     const tpl=patrons.find(t=>t.name===id)||fallback;
-    const signature=signatures[boss];
-    if(!signature&&!tpl)return {id:null,placed:[]};
+    if(Object.hasOwn(signatures,boss))return {id:'boss_'+boss,placed:[]};
+    if(!tpl)return {id:null,placed:[]};
     const H=100/ratio,placed=[],boxes=hands.boxes||[];
-    const gift=signature?null:favours[hands.regular];
-    const names=signature||tpl.props.map(q=>q.n);
-    const scene=signature?[signature[2],signature[0]]:pick(settings[tpl.name]||[[null,null]]);
-    // Boss scenes use their own first full group at the far edge.
-    if(signature)scene[0]=signature.find(n=>groupOf(n)==='purse'&&n.startsWith('pouch'))||
-      signature.find(n=>groupOf(n)!==groupOf(scene[1])&&!/^(key|coins|spoon|fork|knife)$/.test(n));
+    const gift=favours[hands.regular];
+    const names=tpl.props.map(q=>q.n);
+    const scene=pick(settings[tpl.name]||[[null,null]]);
     // One small still life at either end. No independent scatter of filler items.
     const fit=!hands.boxes;
     const far=fit?Math.max(16,hands.far||0)+4:15,near=fit?Math.max(19,hands.near||0)+4:18;
@@ -181,7 +174,7 @@ const FarkProps=(()=>{
       }
     }
     placed.sort((a,b)=>a.depth-b.depth);
-    return {id:signature?'boss_'+boss:tpl.name,placed};
+    return {id:tpl.name,placed};
   }
   return Object.freeze({layout,signatures,favours});
 })();

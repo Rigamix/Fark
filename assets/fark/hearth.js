@@ -76,7 +76,7 @@ const FarkHearth=(()=>{
     }
     c.restore();
   }
-  function title(c,t,duration){
+  function title(c,t,duration,chain){
     const arrive=cl(t/285),u=1-(1-arrive)**3,release=cl((t-duration+215)/215);
     const scale=.68+.32*u+.09*sin(PI*arrive)-.07*release*release;
     const w=313,h=w*sprite.naturalHeight/sprite.naturalWidth;
@@ -99,6 +99,18 @@ const FarkHearth=(()=>{
     heat.addColorStop(.99,'#ff772200');
     c.fillStyle=heat;c.fillRect(-w/2,top,w,h);
     c.globalCompositeOperation='source-over';c.restore();
+    // Successive sweeps throw a pair of embers out from each end of the word.
+    // Their arcs stay inside the original cue and leave the dice readable.
+    for(let wave=1;wave<Math.min(chain,4);wave++){
+      for(const dir of [-1,1])for(let i=0;i<6;i++){
+        const u=cl((t-105*wave-37*i)/670);
+        if(!u||u===1)continue;
+        const x=dir*(80+6*i+(69-i*2)*u),y=-6-(36+13*wave+3*i)*Math.sin(u*2.2);
+        c.save();c.translate(x,y);c.rotate(dir*(.36+u*1.7));
+        c.globalAlpha=sin(PI*u);c.fillStyle=i%2?'#ffae47':'#ffe89c';
+        c.beginPath();c.moveTo(0,-4);c.lineTo(1.9,0);c.lineTo(-.6,7);c.lineTo(-1.5,.3);c.fill();c.restore();
+      }
+    }
     for(let i=0;i<23;i++){
       const seed=FarkInk.noise(i+12),f=cl((t-110-660*seed)/(420+290*FarkInk.noise(i+2)));
       if(f===0||f===1)continue;
@@ -150,7 +162,7 @@ const FarkHearth=(()=>{
         w.fillStyle=mask;w.fillRect(0,0,390,230);w.globalCompositeOperation='source-over';
       }
       c.setTransform(2,0,0,2,390,270);c.clearRect(-195,-135,390,270);
-      title(c,t,duration);
+      title(c,t,duration,game._hotChain||1);
       word.style.opacity='0';
     }
     const fade=w.createLinearGradient(0,0,0,230);fade.addColorStop(0,"transparent");fade.addColorStop(.37,"black");fade.addColorStop(.71,"black");fade.addColorStop(1,"transparent");

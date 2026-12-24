@@ -264,11 +264,13 @@ function match(s,rung,seal,pol,key,stat){
         const ks=candidate?[...kept,{ss:candidate.ss,dice:candidate.sel}]:kept;
         const view=L.outlook(g,input(total,ks),api,B.plan);
         const bank=L.decide(view,{capped:cap,mending:need,sweep:!left},stake=>{
-          const habit=!rung.chaotic&&P.identity(g)?X._habitChoice(rung._art,{pot:stake,roll,left,target:g.target,
+          const name=boss?X._bossKey(rung):P.identity(g),sel=(candidate||k).sel;
+          const habit=name&&!view.held?X._habitChoice(name,{pot:stake,roll,left,target:g.target,
+            turn:t,lastOwn:g._oLastBank||0,dare:name==='grog'?replay()():0,pair:new Set(sel.map(d=>d.val)).size<sel.length,
             final:t>=g.turnCap,urgent:g.pPts>=g.target*.85&&g.oPts<g.pPts,gap:g.oPts-g.pPts,
             lastPlayer:g._lastBankAmount||0,lastBust:t>1&&g._oLastBank===0,
             ones:(candidate||k).sel.filter(d=>d.val===1).length,triple:(candidate||k).isTriple,straight:(candidate||k).isStraight}):null;
-          return habit??X.oppShouldBank(rung,stake,left,g.oPts,g.pPts,g.target,replay(),free.filter(d=>!(candidate||k).sel.includes(d)));
+          return habit?.bank??X.oppShouldBank(rung,stake,left,g.oPts,g.pPts,g.target,replay(),free.filter(d=>!(candidate||k).sel.includes(d)));
         });return bank;
       }
       if(p){
@@ -278,7 +280,7 @@ function match(s,rung,seal,pol,key,stat){
           if(d){const c=play('sacrifice');base+=api.power(c);c.charges--;mats.splice(row.indexOf(d),1);free=free.filter(v=>v!==d);row=row.filter(v=>v!==d);k.left--}
         }
       }else{
-        k=X._npcDecide(free,options[0].pts,base,{candidates:options,rung,patron:rung.chaotic?null:P.identity(g),hotHand:mats.length,
+        k=X._npcDecide(free,options[0].pts,base,{candidates:options,rung,patron:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
           evTable:forecast(mats),bankFn:consider}).pick;
       }
       if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,50);

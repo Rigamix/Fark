@@ -20,7 +20,7 @@ NPC_CARDS NPC_CARDS_MAP getCard _archCountIn _useCap getNpcCard
 DICE_TYPES DICE_MAP getDie dieRank PERSONAS _PERSONA_KEYS _BOSS_PERSONAS _npcPersona _npcPersonaKey FAMILIES FAM_CARDS _FAM_ALIAS famDef
 famMaxTier famUpgradeLabel _isJadeMaterial FAM_RECIPE_REQUIREMENTS famRecipeStatus _bossKey _famInitOpp _famInit
 NPC_FAM_READY famOwnedAll famOwnTier _patronTrick famOffer _MAT_FAMS _matFam famOwnedFams famApplyPick _famDeclineGold FARK_STARTERS NPC_MAX_GIVE
-_npcDecide _npcChooseKeep FAM_PLAYER_RETIRED _famDraftable PT_ART_POOL _tableHabits _habitChoice
+_npcDecide _npcChooseKeep FAM_PLAYER_RETIRED _famDraftable PT_ART_POOL _habitChoice
 _stillWaters _famHushed _dieEffect _starstonePay _rollTable _seedText _newRandomStream _randomFloat _hotReward
 oppShouldBank NPC_CARD_CAP NPC_SYN_WEIGHTING generateOppCards TITLE_BANDS _NPC_NAMES _titleFor _nightSeats _ensureNight _checkNightFail _heartLossReset _bossLossReset`).split(/\s+/);
 if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestock','famRuleText','famUseLabel','_rivalFamilyRule');
@@ -34,13 +34,13 @@ if(/^function _restoreCharges\(/m.test(html))names.push(...(`_restoreCharges _qu
 const ends={BOSS_FAM:'};',_TRAIT_FAM:'};',FAM_LIVE:'};',_RELIC_FAM:'};'};
 if(names.includes('_iconFire'))Object.assign(ends,{ENCHANTS:'\n};',ENCH_ICONS:'\n};',_LM_OCCUPYING:'};'});
 const activation=html.match(/^\['transmute'.*FAM_LIVE.*$/m)[0]+'\n'+html.match(/^FAM_LIVE\.\w+=1;.*$/gm).join('\n');
-const modules=['Rules','Rescues','Turns','Score','Rolls','Bank','Regulars'];
+const modules=['Rules','Rescues','Turns','Score','Rolls','Bank','Regulars','Habits'];
 const load=new Function(...modules.map(k=>'Fark'+k),'Math',[
  'let S,G; const CARDS_MAP={};function save(){}function _getS(){}function _enchInit(){}function famLog(){}',
  'const window={},FarkMarks={capture(){}},FarkTable={record(){},die(d){return d}};',
  ...names.map(n=>block(n).replace('FarkRegulars.roster(S,PT_ART_POOL,n)','FarkRegulars.roster(S,PT_ART_POOL,n,Math.random)')),...Object.entries(ends).map(([n,end])=>block(n,end)),activation,
  'NPC_CARDS.forEach(c=>NPC_CARDS_MAP[c.id]=c);DICE_TYPES.forEach(d=>DICE_MAP[d.id]=d);',
  'const score=FarkScore.create({getDie,_archCountIn,_stillWaters,_matFam});',
- 'return {set(s,g){S=s;G=g},score,'+names.join(',')+',FAM_LIVE,FarkRescues,FarkTurns,FarkBank,FarkRolls,FarkRules,FarkRegulars,Math};'
+ 'return {set(s,g){S=s;G=g},score,'+names.join(',')+',FAM_LIVE,FarkRescues,FarkTurns,FarkBank,FarkRolls,FarkRules,FarkRegulars,FarkHabits,Math};'
 ].join('\n'));
 module.exports=()=>load(...modules.map(k=>require(path.join(root,'assets/fark',k.toLowerCase()+'.js'))),Object.create(Math));

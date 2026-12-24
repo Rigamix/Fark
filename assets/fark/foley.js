@@ -104,12 +104,13 @@ const SFX=(()=>{
     if(!recent('bank',650))hit('ping',.09,.82*drift(),0,.32);
   }
   function bell(v=.23,p=1,t=0){hit('ding',v*.62,p*.79,t,.62);}
-  function bank(){
+  function bank(amount=0){
     if(!allow('bank',240))return;
     // Only the arrival speaks. Chip movement has no duplicate tick track.
     if(recent('ending',1900)||recent('tails',100))return;
     const quiet=recent('row',1100)||recent('stone',950)||recent('heads',100)||recent('accent',145);
-    hit('deposit',quiet ? .145:.215,.86*drift());
+    const lift=amount>=2200 ? .13:amount>=1400 ? .085:amount>=700 ? .04:0;
+    hit('deposit',quiet ? .145:.215,(.86+lift)*drift());
   }
   function bust(){
     if(!allow('bust',420))return;
@@ -335,10 +336,11 @@ const SFX=(()=>{
     heartGain(){hit('sap',.33,.96);bell(.24,1.21,.084);},
     synergy(){hit('wind',.21,1.08);bell(.22,1.36,.075);},
     sand(){hit('slide',.25,.73);},lastCallFail(){hit('boom',.38,.76);hit('tock',.28,.68,.105);},
-    hotDice(far=false){
+    hotDice(far=false,chain=1){
       if(!allow('hot',620))return;
-      if(outcomes.audio)hit('kindle',far ? .24 : .44,far ? .91 : 1);
-      else hit('charm',.31,1.05);
+      const lift=Math.min(3,Math.max(0,chain-1))*.055;
+      if(outcomes.audio)hit('kindle',far ? .24 : .44,(far ? .91 : 1)+lift);
+      else hit('charm',.31,1.05+lift);
     },
     perfectStraight(){if(!recent('row',900))complete();},angelChoir(){bell(.27,.91);},
     pop(){hit('pearl',.14,.91*drift());},lose,
