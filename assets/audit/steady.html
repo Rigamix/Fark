@@ -16,10 +16,10 @@ button:focus-visible{outline:2px solid #ffcf86;outline-offset:3px}
 h1{font:clamp(31px,5.8svh,52px)/1.1 beda,serif;margin:0;color:#ffdfa4}
 #stage{height:min(44svh,106vw,436px);aspect-ratio:400/540;display:block;position:relative}
 canvas{width:100%;height:100%;display:block;pointer-events:none}
-#label{font-size:clamp(17px,2.55svh,22px);height:1.25em}
+#label{font-size:clamp(17px,2.55svh,22px);min-height:1.25em}
 #do{width:min(61vw,30svh,250px);aspect-ratio:934/235;font:clamp(18px,3svh,26px) beda,serif;background:url("../../Art/Assets/Buttons/optimized/Button_new_02_opt.webp") center/contain no-repeat;color:#452617;margin:1.6svh auto 2.2svh;filter:drop-shadow(0 4px 2px #180b07aa)}
 nav{display:flex;justify-content:center;gap:clamp(6px,3vw,14px)}
-nav button{width:min(23vw,12svh,104px);aspect-ratio:400/540;opacity:.82;position:relative;transition:opacity .2s,translate .25s}
+nav button{width:min(23vw,12svh,104px);aspect-ratio:400/540;opacity:1;position:relative;transition:opacity .2s,translate .25s}
 nav button[aria-pressed=true]{opacity:1;translate:0 -4px}
 nav button[aria-pressed=true]:after{position:absolute;content:'';bottom:-3px;left:47%;width:6px;height:6px;background:#ffcf77;transform:rotate(45deg)}
 footer{margin-top:2.4svh;font:clamp(14px,2.1svh,18px) fell,serif;color:#dec5a8}
@@ -33,42 +33,27 @@ footer{margin-top:2.4svh;font:clamp(14px,2.1svh,18px) fell,serif;color:#dec5a8}
 <footer>Tap a card to see it up close.</footer>
 </main>
 <script>
-const sheet=new Image(),stage=document.querySelector('#stage'),action=document.querySelector('#do'),
+const original=new Image(),sheet=new Image(),stage=document.querySelector('#stage'),action=document.querySelector('#do'),
   label=document.querySelector('#label'),nav=document.querySelector('nav'),ctx=stage.firstChild.getContext('2d');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let level=0,frame=0;
 const clamp=v=>Math.min(1,Math.max(0,v));
 const phase=(t,a,b)=>clamp((t-a)/(b-a));
-const bounds=[[28,66,291,429],[343,66,292,429],[660,64,295,433]];
-// Reference coordinates in the proof. Clip the crest and two side fleurs
-// separately from the body so all three prints have the same playing size.
+// The first print is the actual match card. Both higher ranks use the
+// same registration for the palm and fingertips on the new art sheet.
+const prints=[
+ {img:original,x:0,y:0,w:420,h:600},
+ {img:sheet,x:41,y:6,w:459,h:659},
+ {img:sheet,x:525,y:6,w:460,h:659}
+];
 function print(c,i,shadow){
- const [x,y,w,h]=bounds[i],sx=292/w,sy=430/h;
- c.save();c.translate(54,55);c.scale(sx,sy);
- const p=new Path2D();p.roundRect(1,1,w-2,h-2,21);
- if(i===2){
-  for(const side of [-1,1]){
-   const a=w/2;
-   const tab=new Path2D('M-26 7 L-15 1 Q-6 -1 -8 -6 L0 -18 L8 -6 Q6 -1 15 1 L26 7 Z');
-   p.addPath(tab,new DOMMatrix().translate(a,side<0?0:h).rotate(side<0?0:180));
-  }
-  p.moveTo(1,195);p.bezierCurveTo(-6,204,-6,213,1,218);p.closePath();
-  p.moveTo(w-1,195);p.bezierCurveTo(w+6,204,w+6,213,w-1,218);p.closePath();
- }
+ const {img,x,y,w,h}=prints[i];
+ c.save();
+ const edge=new Path2D();edge.roundRect(54,55,292,430,25);
  if(shadow){
-  c.save();c.shadowColor='#0c0503c9';c.shadowBlur=22;c.shadowOffsetY=18;c.fillStyle='#20171a';c.fill(p);c.restore();
+  c.save();c.shadowColor='#0c0503c9';c.shadowBlur=22;c.shadowOffsetY=18;c.fillStyle='#20171a';c.fill(edge);c.restore();
  }
- c.clip(p);
- c.drawImage(sheet,-x,11-y,980,548.33);
- if(i===1){
-  for(const x of [0,w])for(const y of [0,h]){
-   c.save();c.translate(x,y);c.scale(x?-1:1,y?-1:1);
-   const tab=new Path2D('M14 45 L14 30 Q14 14 30 14 L45 14 L66 14 L43 24 L50 50 L24 43 L14 66 Z');
-   c.fillStyle='#a1d4e7';c.strokeStyle='#224258';c.lineWidth=2;c.fill(tab);c.stroke(tab);
-   c.fillStyle='#48738e';c.fill(new Path2D('M24 23 L39 29 L40 40 L29 39 Z'));
-   c.restore();
-  }
- }
+ c.clip(edge);c.drawImage(img,x,y,w,h,54,55,292,430);
  c.restore();
 }
 function star(c,x,y,s,r){
@@ -83,15 +68,19 @@ function draw(before,after,t){
  c.save();c.translate(200,270-(moving?13*wave:0));c.rotate(moving?-.03*wave:0);c.translate(-200,-270);
  print(c,path===1?after:before,true);
  if(moving&&path>0&&path<1){
-  // New ink spreads out from the wrist. Different lengths give the edge
-  // a broken brush shape without changing the underlying illustration.
-  const rim=new Path2D(),radius=530*(1-(1-path)**1.55);
+  // Open a four-point star from the die on the first upgrade. The
+  // second opens as a moon. Keep the change of pose within the reveal.
+  const rim=new Path2D(),moon=after===2;
+  const originY=moon?205:251;
+  const radius=(moon?330:590)*(1-(1-path)**1.35);
   for(let j=0;j<=180;j++){
-   const a=j*Math.PI/90,r=radius+Math.min(radius*.07,7)*(Math.sin(9*a)+.41*Math.sin(33*a)+.3*Math.sin(63*a));
-   rim.lineTo(84+r*Math.cos(a),340+r*Math.sin(a));
+   const a=j*Math.PI/90;
+   const r=radius*(moon?1:.74+.24*Math.cos(4*a))*(1+.006*Math.sin(17*a));
+   rim.lineTo(205+r*Math.cos(a),originY+r*Math.sin(a));
   }
   rim.closePath();c.save();c.clip(rim);print(c,after,false);c.restore();
-  c.save();c.beginPath();c.roundRect(57,58,286,424,18);c.clip();c.strokeStyle='#ffe3a1';c.lineWidth=3;c.stroke(rim);c.restore();
+  c.save();c.beginPath();c.roundRect(57,58,286,424,21);c.clip();
+  c.strokeStyle=moon?'#daefff':'#fff5c9';c.lineWidth=3;c.stroke(rim);c.restore();
  }
  if(moving){
   c.save();c.beginPath();c.roundRect(64,65,272,410,16);c.clip();
@@ -124,13 +113,13 @@ function play(to,replay=false){
  let start;
  function step(now){
   start??=now;
-  const t=reduced.matches||before===to?1:clamp((now-start)/1050);
+  const t=reduced.matches||before>=to?1:clamp((now-start)/1050);
   draw(before,to,t);
   if(t<1)frame=requestAnimationFrame(step);
  }
  frame=requestAnimationFrame(step);
 }
-sheet.onload=()=>{
+function ready(){
  for(let i=0;i<3;i++){
   const b=document.createElement('button'),c=document.createElement('canvas');c.width=400;c.height=540;
   b.appendChild(c);nav.appendChild(b);b.setAttribute('aria-label','Steady Hand, '+(i+2)+' uses');
@@ -140,7 +129,10 @@ sheet.onload=()=>{
  action.disabled=false;action.onclick=()=>play((level+1)%3);
  play(0);
 };
-sheet.onerror=()=>label.textContent='The artwork could not load. Please refresh.';
-sheet.src='steady-study.png';
+original.src='../fark/faces/steady_hand.webp?v=4';
+sheet.src='steady-study.png?v=2';
+Promise.all([original.decode(),sheet.decode()]).then(ready).catch(()=>{
+ label.textContent='The artwork could not load. Please refresh.';
+});
 </script>
 </html>
