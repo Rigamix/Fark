@@ -161,7 +161,7 @@ const voices={
     "That’ll buy a sack of flour."],
   Twill:[5,'ones','straights',
     "I’ve just cleared the tables. Only playing for tips tonight.",
-    "I mend linen after work. See my stitches on that cloth?",
+    "I mend linen after work. Pays better than tips.",
     "Got my first order for table linen. Six whole yards!",
     "I’ve swept up smaller fortunes!",
     "There go tonight’s tips.",
@@ -292,7 +292,13 @@ function invitation(s,a){
   return {from:note.from,hosted:!!note.returning};
 }
 function sit(s,pat){
-  const a=pat?._art;
+  const a=pat?._art,night=s.run?.night;
+  // This is the match copy saved with a suspended hand. A peek cannot
+  // consume a story, and a walkout cannot pass it on to a third table.
+  if(night?.news&&known(a)){
+    if(!night.reported&&a!==night.news.a&&a!=='Golgoth')pat._news=night.news;
+    delete night.news;
+  }
   if(!pat?._visit?.invite?.hosted||!invitation(s,a)?.hosted)return;
   // Reserve the house's one free seat at the same point as a normal buy-in.
   own(s,a).hosted=true;
@@ -436,6 +442,95 @@ function tell(t,full=false,shared=false){
   const both=shared&&!['first_strike','kindred','zero_hour','still_waters'].includes(t.id);
   return rule.join(' ')+(both?' This applies to both players.':'');
 }
+// Small gestures replace a greeting on an occasional return. The setting
+// comes from the fitted table, so a crowded hand can quietly veto the line.
+const gestures={
+  Corbin:"That key opens the till. Keep it where I can see it.",
+  Dunstan:"Try the edge on that knife. Shaved my arm bare testing it.",
+  Eira:"That parcel’s for the miller. His love letter took a whole ream.",
+  Golgoth:"A black glove turns the fork to face the right way.",
+  Krox:"Made that bag myself. Go on, smell the leather.",
+  Mudge:"Empty mug for you. We may need it to bail out the ferry.",
+  Nebb:"That parcel’s for me. Would you mind if I opened it here?",
+  Nell:"Look in the spoon, love. I can see you smiling.",
+  Nix:"The crust’s yours. I’ve got a loose tooth. Tell no one.",
+  Osgood:"Folded that cloth for your elbow. Hard table, this.",
+  Pell:"Split that loaf with me? I’ve been living on windfall apples.",
+  Poll:"I washed your mug twice. Last one had a bee in it.",
+  Rask:"My mug’s empty. That’s my excuse to stay a bit longer.",
+  Regis:"A mug of warm water. Even a town crier gets a sore throat.",
+  Remny:"That’s my purse there. Remind me when I get up, will you?",
+  Rilla:"Saved you the sweet grapes. The little ones, see?",
+  Roan:"That mug came all the way up from the cellar without a spill.",
+  Sil:"Both hands round the mug. You’ll feel your fingers again.",
+  Sparr:"This parcel’s crossed the river twice. Nobody wants to sign.",
+  Squib:"Nell took her spoon back. Can’t see my face in a fork.",
+  Thorne:"Cleaned that knife for you. Still smells of wild garlic.",
+  Tuck:"I saved you the heel. Best bit for soaking up gravy.",
+  Twill:"Feel that hem. Stitched it by candlelight after closing.",
+  Vess:"My girl picked that cloth. She’s got a better eye than me.",
+  Odo:"Dry your side with that cloth. Sorry. Still dripping.",
+  Ollis:"Hold that plate up. Think it’d do for a shield?",
+  Peck:"I read your mug. I see another drink in your future.",
+  Ferrand:"Careful! I’ve won three duels with that butter knife.",
+  Fenn:"I test my dice in a mug like that. A cracked one goes clunk.",
+  Tam:"Go on, tear the loaf. I’ll take whichever half’s bigger."
+};
+// A little news can follow you to the next table. Keep only one incident,
+// local to this room, with no extra draw from the gameplay random stream.
+function news(g,won){
+  const a=identity(g);
+  if(!a)return null;
+  const gap=Math.abs(g.pPts-g.oPts);
+  if(g._featShatterBanked)return {a,kind:'stone'};
+  if(won&&g._featMaxDeficit>=1000)return {a,kind:'comeback'};
+  if(gap>0&&gap<=100)return {a,kind:'close',gap,won};
+  if(g._featHotDiceCount>=2)return {a,kind:'hot'};
+  if(g._featMaxBank>=1800)return {a,kind:'bank',amount:g._featMaxBank};
+  return null;
+}
+function overheard(name,n){
+  if(!n||!known(n.a)||n.a===name||name==='Golgoth')return;
+  const a=n.a;
+  switch(n.kind){
+    case 'stone':
+      return name==='Fenn'?"I heard a die crack. How’d you still bank that roll?":
+        "I found a chip of obsidian under "+a+"’s chair. Yours?";
+    case 'comeback':
+      if(name==='Corbin')return "I’d put "+a+" down as the winner. Pass the ink.";
+      if(name==='Peck')return "I foresaw your comeback. Just after it happened.";
+      return "You were a thousand behind "+a+" when I left. You won?";
+    case 'close':
+      if(name==='Regis')return "By a mere "+n.gap+" points! Sorry. Off duty.";
+      if(name==='Twill')return "I stopped sweeping to watch you play "+a+". So close!";
+      return n.won?a+" lost by "+n.gap+". Even the cook came out to watch.":
+        "Only "+n.gap+" points in it with "+a+"! I was rooting for you.";
+    case 'hot':
+      if(name==='Dunstan')return "Hot Dice again? Even my apprentice stopped hammering!";
+      return "Two lots of Hot Dice against "+a+"? I heard the cheers.";
+    case 'bank':{
+      const amount=n.amount.toLocaleString('en-US');
+      if(name==='Eira')return "I’ve written your "+amount+" on a napkin. Sign it?";
+      if(name==='Regis')return "Hear ye! A bank of "+amount+"! How’s that for volume?";
+      if(name==='Corbin')return amount+" in one bank. I checked the sum twice.";
+      if(name==='Twill')return "You banked "+amount+"? I nearly dropped my tray.";
+      if(name==='Nell')return "All that fuss over "+amount+"? Move over, love.";
+      if(name==='Rask')return "I’d have stopped at half that "+amount+". Well played.";
+      if(name==='Tam')return "You banked "+amount+"? That calls for another pie.";
+      if(name==='Tuck')return "You banked "+amount+"? I burnt a pie watching.";
+      return "Did you really bank "+amount+" in one turn against "+a+"?";
+    }
+  }
+}
+function setting(a,v){
+  return v&&(v.friend||v.invite?.hosted||v.games%2===1)?a:null;
+}
+function gesture(g){
+  const a=identity(g),v=g?.rung?._visit;
+  if(!a||!v?.games||!g._placeSetting||!setting(a,v)||v.invite||v.treat||v.round||
+    v.stake||v.claim||v.rematchCard||g._heardHere?.includes(gestures[a]))return null;
+  return gestures[a];
+}
 function table(a,seed,visit){
   // Use the existing prop sets to put the object in their story on the table.
   if(visit?.round||visit?.treat)return 'patron_bread_and_ale';
@@ -527,6 +622,9 @@ function finish(s,g,route,buy,limit){
   const here=s.run.regulars||(s.run.regulars={});
   introduce(s,a,g);
   buyRound(s.run,g,route,limit);
+  const note=news(g,route.win);
+  if(note&&!s.run.night.reported)s.run.night.news=note;
+  else delete s.run.night.news;
   here[a]={visits:(here[a]?.visits||0)+1,metHere:true,stake:route.win?0:buy||0};
 }
 function claim(s,g,mat){
@@ -568,10 +666,11 @@ function line(s,g,cat){
     if(v?.invite){
       return welcomes[a][v.invite.hosted?2:1];
     }
+    const welcome=gesture(g);
+    if(fresh(welcome))return welcome;
     if(a==='Golgoth')return v?.stake?"A gloved finger nudges your coins back into play.":
       v?.claim?"The beak tilts towards your dice. A long pause.":
       ["The mask turns. A chair slides out for you.","A gloved hand dusts off your usual seat.","Two taps on the table. Your turn."][i%3];
-    if(!i)return voice[3];
     const why=v?.claim?grudge:v?.stake?purse:null;
     if(why){
       const opener=v.claim?{
@@ -600,6 +699,9 @@ function line(s,g,cat){
       }[a],"Still playing my card? Let’s see what you’ve learnt.","I brought the same card. Mind how I play it."]);
       if(reply)return reply;
     }
+    const aside=overheard(a,g.rung._news);
+    if(fresh(aside))return aside;
+    if(!i)return voice[3];
     if(p.close&&i%2&&i>2)return p.beat?"One throw between us last time. Slide up.":"Nearly had me last time. Been thinking about it?";
     if(!p.story)return voice[4];
     if(p.story===1)return voice[5];
@@ -654,6 +756,8 @@ function line(s,g,cat){
     const newsLine=choose([report,whispers[a]]);
     if(newsLine)return newsLine;
   }
+  const story=overheard(a,g.rung._news);
+  if(fresh(story)&&!g._heardHere?.includes(gestures[a]))return story;
   if(i&&!p.story&&fresh(voice[4]))return voice[4];
   if(p?.story===1&&fresh(voice[5]))return voice[5];
   const cursor=book.room||0;
@@ -738,8 +842,13 @@ function outcome(a,won){
 function heard(s,g,t){
   const a=identity(g);
   if(!a||!t)return;
+  if(t===gesture(g))g._dlgAmbientDone=true;
+  if(t===overheard(a,g.rung._news)){
+    g._dlgAmbientDone=true;
+    if(s.run?.night)s.run.night.reported=true;
+    delete g.rung._news;
+  }
   g._heardHere=[...(g._heardHere||[]),t].slice(-16);
-
 }
 function canSpeak(g,cat){
   return identity(g)&&quiet.includes(cat)&&(g._lessonDue||!g._dlgAmbientDone&&
@@ -851,6 +960,6 @@ function pose(kind){
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
 return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,paid,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
-  line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
+  setting,gesture,line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;

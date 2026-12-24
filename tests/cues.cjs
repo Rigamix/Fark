@@ -81,6 +81,9 @@ console.log('Cue clock, pauses, serial playback, handoff, cancellations, failure
     cut("    show(text,cat='',remember=false){",'    say(text){')+'})',ctx);
   dlg.hide=()=>{dlg.active=false;};
   dlg.say=text=>{lines.push(text);dlg.active=true;};
+  ctx._transDie={};
+  assert.ok(dlg.occupied());
+  ctx._transDie=null;
   dlg.show('Watch','MATCH_START');
   dlg.action(300);
   assert.equal(dlg.active,false);

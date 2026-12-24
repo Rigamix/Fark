@@ -11456,7 +11456,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/foley.js?v=11"></script>
 <script src="assets/fark/score.js?v=2"></script>
 <script src="assets/fark/rules.js?v=10"></script>
-<script src="assets/fark/regulars.js?v=11"></script>
+<script src="assets/fark/regulars.js?v=12"></script>
 <script src="assets/fark/habits.js?v=1"></script>
 <script src="assets/fark/bank.js?v=2"></script>
 <script src="assets/fark/rescues.js?v=2"></script>
@@ -24484,6 +24484,21 @@ function _bossBust(rung){
   const name=toTitleCase(rung.name),[x,y,size]=crop;
   return '<img alt="'+name+'" src="Art/Assets/Backgrounds/MAIN/'+id.toUpperCase()+'/optimized/'+name+'_env_Foreground_ready_opt.webp" style="position:absolute;left:50%;top:50%;max-width:none;width:'+size+'%;height:auto;transform:translate(-'+x+'%,-'+y+'%)">';
 }
+// A small push towards the player, only on the spoken welcome. Start a
+// few pixels farther out so the settled footprint stays clear of the hand.
+function _offerSetting(owner){
+  if(owner!==G||_quietMotion())return;
+  const item=document.querySelector('#matchProps img[data-from]');
+  if(!item?.animate||item.dataset.prop!==owner._placeSetting)return;
+  const cup=/^mug/.test(item.dataset.prop);
+  const side=item._pcx<.5?-1:1;
+  const distance=Math.min(cup?5:9,item.offsetWidth*.1);
+  item.animate([
+    {translate:side*distance+'px -2px',rotate:cup?'0deg':side*3+'deg'},
+    {translate:'0 0',rotate:cup?side*2+'deg':'0deg',offset:.68},
+    {translate:'0 0',rotate:'0deg'}
+  ],{duration:cup?520:650,easing:'cubic-bezier(.23,.72,.3,1)'});
+}
 function _matchDress(isBoss){
   _patronCueClear();_patronCueOwner=G;
   var pl=document.getElementById('matchPlate');
@@ -24592,7 +24607,7 @@ function _matchDress(isBoss){
       boxes.push([0,0,20,end+3],[80,0,100,end+3]);
     }
     const visit=owner.rung?._visit;
-    return {boxes,regular:!isBoss&&!Ferrand.active&&(visit?.friend||visit?.invite?.hosted)?owner.rung._art:null};
+    return {boxes,regular:!isBoss&&!Ferrand.active?FarkRegulars.setting(FarkRegulars.identity(owner),visit):null};
   }
   const refit=pr._refit=function(dealt=false){
     if(owner!==G||G?._endMatchFired)return;
@@ -24606,7 +24621,8 @@ function _matchDress(isBoss){
       isBoss?_bossKey(G.rung):'',ratio,window.FK_PROP_PIN,spaces);
     const placed=table?.placed||all.find(t=>t.patronSet)?.props||[];
     if(table)G._propSet=table.id;
-    G._placeSetting=placed.find(q=>q.gift)?.n||null;
+    // A line may mention only a prop that made it through layout and loaded.
+    G._placeSetting=null;
     pr.replaceChildren();
   /* How far a prop's shadow is allowed to travel, as a fraction of normal.
      1 = a tall object, 0.2 = something lying flat on the wood. The gap between
@@ -24657,7 +24673,12 @@ function _matchDress(isBoss){
     img.style.cssText='left:'+q.x.toFixed(1)+'%;top:'+q.y.toFixed(1)+'%;width:'+w.toFixed(1)+'%;'
       +'transform:rotate('+q.rot+'deg) scale('+(q.fx||1)+','+(q.fy||1)+')';
     img.dataset.prop=q.n;img.dataset.cluster=q.cluster||'';
-    if(q.gift)img.dataset.from=q.gift;
+    if(q.gift){
+      img.dataset.from=q.gift;
+      img.addEventListener('load',()=>{
+        if(owner===G&&img.parentNode===pr&&img.naturalWidth)owner._placeSetting=q.n;
+      },{once:true});
+    }
     pr.appendChild(img);
     /* silhouette shadow job: offset radially away from the overhead
        light centre (50%/44%); drawn on the shadow canvas */
@@ -40027,7 +40048,7 @@ const LEDGER_LINES={
     occupied(){
       return _cues.now()<this.quietUntil||_cues.busy('card-read')||_cues.busy('center')||
         _bankScene||_cardFocusEl||_famDrag?.live||G?._steadyArmed||G?._transArmed||_sacrificePick||
-        G?._breakArmed||document.querySelector('#screen-match .card-trig-label:not(.persist),.spop,.fk-flight');
+        G?._breakArmed||globalThis._transDie||document.querySelector('#screen-match .card-trig-label:not(.persist),.spop,.fk-flight');
     },
     lastTime:0,cooldown:4000,busyUntil:0,gap:1400,hideTimer:null,active:false,oppKey:null,usedLines:{},cardFiredThisMatch:{},
     prob:{MATCH_START:1,REMATCH_START:1,GRUDGE_TAKEN:1,CARD_EFFECT:.8,RISKY_REROLL:.5,GREEDY_REROLL:.5,EARLY_BANK:.3,BIG_BANK:.6,PLAYER_BUST:.85,PLAYER_HOT_DICE:1,PLAYER_TRIPLE:.4,PLAYER_STRAIGHT:1,PLAYER_SIX_KIND:1,PLAYER_TAKES_LEAD:.45,PLAYER_NEAR_WIN:.7,OPP_BUST:.8,OPP_BIG_BANK:.6,OPP_TAKES_LEAD:.45,OPP_NEAR_WIN:.7,MATCH_CLOSE:.4,LOSING_BADLY:.35,WINNING_BADLY:.35,OPP_WINS:1,CARD_FIRE:1,PLAYER_CARD_REACT:1,TELL:1,/* P632: low on purpose. A rival turn holds three or four decisions, so a
@@ -40135,7 +40156,10 @@ const LEDGER_LINES={
       const speak=()=>{
         this.say(text);
         this.lastTime=Date.now();
-        if(remember)FarkRegulars.heard(S,G,text);
+        if(remember){
+          if(text===FarkRegulars.gesture(owner))_offerSetting(owner);
+          FarkRegulars.heard(S,G,text);
+        }
       };
       if(!this.occupied()&&(!turn||cat==='MATCH_START'||cat==='REMATCH_START')){speak();return;}
       // Drop an expired setup instead of saying "watch this" after the play.
@@ -41832,6 +41856,19 @@ var _rdTs=params._resumeData._tradeSwaps;
     DLG._startGreeting=null;
     if(greet)requestAnimationFrame(()=>requestAnimationFrame(greet));
   }
+  // The final deal just refitted the table. Give a returning patron's prop
+  // part of the existing intro to load, without holding up the first roll.
+  function greetTable(){
+    const item=document.querySelector('#matchProps img[data-from]');
+    if(!item||G._placeSetting||!G.rung?._visit?.games)return DLG.trigger('MATCH_START');
+    const greet=()=>{
+      clearTimeout(timer);
+      item.removeEventListener('load',greet);
+      if(G===_introMatch&&!G._endMatchFired&&_currentScreen==='match')DLG.trigger('MATCH_START');
+    };
+    const timer=setTimeout(greet,340);
+    item.addEventListener('load',greet,{once:true});
+  }
   function _afterPrimarySplash(skipTellSplash){
     /* Tell rule is now permanently displayed on-screen via #tellBadge, so we no longer
        fire a separate TELL dialogue line — that would just repeat the rule the player
@@ -41869,10 +41906,10 @@ var _rdTs=params._resumeData._tradeSwaps;
     }
     /* No handicap/boss but patron has a Tell → show just the Tell splash */
     if(G._tell){
-      _showTellSplash(function(){DLG.trigger('MATCH_START');flashYourTurn();setTimeout(_startIntroTurn,600);});
+      _showTellSplash(function(){greetTable();flashYourTurn();setTimeout(_startIntroTurn,600);});
       return;
     }
-    DLG.trigger('MATCH_START');
+    greetTable();
 
     /* NPC rivalry dialogue based on streak history */
     var _rivalNs=!FarkRegulars.identity(G)&&rung.key&&S.npcState&&S.npcState[rung.key]?S.npcState[rung.key]:null;
