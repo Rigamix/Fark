@@ -13994,9 +13994,8 @@ function generatePatron(tierIndex,forcePersona){
     var pick=_src.splice(Math.floor(Math.random()*_src.length),1)[0];
     var t=1;
     if(night>=3&&Math.random()<0.30)t=2;
-    /* P837 (Denis, ruling 2): NO raw tier-III for patrons - the player's
-       III is upgrade-only, and parity means matching rules, not an NPC
-       shortcut. The night>=6 20% roll is deleted. Bosses keep their own
+    /* P837 (Denis, ruling 2): NO raw tier-III for patrons - a player
+       has to earn III through upgrades before any equal-rank trades. The night>=6 20% roll is deleted. Bosses keep their own
        schedule (a different table by design). */
     fc.push({id:pick.id,tier:t});
   }
@@ -16639,7 +16638,7 @@ function _foCardFocus(el,d,tier,opts){
     +'<div class="fdesc">'+_cardRuleInk(famRuleText(d,tier))+famRecipeNote(d.id,S.run)
     +'</div>'
     +((opts&&opts.claim!=null)?'<div id="foClaimBtn" onclick="_foClaim()">'
-      +'<img class="plq" src="Art/Assets/Buttons/optimized/Button_new_02_opt.webp" alt=""><span>'+(opts.upgrade?'UPGRADE':'CLAIM')+'</span></div>':'')
+      +'<img class="plq" src="Art/Assets/Buttons/optimized/Button_new_02_opt.webp" alt=""><span>'+(opts.upgrade?'UPGRADE':S.run.fcards?.length===3?'SWAP CARD':'CLAIM')+'</span></div>':'')
     +(upgrade?'<div class="fo-change">'+_bsEscape(upgrade)+'</div>':'')
     +'<div id="foFBack" onclick="_foUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
   window._foFocIdx=(opts&&opts.claim!=null)?opts.claim:null;
@@ -16919,16 +16918,25 @@ function famTabPay(){
   S.run.gold-=S.run._tabOwed;S.run._tabOwed=0;save();
   SFX.accent('debt');famLog('THE TAB IS PAID');showScreen('gauntlet');
 }
-function _patronTrick(hand){
-  return FarkRules.lesson(hand,id=>{
+function _tradeFloor(run){
+  const cards=run?.fcards||[];
+  return cards.length===3?Math.min(3,...cards.map(c=>c.tier||1)):1;
+}
+function _patronTrick(hand,rematch){
+  const lookup=id=>{
     const d=famDef(id);
     if(!d||d.id!==id||d.fam==='tavern'||!_famDraftable(d))return;
     const recipe=famRecipeStatus(id,S.run);
     return {missing:recipe.status==='missing',tier:famOwnTier(id),cap:famMaxTier(d),
       equipped:recipe.status==='equipped'&&recipe.needs.length>0};
-  });
+  };
+  if(rematch&&S.run.fcards?.some(c=>c.id===rematch)){
+    const earned=FarkRules.lesson(hand?.filter(c=>c.id===rematch),lookup);
+    if(earned)return earned;
+  }
+  return FarkRules.lesson(hand,lookup);
 }
-function famOffer(forceTier1,teacher){
+function famOffer(forceTier1,teacher,rematch){
   var night=(S.run.tier||0)+1;
   var pool=FAM_CARDS.filter(function(d){
     if(!_famDraftable(d))return false;
@@ -16943,7 +16951,7 @@ function famOffer(forceTier1,teacher){
   var _FAMS=['jade','amber','silver','obsidian','starstone','vagabond'];
   // The patron's own card stays available even if it came up last time.
   // Pick the rest without replacement. A fresh card can still change the plan.
-  const run=S.run,lesson=forceTier1||!teacher?null:_patronTrick(teacher);
+  const run=S.run,lesson=forceTier1||!teacher?null:_patronTrick(teacher,rematch);
   const recent=new Set(forceTier1?[]:run._lastRewards||[]);
   const offer=[],pick=items=>items[Math.floor(Math.random()*items.length)];
   const partnerIds=new Set([...FarkRules.partners(run.dice),...FarkRules.markPartners(run.dieEnch)]);
@@ -16988,7 +16996,19 @@ function famOffer(forceTier1,teacher){
     const family=pick(families);
     add(pick(choices.filter(d=>d.fam===family)));
   }
-  if(!forceTier1)run._lastRewards=offer.map(o=>o.id);
+  if(!forceTier1){
+    // A full hand can change course without starting again. Match the
+    // lowest equipped rank, so a trade never creates an extra upgrade.
+    const floor=_tradeFloor(run);
+    if(floor>1){
+      const candidate=offer.find(o=>!o.upgrade&&famMaxTier(famDef(o.id))>=floor);
+      if(candidate&&candidate.tier<floor){
+        candidate.tier=floor;
+        candidate.matchTier=true;
+      }
+    }
+    run._lastRewards=offer.map(o=>o.id);
+  }
   offer._run=S.run;/* a reward cannot be claimed in a different run */
   return offer;
 }
@@ -17218,7 +17238,7 @@ function famOfferHtml(offer,pickFn,declineGold){
          in the signature for the one caller; the tap wrapper reads
          _famOffer directly and CLAIM lives in the tip now. */
       +famCardHtml(o.id,o.tier,{onclick:"_foOfferTap("+i+")",
-        sub:o.lesson?'<span class="trick-note">'+_bsEscape((G?.rung?._art||G?.rung?.name||'Rival').split(' ')[0])+(o.upgrade?' · Upgrade':'’s card')+'</span>':(o.upgrade?'(upgrade)':null)})
+        sub:o.lesson?'<span class="trick-note">'+_bsEscape((G?.rung?._art||G?.rung?.name||'Rival').split(' ')[0])+(o.upgrade?' · Upgrade':o.tier===3?' · Max':'’s card')+'</span>':(o.upgrade?'(upgrade)':o.tier===3?'<span class="trick-note">Max tier</span>':null)})
       +'</div>';
   });
   h+='</div>';
@@ -17367,7 +17387,7 @@ function _foFinish(pick,pin){
     if(deck){
       deck.outerHTML=_foDeckHtml(pin);
       const chosen=_famOffer?.[pick];
-      if(chosen?.upgrade&&!_quietMotion()){
+      if((chosen?.upgrade||chosen?.matchTier)&&!_quietMotion()){
         const upgraded=Array.from(wrap.querySelectorAll('.fo-deck .fcv')).find(el=>el.dataset.cid===chosen.id);
         if(upgraded)_celebrateUpgrade(upgraded,chosen);
       }
@@ -17413,22 +17433,22 @@ function _famReplacePick(o){
   var nd=famDef(o.id);if(!nd)return;
   var h='<div style="text-align:center;padding:4px 2px">'
     +'<div style="font-family:\'JMH Beda\',serif;font-size:17px;color:#2a1808;letter-spacing:.05em">'
-      +'TRADE OUT \u2014 pick the card to let go</div>'
-    +'<div style="font-size:12px;color:#6a5238;margin:3px 0 10px">'
-      +nd.name.toUpperCase()+' takes its slot. The old card is gone \u2014 final.</div>'
+      +'Which card will you give up?</div>'
+    +'<div style="font:16px/1.2 var(--font-dlg);color:#6a5238;margin:6px 0 14px">'
+      +nd.name+' will take its place.</div>'
     +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;max-width:340px;margin:0 auto">';
   S.run.fcards.forEach(function(c,i){
     h+='<div onclick="_famReplaceDo('+i+')" style="cursor:pointer">'
       +famCardArt(c.id,c.tier)
-      +'<div style="font-size:10px;color:#3a2812;margin-top:3px;font-family:\'JMH Beda\',serif">'
+      +'<div style="font-size:14px;color:#3a2812;margin-top:7px;font-family:\'JMH Beda\',serif">'
         +(famDef(c.id)||{name:c.id}).name.toUpperCase()+'</div></div>';
   });
   h+='</div>'
-    +'<div class="gbx-btn" style="margin-top:12px" onclick="_famReplaceCancel()">KEEP WHAT I HAVE</div>'
+    +'<button class="gbx-btn" style="width:100%;min-height:44px;margin-top:12px;font:18px var(--font-ui)" onclick="_famReplaceCancel()">KEEP WHAT I HAVE</button>'
     +'</div>';
   window._famReplaceOffer=o;
   _famReplaceContext={run:S.run,cards:JSON.stringify(S.run.fcards),offer:o};
-  _gbSheetOpen(h);
+  _gbSheetOpen(h,'fam-sheet');
 }
 function _famReplaceCancel(){
   window._famReplaceOffer=null;_famReplaceContext=null;_gbSheetClose();
@@ -17540,7 +17560,7 @@ function famSpoilsPick(kind){
      hoist, same funnel - every draft outcome ends in _famEndReady, which
      re-shows #end-btns. The spoils message rides as a header line. */
   try{
-    _famOffer=famOffer(false,G.oF);
+    _famOffer=famOffer(false,G.oF,G.rung?._visit?.rematchCard);
     var _dg=_famDeclineGold();
     if(rc){rc.innerHTML='<div style="font-family:monospace;color:#dc5;padding:6px 10px 2px;text-align:center;font-size:12px;letter-spacing:1px">'+msg+'</div>'
       +famOfferHtml(_famOffer,'famDraftPick',_dg);rc.classList.add('show');}
@@ -23366,7 +23386,7 @@ function _ptOpenPanel(st){
   // Centre just the cards this patron actually brings to the table.
   var fan='';
   var cards=_patronPeekCards(st.pat);
-  const trick=_patronTrick(st.pat.fcards);
+  const trick=_patronTrick(st.pat.fcards,st.pat._visit?.rematchCard);
   cards.forEach(function(c,i){
     const angle=(i-(cards.length-1)/2)*(st.sealed?4:8);
     fan+=famCardArt(c.id,c.tier||1,{
@@ -23377,7 +23397,7 @@ function _ptOpenPanel(st){
   if(trick){
     const prize=document.createElement('button');
     prize.type='button';prize.className='pt-prize';
-    const label=trick.upgrade?'Win to upgrade':'Win to choose';
+    const label=trick.upgrade?'Win to upgrade':_tradeFloor(S.run)===3?'Max-tier prize':'Win to choose';
     prize.innerHTML=label+'<b>'+_bsEscape(famDef(trick.id).name)+'</b>';
     const related=row.querySelector('[data-cid="'+trick.id+'"]');
     if(related){
@@ -23389,7 +23409,7 @@ function _ptOpenPanel(st){
 
   var band=[];
   const note=st.pat._visit?.invite;
-  var memory=note?(note.hosted?'Invitation · Free match':('Play here. '+note.from+' next, free.')):FarkRegulars.hint(st.pat);
+  var memory=note?(note.hosted?'Invitation · Free match':('Play here. '+note.from+' next, free.')):FarkRegulars.hint(st.pat,S.run.fcards);
   document.getElementById('ptvXtra').classList.toggle('invited',!!note);
   if(st.pat._visit?.round){
     const gold=st.pat._visit.round;
@@ -38959,7 +38979,7 @@ var _DRAFT_DELAY={bossWin:500,patronWin:500,loss:900};
     if(endBtns)endBtns.style.display='none';
   }
   else if(win&&!isBoss){
-    _famOffer=famOffer(false,G.oF);
+    _famOffer=famOffer(false,G.oF,G.rung?._visit?.rematchCard);
     /* hand the purse forward: _patronGold is a local of endMatch, and
        famDraftDecline runs later, on a tap, in another frame. Stashed here
        rather than at the payout above so it captures the arrears fold too. */
@@ -45472,6 +45492,23 @@ function _fitPatronHand(pat){
   const slot=cards.findLastIndex(c=>c.tier===1&&famDef(c.id)?.kind==='active');
   if(slot>=0)cards[slot]={id,tier:1};
 }
+// A familiar rival may bring back the card you took from them. Never add
+// a slot, displace their signature, or sneak in an extra early active.
+function _rematchCard(pat){
+  const id=pat._visit?.lesson,cards=pat.fcards||[],d=id&&famDef(id);
+  if(!d||d.id!==id||!_famDraftable(d)||d.fam==='tavern'||!cards.length||
+    !S.run.fcards?.some(c=>c.id===id&&c.tier<famMaxTier(d))||
+    (d.kind==='active'&&!NPC_FAM_READY[id])||
+    famRecipeStatus(id,pat).status==='missing'||famRecipeStatus(id,S.run).status==='missing')return false;
+  if(!cards.some(c=>c.id===id)){
+    const active=d.kind==='active'&&S.run.tier<4&&cards.some(c=>famDef(c.id)?.kind==='active');
+    const i=cards.findLastIndex((c,j)=>(j>0||S.run.tier<4)&&(!active||famDef(c.id)?.kind==='active'));
+    if(i<0)return false;
+    cards[i]={id,tier:Math.min(cards[i].tier,famMaxTier(d))};
+  }
+  pat._visit.rematchCard=id;
+  return true;
+}
 function _ensureNight(){
   if(S.run.night&&S.run.night.tier===S.run.tier&&Array.isArray(S.run.night.roster)&&S.run.night.roster.length){
     if(!S.run.night.sealTell){S.run.night.sealTell=_rollSealTell();save();}
@@ -45494,6 +45531,7 @@ function _ensureNight(){
     S.run._artPersona[_apName]=_apP.persona;
     roster.push(_apP);
   }
+  if(S.run.tier>0)roster.some(_rematchCard);
   FarkRegulars.houseRound(roster);
   S.run.night={tier:S.run.tier,roster:roster,
     seatsPlayed:roster.map(function(){return false;}),

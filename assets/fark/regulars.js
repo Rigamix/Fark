@@ -476,13 +476,13 @@ function rematch(name,v,s){
   if(name==='Nell')return {bank:false,line:"Thought I’d stop there again, did you?"};
   return null;
 }
-function hint(pat){
+function hint(pat,hand){
   const v=pat?._visit;
   if(v?.invite&&!v.stake)return v.invite.hosted?'On the house':v.invite.from+' sent you';
   if(!v?.games)return '';
   if(v.claim)return 'Wants a rematch';
   if(v.stake)return 'Win back '+v.stake+'g';
-  if(v.lesson)return 'You have their card';
+  if(v.lesson&&hand?.some(c=>c.id===v.lesson))return 'You have their card';
   if(v.close)return 'A close one last time';
   return v.games>2?'Saved you a seat':'Back for another';
 }
@@ -570,6 +570,15 @@ function line(s,g,cat){
       }[a];
       const answer=choose([opener,...why]);
       if(answer)return answer;
+    }
+    if(v?.rematchCard&&s.run.fcards?.some(c=>c.id===v.rematchCard&&c.tier<3)){
+      const reply=choose([{
+        Twill:"You’ve got my trick. I’ve still got the knack.",
+        Nell:"We’ll see which of us plays it better, love.",
+        Regis:"A copy of my finest trick! How flattering.",
+        Rask:"Same card, same table. No excuses."
+      }[a],"Still playing my card? Let’s see what you’ve learnt.","I brought the same card. Mind how I play it."]);
+      if(reply)return reply;
     }
     if(p.close&&i%2&&i>2)return p.beat?"One throw between us last time. Slide up.":"Nearly had me last time. Been thinking about it?";
     if(!p.story)return voice[4];

@@ -24,6 +24,8 @@ _npcDecide _npcChooseKeep FAM_PLAYER_RETIRED _famDraftable PT_ART_POOL _tableHab
 _stillWaters _famHushed _dieEffect _starstonePay _rollTable _seedText _newRandomStream _randomFloat _hotReward
 oppShouldBank NPC_CARD_CAP NPC_SYN_WEIGHTING generateOppCards TITLE_BANDS _NPC_NAMES _titleFor _nightSeats _ensureNight _checkNightFail _heartLossReset _bossLossReset`).split(/\s+/);
 if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestock','famRuleText','famUseLabel','_rivalFamilyRule');
+if(/^function _rematchCard\(/m.test(html))names.push('_rematchCard');
+if(/^function _tradeFloor\(/m.test(html))names.push('_tradeFloor');
 if(/^function _fitPatronHand\(/m.test(html))names.push('_fitPatronHand');
 if(/^function _restoreCharges\(/m.test(html))names.push(...(`_restoreCharges _quickTarget _dealtEnchant _kindredActive _kindredEffects _seatRule
   _gbEnchantApply _enchDef _iconLive _iconRefused _isIcon _brandSpent _splitIcons _dieIsIcon _faceAltered _iconFaces _enchFaces _wardOwned

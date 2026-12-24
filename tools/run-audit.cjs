@@ -358,9 +358,17 @@ function worth(c,s){
 // The classic preference order makes before/after comparisons reproducible.
 const order=process.env.FARK_SHOP_ORDER==='classic'?['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','starstone']:['bone','vagabond','obsidian','iron','flint','silver','lead','amber','jade','starstone'];
 function draft(s,g,st,pol){
-  const r=s.run,choices=X.famOffer(false,g.oF),rank=c=>worth(c,s)+(pol.loyal&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
+  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard),rank=c=>worth(c,s)+(pol.loyal&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
-  if(choices.some(c=>c.upgrade))inc(st,'upgradeOffer');
+  const upgrade=choices.some(c=>c.upgrade);
+  if(upgrade)inc(st,'upgradeOffer');
+  const capped=r.fcards.length===3&&r.fcards.every(c=>c.tier>=X.famMaxTier(X.famDef(c.id)));
+  if(capped)inc(st,'capped');
+  if(r.fcards.length===3&&!capped){
+    inc(st,'roomToUpgrade');
+    if(upgrade)inc(st,'upgradeInFullHand');
+  }
+  if(choices.some(c=>c.upgrade&&c.lesson))inc(st,'patronUpgrade');
   if(new Set(choices.map(c=>X.famDef(c.id).fam)).size>=2)inc(st,'variety');
   if(choices.some(c=>['cultivate','bloom'].includes(c.id))&&!r.dice.some(m=>m.startsWith('jade')))inc(st,'missing');
   let pick=choices.filter(rank);
@@ -369,19 +377,26 @@ function draft(s,g,st,pol){
   const full=c&&!c.upgrade&&r.fcards.length===3;
   const skip=!c||full&&rank(c)<=rank(r.fcards[weak]);
   const prize=!g._isBoss&&!pol.noPrize&&R.prizeDie?.(r,g.rung);
+  if(choices.some(c=>c.matchTier))inc(st,'matched');
   if(prize){
     inc(st,'offeredDie');
     if((skip||r.coins===1||['starstone','jade'].includes(prize.mat))&&
        (pol.noShop||order.indexOf(prize.mat)>order.indexOf(prize.out))){
-      inc(st,'wonDie');inc(st,'gift.'+prize.mat);
+      s.passStreak=0;inc(st,'wonDie');inc(st,'gift.'+prize.mat);
       if(r.coins===1)inc(st,'lastDie');
       if(!R.takePrize(r,g.rung,prize))throw Error('claim');
       P.claim(s,g,prize.mat);return;
     }
   }
+  s.passStreak=skip?(s.passStreak||0)+1:0;
   if(skip){
+    if(s.passStreak>=3)inc(st,'longPass');
+    if(!capped)inc(st,'uncappedPass');
     const extra=X._famDeclineGold();r.gold+=extra;inc(st,'skip');inc(st,'extra',extra);return;
   }
+  inc(st,c.upgrade?'upgraded':full?'replaced':'filled');
+  if(c.matchTier)inc(st,'matchedPick');
+  if(c.lesson)inc(st,'tookLesson');
   const result=X.famApplyPick(c,full?weak:undefined);
   if(!result.ok)throw Error(result.reason);
   if(c.lesson)P.learn(s,g,c.id);
@@ -428,6 +443,7 @@ function campaign(i,pol,result){
     let a=0,b=0;
     X.Math.random=stream(root+'/room');
     X._ensureNight();
+    if(r.night.roster.some(p=>p._visit?.rematchCard))inc(st,'returning');
     while(r.coins>0){
       count++;
       const n=r.night,gate=r.points>=need;
