@@ -26,7 +26,7 @@ for(const side of [-1,1]){
     const table=j%6===0;
     const faces=slots.map((x,i)=>(i+j)%6+1);
     const sol=d._physSolve(slots,faces,held,limit,pitch,side<0,table);
-    sol.side=side;sol.onTable=table;
+    sol.side=side;sol.onTable=table;sol.reachFactor=[1,.42,.78][j%3];
     assert.equal(JSON.stringify(held),before);
     const last=sol.frames.at(-1);
     times.push(sol.frames.length);
@@ -45,6 +45,11 @@ for(const side of [-1,1]){
         const p=d._throwPose({roll:{sol,i}},a);
         if(table||a.frame>=touch)assert.equal(p,a);
         const screenY=s*p.z-c*p.y;
+        if(!table&&prev==null){
+          const hit=sol.frames[touch][i];
+          assert((screenY-(s*hit.z-c*hit.y))*side>2*sol.reachFactor);
+          assert(p.lightHeight>5&&Math.abs(p.x)<=Math.abs(a.x)*.6);
+        }
         if(!table&&prev!=null&&a.frame<=touch)assert((screenY-prev)*side<1e-6);
         prev=screenY;
       }

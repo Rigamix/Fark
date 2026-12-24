@@ -73,10 +73,10 @@ const FarkInlays=(()=>{
     function icon(c,kind){
       c.lineJoin='round';c.lineCap='round';
       if(kind==='swap')arrows(c);
-      else if(kind==='snuff')stamp(c,11,0,0,26);
-      else if(kind==='coin')stamp(c,8,0,0,30);
-      else if(kind==='mercury')stamp(c,4,0,0,36);
-      else if(brand[kind]!=null)stamp(c,brand[kind],0,0,34);
+      else if(kind==='snuff')stamp(c,11,0,0,26,0,1,.5,.5,true);
+      else if(kind==='coin')stamp(c,8,0,0,30,0,1,.5,.5,true);
+      else if(kind==='mercury')stamp(c,4,0,0,36,0,1,.5,.5,true);
+      else if(brand[kind]!=null)stamp(c,brand[kind],0,0,34,0,1,.5,.5,true);
       else return false;
       return true;
     }

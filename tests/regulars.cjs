@@ -21,13 +21,23 @@ function settle(s,g,win,buy=10){
   for(let i=0;i<2;i++)api.finish(s,g,{seatIdx:0,win},buy);
 }
 assert.equal(pool.length,30);
-const lines=new Set();
+const lines=new Set(),results=new Set(),signatures=new Set();
 for(const a of pool){
   const s=state(),g=guest(s,a);
   assert(styles.slice(0,3).includes(g.rung.persona));
   const first=api.line(s,g,'MATCH_START');
   assert(first&&!lines.has(first));
   lines.add(first);
+  for(const won of [true,false]){
+    const reply=api.outcome(a,won);
+    assert(reply&&reply.length<=56&&!results.has(reply),a);
+    results.add(reply);
+  }
+  for(const cat of ['OPP_BUST','OPP_BIG_BANK']){
+    const t=api.reaction(g,cat);
+    assert(t&&!signatures.has(t),a);
+    signatures.add(t);
+  }
   const sheet=fs.readFileSync(path.join(root,'assets/fark/regulars',a+'.webp'));
   assert.equal(sheet.toString('ascii',8,12),'WEBP');
   assert.equal(sheet.readUIntLE(24,3)+1,540);
@@ -81,6 +91,8 @@ assert.deepEqual(herald.rung.dice,['lucky','silver','amber','jade','starstone','
 for(const flag of ['_isBoss','_practice','_fled'])settle(s,{...maid,[flag]:true},false);
 assert(!s.regulars);
 const rules=html.match(/var _SEAL_POOL=\[([^\]]+)/)[1].replaceAll("'","").split(',');
+assert(!rules.includes('kindred'));
+assert.match(api.tell({id:'kindred'}),/Optional.*2 enchanted/);
 for(const id of rules){
   const short=api.tell({id}),detail=api.tell({id},true,true);
   assert(short&&detail.startsWith(short)&&detail.length>short.length,id);

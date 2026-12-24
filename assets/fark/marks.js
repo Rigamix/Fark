@@ -1793,10 +1793,6 @@ const FarkMarks=(()=>{
       if(layer)active.add({valid,start,end:start+span,flight:{pick,target},b:target});
     }
     const sound=actor==='p'&&total>0&&G.pPts<G.target;
-    if(sound){
-      _cues.later(Math.round(span*.24),()=>SFX._tone(330,'triangle',.045,.008,.11),valid);
-      if(items.length>=3)_cues.later(Math.round(span*.44),()=>SFX._tone(440,'triangle',.05,.006,.095),valid);
-    }
     _cues.later(land,()=>{
       FarkScoreInk.accent(el,'gold',total);
       if(sound)SFX.bank();
