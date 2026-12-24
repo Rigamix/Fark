@@ -1596,6 +1596,19 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
      words too much. Make it center aligned above the card and that's
      it." Centred, no hyphenation games needed. */
   text-align:center;overflow-wrap:break-word}
+.rule-rival{color:#ff9c86;color:color-mix(in srgb,var(--rule-rival,#d94c3d) 56%,#ffebcc)}
+.rule-amount{color:#ffda88}
+.rule-scale{color:#d8bdff}
+.rule-risk{color:#efb28a}
+.rule-effect{color:#9edccb}
+#gbSheet .rule-rival{color:#99362d}
+#gbSheet .rule-amount{color:#8b5010}
+#gbSheet .rule-scale{color:#70417b}
+#gbSheet .rule-risk{color:#9a391c}
+#gbSheet .rule-effect{color:#245f54}
+#cardFocusTip:not(.by-hand){width:78cqw;max-width:78cqw}
+#cardFocusTip:not(.by-hand) .cft-body{width:96%;font-size:3.85cqw;letter-spacing:.015em;text-wrap:balance}
+#cardFocusTip .cft-body{text-shadow:0 1px 2px #230f09}
 /* the words arrive one after another - delay is written inline per word */
 #cardFocusTip span.w{display:inline-block;opacity:0;
   animation:cftWord .32s ease-out forwards}
@@ -16254,6 +16267,99 @@ function _cardGlowRefit(){
   document.addEventListener('pointerdown',away,true);
   document.addEventListener('touchstart',away,true);
 })();
+// Card copy is evaluated for the seat being inspected. A tavern preview
+// can belong to someone other than the last opponent in G.
+function _tableRival(){
+  const r=G?.rung;
+  return FarkRegulars.identity(G)||(!G?._isBoss&&r?._art)||toTitleCase(r?.name||'Rival');
+}
+function _rivalFamilyRule(d,tier,n){
+  const i=Math.max(0,Math.min(famMaxTier(d),tier||1)-1);
+  const pts=d.p?.[i],count=d.charges?.[i],uses=count>1?' Up to '+count+' times.':'';
+  switch(d.id){
+    case 'retort':return `When ${n} busts or is hit by your card, you lose ${pts} points.`;
+    case 'reprisal':return `If ${n} trails by 1,000+, they steal points from you equal to ${Math.round(pts*100)}% of their bank.`;
+    case 'pickpocket':return `Each time ${n} banks, they steal up to ${pts} points from you.`;
+    case 'falling_star':return `If ${n} banks ${pts}+ in one turn, they go again.`;
+    case 'bloom':return `${n} scores +${pts} for a straight or triple using a Jade die.`;
+    case 'cultivate':return `Each time ${n} uses a Jade wild, that die scores +50 for the rest of the match. Stacks.`;
+    case 'short_fuse':return `From roll ${d.lit[i]} each turn, ${n} scores ×${pts}. If they bust, their bank loses that turn’s points too.`;
+    case 'slow_cook':return `${n} gets +${pts} per roll from roll 3 each turn. A bust loses it all.`;
+    case 'vanguard_f':return [`${n} gets +${pts} if the first die scores.`,`${n} gets +${pts} for each end die that scores.`,`${n} gets +${d.p[1]} for one scoring end die or +${pts} for both.`][i];
+    case 'double_or_nothing':return `A coin flip doubles ${n}’s next bank or cuts it by ${['half','a third','a quarter'][i]}.`;
+    case 'ill_omen':return `If you bank nothing next turn, ${n} takes up to ${pts[0]} points from you. Otherwise you gain ${pts[1]}.`;
+    case 'preserve':return `${n} can carry a kept 1 or 5 into the next turn and score it again.`+uses;
+    case 'honeytrap':return `${n} can turn a pair into a triple on the next roll.`+uses;
+    case 'encore':return `${n} can reroll a failed throw.`+uses;
+    case 'stargazer':return `${n} can peek at the next roll before deciding to bank.`+uses;
+    case 'sleight':return `${n} can force you to reroll your next throw.`+uses;
+    case 'transmute':return `${n} can change one rolled die to any face.`+uses;
+    case 'fools_gold_f':return `${n} gets a reroll on a bust. Another bust costs the turn total again in banked points.`+uses;
+    case 'tar_pit':return `${n} traps ${i===2?'2 dice':'1 die'} for your next ${i===1?'2 turns':'turn'}.`;
+    case 'steady_hand':return `${n} can reroll one die and must keep the new face.`+uses;
+    case 'powder_keg':return `${n} rerolls all dice, even kept ones.`+(i===2?' A triple scores ×2.':'')+uses;
+    case 'sacrifice':return `${n} can shatter a die for +${pts} this turn. The die is gone for the match.`;
+    case 'tamper':return `${n} breaks your strongest card for this match.`+(i===2?' They also steal up to 300 points.':'');
+    case 'for_keeps':return `The winner takes a die from the loser when you play ${n}.`;
+    default:return famRuleText(d,tier);
+  }
+}
+function _rivalSpecialRule(card,n){
+  const e=card.effect||{};
+  if(e.type==='start_bonus')return `${n} starts with +${e.amount} points.`;
+  switch(e.mechanic){
+    case 'bust_survive':return `${n} can survive one bust and keep rolling with half the turn points.`;
+    case 'swap_best_to_3':return `${n} can turn ${e.swapN} of your scoring dice into ${e.swapTo||3}s.`+(e.type==='twice'?' Twice per match.':' Once per match.');
+    case 'bust_bank_half':return `The first time ${n} busts, they bank half their turn points.`;
+    case 'double_first_bank':return `${n} scores ×2 on the first bank of the match.`;
+    case 'gain_pts':return `When you bust, ${n} gains ${e.amount} points.`;
+    case 'reduce_first_roll':return `Each turn, ${n} has a ${Math.round(e.chance*100)}% chance to limit your first roll to 5 dice.`;
+    case 'steal_pct':return `${n} takes ${Math.round(e.pct*100)}% of each bank you make.`;
+    case 'steal_low_bank':return `The first time you bank under ${e.threshold}, ${n} takes it all.`;
+    case 'periodic_drain':return `${n} takes ${e.amount} points off your score every ${e.interval} turns.`;
+    case 'halve_first_bank':return `${n} halves your first bank.`;
+    case 'gain_when_ahead':return `If ${n} leads after banking, they get +${e.amount}.`;
+    case 'halve_big_bank':return `${n} halves your first bank of ${e.threshold}+ points.`;
+    case 'bust_immune_turns':return `${n} can’t bust for the first ${e.turns} turns.`;
+    case 'steal_on_bust':return `The first time you bust, ${n} takes the turn points you lose.`;
+    case 'challenge':return `${n} can challenge you once. Bank ${e.threshold}+ that turn or lose ${e.penalty} points.`;
+    case 'flat_bonus':return `When you bank, ${n} gains ${e.amount} points.`;
+    case 'limit_activations':return `Against ${n}, your cards work only on even turns.`;
+    case 'immune_modifiers':return `${n} ignores cards that change their rules.`;
+    case 'reroll_all_kept':return `${n} can make you reroll all your kept dice once.`;
+    case 'hidden_cards':return `${n} keeps cards hidden until they activate.`;
+    case 'block_activations':return `${n} blocks your cards every ${e.interval} turns.`;
+    case 'punish_busts':return `If you bust ${e.threshold} times, ${n} takes ${e.penalty} points off your score.`;
+    case 'swap_die':return e.mode==='best_for_worst'?`${n} swaps their worst die for your best one.`:`${n} turns your 2 best dice into bone for this match.`;
+    case 'steal_die':return `${n} takes your best die for this match`+(e.mode==='take_and_use'?' and rolls it instead of their worst.':'.');
+    default:return card.desc||_sentenceCase(card.eff||'');
+  }
+}
+// Colour plain text before adding the word stagger. No markup ever passes
+// through the word splitter. Nonbreaking spaces keep the final pair together.
+function _cardRuleInk(copy,name='',delay=null){
+  const text=_noOrphan(String(copy||''));
+  const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const paint=(tone,word)=>tone?'<span class="rule-'+tone+'">'+escape(word)+'</span>':escape(word);
+  const rival=new Set(name.split(/\s+/).filter(Boolean));
+  let prev='';
+  function ink(word){
+    const token=word.replace(/^[“"(]+|[.!?,:;”")]+$/g,'');
+    const key=token.toLowerCase(),before=prev;
+    prev=key;
+    let tone='';
+    if(rival.has(token.replace(/[’']s$/,'')))tone='rival';
+    else if(/^(?:[×x]\d+(?:\.\d+)?|\d+[×x]|double[sd]?|half|halves|halved|quarter)$/i.test(key)||(key==='third'&&before==='a')||(key==='triple'&&/^score[sd]?$/.test(before)))tone='scale';
+    else if(/^(?:[+−-]?\d[\d,]*(?:\.\d+)?(?:%|\+|g|s|st|nd|rd|th)?|one|two|three|four|five|six|once|twice|first|second|third|fourth)$/i.test(key))tone='amount';
+    else if(/^(?:busts?|busted|loses?|lost|burns?|shatters?|breaks?|blocks?|steals?|traps?|cuts?|hidden|spent|broken|inactive)$/.test(key))tone='risk';
+    else if(/^(?:banks?|banked|banking|rerolls?|rerolled|kept|wilds?|triples?|straights?|pair|peek|gains?|stacks?|swaps?|armed|survive|carries|carry|forces?|removes?|takes|activate)$/.test(key))tone='effect';
+    return paint(tone,word);
+  }
+  return text.split(' ').map((w,i)=>{
+    const html=w.split('\u00a0').map(ink).join('\u00a0');
+    return delay==null?html:'<span class="w" style="animation-delay:'+(delay+i*20)+'ms">'+html+'</span>';
+  }).join(' ');
+}
 /* words wrapped for the stagger; delay written inline so the CSS stays one
    keyframe. _noOrphan first, so the widow rule holds here too. */
 function _cftWords(txt,t0){
@@ -16273,12 +16379,13 @@ function _cardFocusToggle(el,o){
      the score or the 'X IS ROLLING' line */
   try{ms.classList.add('tip-open');}catch(e){}
   var tip=document.createElement('div');tip.id='cardFocusTip';
+  if(o.rival)tip.style.setProperty('--rule-rival',_oppAccent());
   /* the accent travels as a variable, NOT as inline color - an inline color
      outranks every stylesheet rule, so the darkening step below it could
      never have applied */
   tip.innerHTML='<div class="cft-name" style="--cft-a:'+(o.col||'#f0c860')+'">'+_cftWords(o.title,0)+'</div>'
-    +(o.sub?'<div class="cft-sub">'+_cftWords(o.sub,70)+'</div>':'')
-    +'<div class="cft-body">'+_cftWords(_noOrphan(o.body||''),110)+'</div>';/* P728: faster */
+    +(o.sub?'<div class="cft-sub">'+_cardRuleInk(o.sub,o.rival,70)+'</div>':'')
+    +'<div class="cft-body">'+_cardRuleInk(o.body,o.rival,110)+'</div>';/* P728: faster */
   if(o.card&&_famCanPlay(o.slot)){
     const why=_famWhyNot(o.card),scope=_activeTurn(G);
     const action=document.createElement(why?'div':'button');
@@ -16365,15 +16472,14 @@ function famCardTap(i){
    family card, from the CARDS/getNpcCard def instead. Informational only,
    like famOppTap: their card, no PLAY button. */
 function npcOppTap(cid){
-  var c=(typeof CARDS!=='undefined'&&CARDS.find(function(x){return x.id===cid;}))
-        ||(typeof getNpcCard==='function'&&getNpcCard(cid));
+  var c=getNpcCard(cid)||getCard(cid);
   if(!c)return;
-  var spent=_npcCardSpent(cid);
+  var spent=_npcCardSpent(cid),rival=_tableRival();
   /* P675: a hidden card does not read its rules out */
   if(_npcHandHidden()&&!_npcCardRevealed(cid)){
     _cardFocusToggle(document.querySelector('#famRowO .fcv[data-cid="'+cid+'"]'),{
       title:'HIDDEN',sub:'',
-      body:'Whisper keeps it face down. It shows itself when it fires.',below:true});
+      rival,body:rival+' keeps this card hidden until it activates.',below:true});
     return;
   }
   /* P672: grow-and-read, like every other card at the table */
@@ -16381,19 +16487,18 @@ function npcOppTap(cid){
     title:c.name,
     /* P681: no 'their card' caption - Denis knows whose it is */
     sub:spent?'spent — used up for this match':'',
-    body:(c.desc||_sentenceCase(c.eff||'')),below:true});
+    rival,body:_rivalSpecialRule(c,rival),below:true});
 }
 function famOppTap(i){
   if(!G||!G.oF||!G.oF[i])return;
-  var inst=G.oF[i],d=famDef(inst.id);if(!d)return;
+  var inst=G.oF[i],d=famDef(inst.id),rival=_tableRival();if(!d)return;
   var _tg=(inst.id==='tar_pit'&&G._oTarPit)||(inst.id==='sleight'&&G._oSleight)||(inst.id==='ill_omen'&&G._oIllOmen);
   var col=(FAMILIES[d.fam]||{}).color||'#f0c860';
   /* P672: grow-and-read replaces the sheet at the table */
   _cardFocusToggle(document.querySelectorAll('#famRowO .fcv')[i],{
     title:d.name.toUpperCase(),/* P673: no numeral - the pip says it */
-    sub:inst.broken?'BROKEN — tampered for the night'
-       :(_tg?'ARMED — it fires after your next roll':''),
-    body:famRuleText(d,inst.tier),col:col,below:true});
+    sub:inst.broken?'Broken':(_tg||inst.state?.armed?'Armed':d.kind==='active'&&!NPC_FAM_READY[d.id]?'Inactive':d.charges&&inst.charges===0?'Spent':''),
+    rival,body:_rivalFamilyRule(d,inst.tier,rival),col:col,below:true});
 }
 /* P697b: THE WIN SCREEN WEARS THE SHELF TREATMENT (Denis: the match grow
    is match-only; dice, cards, shop and character panel all share the
@@ -16431,7 +16536,7 @@ function _foCardFocus(el,d,tier,opts){
       +'<span style="color:#cfc0a8"> \u00b7 '+(d.kind==='active'?'ACTIVE':'PASSIVE')
       +((d.consumable||d.id==='for_keeps')?' \u00b7 BURNS ON USE':'')
       +((opts&&opts.upgrade)?' \u00b7 UPGRADE':'')+'</span></div>'
-    +'<div class="fdesc">'+_accG(famRuleText(d,tier))+famRecipeNote(d.id,S.run)+'</div>'
+    +'<div class="fdesc">'+_cardRuleInk(famRuleText(d,tier))+famRecipeNote(d.id,S.run)+'</div>'
     +((opts&&opts.claim!=null)?'<div id="foClaimBtn" onclick="_foClaim()">'
       +'<img class="plq" src="Art/Assets/Buttons/optimized/Button_new_02_opt.webp" alt=""><span>CLAIM</span></div>':'')
     +'<div id="foFBack" onclick="_foUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
@@ -16889,7 +16994,7 @@ function famCardSheet(id,tier,opts){
       +FAMILIES[d.fam].name+' \u00b7 '+(d.kind==='active'?'ACTIVE':'PASSIVE')
       +(d.consumable||d.id==='for_keeps'?' \u00b7 BURNS ON USE':'')+'</div>'
     +(opts.sub?'<div style="font-size:12px;color:#6a5238;margin-top:5px">'+opts.sub+'</div>':'')
-    +'<div style="font-size:14px;line-height:1.5;color:#3a2812;margin:10px auto 4px;max-width:88%">'+_accG(famRuleText(d,tier))+'</div>'
+    +'<div style="font-size:14px;line-height:1.5;color:#3a2812;margin:10px auto 4px;max-width:88%">'+_cardRuleInk(famRuleText(d,tier))+'</div>'
     +(opts.btn?'<div class="gbx-btn primary" style="margin-top:10px" onclick="_gbSheetClose();('+opts.cb+')()">'+opts.btn+'</div>':'')
     +'</div>';
   _gbSheetOpen(h,'fam-sheet');/* P671: the card sheet wears parchment */
@@ -19071,7 +19176,7 @@ var FAM_SHORT={
   honeytrap:'Your next roll pulls a die to match your pair. Guaranteed triple.',
   powder_keg:'Reroll everything, kept dice included.',
   sacrifice:[800,1200,2000].map(n=>'Lose a die this match for +'+n+' this turn. Bust and lose the points.'),
-  short_fuse:'From your third roll: double score. Bust after it and your bank burns too.',
+  short_fuse:famDef('short_fuse').p.map((p,i)=>'From roll '+famDef('short_fuse').lit[i]+', score ×'+p+'. Bust and lose the same amount from your bank too.'),
   stargazer:'Peek at your next roll before you take it.',
   sleight:'Play now. They must reroll their next throw.',
   tamper:'Break one of the rival cards for this match.',
@@ -19082,7 +19187,7 @@ var FAM_SHORT={
   bloom:['Straights and triples using a jade die score +300.',
          'Straights and triples using a jade die score +600.',
          'Straights and triples using a jade die score +1000.'],
-  slow_cook:'Points tick in the longer your turn runs.',
+  slow_cook:famDef('slow_cook').p.map(p=>'From roll 3, gain +'+p+' per roll. Bust and lose it all.'),
   vanguard_f:['A scorer in the FIRST spot: +200.',
               'A scorer in either END spot: +350.',
               'End scorers +350 each. Both ends at once: +1200.'],
@@ -19090,10 +19195,8 @@ var FAM_SHORT={
               'Every bank you make lifts 200 of their points.',
               'Every bank you make lifts 300 of their points.'],
   steady_hand:'Reroll one die. You keep what it gives you.',
-  retort:['Bust or be hit, and they lose 400.',
-          'Bust or be hit, and they lose 700.',
-          'Bust or be hit, and they lose 1000.'],
-  reprisal:'Trailing by 1000+: your banks TAKE their points, not just gain.',
+  retort:famDef('retort').p.map(p=>'If you bust or a rival card hits you, your rival loses '+p+' points.'),
+  reprisal:famDef('reprisal').p.map(p=>'When 1,000+ behind, steal an extra '+Math.round(p*100)+'% of each bank from your rival.'),
   falling_star:['Bank 1500+ in a turn and take another turn at once.',
                 'Bank 1200+ in a turn and take another turn at once.',
                 'Bank 1000+ in a turn and take another turn at once.'],
@@ -20098,7 +20201,7 @@ function _loCardFocus(el,tier){
   pan.innerHTML='<div class="fname" style="color:'+col+';--fnoc:'+_fkDarker(col)+'">'+_fkSheen(d.name)+'</div>'
     +'<div class="ffaces" style="font-size:2cqh"><span style="color:'+col+'">'+FAMILIES[d.fam].name+'</span>'
       +'<span style="color:#cfc0a8"> \u00b7 '+(d.kind==='active'?'ACTIVE':'PASSIVE')+'</span></div>'
-    +'<div class="fdesc">'+_accG(famRuleText(d,tier))+famRecipeNote(d.id,S.run)+'</div>'
+    +'<div class="fdesc">'+_cardRuleInk(famRuleText(d,tier))+famRecipeNote(d.id,S.run)+'</div>'
     +'<div id="loFBack" onclick="_loUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
   var gr=ov.getBoundingClientRect(),nr=el.getBoundingClientRect();
   /* K is 2.05, not the die's 2.3: a card is already the taller subject and
@@ -23259,7 +23362,8 @@ function _ptCardFocus(el,tier,lesson){
   var ov=document.getElementById('ptPanelSheet');
   if(!ov||ov.classList.contains('pt-focus'))return;
   var id=el.getAttribute('data-cid'),family=famDef(id);
-  var d=family||CARDS_MAP[id]||getNpcCard(id);if(!d)return;
+  var d=family||getNpcCard(id)||CARDS_MAP[id];if(!d)return;
+  const rival=window._ptCurSt?.name||'Rival';
   tier=tier||1;
   var col=(FAMILIES[d.fam]||{}).color||'#ffd98a';
   var scrim=document.getElementById('ptFocusScrim');
@@ -23268,12 +23372,12 @@ function _ptCardFocus(el,tier,lesson){
   scrim.onclick=_ptUnfocus;
   var pan=document.getElementById('ptFocusPanel');
   if(!pan){pan=document.createElement('div');pan.id='ptFocusPanel';ov.appendChild(pan);}
-  var acc=_accG;
+  pan.style.setProperty('--rule-rival',_oppAccent());
   pan.innerHTML='<div class="fname" style="color:'+col+';--fnoc:'+_fkDarker(col)+'">'+_fkSheen(d.name)+'</div>'
     +'<div class="ffaces" style="font-size:2cqh">'
       +(family?'<span style="color:'+col+'">'+FAMILIES[d.fam].name+'</span> \u00b7 ':'')
       +'<span style="color:#cfc0a8">'+((d.kind||d.type)==='active'?'ACTIVE':'PASSIVE')+'</span></div>'
-    +'<div class="fdesc">'+acc(family?famRuleText(d,tier):(d.desc||d.eff||''))+(lesson?'<div class="trick-note">'+(famOwnTier(id)?'Win to choose an upgrade':'Win to choose this card')+'</div>':'')+'</div>'
+    +'<div class="fdesc">'+_cardRuleInk(family?_rivalFamilyRule(d,tier,rival):_rivalSpecialRule(d,rival),rival)+(lesson?'<div class="trick-note">'+(famOwnTier(id)?'Win to choose an upgrade':'Win to choose this card')+'</div>':'')+'</div>'
     +'<div id="ptFBack" onclick="_ptUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
   var nr=el.getBoundingClientRect();
   // Render a fresh full-size print. A transform of the tiny fan image
