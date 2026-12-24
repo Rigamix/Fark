@@ -227,6 +227,93 @@ function markPair(id,enchants=[]){
   const mark=(enchants||[]).find(e=>e&&pairings[e.t]?.[0]===id)?.t;
   return mark?{mark,hint:pairings[mark][1]}:null;
 }
+// One named bonus per keep. Read the existing scoring groups, never invent
+// a legal keep or inspect unselected values. Row order matters for Vagabond.
+const hands=freeze({
+  six:{name:'Six of a Kind',amount:1500,tone:'gold'},
+  mixed:{name:'Full Table',amount:800,tone:'gold'},
+  fire:{name:'Wildfire',amount:550,tone:'ember'},
+  black:{name:'Black Sixes',amount:650,tone:'stone'},
+  stars:{name:'Constellation',amount:500,tone:'sky'},
+  amber:{name:'Honeycomb',amount:250,tone:'ember'},
+  jade:{name:'Overgrowth',amount:250,tone:'leaf'},
+  flint:{name:'Sparks',amount:250,tone:'ember'},
+  road:{name:'Crossroads',amount:350,tone:'gold'},
+  silver:{name:'Loose Change',amount:250,tone:'silver'}
+});
+// Show only the paths available from the current loadout in the scoring sheet.
+function handGuide(materials=[]){
+  const mats=new Set(materials.map(m=>String(m).replace(/^jade[23]$/,'jade')));
+  const tips=[];
+  const add=(key,description)=>tips.push({...hands[key],description});
+  add('six','Keep six of a kind.');
+  if(mats.size>=6)add('mixed','Score six different materials together. Jade grades count as one.');
+  if(mats.has('amber')&&mats.has('jade'))add('fire','Make four or more alike with Amber and a wild Jade in the group.');
+  if(mats.has('obsidian'))add('black','Score at least three 6s together, including Obsidian.');
+  if(mats.has('starstone'))add('stars','Score a 1–6 straight with Starstone.');
+  if(mats.has('vagabond'))add('road','Slide Vagabond between two matching faces. Score all three together.');
+  if(mats.has('silver'))add('silver','From roll two, keep a single 1 and a single 5 together. At least one must be Silver.');
+  if(mats.has('amber'))add('amber','Make four or more alike with Amber.');
+  if(mats.has('jade'))add('jade','Use a wild Jade to make four or more alike.');
+  if(mats.has('flint'))add('flint','Score at least three 4s together, including Flint.');
+  return tips;
+}
+function specialKeep(row,dice,hand,hushed=false,roll=1,singleAwards=[]){
+  if(!hand||dice.length<2||hand.faces.length!==dice.length)return null;
+  let win=null;
+  const offer=id=>{
+    const next=hands[id];
+    if(!win||next.amount>win.amount||next.amount===win.amount&&next.name<win.name)win=next;
+  };
+  const groups=hand.patterns,used=hand.usedIndices;
+  if(groups.some(p=>p.type==='kind'&&p.indices.length===6))return hands.six;
+  if(used.length===6&&!hushed&&new Set(used.map(i=>String(dice[i].mat||'bone').replace(/^jade[23]$/,'jade'))).size===6)offer('mixed');
+  for(const p of groups){
+    const ids=p.indices;
+    const has=mat=>ids.some(i=>dice[i].mat===mat);
+    if(p.type==='kind'&&ids.length>=3){
+      if(p.face===4&&has('flint'))offer('flint');
+      if(hushed)continue;
+      if(p.face===6&&has('obsidian'))offer('black');
+      const amber=has('amber');
+      const wild=p.wildIndices.some(i=>/^jade/.test(dice[i].mat));
+      if(amber&&wild&&ids.length>=4)offer('fire');
+      if(ids.length>=4){
+        if(amber)offer('amber');
+        if(wild)offer('jade');
+      }
+    }
+    if(!hushed&&p.type==='straight'&&ids.length===6&&has('starstone'))offer('stars');
+  }
+  if(hushed)return win;
+  if(roll>=2&&dice.some(d=>d.mat==='silver')){
+    const singles=singleAwards.filter(a=>a.points>0&&[1,5].includes(dice[a.index].val)).map(a=>a.index);
+    if(singles.some(i=>dice[i].mat==='silver')&&singles.some(i=>dice[i].val===1)&&singles.some(i=>dice[i].val===5))offer('silver');
+  }
+  if(used.length>=3&&used.some(i=>dice[i].mat==='vagabond')){
+    const kept=d=>d&&used.some(i=>dice[i]===d);
+    for(let j=1;j<row.length-1;j++){
+      const d=row[j],a=row[j-1],b=row[j+1];
+      if(d?.mat==='vagabond'&&kept(d)&&kept(a)&&kept(b)&&a.val===b.val&&
+         (!Number.isInteger(d.lane)||a.lane===d.lane-1&&b.lane===d.lane+1)){offer('road');break;}
+    }
+  }
+  return win;
+}
+// Tips use the equipment actually at the table. They never change a draw.
+function buildHint(id,dice=[]){
+  const has=mat=>dice.includes(mat);
+  if(id==='transmute'){
+    if(has('amber')&&dice.some(m=>/^jade/.test(m)))return ['Wildfire','Turn Jade to 6 to join an Amber triple.'];
+    if(has('flint'))return ['Flint','Two 4s already? Make a third with Flint.'];
+    if(has('obsidian'))return ['Obsidian','Make triple 6s with Obsidian for Black Sixes.'];
+    if(has('amber'))return ['Amber','Add a fourth matching die to an Amber triple.'];
+  }
+  if(id==='vanguard_f'&&has('vagabond'))return ['Vagabond','Move to the edge for Vanguard, or between matches for Crossroads.'];
+  if(id==='steady_hand'&&has('starstone'))return ['Starstone','One face short of a full straight? Reroll the odd die.'];
+  if(id==='slow_cook'&&has('silver'))return ['Silver','From roll two, pair a Silver 1 with a 5, or a Silver 5 with a 1.'];
+  return null;
+}
 function partners(dice=[]){
   const cards=new Set();
   for(const mat of dice){
@@ -239,6 +326,6 @@ function partners(dice=[]){
   }
   return [...cards];
 }
-return Object.freeze({purse,spoilsGold,hotReward,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
+return Object.freeze({purse,spoilsGold,hotReward,hands,handGuide,specialKeep,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

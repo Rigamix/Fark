@@ -13,7 +13,7 @@ function score(row){
   let h=scoreCache.get(key);
   if(h===undefined){
     const r=X.score.resolveSelection(row.map(d=>d.val),[],0,{},row.map(d=>d.mat),row.map(()=>null));
-    h=r.valid&&r.total>0?{pts:r.total,hand:r.hand}:null;
+    h=r.valid&&r.total>0?{pts:r.total,hand:r.hand,singles:r.singleAwards}:null;
     if(scoreCache.size>=100000)scoreCache.clear();
     scoreCache.set(key,h);
   }
@@ -39,8 +39,10 @@ function keeps(row,free,list,roll,owner,growth,keg=false){
     }
     let pts=Math.round(r.pts*mul)+add;
     if(keg&&h.isTriple)pts*=2;
+    const bonus=R.specialKeep?.(row,sel,h,X._stillWaters(owner),roll,r.singles);
+    if(bonus)pts+=bonus.amount;
     const ss=X._starstonePay(sel);
-    out.push({sel,pts,ss,hand:h,left:n-sel.length,isTriple:h.isTriple,isStraight:h.isStraight,runLen:h.runLen,
+    out.push({sel,pts,ss,bonus,hand:h,left:n-sel.length,isTriple:h.isTriple,isStraight:h.isStraight,runLen:h.runLen,
       splitsGroup:counts.some((v,i)=>v>=3&&sel.filter(d=>d.val===i).length<v)});
   }
   return out.sort((a,b)=>b.pts-a.pts);
@@ -275,6 +277,7 @@ function match(s,rung,seal,pol,key,stat){
           evTable:forecast(mats),bankFn:consider}).pick;
       }
       if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,50);
+      if(k.bonus)inc(stat,side+'.'+k.bonus.name);
       const receipt={pts:k.pts,ss:k.ss,dice:k.sel,vals:k.sel.map(d=>d.val)};
       kept.push(receipt);base+=k.pts;if(roll===1)first=k.sel.length;
       if(!p){
