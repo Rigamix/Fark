@@ -14,10 +14,10 @@ for(let seed=0;seed<500;seed++){
   const s=start(seed),r=s.run;
   X.Math.random=stream('checks/'+seed);
   const stock=X._shopOfferMats();
-  assert(stock.includes('iron'));assert.equal(stock.length,4);
+  assert(stock.includes('iron')&&stock.includes('flint'));assert.equal(stock.length,4);
   assert.equal(r.diceStock.starstone,1);
   const q=X._shopQuote('iron');
-  assert(X._shopBuyDie(q,0).ok);assert.equal(r.gold,0);
+  assert(X._shopBuyDie(q,0).ok);assert.equal(r.gold,40);
   assert(!X._shopBuyDie(q,0).ok);
   assert.deepEqual(X._shopOfferMats(),stock);
   r.tier=seed%7+1;
@@ -46,7 +46,7 @@ for(let seed=0;seed<500;seed++){
     }
     assert(offer.every(o=>X.famRecipeStatus(o.id,r).status!=='missing'));
   }
-  r._lastWinGold=1000;assert.equal(X._famDeclineGold(),150);
+  r._lastWinGold=1000;assert.equal(X._famDeclineGold(),75);
   const candidates=[{_visit:{close:true,claim:'lead'}},{_visit:{close:true,invite:{hosted:true}}},
     {_visit:{close:true}},{_visit:{close:true}}];
   P.houseRound(candidates);

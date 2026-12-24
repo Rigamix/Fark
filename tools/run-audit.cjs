@@ -166,7 +166,7 @@ function match(s,rung,seal,pol,key,stat){
       const cap=rule('drill_order')&&roll>=3,need=rule('mending')&&roll<2;
       if(p){
         inc(stat,'rolls');
-        if(rule('first_strike')){s.run.gold-=5;inc(stat,'toll',5)}
+        if(rule('first_strike')){const fee=R.rollToll?.(s.run.gold,5)??5;s.run.gold-=fee;inc(stat,'toll',fee)}
         g._tellState.bonus=100*(roll-1);
       }
       if(cook&&roll>=3)cook.state.acc+=api.power(cook);
@@ -353,6 +353,7 @@ function worth(c,s){
   if(['cultivate','bloom'].includes(c.id)&&s.run.dice.some(m=>m.startsWith('jade')))return 7+c.tier;
   return prefs[c.id]?prefs[c.id]+1.3*c.tier:0;
 }
+const order=['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','jade2','starstone'];
 function draft(s,g,st,pol){
   const r=s.run,choices=X.famOffer(false,g.oF),rank=c=>worth(c,s);
   inc(st,'offers');
@@ -361,7 +362,19 @@ function draft(s,g,st,pol){
   if(!pol.first)pick.sort((a,b)=>rank(b)-rank(a));
   const c=pick[0],weak=r.fcards.reduce((i,v,j)=>rank(v)<rank(r.fcards[i])?j:i,0);
   const full=c&&!c.upgrade&&r.fcards.length===3;
-  if(!c||full&&rank(c)<=rank(r.fcards[weak])){
+  const skip=!c||full&&rank(c)<=rank(r.fcards[weak]);
+  const prize=!g._isBoss&&!pol.noPrize&&R.prizeDie?.(r,g.rung);
+  if(prize){
+    inc(st,'offeredDie');
+    if((skip||r.coins===1||['starstone','jade','jade2'].includes(prize.mat))&&
+       (pol.noShop||order.indexOf(prize.mat)>order.indexOf(prize.out))){
+      inc(st,'wonDie');inc(st,'gift.'+prize.mat);
+      if(r.coins===1)inc(st,'lastDie');
+      if(!R.takePrize(r,g.rung,prize))throw Error('claim');
+      P.claim(s,g,prize.mat);return;
+    }
+  }
+  if(skip){
     const extra=X._famDeclineGold();r.gold+=extra;inc(st,'skip');inc(st,'extra',extra);return;
   }
   const result=X.famApplyPick(c,full?weak:undefined);
@@ -373,9 +386,13 @@ function shop(r,st,pol){
   const shelf=X._shopOfferMats();
   if(!shelf.some(m=>X._dicePrice(m)<=r.gold))inc(st,'pricedOut');
   inc(st,'visits');
-  const order=['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','jade2','starstone'];
   const low=r.dice.reduce((i,m,j)=>order.indexOf(m)<order.indexOf(r.dice[i])?j:i,0);
-  const buy=order.slice(Math.max(3,order.indexOf(r.dice[low])+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&shelf.includes(m)&&X._dicePrice(m)<=r.gold);
+  const choose=stock=>order.slice(Math.max(2,order.indexOf(r.dice[low])+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&stock.includes(m)&&X._dicePrice(m)<=r.gold);
+  let buy=choose(shelf);
+  if(!buy&&pol.restock&&r.gold>=R.restockCost+750&&X._shopReserve().length&&X._shopRestock(r._shopRoll)){
+    inc(st,'restocks');buy=choose(X._shopOfferMats());
+    if(buy)inc(st,'found');
+  }
   if(!buy)return;
   const q=X._shopQuote(buy);
   if(!X._shopBuyDie(q,low).ok)throw Error('purchase');
@@ -396,7 +413,7 @@ function campaign(i,pol,result){
   const s=start(i),r=s.run,starter=r.dice[5];
   const group=result.starters[starter]??={};
   inc(group,'runs');
-  let count=0;
+  let count=0,last=false;
   for(let ti=0;ti<X.RUNGS.length;ti++){
     const st=result.nights[ti],boss=X.RUNGS[ti],root='run/'+i+'/'+ti,need=X.TIERS[ti].pointsNeeded;
     inc(st,'enter');st.purses.push(r.gold);
@@ -409,6 +426,7 @@ function campaign(i,pol,result){
       const key=root+(gate?'/boss/'+b++:'/seat/'+a++);
       X.Math.random=stream(key+'/shop');
       if(count>1)shop(r,st,pol);
+      if(r.coins===1&&!last){last=true;inc(result,'lastHeart')}
       let idx=n.seatsPlayed.findIndex((v,j)=>!v&&j!==n.handicapSeat);
       if(idx<0||pol.curse&&!n.seatsPlayed[n.handicapSeat]&&r.points===0)idx=n.handicapSeat;
       const pat=gate?boss:n.roster[idx],seal=!gate&&idx===n.handicapSeat?n.sealTell:null;
@@ -455,11 +473,12 @@ function campaign(i,pol,result){
     if(!r.coins)break;
   }
   inc(group,'clear',+(r.tier===X.RUNGS.length));
+  if(last&&r.tier===X.RUNGS.length)inc(result,'lastClear');
   result.lengths.push(count);
 }
 const policies={
   steady:{},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
-  noShop:{noShop:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
+  noShop:{noShop:true},restock:{restock:true},noPrize:{noPrize:true},bare:{noShop:true,noPrize:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
 function run(n,name,offset=0){
   if(!Object.hasOwn(policies,name))throw Error(name);
   const pol={threshold:500,left:2,act:true,...policies[name]};

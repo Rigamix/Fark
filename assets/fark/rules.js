@@ -196,6 +196,51 @@ function breakChoice(family,state){
     default:return {label:''};
   }
 }
+// Take the toll up front, including on a bust. Playing with an empty purse stays possible.
+function rollToll(gold,fee){return Math.min(Math.max(0,gold),fee);}
+// One new material from the patron's actual set in lieu of a card or skip gold.
+function prizeDie(run,pat){
+  if(run._fkArmed||run._prizeTier===run.tier)return null;
+  const owned=new Set([...run.dice,...(run.diceInv||[])]);
+  const mat=['starstone','jade2','jade','silver','amber','obsidian','vagabond','lead','flint','iron']
+    .find(m=>!owned.has(m)&&pat.dice?.includes(m));
+  if(!mat)return null;
+  // Offer a specific swap. A player's marked dice, relics and rarer
+  // materials are never put up as the cost of the prize.
+  const grades=['bone','iron','flint','lead'];
+  const limit=grades.includes(mat)?grades.indexOf(mat):grades.length;
+  for(const out of grades.slice(0,limit)){
+    const slot=run.dice.findIndex((m,i)=>m===out&&!run.dieEnch?.[i]);
+    if(slot!==-1)return {mat,slot,out};
+  }
+  return null;
+}
+function takePrize(run,pat,pick){
+  const actual=prizeDie(run,pat);
+  if(!actual||!pick||actual.mat!==pick.mat||actual.out!==pick.out||actual.slot!==pick.slot)return false;
+  run.dice[actual.slot]=actual.mat;
+  run._prizeTier=run.tier;
+  return true;
+}
+// Lay out as many different types as possible, using only unsold stock.
+function newStock(offers,available,random){
+  const pool=available.filter(m=>!offers.includes(m));
+  if(!pool.length)return null;
+  const order=[];
+  while(pool.length)order.push(pool.splice(Math.floor(random()*pool.length),1)[0]);
+  return order.concat(offers);
+}
+const restockCost=150;
+// Explain new combinations in plain language while the die is over a slot.
+function shopHint(mat,dice,slot){
+  const old=new Set(handGuide(dice).map(h=>h.name));
+  const next=dice.map((m,i)=>i===slot?mat:m);
+  const hand=handGuide(next).find(h=>!old.has(h.name));
+  if(!hand)return null;
+  if(hand.name===hands.mixed.name)return {...hand,tip:'Six different dice'};
+  if(hand.name===hands.fire.name)return {...hand,tip:'Amber + Jade'};
+  return null;
+}
 // Winnings are scaled first. The exact stake paid is returned once.
 function purse(tier,persona,sealed,doubled,high,stake=0){
   const reward=(20+12*tier)*(sealed?2:1)*(doubled?2:1);
@@ -247,15 +292,15 @@ function handGuide(materials=[]){
   const tips=[];
   const add=(key,description)=>tips.push({...hands[key],description});
   add('six','Keep six of a kind.');
-  if(mats.size>=6)add('mixed','Score six different materials together. Jade grades count as one.');
-  if(mats.has('amber')&&mats.has('jade'))add('fire','Make four or more alike with Amber and a wild Jade in the group.');
-  if(mats.has('obsidian'))add('black','Score at least three 6s together, including Obsidian.');
+  if(mats.size>=6)add('mixed','Score six different materials at once. All Jade counts as one.');
+  if(mats.has('amber')&&mats.has('jade'))add('fire','Make four or more alike with Amber and a wild Jade.');
+  if(mats.has('obsidian'))add('black','Score three or more 6s with Obsidian.');
   if(mats.has('starstone'))add('stars','Score a 1–6 straight with Starstone.');
   if(mats.has('vagabond'))add('road','Slide Vagabond between two matching faces. Score all three together.');
-  if(mats.has('silver'))add('silver','From roll two, keep a single 1 and a single 5 together. At least one must be Silver.');
+  if(mats.has('silver'))add('silver','From roll two, score a 1 and a 5 as singles. Use Silver for either.');
   if(mats.has('amber'))add('amber','Make four or more alike with Amber.');
   if(mats.has('jade'))add('jade','Use a wild Jade to make four or more alike.');
-  if(mats.has('flint'))add('flint','Score at least three 4s together, including Flint.');
+  if(mats.has('flint'))add('flint','Score three or more 4s with Flint.');
   return tips;
 }
 function specialKeep(row,dice,hand,hushed=false,roll=1,singleAwards=[]){
@@ -326,6 +371,6 @@ function partners(dice=[]){
   }
   return [...cards];
 }
-return Object.freeze({purse,spoilsGold,hotReward,hands,handGuide,specialKeep,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
+return Object.freeze({restockCost,newStock,rollToll,prizeDie,takePrize,shopHint,purse,spoilsGold,hotReward,hands,handGuide,specialKeep,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;
