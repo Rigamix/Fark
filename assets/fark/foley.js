@@ -105,8 +105,8 @@ const SFX=(()=>{
   function bank(){
     if(!allow('bank',240))return;
     // Only the arrival speaks. Chip movement has no duplicate tick track.
-    if(recent('ending',1900))return;
-    const quiet=recent('row',1100)||recent('stone',950);
+    if(recent('ending',1900)||recent('tails',100))return;
+    const quiet=recent('row',1100)||recent('stone',950)||recent('heads',100);
     hit('deposit',quiet ? .145:.235,.86*drift());
   }
   function bust(){
@@ -165,7 +165,6 @@ const SFX=(()=>{
     powder_keg:[['boom',.46,1.16],['fire',.33,1.22,.02]],
     short_fuse:[['leaf',.2,1.21],['fire',.27,1.55,.042]],
     sacrifice:[['wind',.32,.75],['boom',.3,.72,.12]],
-    double_or_nothing:[['ping',.31,.91],['clink',.12,1.04,.27]],
     encore:[['flip',.21,1.38],['spark',.21,.84,.07]],
     stargazer:[['charm',.2,.7],['ding',.15,1.02,.1]],
     ill_omen:[['wind',.34,.52],['ding',.22,.46,.085]],
@@ -189,16 +188,16 @@ const SFX=(()=>{
     if(!on()||document.hidden)return;
     if(id==='anchor_f'||id==='bookends_f')id='vanguard_f';
     const key=(far?'far:':'near:')+id;
-    // Arming and flipping are separate beats, even if the player banks immediately.
-    if(id==='double_or_nothing'&&passive){
-      if(allow(key+':flip',420))motif(cards[id],far ? .55:.75,0);
+    // The animated coin owns the toss and the reveal. Its passive card
+    // repaint can happen on a different frame and should stay silent.
+    if(id==='double_or_nothing'){
+      if(!passive){last.fire=performance.now();hit('ding',far ? .115:.16,1.14,0,.25);}
       return;
     }
     if(passive&&recent(key,460))return;
     last[key]=last.fire=performance.now();
     const v=(far ? .74:1)*(passive ? .77:1);
     if(!passive)hit('page',.156*v,1.17*drift());
-    if(id==='double_or_nothing')return;
     const stack=passive&&!allow('print',80);
     const list=cards[id]||[['flip',.23,1.15]];
     motif(stack?list.slice(0,1):list,stack ? .46*v:.83*v,passive?0:.086);
@@ -249,7 +248,13 @@ const SFX=(()=>{
     _tone(f,type,v,a,d,t=0){hit(f>600?'ping':'one',Math.min(.23,v*3),drift(),t);},
     select,commitAt:select,commit(){hit('pearl',.16,.85*drift());},release(){last.select=performance.now();hit('pearl',.125,.64*drift(),0,.16);},
     posCard(){hit('flip',.18,1.16,.038);},
-    coinLand(){hit('tock',.27,.83);hit('ping',.235,.86*drift(),.018);},
+    coinToss(far){hit('ping',far ? .19:.27,1.04*drift(),0,.66);},
+    coinLand(won,far){
+      const v=far ? .74:1;
+      last[won?'heads':'tails']=performance.now();
+      hit('clink',.21*v,won ? .96:.71);
+      if(won)hit('ding',.12*v,.92,.016,.48);
+    },
     coinScatter(n=4){coins();if(n>4&&!recent('ending',2100))hit('purse',.1,.91,.16);},
     deadAir(){hit('wind',.25,.61);},
     heartLose(){hit('boom',.32,.85);hit('leaf',.29,.69,.052);},
@@ -259,7 +264,7 @@ const SFX=(()=>{
     sand(){hit('slide',.25,.73);},lastCallFail(){hit('boom',.38,.76);hit('tock',.28,.68,.105);},
     hotDice(){if(allow('hot',620)){hit('fire',recent('row',820) ? .36:.51,1.16);hit('leaf',.093,1.37,.085);}},
     perfectStraight(){if(!recent('row',900))complete();},angelChoir(){bell(.27,.91);},
-    cardTrigger(id,far){if(cards[id])cardFire(id,far,true);else if(!recent('fire',170))cardFlip();},
+    cardTrigger(id,far){if(cards[id]||id==='double_or_nothing')cardFire(id,far,true);else if(!recent('fire',170))cardFlip();},
     pop(){hit('pearl',.14,.91*drift());},lose,
     err(){if(allow('err',160))hit('touch',.28,.5);},
     combo(){if(!recent('select',180)&&!recent('row',900))hit('one',.22,1.13,.052);},

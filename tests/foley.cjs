@@ -49,7 +49,15 @@ async function check(fallback){
   assert.equal(hits.length,1);
   api.cardFire('double_or_nothing',false,true);
   api.cardFire('double_or_nothing',false,true);
-  assert.equal(hits.length,3);
+  api.cardTrigger('double_or_nothing');
+  assert.deepEqual(hits.map(h=>h.offset),[13.24]); // Metal on arming, no paper or passive replay.
+  api.coinToss(false);
+  api.coinLand(false,false);
+  api.bank();
+  assert.deepEqual(hits.slice(1).map(h=>h.offset),[7.953,9.479]);
+  time+=1800;
+  api.coinLand(true,true);
+  assert.equal(hits.length,5);
   assert.ok(hits.every(h=>h.offset+h.length<=h.duration+1e-8));
   hits.length=0;
   api.split(true);api.coins();api.split(true);
