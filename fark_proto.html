@@ -705,6 +705,13 @@ body:has(#gbSheet.house-rule.on) #gbScrim{z-index:9900}
 #ptvFan{position:absolute;left:0;right:0;top:48%;z-index:3;display:flex;justify-content:center;
   pointer-events:none}
 #ptvFan .fcv{width:11.5%;margin:0 -1%;pointer-events:auto;cursor:pointer}
+#ptvFan .pt-prize{align-self:center;max-width:40%;margin-left:4%;padding:0;background:none;border:0;
+  pointer-events:auto;text-align:left;color:#69432b;font:clamp(12px,2cqh,17px)/1.06 var(--font-dlg);cursor:pointer}
+#ptvFan .pt-prize b{display:block;color:#3f5028;font-weight:normal;font-size:1.12em;text-wrap:balance}
+#ptvFan .pt-prize:active{scale:.96}
+#ptPanelSheet.sealed .pt-prize b{color:#573667}
+#ptPanelSheet.pt-focus .pt-prize{visibility:hidden}
+#ptvFan .pt-offered{z-index:2}
 #ptvFan .fcv .fcvTier{font-size:min(1.5cqh,9px);min-width:24%;border-width:1px;padding:0 6%}
 
 #ptStage.panel-open .ptcard .curseVapour,#ptPanel:not(.on) .curseVapour{display:none}
@@ -11305,8 +11312,8 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/offline.js"></script>
 <script src="assets/fark/foley.js?v=9"></script>
 <script src="assets/fark/score.js?v=1"></script>
-<script src="assets/fark/rules.js?v=2"></script>
-<script src="assets/fark/regulars.js?v=6"></script>
+<script src="assets/fark/rules.js?v=3"></script>
+<script src="assets/fark/regulars.js?v=7"></script>
 <script src="assets/fark/bank.js?v=1"></script>
 <script src="assets/fark/rescues.js?v=1"></script>
 <script src="assets/fark/turns.js?v=4"></script>
@@ -13119,7 +13126,7 @@ const RUNGS=[
   {id:3,name:'CORVUS',key:'merchant',icon:'💼',tier:'known',target:9000,gold:350,buyIn:50,
     boss:null,bossDesc:null,
     agg:.60,cardRarity:'silver',wager:true,wagerCount:1,wagerMode:'best',minBank:250,diceStop:2,chaotic:false,adaptive:true,
-    dice:['iron','flint','flint','lead','amber','amber'],
+    dice:['iron','flint','starstone','lead','amber','amber'],
     cardPool:['interest_due','fine_print','severance_npc','the_audit','collateral_die','corvus_writ'],cardCount:3,
     /* Corvus rebalance — 5g/roll (was 15) and target 8500 (was 10000).
        Player feedback B1+B2: "make every roll costs 5g. Lower his target
@@ -13152,12 +13159,9 @@ const RUNGS=[
   {id:5,name:'ALDRIC',key:'knight',icon:'🛡️',tier:'respected',target:10500,gold:700,buyIn:100,
     boss:null,bossDesc:null,
     agg:.80,cardRarity:'gold',wager:true,wagerCount:2,wagerMode:'best',minBank:700,diceStop:1,chaotic:false,adaptive:true,
-    dice:['amber','jade','jade','jade','starstone','flint'],
+    dice:['iron','lead','silver','iron','flint','lead'],
     cardPool:['the_verdict_npc','point_of_order','fathers_die','the_oath_npc','family_crest'],cardCount:3,/* P868 */
-    /* ALDRIC — STILL WATERS (was Confession, never validated). An enchanted
-       die loses its FAMILY trait for the match; its enchant still fires.
-       Sim, Obsidian only: strips ~644 points, ~14.5% of that build's match
-       value. The other families' suppression is inferred, not validated. */
+    // Still Waters silences family powers on both sides. Printed faces still count.
     tell:{id:'still_waters',name:'STILL WATERS',/* "A WORKED DIE" WAS TRUE UNTIL P412 AND IS NOW FALSE. Still Waters used
        to hush only branded dice - that was the bug ruling D closed, because it
        punished exactly the dice the player had paid to enchant while a plain
@@ -13165,7 +13169,7 @@ const RUNGS=[
        brand irrelevant, so the copy has to say every die and not a worked one.
        Caught by reading the eight tell descriptions back out of the live table
        during the seal/mark sweep, not by the sweep itself. */
-    desc:"“Every die at my table forgets what it was made of.”",icon:'⛪'}},
+    desc:"“Your dice and mine lose their special powers. Enchants still work.”",icon:'⛪'}},
   {id:6,name:'WHISPER',key:'noble',icon:'👑',tier:'renowned',target:11250,gold:950,buyIn:140,
     boss:null,bossDesc:null,
     agg:.84,cardRarity:'gold',wager:true,wagerCount:2,wagerMode:'best',minBank:800,diceStop:1,chaotic:false,adaptive:true,
@@ -13245,7 +13249,7 @@ var DICE_STORE=[
   /* Ruby removed from the store — faces 1/1/5/5/6/6 removed the gamble
      entirely (stack a few and you literally can't bust). The red-gem
      material was reskinned onto the Vagabond die instead. */
-  {mat:'starstone',price:700, stock:3, label:'Starstone'},
+  {mat:'starstone',price:700, stock:1, label:'Starstone'},
   {mat:'vagabond', price:700, stock:2, label:'Vagabond'},
   /* Jade tiers — only ONE of each per match, shop swaps L1→L2 after purchase.
      Collapsed from 3 tiers (180/450/1100) to 2 (750/1800): L1 starts as
@@ -13283,6 +13287,19 @@ function _shopRollNight(){
   if(!legacy)for(var i=order.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),tmp=order[i];order[i]=order[j];order[j]=tmp;}
   var opportunity=order.findIndex(function(m){return owned.indexOf(m)<0;});
   if(opportunity>=4){var next=order.splice(opportunity,1)[0];order.splice(3,0,next);}
+  // Freeze the shelf when the night is dealt. Spending or reopening never
+  // changes the layout. Keep at least two family picks and the discovery slot.
+  if(!legacy){
+    for(let i=mundane.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));[mundane[i],mundane[j]]=[mundane[j],mundane[i]];
+    }
+    const opening=S.run.tier===0;
+    const staple=opening?mundane.indexOf('iron'):0;
+    if(staple>=0&&mundane.length){
+      if(opportunity>=3)[order[2],order[3]]=[order[3],order[2]];
+      order.splice(3,0,mundane.splice(staple,1)[0]);
+    }
+  }
   S.run._shopRoll={version:1,tier:S.run.tier,sold:sold,order:order.concat(mundane)};save();
   return S.run._shopRoll;
 }
@@ -13637,7 +13654,7 @@ function _ruleActive(id,side){
   if(_RETIRED_RULES[id]&&!(G._tell&&G._tell.id===id))return false;
   if(G._sealRule===id)return true;/* sealed seat: symmetric, brief §1 */
   if(G._sleeve===id)return true;
-  if(side==='p'&&G._tell&&G._tell.id===id)return true;
+  if(G._tell?.id===id&&(side==='p'||id==='still_waters'))return true;
   return false;
 }
 function _applySleeve(){
@@ -13721,7 +13738,7 @@ function _showTellSplash(cb){
     '<div class="hs-name" style="margin-top:12px">'+(FarkRegulars.identity(G)||G.rung.name)+'</div>'+
     '<div class="hs-icon" style="font-size:36px;margin-top:18px">'+(curse?_curseEye():t.icon)+'</div>'+
     '<div class="hs-desc" style="font-size:18px;margin-top:6px">'+(curse?'Curse · ':'')+t.name+'</div>'+
-    '<div class="hs-desc" style="font:18px/1.22 var(--font-dlg);letter-spacing:0;color:#f8dfb2;margin-top:8px">'+_seatRule(t)+((curse||G._sleeve===t.id)&&!['kindred','first_strike','zero_hour'].includes(t.id)?' Applies to both players.':'')+'</div>';
+    '<div class="hs-desc" style="font:18px/1.22 var(--font-dlg);letter-spacing:0;color:#f8dfb2;margin-top:8px">'+_seatRule(t)+((curse||G._sleeve===t.id)&&!['kindred','first_strike','zero_hour','still_waters'].includes(t.id)?' Applies to both players.':'')+'</div>';
   var ms=document.getElementById('screen-match');if(!ms){if(cb)cb();return;}
   ms.appendChild(ov);
   /* has-tell-splash hides the persistent #tellBadge so its info doesn't
@@ -14673,7 +14690,7 @@ const DICE_TYPES=[
    desc:'No 3-face — extra 5. Better scoring odds than Bone.'},
   {id:'flint',name:'FLINT',icon:'🪨',cost:150,
    faces:[1,3,4,4,5,6],effect:null,
-   desc:'Leans toward 4s and upper numbers. Better odds for triples.'},
+   desc:'Two 4s and no 2. Pair it with other Flint dice to chase triple 4s.'},
   {id:'lead',name:'LEAD',icon:'🔩',cost:200,
    faces:[1,1,2,3,4,5],effect:null,
    desc:'Extra 1-face, no 6. Loaded for singles.'},
@@ -15198,10 +15215,15 @@ function _famInitOpp(rung){
       var fam=BOSS_FAM[_bk]||'obsidian';
       var night=((S&&S.run&&S.run.tier)||0)+1;
       var n=1+(night>=4?1:0)+(night>=7?1:0);
-      var pool=FAM_CARDS.filter(function(d){return _famDraftable(d)&&d.fam===fam;});/* P588 */
+      // Still Waters binds Aldric too. Give him playable counters alongside loaded dice.
+      var pool=FAM_CARDS.filter(function(d){
+        if(!_famDraftable(d))return false;
+        if(_bk==='aldric')return d.id==='retort'||d.id==='reprisal';
+        return d.fam===fam;
+      });
       for(var i=0;i<n&&pool.length;i++){
         var pick=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
-        list.push({id:pick.id,tier:Math.min(3,1+Math.floor(night/3))});
+        list.push({id:pick.id,tier:Math.min(famMaxTier(pick),_bk==='aldric'?1:1+Math.floor(night/3))});
       }
     }else if(Array.isArray(rung.fcards)){
       list=rung.fcards.map(function(c){return {id:c.id,tier:c.tier};});
@@ -16950,7 +16972,8 @@ function _patronTrick(hand){
 function famOffer(forceTier1,teacher){
   var night=(S.run.tier||0)+1;
   var pool=FAM_CARDS.filter(function(d){
-    if(!_famDraftable(d))return false;/* P588 */
+    if(!_famDraftable(d))return false;
+    if(d.needs?.length&&famRecipeStatus(d.id,S.run).status==='missing')return false;
     if(d.fam==='tavern')return famOwnTier(d.id)===0;/* no tiers, no duplicates */
     return famOwnTier(d.id)<famMaxTier(d);
   });
@@ -16988,6 +17011,16 @@ function famOffer(forceTier1,teacher){
     offer.push({id:d.id,tier:Math.min(tier,famMaxTier(d)),upgrade:owned>0});
   }
   if(!forceTier1&&teacher)FarkRules.teach(offer,_patronTrick(teacher));
+  if(!forceTier1&&Math.random()<.4){
+    const partners=FarkRules.partners(S.run.dice);
+    // One possible nudge. Never replace the patron's offer, an upgrade or a tavern card.
+    const slot=offer.findLastIndex(o=>!o.lesson&&o.upgrade===false);
+    const options=partners.filter(id=>!famOwnTier(id)&&pool.some(d=>d.id===id));
+    if(slot>=0&&options.length&&!offer.some(o=>partners.includes(o.id))){
+      const id=options[Math.floor(Math.random()*options.length)];
+      offer[slot]={id,tier:1,upgrade:false};
+    }
+  }
   offer._run=S.run;/* a reward cannot be claimed in a different run */
   return offer;
 }
@@ -17541,7 +17574,7 @@ function _famDeclineGold(){
   _getS();
   var base=5+((S.run.tier||0)+1)*5;
   var won=S.run._lastWinGold||0;
-  return Math.max(base,Math.round(won*0.75));
+  return Math.min(150,Math.max(base,Math.round(won*0.75)));
 }
 function famDraftDecline(){
   _getS();if(!_famOfferPending())return;
@@ -20848,8 +20881,8 @@ function _gbSettings(page){
       +rr('three pairs','1,000')
       +rr('two triplets','2,500')
       +'<div class="sep"></div>'
-      +'<div class="rnote">all six dice score: HOT DICE — +250, roll them all again<br>'
-      +'nothing scores: BUST — the turn&#39;s points are lost</div>'
+      +'<div class="rnote">HOT DICE · Score all your dice and roll again for +250. Again this turn? +500, then +750 each time.<br>'
+      +'BUST · If nothing scores, lose this turn’s points.</div>'
       /* YOUR DICE. The brief asks for a "scoring & your dice" sheet and only
          the scoring half existed - nothing taught materials, marks or why
          loadout order matters. Three sections because three is what fits
@@ -23394,15 +23427,33 @@ function _ptOpenPanel(st){
     fan+=famCardArt(c.id,c.tier||1,{tierAlways:true,
       onclick:'_ptCardFocus(this,'+(c.tier||1)+','+(trick?.id===c.id)+')',style:'transform:rotate('+angle+'deg)'});
   });
-  document.getElementById('ptvFan').innerHTML=fan;
+  const row=document.getElementById('ptvFan');
+  row.innerHTML=fan;
+  if(trick){
+    const prize=document.createElement('button');
+    prize.type='button';prize.className='pt-prize';
+    const label=trick.upgrade?'Win to upgrade':'Win to choose';
+    prize.innerHTML=label+'<b>'+_bsEscape(famDef(trick.id).name)+'</b>';
+    const related=row.querySelector('[data-cid="'+trick.id+'"]');
+    if(related){
+      related.classList.add('pt-offered');
+      prize.onclick=()=>related.click();
+      row.appendChild(prize);
+    }
+  }
 
   var band=[];
   const note=st.pat._visit?.invite;
-  var memory=note?(note.hosted?'Invitation · Free match':('Play here, then face '+note.from+' for free')):FarkRegulars.hint(st.pat);
+  var memory=note?(note.hosted?'Invitation · Free match':('Play here. '+note.from+' next, free.')):FarkRegulars.hint(st.pat);
   document.getElementById('ptvXtra').classList.toggle('invited',!!note);
+  if(st.pat._visit?.round){
+    const gold=st.pat._visit.round;
+    memory=note?(note.hosted?'Free seat':'Then '+note.from+' free')+' · +'+gold+'g':'House adds '+gold+'g';
+  }
   if(memory)band.push('<span class="w">'+memory+'</span>');
   if(S.run&&S.run._fkArmed){
     if(!FarkRegulars.bonus(st.pat)&&!st.pat._visit?.invite)band.length=0;
+    if(note)band[0]='<span class="w">'+(note.hosted?'Free seat':note.from+' next, free')+'</span>';
     band.push('<span class="w">For Keeps</span>');
   }
   document.getElementById('ptvXtra').innerHTML=band.join(' · ');
@@ -24318,7 +24369,8 @@ function _playingStyle(){
 function _habitChoice(name,s){
   if(!name||!Object.prototype.hasOwnProperty.call(_tableHabits,name)||s.final||s.pot<=0||s.pot>=1200||s.left<1||
      s.gap<-.25*s.target||s.urgent)return null;
-  const choice=_tableHabits[name][0](s);
+  const response=FarkRegulars.rematch(name,G?.rung?._visit,s);
+  const choice=response?.bank??_tableHabits[name][0](s);
   if(choice===false&&(s.left<3||s.gap>.2*s.target))return null;
   return choice;
 }
@@ -24329,7 +24381,7 @@ function _habitSpeak(name,line){
 }
 function _habitReact(decision,bank){
   if(decision.habit!==bank||decision.bank!==bank)return false;
-  const name=FarkRegulars.identity(G),line=_tableHabits[name]?.[1];
+  const name=FarkRegulars.identity(G),line=decision.rematchLine||_tableHabits[name]?.[1];
   if(!_quietMotion()&&!DLG.active)FarkRegulars.pose(bank?'ownBank':name==='Nell'?'yourBust':'talk');
   return _habitSpeak(name,typeof line==='function'?line({bank}):line);
 }
@@ -34277,7 +34329,7 @@ function toggleDie(d){
 
 function startPTurn(){
   var _pScope=_beginTurn(G,'p');if(!_pScope)return;
-  G._turnScoreBase=G.pPts||0;G._bankFlipReceipt=null;G._bankHeldNow=false;G._chainCount=0;
+  G._turnScoreBase=G.pPts||0;G._bankFlipReceipt=null;G._bankHeldNow=false;G._chainCount=0;G._sweeps=0;
   const ready=G._readyTurn;delete G._readyTurn;
   G._famPreserveAtTurnStart=null;
   G._pvDie=null;G._rollLocked=false;G._wardBoost=false;G._warmGhost=false;G._warmStreak=false;
@@ -34822,7 +34874,7 @@ function startPTurn(){
   saveMatchState();
 }
 
-function _hotReward(){return G.activeSynergies?.includes('score_mates')?500:250;}
+function _hotReward(){return FarkRules.hotReward(G._sweeps,G.activeSynergies?.includes('score_mates'));}
 function handleRoll(){
   if(!_playerCanAct('roll'))return;
   _cancelDieChoice();
@@ -35074,7 +35126,7 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
        Joining it inherits every path already written: doBust clears it, Ward
        halves it, Iron Stomach / Aegis / Last Stand count it as part of what was
        at stake, and handleBank folds it into the total. */
-    const _hotBonus=_hotReward();
+    const _hotBonus=_hotReward();G._sweeps=(G._sweeps||0)+1;
     /* THE SHARED TURN-BONUS POT. Was _stakesRisingBonus, which stopped being
        true the moment Flintlock's +200 joined it and was plainly wrong once
        both hot-dice bonuses did - this line is one of them. Renamed rather
@@ -37847,20 +37899,22 @@ function runOppTurn(){
       const capped=_ruleActive('drill_order','o')&&oppRollNum>=_drillMax();
       const mending=_ruleActive('mending','o')&&oppRollNum<_mendMin();
       const visible=G.oppDice.filter(d=>!_hiddenThisRoll.has(d)&&!(candidate?candidate.sel.includes(d):d.kept));
-      let habit=null;
+      let habit=null,rematchLine;
       const bank=FarkRolls.decide(view,{capped,mending,sweep},stake=>{
         if(patron&&!view.held&&G._handicap!=='sudden_death'&&G._handicap!=='rising_stakes'&&!_ruleActive('reckoning','o')){
           const kept=candidate?candidate.sel:G.oppDice.filter(d=>d.kept);
           const groups=candidate?FarkTable.groups(candidate.resolved,candidate.sel):G._bsOppCommits.at(-1)?.groups||[];
-          habit=_habitChoice(patron,{pot:stake,roll:oppRollNum,left:diceLeft,target:G.target,
+          const read={pot:stake,roll:oppRollNum,left:diceLeft,target:G.target,
             final:(G.oTurns||0)+1>=G.turnCap,urgent:G.pPts>=G.target*.85&&G.oPts<G.pPts,
             gap:G.oPts-G.pPts,lastPlayer:G._lastBankAmount||0,lastBust:G.oTurns>0&&G._oLastBank===0,
             ones:kept.filter(d=>d.val===1).length,triple:groups.some(g=>g.kind==='kind'&&g.lanes.length>=3),
-            straight:groups.some(g=>g.kind==='straight')});
+            straight:groups.some(g=>g.kind==='straight')};
+          habit=_habitChoice(patron,read);
+          if(habit!=null)rematchLine=FarkRegulars.rematch(patron,G.rung._visit,read)?.line;
         }
         return habit??oppShouldBank(G.rung,stake,diceLeft,G.oPts,G.pPts,G.target,replay(),visible);
       });
-      return {bank,capped,mending,habit,...view};
+      return {bank,capped,mending,habit,rematchLine,...view};
     }
     function _oppRescore(){
       const free=G.oppDice.filter(d=>!d.kept);
@@ -38903,7 +38957,7 @@ function endMatch(win){
     var _bossGold=(G.rung&&G.rung.gold)||0;
     if(_bossGold){
       _getS();S.run.gold=(S.run.gold||0)+_bossGold;
-      S.run._lastWinGold=_bossGold;/* P820: SKIP on the boss draft pays 75% of THIS purse, not the previous patron's */
+      S.run._lastWinGold=_bossGold;/* Use the current purse for the capped skip payment. */
       save();
     }
     setTimeout(function(){
@@ -39160,7 +39214,7 @@ var _DRAFT_DELAY={bossWin:500,patronWin:500,loss:900};
   }
   if(win&&isBoss){
     var _spTell=G.rung&&G.rung.tell;
-    var _spPurse=500+((S.run.tier||0))*60;
+    var _spPurse=FarkRules.spoilsGold();
     /* P864: HIS CARD. Found by the npc: tag rather than by a second boss->card
        map - section 2 put exactly one type:'active' row on each boss, so the
        tag IS the map and a hand-written table beside it could only ever drift
@@ -45537,6 +45591,28 @@ function _nightSeats(){
      above the 25-35% run-win target; tuning goes the other way now. */
   return t.pointsNeeded+2;
 }
+// Run once, after the regular's budget has restricted their dice.
+function _fitPatronHand(pat){
+  const cards=pat.fcards||[];
+  const hasJade=pat.dice.some(_isJadeMaterial);
+  const held=id=>cards.some(c=>c.id===id);
+  const fallback={ones:'vanguard_f',hoard:'reprisal',aggro:'short_fuse',triples:'slow_cook',straights:'falling_star',combo:'pickpocket'};
+  for(const c of cards){
+    if(famRecipeStatus(c.id,pat).status==='missing'){
+      const choose=[fallback[pat.persona],'slow_cook','vanguard_f','falling_star','retort'];
+      c.id=choose.find(id=>id&&!held(id));
+    }
+    c.tier=Math.min(c.tier,famMaxTier(famDef(c.id)));
+  }
+  // Sometimes leave a playable combination on a later table. Preserve a
+  // patron's new or unusual draw the rest of the time.
+  if(S.run.tier<3||!cards.length||Math.random()>=.5)return;
+  const id=hasJade?'bloom':pat.dice.includes('starstone')?'falling_star':
+    pat.dice.includes('vagabond')?'vanguard_f':null;
+  if(!id||held(id))return;
+  const slot=cards.findLastIndex(c=>c.tier===1&&famDef(c.id)?.kind==='active');
+  if(slot>=0)cards[slot]={id,tier:1};
+}
 function _ensureNight(){
   if(S.run.night&&S.run.night.tier===S.run.tier&&Array.isArray(S.run.night.roster)&&S.run.night.roster.length){
     if(!S.run.night.sealTell){S.run.night.sealTell=_rollSealTell();save();}
@@ -45555,9 +45631,11 @@ function _ensureNight(){
     var _apP=generatePatron(S.run.tier,S.run._artPersona[_apName]||FarkRegulars.persona(S,_apName));
     _apP._art=_apName;
     FarkRegulars.dress(S,_apP);
+    _fitPatronHand(_apP);
     S.run._artPersona[_apName]=_apP.persona;
     roster.push(_apP);
   }
+  FarkRegulars.houseRound(roster);
   S.run.night={tier:S.run.tier,roster:roster,
     seatsPlayed:roster.map(function(){return false;}),
     results:roster.map(function(){return null;}),

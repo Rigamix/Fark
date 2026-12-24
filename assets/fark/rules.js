@@ -202,6 +202,23 @@ function purse(tier,persona,sealed,doubled,high,stake=0){
   const multiplier=!high?1:(persona==='hoard'||persona==='triples'?2:1.5);
   return Math.floor(reward*multiplier)+stake;
 }
-return Object.freeze({purse,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
+// The optional purse buys one substantial enchant or several ordinary dice.
+function spoilsGold(){return 400;}
+function hotReward(previous=0,mates=false){
+  return (mates?500:250)+250*Math.min(2,Math.max(0,previous));
+}
+function partners(dice=[]){
+  const cards=new Set();
+  for(const mat of dice){
+    if(typeof mat==='string'&&mat.startsWith('jade')){cards.add('cultivate');cards.add('bloom');}
+    if(mat==='amber')cards.add('transmute');
+    if(mat==='vagabond')cards.add('vanguard_f');
+    if(mat==='silver')cards.add('slow_cook');
+    if(mat==='obsidian')cards.add('double_or_nothing');
+    if(mat==='starstone')cards.add('falling_star');
+  }
+  return [...cards];
+}
+return Object.freeze({purse,spoilsGold,hotReward,partners,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

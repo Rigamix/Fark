@@ -428,16 +428,17 @@ function tell(t,full=false,shared=false){
       'Gold pays double. Ward saves two thirds. Snare halves the score twice. Snuff and Fog last two turns.'],
     reckoning:['Match or beat your rival’s last bank.',
       'Bank less and you score nothing this turn. There’s no minimum until your rival banks.'],
-    still_waters:['Special dice lose their powers. Enchants still work.',
-      'A Jade six won’t turn wild, for example. Cards still work too.']
+    still_waters:['Both players’ special dice lose their powers.',
+      'A Jade six won’t turn wild. Cards and enchants still work.']
   }[t.id];
   if(!rule)return t.desc||'';
   if(!full)return rule[0];
-  const both=shared&&!['first_strike','kindred','zero_hour'].includes(t.id);
+  const both=shared&&!['first_strike','kindred','zero_hour','still_waters'].includes(t.id);
   return rule.join(' ')+(both?' This applies to both players.':'');
 }
 function table(a,seed,visit){
   // Use the existing prop sets to put the object in their story on the table.
+  if(visit?.round)return 'patron_bread_and_ale';
   if(visit?.invite){
     const set={
       Nell:'supper',Squib:'late_cup',Tam:'bread_and_ale',Tuck:'traveller',
@@ -456,9 +457,25 @@ function table(a,seed,visit){
 }
 function stake(pat,limit,gold,double){
   if(pat?._visit?.invite?.hosted)return 0;
-  return Math.min(gold,Math.min(limit,pat?._visit?.cap||limit)*(double?2:1));
+  return Math.min(Math.max(0,gold),Math.min(limit,pat?._visit?.cap||limit)*(double?2:1));
 }
-function bonus(pat){return pat?._visit?.stake||0;}
+// The house sweetens one close rematch. Only the seat in this saved
+// roster owns the extra gold. The player's buy-in remains unchanged.
+function houseRound(roster){
+  const guest=roster.find(p=>p._visit?.close&&!p._visit.invite&&!p._visit.claim&&!p._visit.stake);
+  if(guest)guest._visit.round=25;
+}
+function bonus(pat){return (pat?._visit?.stake||0)+(pat?._visit?.round||0);}
+function rematch(name,v,s){
+  if(!v||s.roll!==1||s.left<3||s.pot<250||s.pot>550)return null;
+  if(v.stake&&name==='Twill')return {bank:true,line:"This bit goes straight in my apron."};
+  if(v.stake&&name==='Remny')return {bank:true,line:"Before I lose your coins again."};
+  if(!v.claim&&!v.round)return null;
+  if(name==='Ferrand')return {bank:false,line:"I’ll give you a proper chase this time."};
+  if(name==='Rask')return {bank:true,line:"This time I keep what I’ve got."};
+  if(name==='Nell')return {bank:false,line:"Thought I’d stop there again, did you?"};
+  return null;
+}
 function hint(pat){
   const v=pat?._visit;
   if(v?.invite&&!v.stake)return v.invite.hosted?'On the house':v.invite.from+' sent you';
@@ -526,6 +543,8 @@ function line(s,g,cat){
   const fresh=t=>t&&!g._heardHere?.includes(t)&&!p?.heard?.includes(t);
   const choose=lines=>lines.find(fresh);
   if(opening(cat)){
+    if(v?.round&&!v.invite)return a==='Golgoth'?"The innkeeper slides a few coins between you.":
+      choose(["We were so close last time, the innkeeper’s put in 25 gold.","Hear that? They’ve put 25 gold on our rematch."]);
     if(v?.invite){
       return welcomes[a][v.invite.hosted?2:1];
     }
@@ -802,7 +821,7 @@ function pose(kind){
   f.timer=setTimeout(()=>{if(face===f){f.index=-1;paint(f);}},kind==='talk'?2050:1440);
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
-return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,stake,bonus,hint,finish,claim,learn,
+return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
   line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;
