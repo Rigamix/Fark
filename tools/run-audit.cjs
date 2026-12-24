@@ -313,7 +313,7 @@ function match(s,rung,seal,pol,key,stat){
       free=free.filter(d=>!k.sel.includes(d));
       if(!free.length){
         row=reset();free=row.slice();hot++;
-        if(p){g._featHotDiceCount=(g._featHotDiceCount||0)+1;base+=X._hotReward();g._sweeps=hot;inc(stat,'hot');if(hot===2)inc(stat,'doubleHot')}
+        if(p){g._featHotDiceCount=(g._featHotDiceCount||0)+1;if(k.sel.length===6)inc(stat,'clean');base+=X._hotReward(k.sel.length);g._sweeps=hot;inc(stat,'hot');if(hot===2)inc(stat,'doubleHot')}
       }
     }
     throw Error('Unfinished turn '+key+' '+side);
@@ -428,8 +428,12 @@ function campaign(i,pol,result){
           r.coins--;if(r.coins>0)X._bossLossReset();continue;
         }
         inc(st,'clear');
-        r._lastWinGold=boss.gold;r.gold+=boss.gold+(pol.noPurse?0:R.spoilsGold?.()??(500+60*ti));
-        draft(s,g,st,pol);
+        r._lastWinGold=boss.gold;r.gold+=boss.gold;
+        // Earlier builds still offered a purse and draft after the final match.
+        if(ti<X.RUNGS.length-1||!R.markPair){
+          if(!pol.noPurse)r.gold+=R.spoilsGold?.()??(500+60*ti);
+          draft(s,g,st,pol);
+        }
         r.tier++;r.points=0;r.coins=Math.min(3,r.coins+1);
         break;
       }

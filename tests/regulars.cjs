@@ -92,7 +92,7 @@ for(const flag of ['_isBoss','_practice','_fled'])settle(s,{...maid,[flag]:true}
 assert(!s.regulars);
 const rules=html.match(/var _SEAL_POOL=\[([^\]]+)/)[1].replaceAll("'","").split(',');
 assert(!rules.includes('kindred'));
-assert.match(api.tell({id:'kindred'}),/Optional.*2 enchanted/);
+assert.match(api.tell({id:'kindred'}),/Gold, Ward, Snare, Fog and Snuff/);
 for(const id of rules){
   const short=api.tell({id}),detail=api.tell({id},true,true);
   assert(short&&detail.startsWith(short)&&detail.length>short.length,id);

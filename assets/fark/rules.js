@@ -204,8 +204,28 @@ function purse(tier,persona,sealed,doubled,high,stake=0){
 }
 // The optional purse buys one substantial enchant or several ordinary dice.
 function spoilsGold(){return 400;}
-function hotReward(previous=0,mates=false){
-  return (mates?500:250)+250*Math.min(2,Math.max(0,previous));
+function hotReward(previous=0,mates=false,scored=0){
+  const amount=(mates?500:250)+250*Math.min(2,Math.max(0,previous));
+  return scored===6?amount*2:amount;
+}
+// A draft can echo one of the player's purchases. These are existing cards,
+// with their ordinary rules, prerequisites and caps.
+const pairings=Object.freeze({
+  ward:['short_fuse','Ward saves turn points. Your bank can still burn.'],
+  snare:['stargazer','Peek before risking the Snare on another roll.'],
+  fog:['ill_omen','Fog gives them fewer dice to score with.'],
+  snuff:['ill_omen','Snuff gives them one fewer die for the whole turn.'],
+  trade:['transmute','Change your Trade die to arrows, then keep it.'],
+  break:['transmute','Change your Break die to a skull, then keep it.'],
+  quicksilver:['slow_cook','Use Reroll to keep a long turn alive.'],
+  tithe:['transmute','Turn your Gold die to its coin, then keep it.']
+});
+function markPartners(enchants=[]){
+  return [...new Set((enchants||[]).map(e=>pairings[e?.t]?.[0]).filter(Boolean))];
+}
+function markPair(id,enchants=[]){
+  const mark=(enchants||[]).find(e=>e&&pairings[e.t]?.[0]===id)?.t;
+  return mark?{mark,hint:pairings[mark][1]}:null;
 }
 function partners(dice=[]){
   const cards=new Set();
@@ -219,6 +239,6 @@ function partners(dice=[]){
   }
   return [...cards];
 }
-return Object.freeze({purse,spoilsGold,hotReward,partners,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
+return Object.freeze({purse,spoilsGold,hotReward,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

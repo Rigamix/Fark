@@ -94,7 +94,7 @@ function _resolveHandback(state,cap){
 // Save game data only. Never persist a live gesture, renderer, timer or DOM reference.
 const fields=`_otRounds _finalAnswerUsed _pLastRolls _lastBankAmount _prevBankAmt oppTurnCount
 _lastCallDrop _npcDeferredStartBonuses _oTarPit _npcHexArmed _stakesRisingNext _ovDie
-_oExtraTurn _fExtraTurn _extraTurn _ghostDieNext _oLastBank _featHotDiceCount _famTarPit
+_featMaxBank _oExtraTurn _fExtraTurn _extraTurn _ghostDieNext _oLastBank _featHotDiceCount _famTarPit
 _consecutiveBusts _oGritUses _arrearsPot _loBankCount _bdBanks _cbInterest _ciMult
 _coinJarBanks _estateBanks _ledgerStack _wardBanks _oBakersCount _oCoinJarBanks
 _oCorvusInterest _oFortuneCount _estateOppBanks _oLedgerTotal _oSafeBankStreak

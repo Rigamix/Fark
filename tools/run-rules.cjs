@@ -24,11 +24,16 @@ _npcDecide _npcChooseKeep FAM_PLAYER_RETIRED _famDraftable PT_ART_POOL _tableHab
 _stillWaters _famHushed _dieEffect _starstonePay _rollTable _seedText _newRandomStream _randomFloat _hotReward
 oppShouldBank NPC_CARD_CAP NPC_SYN_WEIGHTING generateOppCards TITLE_BANDS _NPC_NAMES _titleFor _nightSeats _ensureNight _checkNightFail _heartLossReset _bossLossReset`).split(/\s+/);
 if(/^function _fitPatronHand\(/m.test(html))names.push('_fitPatronHand');
+if(/^function _restoreCharges\(/m.test(html))names.push(...(`_restoreCharges _quickTarget _dealtEnchant _kindredActive _kindredEffects _seatRule
+  _gbEnchantApply _enchDef _iconLive _iconRefused _isIcon _brandSpent _splitIcons _dieIsIcon _faceAltered _iconFaces _enchFaces _wardOwned
+  _laneOf _lmMap _lmLive _lmOccupied _lmHit _lmDueList _lmSpend _lmArm _lmEnd _lmBustDisarm _firstStrike _iconFire`).split(/\s+/));
 const ends={BOSS_FAM:'};',_TRAIT_FAM:'};',FAM_LIVE:'};',_RELIC_FAM:'};'};
+if(names.includes('_iconFire'))Object.assign(ends,{ENCHANTS:'\n};',ENCH_ICONS:'\n};',_LM_OCCUPYING:'};'});
 const activation=html.match(/^\['transmute'.*FAM_LIVE.*$/m)[0]+'\n'+html.match(/^FAM_LIVE\.\w+=1;.*$/gm).join('\n');
 const modules=['Rules','Rescues','Turns','Score','Rolls','Bank','Regulars'];
 const load=new Function(...modules.map(k=>'Fark'+k),'Math',[
- 'let S,G; const CARDS_MAP={};function save(){}function _getS(){}function _enchInit(){}',
+ 'let S,G; const CARDS_MAP={};function save(){}function _getS(){}function _enchInit(){}function famLog(){}',
+ 'const window={},FarkMarks={capture(){}},FarkTable={record(){},die(d){return d}};',
  ...names.map(n=>block(n).replace('FarkRegulars.roster(S,PT_ART_POOL,n)','FarkRegulars.roster(S,PT_ART_POOL,n,Math.random)')),...Object.entries(ends).map(([n,end])=>block(n,end)),activation,
  'NPC_CARDS.forEach(c=>NPC_CARDS_MAP[c.id]=c);DICE_TYPES.forEach(d=>DICE_MAP[d.id]=d);',
  'const score=FarkScore.create({getDie,_archCountIn,_stillWaters,_matFam});',

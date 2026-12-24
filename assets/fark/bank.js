@@ -239,7 +239,12 @@ function plan(s,input,api,draw){
     const e=api.npc(id)?.effect;if(!e)continue;
     const used=against[id]||0, available=used<api.cap(id);
     switch(e.mechanic){
-      case 'steal_pct':cut(id,Math.ceil(total*e.pct),true);break;
+      case 'steal_pct':
+        if(e.type!=='twice'||available){
+          if(e.type==='twice')against[id]=used+1;
+          cut(id,Math.ceil(total*e.pct),true);
+        }
+        break;
       case 'halve_first_bank':
         if(!ns[seat('firstBankDone','oppFirstBankDone')])cut(id,Math.floor(total/2));
         break;
