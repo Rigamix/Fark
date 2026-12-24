@@ -1092,10 +1092,10 @@ const FarkMarks=(()=>{
       }
     }catch(e){console.warn('Bank exit',e);}
   }
-  function face(c,id,t,broken){
+  function face(c,id,t,broken,tier=1){
     const def=famDef(id);
     return !!(cards[id]&&def&&prints?.ready()&&complete()&&ready()&&
-      prints.draw(c,cards[id],def.fam,FAMILIES[def.fam].color,t,broken));
+      prints.draw(c,cards[id],def.fam,FAMILIES[def.fam].color,t,broken,tier));
   }
   function release(item){
     unlight(item);item.tile=null;
@@ -1114,7 +1114,7 @@ const FarkMarks=(()=>{
     const el=item.cover||document.createElement('canvas');
     if(!item.cover){el.width=252;el.height=360;}
     const c=el.getContext('2d');
-    if(!c||!face(c,id,item.t,item.kind==='tear'&&cards[id]!=='tear'))return;
+    if(!c||!face(c,id,item.t,item.kind==='tear'&&cards[id]!=='tear',Number(anchor.dataset.tier)||1))return;
     if(item.cover)return;
     el.className='live-print';el.setAttribute('aria-hidden','true');
     el.style.cssText='position:absolute;pointer-events:none;inset:0;width:100%;height:100%;z-index:1';
@@ -1922,6 +1922,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
+  return Object.freeze({cards,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers:(id,tier)=>prints.layers(cards[id],tier)});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

@@ -662,7 +662,6 @@ body{letter-spacing:.045em}
 #ptPanelSheet.pt-focus #ptvFan .fcv:not(.zoom){opacity:0;pointer-events:none}
 #ptvFan .fcv.zoom{z-index:60}
 #ptPanelSheet .pt-print{position:absolute;left:50%;top:35.6%;width:min(42%,20.7cqh);translate:-50% -50%;z-index:60;filter:none;cursor:pointer}
-#ptPanelSheet .pt-print .fcvTier{font-size:3.3cqh;min-width:25%;padding:0 4%}
 @media(max-height:700px){#ptPanelSheet .pt-print{top:29.8%;width:18cqh}}
 :is(#end-ov .zoom .fcv,#loStage .loCard.zoom,#loStage .loCard.zoom .fcv,#ptPanelSheet .pt-print){filter:none}
 :is(#end-ov .zoom .fcv,#loStage .loCard.zoom,#loStage .loCard.zoom .fcv,#ptPanelSheet .pt-print) .fcvIn{animation:none}
@@ -712,7 +711,6 @@ body:has(#gbSheet.house-rule.on) #gbScrim{z-index:9900}
 #ptPanelSheet.sealed .pt-prize b{color:#573667}
 #ptPanelSheet.pt-focus .pt-prize{visibility:hidden}
 #ptvFan .pt-offered{z-index:2}
-#ptvFan .fcv .fcvTier{font-size:min(1.5cqh,9px);min-width:24%;border-width:1px;padding:0 6%}
 
 #ptStage.panel-open .ptcard .curseVapour,#ptPanel:not(.on) .curseVapour{display:none}
 #ptStage.curse-still .curseVapour *{animation:none}
@@ -1492,7 +1490,7 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
    focus sheet, so a tier-2/3 card that kept a charge after a cast read
    as 'it did not grey out'. Pips on the face, baked with spent. */
 .fcvUses{position:absolute;bottom:3%;left:50%;translate:-50% 0;display:flex;gap:0.7cqw;
-  pointer-events:none;z-index:2}/* over the art - P670 gave .fcvIn img z-index:1, same as .fcvTier */
+  pointer-events:none;z-index:2}/* over the art - P670 gave .fcvIn img z-index:1 */
 .fcvUses i{width:1.7cqw;height:1.7cqw;border-radius:50%;background:#ffd98a;
   outline:0.35cqw solid rgba(30,18,8,.85)}
 /* P657/P658: the card in hand. No transition while dragging - the transform is
@@ -1862,11 +1860,6 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
     transform-origin:0 0;transform:scale(.5);will-change:transform}
 }
 .fcv img{width:100%;height:100%;display:block;-webkit-user-select:none;user-select:none}
-/* P673: z-index 2 because P670 gave .fcvIn img z-index:1 (art over the
-   CARD_BG cover) - which silently put the art over this pip too. */
-.fcv .fcvTier{position:absolute;right:-2%;top:-1.5%;min-width:13%;box-sizing:border-box;text-align:center;z-index:2;
-  font-family:'JMH Beda',serif;font-size:min(2cqh,12px);line-height:1.45;color:#f6ecd4;
-  background:rgba(22,13,6,.82);border:1.5px solid #a58a3c;border-radius:999px;padding:1% 4%}
 .fcv .fcvBadge{position:absolute;left:5%;top:3.5%;font-size:min(1.6cqh,10px);letter-spacing:.08em;z-index:2;
   background:#ffd98a;color:#2a1808;padding:2% 5%;border-radius:3px;font-weight:bold}
 /* P636: THE GROUND PLANE THE SLOTS ARE PAINTED ON. Measured off shelf_bg.png:
@@ -1918,7 +1911,6 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
 /* P728: the shelf hides the run HUD - hearts and gold belong to the room
    (Denis). #loHud is built by famLoadoutShow only. */
 #gbLoadout #loHud{display:none}
-.loCard .fcvTier{font-size:1.9cqw}
 #loStage .loDie{position:absolute !important;left:0;top:82.6%;width:13.6%;aspect-ratio:1;
   transform:translate(-50%,-50%);display:block}
 #loTip{position:absolute;z-index:20;width:max-content;max-width:88%;min-width:60%;
@@ -11383,9 +11375,9 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/cues.js?v=2"></script>
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
-<script src="assets/fark/prints.js?v=4"></script>
+<script src="assets/fark/prints.js?v=5"></script>
 <script src="assets/fark/inlays.js?v=7"></script>
-<script src="assets/fark/marks.js?v=21"></script>
+<script src="assets/fark/marks.js?v=22"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
@@ -16612,7 +16604,7 @@ function _idlePrint(root,key){
     if(!document.hidden&&elapsed>=0){
       const beat=(1-Math.cos(elapsed*.00145))/2;
       const amount=({steam:.15,fuse:.18,bloom:.16,steady:.11,change:.07,tear:.08,shuffle:.06})[FarkMarks.cards[id]]??.09;
-      if(FarkMarks.face(ctx,id,beat*amount,false)&&!cv.isConnected)host.appendChild(cv);
+      if(FarkMarks.face(ctx,id,beat*amount,false,Number(card.dataset.tier)||1)&&!cv.isConnected)host.appendChild(cv);
     }
     setTimeout(tick,document.hidden?400:65);
   }
@@ -17083,14 +17075,14 @@ function famCardArt(id,tier,opts){
       +(opts.badge?'<span class="fcvBadge">'+opts.badge+'</span>':'')
       +'</div></div>';
   }
-  var col=(FAMILIES[d.fam]||{}).color||'#a58a3c';
-  var showTier=d.fam!=='tavern'&&(opts.tierAlways||((tier||1)>=2));
-  return '<div class="fcv'+(opts.cls?' '+opts.cls:'')+'" data-cid="'+d.id+'"'
+  var rank=Math.min(famMaxTier(d),Math.max(1,Math.trunc(Number(tier))||1));
+  var art=_cardArtSrc(d.id,rank);
+  if(FarkMarks.cards[d.id])FarkMarks.layers(d.id,rank);
+  return '<div class="fcv'+(opts.cls?' '+opts.cls:'')+'" data-cid="'+d.id+'" data-tier="'+rank+'"'
     +(opts.onclick?' onclick="'+opts.onclick+'"':'')
     +(opts.style?' style="'+opts.style+'"':'')+'>'
     +'<div class="fcvIn">'
-    +(_cardArtSrc(d.id)?'<img src="'+_cardArtSrc(d.id)+'" alt="" draggable="false" onerror="this.remove()">':'')
-    +(showTier?'<span class="fcvTier" style="border-color:'+col+'">'+['I','II','III'][(tier||1)-1]+'</span>':'')
+    +(art?'<img src="'+art+'" alt="'+d.name.replace(/"/g,'&quot;')+(famMaxTier(d)>1?', tier '+rank:'')+'" draggable="false" onerror="this.onerror=null;this.src=\'assets/fark/faces/'+d.id+'.webp?v=5\'">':'')
     +(opts.badge?'<span class="fcvBadge">'+opts.badge+'</span>':'')
     +(opts.uses?'<span class="fcvUses">'+new Array(opts.uses+1).join('<i></i>')+'</span>':'')/* P727 */
     +'</div></div>';
@@ -17098,10 +17090,7 @@ function famCardArt(id,tier,opts){
 function famCardHtml(id,tier,opts){
   opts=opts||{};
   var d=famDef(id),col=FAMILIES[d.fam].color;
-  /* P646: THE NAME ONLY. famCardArt already draws the tier as a numeral badge
-     on the card itself (tierAlways:true, below), so the caption was printing
-     it a second time an inch away. Denis: "remove the card level next to
-     their names as it shows on the card itself with the tag". */
+  // Rank lives in the painting. Keep the caption for the name.
   var cap='<div style="margin-top:4px;text-align:center;font-family:\'JMH Beda\',serif;letter-spacing:.05em">'
     +'<div style="font-size:12px;color:#f0e3c6">'+d.name.toUpperCase()+'</div>'
     /* P659: the sub line - "(upgrade)" today. Under the name, not a corner
@@ -17110,7 +17099,7 @@ function famCardHtml(id,tier,opts){
     +'</div>';
   return '<div '+(opts.onclick?'onclick="'+opts.onclick+'"':'')
     +' style="cursor:'+(opts.onclick?'pointer':'default')+';position:relative">'
-    +famCardArt(id,tier,{tierAlways:true})
+    +famCardArt(id,tier)
     +cap
     +(opts.badge?'<div style="position:absolute;top:-6px;right:-4px;background:#fd6;color:#210;font-size:9px;'
       +'padding:2px 6px;border-radius:3px;font-weight:bold;z-index:2">'+opts.badge+'</div>':'')
@@ -17123,7 +17112,7 @@ function famCardSheet(id,tier,opts){
   var d=famDef(id);if(!d)return;
   var col=(FAMILIES[d.fam]||{}).color||'#a58a3c';
   var h='<div style="text-align:center;padding:4px 2px">'
-    +'<div style="width:38%;max-width:170px;margin:0 auto">'+famCardArt(id,tier,{tierAlways:true})+'</div>'
+    +'<div style="width:38%;max-width:170px;margin:0 auto">'+famCardArt(id,tier)+'</div>'
     +'<div style="font-family:\'JMH Beda\',serif;font-size:19px;color:#2a1808;margin-top:10px;letter-spacing:.05em">'
       +d.name.toUpperCase()
       +(opts.badge?' <span style="background:#ffd98a;color:#2a1808;font-size:11px;padding:2px 7px;border-radius:3px;vertical-align:middle">'+opts.badge+'</span>':'')+'</div>'
@@ -17199,10 +17188,9 @@ function _foDeckHtml(pin){
   for(var _s=0;_s<3;_s++){
     var _ci=lay[_s],_c=(_ci!=null)?cards[_ci]:null;
     if(_c){
-      var _cd=famDef(_c.id);
       h+='<div class="fo-slot filled" data-pos="'+_s+'" data-ci="'+_ci+'"'
         +' onclick="_foDeckTap('+_ci+')">'/* P697 */
-        +famCardArt(_c.id,_c.tier,{tierAlways:(_cd&&_cd.fam!=='tavern')})+'</div>';
+        +famCardArt(_c.id,_c.tier)+'</div>';
     }else{
       h+='<div class="fo-slot empty" data-pos="'+_s+'"></div>';
     }
@@ -17376,9 +17364,36 @@ function _foFinish(pick,pin){
     var cards=wrap.querySelectorAll('.fo-card');
     for(var i=0;i<cards.length;i++)cards[i].classList.toggle('picked',i===pick);
     var deck=wrap.querySelector('.fo-deck');
-    if(deck)deck.outerHTML=_foDeckHtml(pin);
+    if(deck){
+      deck.outerHTML=_foDeckHtml(pin);
+      const chosen=_famOffer?.[pick];
+      if(chosen?.upgrade&&!_quietMotion()){
+        const upgraded=Array.from(wrap.querySelectorAll('.fo-deck .fcv')).find(el=>el.dataset.cid===chosen.id);
+        if(upgraded)_celebrateUpgrade(upgraded,chosen);
+      }
+    }
   }
   _famEndReady();
+}
+// Replay the newly earned illustration in the slot that changed. Input stays live.
+function _celebrateUpgrade(card,offer){
+  const host=card.querySelector('.fcvIn');
+  if(!host||!FarkMarks.cards[offer.id])return;
+  const cv=document.createElement('canvas'),ctx=cv.getContext('2d');
+  if(!ctx)return;
+  cv.width=252;cv.height=360;cv.setAttribute('aria-hidden','true');
+  cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1';
+  let start;
+  function frame(time){
+    start??=time;
+    const t=Math.min(1,(time-start)/1120);
+    if(t>=1||!host.isConnected||!card.offsetWidth||card.closest('.zoom')||_quietMotion()){
+      cv.remove();return;
+    }
+    if(FarkMarks.face(ctx,offer.id,t,false,offer.tier)&&!cv.isConnected)host.appendChild(cv);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }
 function _famDraftDone(o){
   var pick=-1;
@@ -17404,7 +17419,7 @@ function _famReplacePick(o){
     +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;max-width:340px;margin:0 auto">';
   S.run.fcards.forEach(function(c,i){
     h+='<div onclick="_famReplaceDo('+i+')" style="cursor:pointer">'
-      +famCardArt(c.id,c.tier,{tierAlways:true})
+      +famCardArt(c.id,c.tier)
       +'<div style="font-size:10px;color:#3a2812;margin-top:3px;font-family:\'JMH Beda\',serif">'
         +(famDef(c.id)||{name:c.id}).name.toUpperCase()+'</div></div>';
   });
@@ -20482,7 +20497,7 @@ function _gbPeek(i){
   var cards=(pat.fcards||[]).map(function(c){
     var d=famDef(c.id);if(!d)return '';
     return '<div style="width:72px" onclick="famCardSheet(&quot;'+d.id+'&quot;,'+(c.tier||1)+',{sub:&quot;their card&quot;})">'
-      +famCardArt(d.id,c.tier||1,{tierAlways:true})
+      +famCardArt(d.id,c.tier||1)
       +'<div class="gbx-label" style="font-size:9px;text-align:center;margin-top:2px">'+d.name.toUpperCase()+'</div></div>';
   }).join('');
   var h='<div style="display:flex;gap:8px">'
@@ -23354,7 +23369,7 @@ function _ptOpenPanel(st){
   const trick=_patronTrick(st.pat.fcards);
   cards.forEach(function(c,i){
     const angle=(i-(cards.length-1)/2)*(st.sealed?4:8);
-    fan+=famCardArt(c.id,c.tier||1,{tierAlways:true,
+    fan+=famCardArt(c.id,c.tier||1,{
       onclick:'_ptCardFocus(this,'+(c.tier||1)+')',style:'transform:rotate('+angle+'deg)'});
   });
   const row=document.getElementById('ptvFan');
@@ -31546,7 +31561,9 @@ document.addEventListener('click',function(e){
    Missing artwork retains the existing named card and icon placeholder. */
 var _CARD_ART_FILES={"beginners_luck":"assets/cards/beginners_luck.webp","blessed_confiscation":"assets/cards/blessed_confiscation.webp","blessed_dice":"assets/cards/blessed_dice.webp","bloom":"assets/cards/bloom.webp","campaign_veteran":"assets/cards/campaign_veteran.webp","collateral_die":"assets/cards/collateral_die.webp","communion_wine":"assets/cards/communion_wine.webp","corvus_writ":"assets/cards/corvus_writ.webp","crown_authority":"assets/cards/crown_authority.webp","cultivate":"assets/cards/cultivate.webp","double_or_nothing":"assets/cards/double_or_nothing.webp","double_stakes":"assets/cards/double_stakes.webp","encore":"assets/cards/encore.webp","fair_trade":"assets/cards/fair_trade.webp","falling_star":"assets/cards/falling_star.webp","family_crest":"assets/cards/family_crest.webp","fathers_die":"assets/cards/fathers_die.webp","fine_print":"assets/cards/fine_print.webp","fools_gold_f":"assets/cards/fools_gold_f.webp","for_keeps":"assets/cards/for_keeps.webp","grogs_bump":"assets/cards/grogs_bump.webp","hair_of_the_dog":"assets/cards/hair_of_the_dog.webp","her_lucky_coin":"assets/cards/her_lucky_coin.webp","high_table":"assets/cards/high_table.webp","hold_the_line":"assets/cards/hold_the_line.webp","honeytrap":"assets/cards/honeytrap.webp","ill_omen":"assets/cards/ill_omen.webp","insurance":"assets/cards/insurance.webp","interest_due":"assets/cards/interest_due.webp","iron_gate_npc":"assets/cards/iron_gate_npc.webp","judgment_npc":"assets/cards/judgment_npc.webp","mabels_pinch":"assets/cards/mabels_pinch.webp","marked_table":"assets/cards/marked_table.webp","measure_twice":"assets/cards/measure_twice.webp","never_saw_a_robe":"assets/cards/never_saw_a_robe.webp","old_partners_badge":"assets/cards/old_partners_badge.webp","old_roads":"assets/cards/old_roads.webp","one_more_round":"assets/cards/one_more_round.webp","pickpocket":"assets/cards/pickpocket.webp","point_of_order":"assets/cards/point_of_order.webp","powder_keg":"assets/cards/powder_keg.webp","preserve":"assets/cards/preserve.webp","quick_hands":"assets/cards/quick_hands.webp","reprisal":"assets/cards/reprisal.webp","retort":"assets/cards/retort.webp","royal_seizure":"assets/cards/royal_seizure.webp","sacrifice":"assets/cards/sacrifice.webp","severance_npc":"assets/cards/severance_npc.webp","short_fuse":"assets/cards/short_fuse.webp","sleight":"assets/cards/sleight.webp","slow_cook":"assets/cards/slow_cook.webp","stargazer":"assets/cards/stargazer.webp","steady_hand":"assets/cards/steady_hand.webp","steady_hands":"assets/cards/steady_hands.webp","sticky_fingers_die":"assets/cards/sticky_fingers_die.webp","sundays_rest":"assets/cards/sundays_rest.webp","tamper":"assets/cards/tamper.webp","tar_pit":"assets/cards/tar_pit.webp","the_audit":"assets/cards/the_audit.webp","the_last_stitch_npc":"assets/cards/the_last_stitch_npc.webp","the_lords_seal":"assets/cards/the_lords_seal.webp","the_nightshift":"assets/cards/the_nightshift.webp","the_oath_npc":"assets/cards/the_oath_npc.webp","the_quiet_decree":"assets/cards/the_quiet_decree.webp","the_royal_purse":"assets/cards/the_royal_purse.webp","the_sermon":"assets/cards/the_sermon.webp","the_skim":"assets/cards/the_skim.webp","the_tab":"assets/cards/the_tab.webp","the_verdict_npc":"assets/cards/the_verdict_npc.webp","transmute":"assets/cards/transmute.webp","vanguard_f":"assets/cards/vanguard_f.webp","ward":"assets/cards/ward.webp","worn_thimble":"assets/cards/worn_thimble.webp"};
 var _cardArtMissing={};
-function _cardArtSrc(cid){if(Object.prototype.hasOwnProperty.call(FarkMarks.cards,cid))return 'assets/fark/faces/'+cid+'.webp?v=4';return Object.prototype.hasOwnProperty.call(_CARD_ART_FILES,cid)?_CARD_ART_FILES[cid]:'';}
+function _cardArtSrc(cid,tier){
+  if(Object.prototype.hasOwnProperty.call(FarkMarks.cards,cid))return 'assets/fark/faces/'+cid+(tier>1?'-'+tier:'')+'.webp?v=5';
+  return Object.prototype.hasOwnProperty.call(_CARD_ART_FILES,cid)?_CARD_ART_FILES[cid]:'';}
 function _cardArtImg(cid){
   var src=_cardArtSrc(cid);if(!src||_cardArtMissing[cid])return '';
   return '<img class="gcard-art" src="'+src+'" alt="" draggable="false" onload="var g=this.parentNode;if(g&&g.classList)g.classList.add(&quot;has-art&quot;)" onerror="_cardArtMissing[&quot;'+cid+'&quot;]=1;this.remove();">';
@@ -39242,7 +39259,7 @@ function _tableTray(tray,slots,enchants){
 function _winningHand(host){
   const cards=(S.run.fcards||[]).filter(c=>c&&famDef(c.id)?.fam!=='tavern');
   host.innerHTML='<div class="last-hand"><b>Your winning hand</b><div class="mm-tray"></div>'+
-    '<div class="mm-cards">'+cards.map(c=>'<div class="mm-card">'+famCardArt(c.id,c.tier||1,{tierAlways:true})+'</div>').join('')+'</div></div>';
+    '<div class="mm-cards">'+cards.map(c=>'<div class="mm-card">'+famCardArt(c.id,c.tier||1)+'</div>').join('')+'</div></div>';
   host.classList.add('show');
   _tableTray(host.querySelector('.mm-tray'),S.run.dice.map(mat=>({mat})),S.run.dieEnch||[]);
 }
@@ -39258,7 +39275,7 @@ function openMatchMenu(){
   });
   cards.innerHTML=list.length?list.map(function(c){
     return '<div class="mm-card" title="'+(famDef(c.id)||{}).name+'" onclick="closeMatchMenu();famCardSheet(&quot;'+c.id+'&quot;,'+(c.tier||1)+')">'
-      +famCardArt(c.id,c.tier||1,{tierAlways:true})+'</div>';
+      +famCardArt(c.id,c.tier||1)+'</div>';
   }).join(''):'<div class="mm-cards-empty">No cards yet</div>';
 
   document.getElementById('matchMenuScrim').classList.add('on');

@@ -76,7 +76,8 @@ let trace,depth=0,draws=0;
 const ctx=new Proxy({
   drawImage(img,x,y,w,h,...rest){
     trace?.push([img.src,x,y,w,h,...rest]);
-    assert.ok(img&&x>=0&&x+w<=1024&&y>=0&&y+h<=1024);
+    if(rest.length)assert.ok(img&&x>=0&&x+w<=(img.naturalWidth||img.width)&&y>=0&&y+h<=(img.naturalHeight||img.height),img?.src);
+    else assert.ok(img&&x===0&&y===0&&w>0&&h>0);
     assert.ok(rest.every(Number.isFinite));draws++;
   },
   save(){depth++;},restore(){assert.ok(--depth>=0);},
@@ -96,7 +97,17 @@ for(const kind of styles){
 
 // The browser runs the same painter with and without its WebP sheets.
 // Also check that the animated pose moves and the stack balances throughout.
-const sandbox={Image:class{naturalWidth=1024;naturalHeight=1024},module:{}};
+const sandbox={Image:class{
+  set src(url){
+    this._src=url;
+    const bytes=fs.readFileSync(url.split('?')[0]);
+    const type=bytes.toString('ascii',12,16);
+    assert(['VP8X','VP8 '].includes(type));
+    this.naturalWidth=type==='VP8X'?1+bytes.readUIntLE(24,3):bytes.readUInt16LE(26)&16383;
+    this.naturalHeight=type==='VP8X'?1+bytes.readUIntLE(27,3):bytes.readUInt16LE(28)&16383;
+  }
+  get src(){return this._src}
+},module:{}};
 const runtime=require('node:vm');
 runtime.runInNewContext(['ink','gestures','inlays','prints','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
 const painter=sandbox.module.exports;
@@ -135,9 +146,9 @@ assert.notEqual(pose('steady',.42,true,false),pose('steady',.42,true,true));
 sandbox.famDef=()=>({fam:'amber'});
 sandbox.FAMILIES={amber:{color:'#ba6520'}};
 ctx.canvas={width:252,height:360};
-function print(id,t){
+function print(id,t,tier=1){
   trace=[];ctx.globalAlpha=1;
-  assert.ok(painter.face(ctx,id,t),id);
+  assert.ok(painter.face(ctx,id,t,false,tier),id);
   assert.equal(depth,0);
   const data=JSON.stringify(trace);trace=null;
   return data;
@@ -146,6 +157,24 @@ for(const id of Object.keys(M.cards)){
   assert.ok(fs.statSync('assets/fark/faces/'+id+'.webp').size>1000,id);
   assert.equal(print(id,0),print(id,1),id);
   assert.notEqual(print(id,.34),print(id,.71),id);
+}
+// Inspect the full tier matrix with the family and cap from the game.
+const defs=runtime.runInNewContext(html.slice(html.indexOf('var FAMILIES={'),html.indexOf('var _FAM_ALIAS='))+';({FAMILIES,FAM_CARDS})');
+sandbox.FAMILIES=defs.FAMILIES;
+sandbox.famDef=id=>defs.FAM_CARDS.find(d=>d.id===id);
+for(const id of Object.keys(M.cards)){
+  const faces=new Set(),cap=sandbox.famDef(id).maxTier||3;
+  for(let rank=1;rank<=cap;rank++){
+    const path='assets/fark/faces/'+id+(rank===1?'':'-'+rank)+'.webp';
+    assert(fs.statSync(path).size>1000,path);
+    const start=print(id,0,rank);
+    assert.equal(start,print(id,1,rank),path);
+    assert.equal(start.includes('tiers/rims'),rank>1,path);
+    assert.notEqual(print(id,.34,rank),print(id,.71,rank),path);
+    faces.add(start);
+    for(let i=1;i<25;i++)print(id,i/25,rank);
+  }
+  assert.equal(faces.size,cap,id);
 }
 // Full-size focus prints and live animation must sample the same painted
 // originals. A tiny effect atlas looks passable in hand but blurs on tap.

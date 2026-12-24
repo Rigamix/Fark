@@ -2,179 +2,200 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Fark · Steady Hand</title>
+<title>Fark · Card gallery</title>
+<base href="../../">
 <style>
-@font-face{font-family:beda;src:url("../../Art/Assets/Fonts/JMH Beda.ttf")}
-@font-face{font-family:fell;src:url("../../assets/Fonts/IMFellEnglish.woff2")}
+@font-face{font-family:beda;src:url("Art/Assets/Fonts/JMH Beda.ttf")}
+@font-face{font-family:fell;src:url("assets/Fonts/IMFellEnglish.woff2")}
 *{box-sizing:border-box}
 body{margin:0;background:#130e0e;color:#f5e4c7;text-align:center;font:18px fell,Georgia,serif}
 main{isolation:isolate;position:relative;margin:auto;max-width:520px;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 12px max(18px,env(safe-area-inset-bottom));overflow:hidden;text-shadow:0 2px 4px #170b05}
-main:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 38%,#180d0744,#100b09bb 72%,#100a08f5),url("../../Art/Assets/Match/Commoner/optimized/Table_new_opt.webp") center/cover}
+main:before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 38%,#180d0744,#100b09bb 72%,#100a08f5),url("Art/Assets/Match/Commoner/optimized/Table_new_opt.webp") center/cover}
 button{font:inherit;cursor:pointer;background:none;color:inherit;border:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;padding:0}
 button:active{transform:translateY(2px)}
 button:focus-visible{outline:2px solid #ffcf86;outline-offset:3px}
-h1{font:clamp(31px,5.8svh,52px)/1.1 beda,serif;margin:0;color:#ffdfa4}
-#stage{height:min(44svh,106vw,436px);aspect-ratio:400/540;display:block;position:relative}
+header{display:flex;justify-content:center;align-items:center;width:100%;margin-bottom:2svh}
+header button{color:#ecbd77;font:38px fell,serif;width:44px;height:46px}
+select{border:0;background:none;color:#ffdfa4;font:clamp(23px,7vw,36px) beda,serif;appearance:none;text-align:center;text-align-last:center;width:min(72vw,335px);cursor:pointer}
+option{color:#29160d;background:#ead3a5;font:18px fell,serif}
+#stage{height:min(42svh,90vw,414px);aspect-ratio:7/10;display:block;position:relative;margin-bottom:2svh;filter:drop-shadow(0 6px 10px #150905)}
+nav button img{width:100%;display:block}
 canvas{width:100%;height:100%;display:block;pointer-events:none}
 #label{font-size:clamp(17px,2.55svh,22px);min-height:1.25em}
-#do{width:min(61vw,30svh,250px);aspect-ratio:934/235;font:clamp(18px,3svh,26px) beda,serif;background:url("../../Art/Assets/Buttons/optimized/Button_new_02_opt.webp") center/contain no-repeat;color:#452617;margin:1.6svh auto 2.2svh;filter:drop-shadow(0 4px 2px #180b07aa)}
+#do{width:min(61vw,30svh,250px);aspect-ratio:934/235;font:clamp(18px,3svh,26px) beda,serif;background:url("Art/Assets/Buttons/optimized/Button_new_02_opt.webp") center/contain no-repeat;color:#452617;margin:1.6svh auto 2.2svh;filter:drop-shadow(0 4px 2px #180b07aa)}
 nav{display:flex;justify-content:center;gap:clamp(6px,3vw,14px)}
-nav button{width:min(23vw,12svh,104px);aspect-ratio:400/540;opacity:1;position:relative;transition:opacity .2s,translate .25s}
+nav button{width:min(23vw,10svh,90px);aspect-ratio:7/10;opacity:1;position:relative;transition:opacity .2s,translate .25s}
 nav button[aria-pressed=true]{opacity:1;translate:0 -4px}
 nav button[aria-pressed=true]:after{position:absolute;content:'';bottom:-3px;left:47%;width:6px;height:6px;background:#ffcf77;transform:rotate(45deg)}
-footer{margin-top:2.4svh;font:clamp(14px,2.1svh,18px) fell,serif;color:#dec5a8}
+footer{margin-top:1.9svh;font:clamp(14px,2.1svh,18px) fell,serif;color:#dec5a8}
 </style>
 <main>
-<h1>Steady Hand</h1>
-<button id="stage" aria-label="Replay the card animation"><canvas width="800" height="1080"></canvas></button>
-<div id="label" aria-live="polite">Reroll one die.</div>
-<button id="do" disabled>Upgrade</button>
+<header><button id="prev" aria-label="Previous card">‹</button><select aria-label="Choose a card"></select><button id="next" aria-label="Next card">›</button></header>
+<button id="stage" aria-label="Replay the card animation"><canvas width="420" height="600"></canvas></button>
+<div id="label" aria-live="polite">Loading…</div>
+<button id="do">Upgrade</button>
 <nav aria-label="Compare card art"></nav>
-<footer>Tap a card to see it up close.</footer>
+<footer>Tap the large card to replay.</footer>
 </main>
+<script src="assets/fark/ink.js?v=3"></script>
+<script src="assets/fark/gestures.js?v=1"></script>
+<script src="assets/fark/prints.js?v=5"></script>
+<script src="assets/fark/marks.js?v=22"></script>
 <script>
-const original=new Image(),sheet=new Image(),stage=document.querySelector('#stage'),action=document.querySelector('#do'),
-  label=document.querySelector('#label'),nav=document.querySelector('nav'),ctx=stage.firstChild.getContext('2d');
+const list=document.querySelector('select'),nav=document.querySelector('nav'),stage=document.querySelector('#stage'),
+  ctx=stage.firstChild.getContext('2d'),action=document.querySelector('#do'),label=document.querySelector('#label');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let level=0,frame=0;
-const clamp=v=>Math.min(1,Math.max(0,v));
-const phase=(t,a,b)=>clamp((t-a)/(b-a));
-// The first print is the actual match card. Both higher ranks use the
-// same registration for the palm and fingertips on the new art sheet.
-const prints=[
- {img:original,x:0,y:0,w:420,h:600},
- {img:sheet,x:41,y:6,w:459,h:659},
- {img:sheet,x:525,y:6,w:460,h:659}
+const FAMILIES={"jade": {"color": "#2f9e5f"}, "amber": {"color": "#d89a20"}, "silver": {"color": "#b9c2cc"}, "obsidian": {"color": "#e2582f"}, "starstone": {"color": "#4f74e3"}, "vagabond": {"color": "#c4404f"}, "tavern": {"color": "#b09a72"}};
+const deck=[
+ {
+  "id": "transmute",
+  "name": "Transmute",
+  "fam": "jade"
+ },
+ {
+  "id": "fools_gold_f",
+  "name": "Fool's Gold",
+  "fam": "jade"
+ },
+ {
+  "id": "bloom",
+  "name": "Bloom",
+  "fam": "jade"
+ },
+ {
+  "id": "preserve",
+  "name": "Preserve",
+  "fam": "amber"
+ },
+ {
+  "id": "honeytrap",
+  "name": "Honeytrap",
+  "fam": "amber"
+ },
+ {
+  "id": "slow_cook",
+  "name": "Slow Cook",
+  "fam": "amber"
+ },
+ {
+  "id": "steady_hand",
+  "name": "Steady Hand",
+  "fam": "silver"
+ },
+ {
+  "id": "retort",
+  "name": "Retort",
+  "fam": "silver"
+ },
+ {
+  "id": "reprisal",
+  "name": "Reprisal",
+  "fam": "silver"
+ },
+ {
+  "id": "powder_keg",
+  "name": "Powder Keg",
+  "fam": "obsidian"
+ },
+ {
+  "id": "double_or_nothing",
+  "name": "Double or Nothing",
+  "fam": "obsidian"
+ },
+ {
+  "id": "sacrifice",
+  "name": "Sacrifice",
+  "fam": "obsidian"
+ },
+ {
+  "id": "short_fuse",
+  "name": "Short Fuse",
+  "fam": "obsidian"
+ },
+ {
+  "id": "encore",
+  "name": "Encore",
+  "fam": "starstone"
+ },
+ {
+  "id": "stargazer",
+  "name": "Stargazer",
+  "fam": "starstone"
+ },
+ {
+  "id": "ill_omen",
+  "name": "Ill Omen",
+  "fam": "starstone"
+ },
+ {
+  "id": "falling_star",
+  "name": "Falling Star",
+  "fam": "starstone"
+ },
+ {
+  "id": "sleight",
+  "name": "Sleight",
+  "fam": "vagabond"
+ },
+ {
+  "id": "pickpocket",
+  "name": "Pickpocket",
+  "fam": "vagabond"
+ },
+ {
+  "id": "vanguard_f",
+  "name": "Vanguard",
+  "fam": "vagabond"
+ }
 ];
-// Each print has its own wrist registration. The thumb opens with the toss,
-// keeping the web of the hand planted in the palm throughout the reveal.
-function thumb(c,i,lift){
- const base=i===0;
- if(base){c.translate(-41,-5);c.scale(.89,.91)}
- else if(i===2)c.translate(490,2);
- const curl=4+lift*8;
- const ink=base?'#592c18':'#29130f';
- const skin=base?'#d68756':i===1?'#e28a54':'#dd854e';
- const shade=base?'#ab5937':'#b76239';
- const line=new Path2D();
- const wrist=base?159:156;
- line.moveTo(wrist,394);
- line.bezierCurveTo(143,373,139,356,138,341);
- line.quadraticCurveTo(138,333,135-curl*.6,323);
- line.bezierCurveTo(130-curl,306,127-curl,286,136-curl,279);
- line.bezierCurveTo(144-curl,272,158-curl,278,166-curl,291);
- line.bezierCurveTo(173-curl,301,172-curl*.5,310,177,319);
- line.bezierCurveTo(182,330,195,345,base?212:213,base?350:353);
- const pad=new Path2D(line);
- if(base)pad.bezierCurveTo(213,361,209,371,201,398);
- else pad.bezierCurveTo(225,357,204,386,201,398);
- pad.quadraticCurveTo(168,420,wrist,394);
- const wash=c.createLinearGradient(185,389,202,405);
- wash.addColorStop(.1,skin);wash.addColorStop(1,skin+'00');
- c.fillStyle=wash;c.fill(pad);
- c.save();c.clip(pad);
- c.fillStyle=shade;
- c.beginPath();c.moveTo(134-curl,278);
- c.bezierCurveTo(132-curl,297,144-curl,314,147,332);
- c.bezierCurveTo(151,352,158,371,171,380);
- c.quadraticCurveTo(159,382,wrist-2,408);
- c.lineTo(105,401);c.lineTo(105,270);c.fill();c.restore();
- c.fillStyle=base?'#eda86a':'#ffb669';
- c.beginPath();c.moveTo(139-curl,282);c.quadraticCurveTo(158-curl,277,167-curl,306);
- c.quadraticCurveTo(154-curl,287,139-curl,282);c.fill();
- c.strokeStyle=ink;c.lineCap='round';c.lineWidth=3.1;c.stroke(line);
- c.fillStyle=ink;
- c.beginPath();c.moveTo(144-curl*.5,327);c.quadraticCurveTo(153-curl*.5,320,163-curl*.5,322);
- c.quadraticCurveTo(152-curl*.5,322,144-curl*.5,327);c.fill();
-}
-function print(c,i,shadow,lift=0){
- const {img,x,y,w,h}=prints[i];
- c.save();
- const edge=new Path2D();edge.roundRect(54,55,292,430,25);
- if(shadow){
-  c.save();c.shadowColor='#0c0503c9';c.shadowBlur=22;c.shadowOffsetY=18;c.fillStyle='#20171a';c.fill(edge);c.restore();
- }
- c.clip(edge);c.drawImage(img,x,y,w,h,54,55,292,430);
- c.translate(54,55);c.scale(292/w,430/h);c.translate(-x,-y);thumb(c,i,lift);
- c.restore();
-}
-function star(c,x,y,s,r){
- c.save();c.translate(x,y);c.scale(s,s);c.rotate(r);c.fillStyle='#ffecaf';c.lineWidth=1.5;c.strokeStyle='#ae6331';
- const p=new Path2D('M0 -19 Q2 -3 4 -2 L13 0 Q3 1 2 4 L0 17 Q-2 3 -4 2 L-14 0 Q-2 -2 -2 -4 Z');
- c.fill(p);c.stroke(p);c.restore();
-}
-function draw(before,after,t){
- const c=ctx;c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,400,540);
- const wave=Math.sin(Math.PI*phase(t,.03,.86)),path=before>=after?1:phase(t,.16,.76);
- const moving=before<after&&t<1;
- c.save();c.translate(200,270-(moving?13*wave:0));c.rotate(moving?-.03*wave:0);c.translate(-200,-270);
- print(c,path===1?after:before,true,moving?wave:0);
- if(moving&&path>0&&path<1){
-  // Open a four-point star from the die on the first upgrade. The
-  // second opens as a moon. Keep the change of pose within the reveal.
-  const rim=new Path2D(),moon=after===2;
-  const originY=moon?205:251;
-  const radius=(moon?330:590)*(1-(1-path)**1.35);
-  for(let j=0;j<=180;j++){
-   const a=j*Math.PI/90;
-   const r=radius*(moon?1:.74+.24*Math.cos(4*a))*(1+.006*Math.sin(17*a));
-   rim.lineTo(205+r*Math.cos(a),originY+r*Math.sin(a));
-  }
-  rim.closePath();c.save();c.clip(rim);print(c,after,false,wave);c.restore();
-  c.save();c.beginPath();c.roundRect(57,58,286,424,21);c.clip();
-  c.strokeStyle=moon?'#daefff':'#fff5c9';c.lineWidth=3;c.stroke(rim);c.restore();
- }
- if(moving){
-  c.save();c.beginPath();c.roundRect(64,65,272,410,16);c.clip();
-  // The two gusts stay within the painted edge.
-  for(const side of [-1,1]){
-   const u=phase(t,side<0?.07:.13,.89);
-   c.beginPath();
-   for(let j=0;j<=72;j++){
-    const v=j/72,p=clamp(u-.34*(1-v)),a=3.24-p*3.4;
-    const x=200+side*123*Math.sin(a),y=270-189*Math.cos(a);
-    if(j){c.lineWidth=(1+Math.sin(Math.PI*v)*8)*Math.sin(u*Math.PI);c.strokeStyle=j>54?'#fff0bd':'#a8dce6';c.lineTo(x,y);c.stroke();c.beginPath()}
-    c.moveTo(x,y)
-   }
-  }
-  for(let j=0;j<9;j++){
-   const f=phase(t,.23+j*.047,.62+j*.045),s=Math.sin(f*Math.PI),dir=j%2?1:-1;
-   if(s>.01)star(c,200+dir*(81+f*37),450-j*36-42*f,.8*s,.3*(j%3-1)+f*.22);
-  }
-  c.restore();
- }
- c.restore();
-}
-function play(to,replay=false){
- cancelAnimationFrame(frame);
- const before=replay?Math.max(0,to-1):level;
- level=to;
- Array.from(nav.children).forEach((b,j)=>b.setAttribute('aria-pressed',j===to));
- label.textContent='Reroll one die · '+(to+2)+' uses per match';
- action.textContent=to===2?'Start over':'Upgrade';
- let start;
- function step(now){
-  start??=now;
-  const t=reduced.matches||before>=to?1:clamp((now-start)/1050);
-  draw(before,to,t);
-  if(t<1)frame=requestAnimationFrame(step);
- }
- frame=requestAnimationFrame(step);
-}
-function ready(){
- for(let i=0;i<3;i++){
-  const b=document.createElement('button'),c=document.createElement('canvas');c.width=400;c.height=540;
-  b.appendChild(c);nav.appendChild(b);b.setAttribute('aria-label','Steady Hand, '+(i+2)+' uses');
-  b.onclick=()=>play(i,level===i);print(c.getContext('2d'),i,true);
- }
- stage.onclick=()=>level?play(level,true):play(1);
- action.disabled=false;action.onclick=()=>play((level+1)%3);
- play(0);
-};
-original.src='../fark/faces/steady_hand.webp?v=4';
-sheet.src='steady-study.png?v=2';
-Promise.all([original.decode(),sheet.decode()]).then(ready).catch(()=>{
- label.textContent='The artwork could not load. Please refresh.';
+const famDef=id=>deck.find(d=>d.id===id);
+for(const d of deck)list.add(new Option(d.name,d.id));
+const query=new URLSearchParams(location.search);
+list.value=famDef(query.get('card'))?.id||'steady_hand';
+let level=Number(query.get('tier'))||1,frame,request=0;
+const buttons=[1,2,3].map(tier=>{
+ const b=document.createElement('button');nav.appendChild(b);b.appendChild(new Image());
+ b.onclick=()=>show(tier,true);return b;
 });
+async function show(rank,play){
+ const serial=++request;
+ cancelAnimationFrame(frame);
+ const d=famDef(list.value);
+ level=Math.min(3,Math.max(1,Math.trunc(rank)));
+ buttons.forEach((b,i)=>{
+   b.setAttribute('aria-pressed',level===i+1);
+   b.firstChild.alt=d.name+' · Tier '+(i+1);
+   b.firstChild.src='assets/fark/faces/'+d.id+(i?'-'+(i+1):'')+'.webp?v=5';
+ });
+ label.textContent='Tier '+['I','II','III'][level-1];
+ action.textContent=level===3?'Start over':'Upgrade';
+ history.replaceState(null,'',location.pathname+'?v=4&card='+d.id+'&tier='+level);
+ const img=buttons[level-1].firstChild;
+ const parts=FarkMarks.layers(d.id,level);
+ try{
+   await img.decode();
+   if(serial!==request)return;
+   ctx.clearRect(0,0,420,600);ctx.drawImage(img,0,0);
+   if(!play||reduced.matches)return;
+   await Promise.all(parts.map(p=>p.decode()));
+   let start;
+   function tick(time){
+     if(serial!==request)return;
+     if(start===undefined)start=time;
+     const t=reduced.matches?1:Math.min(1,(time-start)/1450);
+     FarkMarks.face(ctx,d.id,t,false,level);
+     if(t<1)frame=requestAnimationFrame(tick);
+   }
+   if(serial===request)frame=requestAnimationFrame(tick);
+ }catch(e){if(serial===request)label.textContent='Please refresh to load the artwork.'}
+}
+stage.onclick=()=>show(level,true);
+action.onclick=()=>show(level%3+1,true);
+list.onchange=()=>show(level,true);
+for(const dir of [-1,1])document.getElementById(dir===1?'next':'prev').onclick=()=>{
+ list.selectedIndex=(list.selectedIndex+dir+deck.length)%deck.length;
+ show(level,true);
+};
+show(level,false);
 </script>
 </html>
