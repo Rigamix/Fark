@@ -20,3 +20,12 @@ Run `node tools/run-audit.cjs steady 200 results.json 6000` and substitute each 
 Late replacements rose from 189 to 409. Gold still dominates. Fixed card rankings favour keeping an established hand indefinitely. The simulator simplifies card play, skips enchant purchases and chooses seats without scouting upgrades. The changes do not establish better human retention or a reliable difference in win rates. Keep an eye on the no-shop route and the gap between aggressive and cautious banking. No change here to roll odds, scoring or boss targets.
 
 A 390 × 844 Edge playthrough exercised actual throws, busts, rerolls and banking. A separate forced win exercised preview, reward focus, replacement and the settled hand. No physical phone test.
+
+
+## Choosing a seat for an upgrade
+
+A little card with an arrow on a patron shows the upgrade you can win. On ordinary seats this comes from the patron’s hand. If a cursed seat has no matching lesson, one eligible card in your playing hand fills a reward slot. You can still pick the rival’s card or take a different reward. For Keeps uses its own wager. The preview uses no dice rolls and the chosen prize travels with the match.
+
+Run `node tools/run-audit.cjs curse 250 ../cup-after.json 7010` and repeat with `FARK_RULES_ROOT` pointing to a checkout of 6cbf817. Across 250 campaigns per build, the curse-first strategy took 438 of 529 supplemental upgrade offers. Total upgrades rose from 970 to 1,093 and clears from 83 to 93. The comparison uses the same starting seeds. Later decisions can diverge. This suggests a stronger reason to take a risk, with considerable uncertainty about human win rates.
+
+Tests cover 40 tier transitions. In a phone-sized browser a forced victory led to claiming Steady Hand II and retaining it after reload. Opening Whisper’s hidden hand and resuming preserved the two revealed cards, the concealed card and the 3,500-point balance. Physical iPhone testing is still open.

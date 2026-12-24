@@ -358,8 +358,9 @@ function worth(c,s){
 // The classic preference order makes before/after comparisons reproducible.
 const order=process.env.FARK_SHOP_ORDER==='classic'?['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','starstone']:['bone','vagabond','obsidian','iron','flint','silver','lead','amber','jade','starstone'];
 function draft(s,g,st,pol){
-  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard),rank=c=>worth(c,s)+(pol.loyal&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
+  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+(pol.loyal&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
+  if(choices.some(c=>c.curse))inc(st,'cursePrize');
   const upgrade=choices.some(c=>c.upgrade);
   if(upgrade)inc(st,'upgradeOffer');
   const capped=r.fcards.length===3&&r.fcards.every(c=>c.tier>=X.famMaxTier(X.famDef(c.id)));
@@ -396,6 +397,7 @@ function draft(s,g,st,pol){
   }
   inc(st,c.upgrade?'upgraded':full?'replaced':'filled');
   if(c.matchTier)inc(st,'matchedPick');
+  if(c.curse)inc(st,'tookCurse');
   if(c.lesson)inc(st,'tookLesson');
   const result=X.famApplyPick(c,full?weak:undefined);
   if(!result.ok)throw Error(result.reason);
@@ -453,7 +455,16 @@ function campaign(i,pol,result){
       if(r.coins===1&&!last){last=true;inc(result,'lastHeart')}
       let idx=n.seatsPlayed.findIndex((v,j)=>!v&&j!==n.handicapSeat);
       if(idx<0||pol.curse&&!n.seatsPlayed[n.handicapSeat]&&r.points===0)idx=n.handicapSeat;
+      if(!gate&&pol.scout){
+        const other=n.roster.findIndex((p,j)=>!n.seatsPlayed[j]&&j!==n.handicapSeat&&
+          X._patronTrick(p.fcards,p._visit?.rematchCard)?.upgrade);
+        if(other>=0)idx=other;
+      }
       const pat=gate?boss:n.roster[idx],seal=!gate&&idx===n.handicapSeat?n.sealTell:null;
+      if(seal&&X._seatUpgrade){
+        const stake=X._seatUpgrade(pat,true);
+        if(stake?.curse)pat._cursePrize=stake;
+      }
       const buy=gate?0:P.stake(pat,X.NIGHT_BUYINS[ti],r.gold,false);
       if(!gate){
         if(pat._visit?.round)inc(st,'house');
@@ -507,7 +518,7 @@ function campaign(i,pol,result){
   result.lengths.push(count);
 }
 const policies={
-  steady:{},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
+  steady:{},scout:{scout:true},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
   noShop:{noShop:true},restock:{restock:true},noPrize:{noPrize:true},bare:{noShop:true,noPrize:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
 function run(n,name,offset=0){
   if(!Object.hasOwn(policies,name))throw Error(name);

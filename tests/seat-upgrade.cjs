@@ -1,0 +1,52 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {X,start,stream}=require('../tools/run-audit.cjs');
+let cases=0;
+for(const d of X.FAM_CARDS.filter(d=>X._famDraftable(d)&&X.famMaxTier(d)>1)){
+  for(const tier of [1,2]){
+    const s=start(37,'jade'),r=s.run;
+    X.Math.random=stream('seat/'+d.id+tier);
+    r.tier=tier+1;X._ensureNight();
+    const pat=r.night.roster[r.night.handicapSeat];
+    const other=d.id==='slow_cook'?'steady_hand':'slow_cook';
+    r.fcards=[{id:d.id,tier},{id:other,tier:3},{id:'high_table',tier:1}];
+    pat.fcards=[{id:d.id==='retort'?'reprisal':'retort',tier:1}];
+    const before=JSON.stringify(s);
+    const roll=X.Math.random;
+    X.Math.random=()=>{throw Error('preview used random')};
+    assert.equal(X._seatUpgrade(pat,false),null);
+    const preview=X._seatUpgrade(pat,true);
+    assert.equal(preview.id,d.id);
+    assert.equal(preview.tier,tier+1);
+    assert.equal(JSON.stringify(s),before);
+    const saved=JSON.parse(before);
+    X.set(saved,null);
+    assert.deepEqual(X._seatUpgrade(saved.run.night.roster[saved.run.night.handicapSeat],true),preview);
+    X.Math.random=roll;X.set(s,null);
+    const hand=X._famInitOpp(pat);
+    assert.equal(hand.length,1);
+    const offer=X.famOffer(false,hand,undefined,preview);
+    assert.equal(offer[0].id,hand[0].id);assert(offer[0].lesson);
+    assert.equal(new Set(offer.map(o=>o.id)).size,3);
+    assert.deepEqual(offer[1],preview);assert(!offer[1].lesson);
+    assert.equal(X.famApplyPick(offer[1]).kind,'upgrade');
+    assert.equal(r.fcards[0].tier,tier+1);
+    assert.equal(X.famApplyPick(offer[1]).ok,false);
+    assert(!X.famOffer(false,hand,undefined,preview).some(o=>o.curse));
+    r.fcards[0].tier=3;
+    assert.equal(X._seatUpgrade(pat,true),null);
+    cases++;
+  }
+}
+const s=start(21,'silver'),r=s.run;
+X.Math.random=stream('other');
+X._ensureNight();
+const pat={fcards:[{id:'steady_hand',tier:1}]};
+assert(!X._seatUpgrade(pat,true).curse);
+assert(X._seatUpgrade(pat,false).upgrade);
+r._fkArmed=true;r.fcards.push({id:'for_keeps',tier:1});
+assert.equal(X._seatUpgrade(pat,true),null);
+assert.equal(X._seatUpgrade(pat,false),null);
+r._fkArmed=false;r.fcards=[{id:'bloom',tier:1}];
+assert.equal(X._seatUpgrade(pat,true),null);
+console.log(cases,'cursed seat upgrades tested');

@@ -5,6 +5,17 @@ const FarkPrints=(()=>{
   const {sin,cos,PI}=Math,tau=2*PI;
   const stage=typeof Image==='undefined'?null:new Image();
   if(stage)stage.src='assets/fark/stages.webp?v=1';
+  // Boss signatures have a single print. Only the illustration moves.
+  const bosses=Object.freeze({
+    her_lucky_coin:'obsidian',one_more_round:'amber',grogs_bump:'obsidian',
+    the_last_stitch_npc:'silver',measure_twice:'jade',worn_thimble:'starstone',the_nightshift:'starstone',mabels_pinch:'jade',
+    quick_hands:'vagabond',the_skim:'jade',beginners_luck:'amber',the_lords_seal:'vagabond',sticky_fingers_die:'jade',
+    interest_due:'vagabond',fine_print:'starstone',severance_npc:'jade',the_audit:'silver',collateral_die:'vagabond',corvus_writ:'jade',
+    hold_the_line:'obsidian',iron_gate_npc:'silver',campaign_veteran:'obsidian',steady_hands:'silver',old_partners_badge:'amber',
+    the_verdict_npc:'obsidian',point_of_order:'silver',fathers_die:'jade',the_oath_npc:'vagabond',family_crest:'starstone',
+    royal_seizure:'vagabond',crown_authority:'starstone',the_quiet_decree:'jade',sundays_rest:'starstone',old_roads:'jade',the_royal_purse:'vagabond',
+    blessed_confiscation:'starstone',blessed_dice:'jade',the_sermon:'obsidian',judgment_npc:'silver',never_saw_a_robe:'starstone',communion_wine:'vagabond'
+  });
   const fields={amber:0,silver:1,starstone:2,jade:3,vagabond:4,obsidian:5};
   const ready=()=>stage?.naturalWidth===1024&&stage.naturalHeight===1024;
   const clamp=x=>Math.min(1,Math.max(0,x));
@@ -42,7 +53,135 @@ const FarkPrints=(()=>{
     c.restore();
   }
   function create({stamp,stroke,oval,at,seq,light,star,flecks,line,path}){
+    function bossPicture(c,k,t){
+      const a=sin(PI*t),lift=a*a,hit=jump(t,.29,.68),tip=sin(t*tau)*a;
+      const art=(...args)=>stamp(c,...args);
+      const arc=(x,y,r,b,e,col,w)=>line(c,seq(25,u=>[x+r*cos(b+(e-b)*u),y+r*sin(b+(e-b)*u)]),col,w);
+      const gleam=(x,y,j=0)=>star(c,x,y,2.7+3*jump(t,.24+j,.57+j));
+      const shadow=(y,w)=>oval(c,0,y,w*(1-.18*lift),3.7,'#27131c55',null,-.06);
+      const gold=(x,y,h,r=0)=>art(8,x,y,h,r+.36*tip,1-.87*hit);
+      const die=(x,y,h,sign=1)=>art(19,x,y-10*lift,h,.18*sign+sign*tau*step(t,.12,.87));
+      const cross=(x,y,h)=>{art(16,x,y,h,-.8+.37*tip);art(16,x,y,h,.8-.37*tip)};
+      const crown=(x,y,r=0)=>at(c,x,y-8*lift,r+tip*.18,1,()=>{
+        path(c,[[-20,-9],[-9,-2],[0,-15],[9,-2],[20,-10],[16,10],[-16,10]],'#e49125',ink);
+        path(c,[[-16,4],[16,3],[16,9],[-16,10]],'#ffc653',ink,1);
+        for(const d of [-1,0,1])oval(c,20*d,d?-10:-15,2.8,2.8,goldTint,ink);
+        art(5,0,-1,14,.49);
+      });
+      const goldTint='#ffd567';
+      const mug=(x,y,r,s)=>at(c,x,y,r,s,()=>{
+        oval(c,21,1,12,15,'#a25d2e',ink);oval(c,21,1,7,9,'#523122',ink);
+        path(c,[[-19,-23],[19,-23],[21,24],[13,27],[-16,27],[-21,24]],'#a65528');
+        path(c,[[-14,-22],[7,-23],[10,26],[-12,26]],'#d88438',null);
+        for(const d of [-12,-2,9])line(c,[[d,-19],[d+.8,5],[d+1,23]],'#6f351e',1.25);
+        for(const b of [-16,16]){
+          path(c,[[-21,b-4],[0,b-2],[20,b-4],[21,b+3],[4,b+5],[-21,b+3]],'#69534a');
+          line(c,[[-19,b-3],[0,b-1],[17,b-3]],'#cba677',1.5);oval(c,12,b+1,1.2,1.2,goldTint);
+        }
+        oval(c,0,-23,20,5,'#fff0ba',ink);
+        for(const [i,dx] of [-14,-6,3,13].entries())oval(c,dx,-24-(i%2)*3-3*lift,7+2*lift,6+i%3,cream,ink);
+        oval(c,1,-23,18,6,cream);oval(c,-13,-19+5*lift,4,9+5*lift,cream);
+      });
+      const thread=(x,y,n)=>{
+        const points=seq(42,u=>[x+u*n,y+6*sin(u*7+tip*1.8)+2*lift]);
+        line(c,points,ink,3.7);line(c,points,'#dc5037',1.95);
+      };
+      const seal=(x,y,h)=>at(c,x,y-6*hit,-.18+tip*.28,h/34,()=>{
+        for(const d of [-1,1])path(c,[[0,7],[d*12,4],[d*16,25],[d*8,20],[d*5,26]],'#a53724');
+        oval(c,0,0,16,16,'#be4228',ink);oval(c,0,1,12,12,'#832028','#ec8251');
+        star(c,0,1,7);
+      });
+      const quill=(x,y)=>art(14,x+6*tip,y+6*hit,45,-.2+.34*tip);
+      switch(k){
+        case 'her_lucky_coin':
+          shadow(28,22);gold(0,-1-17*lift,50,-.13);gleam(-24,-26);gleam(20,17,.2);break;
+        case 'one_more_round':
+          shadow(34,25);mug(-3,-1-9*a,-.18-.43*hit,1.06);
+          for(let i=0;i<3;i++)oval(c,15+i*5,-25+i*4-20*lift,2.7,3.4,cream,ink);
+          break;
+        case 'grogs_bump':
+          for(const d of [-1,1]){c.save();c.scale(d,1);mug(17-2*hit,-11-3*hit,.13-.36*hit,.57);c.restore();}
+          die(0,27+4*hit,23);gleam(0,-35);break;
+        case 'the_last_stitch_npc':
+          thread(-29,18,57);at(c,1,-5+14*hit,.46+tip*.39,1,()=>{
+            path(c,[[-2,-31],[2,-30],[0,31]],'#f7edd1',ink,1);oval(c,0,-29,2.6,5,'#f4dca2',ink);
+            thread(-25,-29,25);
+          });art(28,13,23,25,.19);break;
+        case 'measure_twice':
+          for(const d of [-1,1])at(c,0,12*d+4*tip,d*(.4+.42*hit),1,()=>{
+            path(c,[[-29,-6],[29,-6],[29,7],[-28,6]],'#ffc25e');
+            for(let i=-4;i<=4;i++)line(c,[[i*6,-5],[i*6,i%2?-1:2]],ink,1.25);
+          });gleam(0,-30);break;
+        case 'worn_thimble':
+          shadow(28,21);thread(-26,20,50);art(31,0,-4-11*lift,50,.15+tip);gleam(-21,-25);break;
+        case 'the_nightshift':
+          art(17,8,-19,38,-.25+.4*tip);art(43,0,18-4*a,28,.08);quill(-9,2);gleam(-23,-30);break;
+        case 'mabels_pinch':case 'quick_hands':case 'sticky_fingers_die':case 'royal_seizure':case 'blessed_confiscation':{
+          const royal=k==='royal_seizure',holy=k==='blessed_confiscation',two=k==='sticky_fingers_die';
+          if(royal)crown(0,-25);
+          if(holy){arc(0,-6,22,0,tau,goldTint,2.5);gleam(0,-33);}
+          if(two)art(5,-13-8*tip,-16,25,-.25);
+          die((two?12:0)+13*tip,royal?2:-8,two||royal?23:31);
+          art(34,-3+7*tip,21-5*a,32,.1-.18*tip);
+          if(k==='mabels_pinch')thread(-28,24,32);
+          if(k==='quick_hands')for(const d of [0,1,2])line(c,[[-29+d*2,2-d*6],[-15+6*hit,4-d*6]],cream,1.8);
+          break;
+        }
+        case 'the_skim':case 'interest_due':case 'the_quiet_decree':
+          if(k==='interest_due')art(43,1,18,29,-.08);
+          else if(k==='the_quiet_decree')art(27,1,11,42,.2+.3*tip);
+          else art(42,0,16,38,-.12+.28*tip);
+          for(const d of [-1,1])gold(12*d, -19+d*6-12*lift,21,-.45*d);
+          gleam(-26,0);break;
+        case 'beginners_luck':art(7,5,-11-9*lift,50,.25*tip);gold(-8,18,29);gleam(24,17);break;
+        case 'the_lords_seal':case 'corvus_writ':
+          art(k==='the_lords_seal'?42:27,-3,-9,49,-.2+.18*tip);seal(9,10+10*lift,31);gleam(-25,-30);break;
+        case 'fine_print':case 'the_sermon':case 'the_oath_npc':
+          if(k==='the_sermon')art(46,0,-21-6*lift,34,.5*tip);
+          else if(k==='the_oath_npc')art(16,0,-10-7*lift,60,.15*tip);
+          art(43,0,13-4*lift,31,-.05+.1*tip);
+          if(k==='fine_print')quill(5,-13);
+          if(k==='the_oath_npc')seal(10,19,21);
+          gleam(-24,-21);break;
+        case 'severance_npc':art(27,-6,-8-7*a,43,-.6+tip*.2);gold(10,15,32);gleam(-24,4);break;
+        case 'the_audit':art(43,0,20,30,.08);art(22,0,-10-9*lift,44,.3*tip);break;
+        case 'collateral_die':art(34,0,16,34,.09);die(9,-7,30);gold(-15,-17,20);break;
+        case 'hold_the_line':
+          for(const d of [-1,1])art(9,d*(16-5*hit),-8,37,.12*d);
+          art(9,0,10-8*hit,46,-.09);gleam(0,-28);break;
+        case 'iron_gate_npc':
+          gold(0,3+18*lift,38);at(c,0,14*hit-9,0,1,()=>{
+            for(let d=-2;d<=2;d++)path(c,[[d*12-3,-24],[d*12+3,-24],[d*12+3,23],[d*12,31],[d*12-3,23]],'#635660');
+            for(const y of [-19,9])path(c,[[-31,y],[31,y-2],[30,y+4],[-31,y+5]],'#aa8469');
+          });break;
+        case 'campaign_veteran':cross(0,-7,60);art(9,0,13-9*a,38,.09);gleam(-24,-26);break;
+        case 'steady_hands':art(38,0,19,38);art(37,5+7*tip,-17+13*hit,40,-.58-1.05*hit);gleam(-13,2);break;
+        case 'old_partners_badge':
+          for(const d of [-1,1])path(c,[[d*4,5],[d*19,0],[d*23,34],[d*13,29],[d*6,36]],'#a22d28');
+          art(9,0,-6-8*lift,46,.32*tip);gleam(-18,-22);break;
+        case 'the_verdict_npc':shadow(31,22);art(37,-2,-5+12*hit,56,-.38-1.11*hit);gleam(-23,18);break;
+        case 'point_of_order':art(43,0,17,32,.02);art(16,0,-8-7*a,55,PI+.16*tip);break;
+        case 'fathers_die':shadow(30,18);die(-2,3,48);gleam(-22,-24);gleam(20,19,.23);break;
+        case 'family_crest':art(15,4,-8,57,.22*tip);art(9,-7,11-6*a,40,-.1);break;
+        case 'crown_authority':crown(0,-19);for(const d of [-1,1])die(14*d,18+6*d,25,d);break;
+        case 'sundays_rest':art(17,2,-10,48,.12+.27*tip);art(45,3+9*tip,17,23);gleam(21,-18);break;
+        case 'old_roads':
+          for(let i=0;i<2;i++)stroke(c,seq(38,u=>[11*sin(8*u+tip)-3,43-82*u]),i?'#dda453':ink,i?7:10,2);
+          art(45,9-11*tip,-24,24);art(45,-9+9*tip,16,25);break;
+        case 'the_royal_purse':art(12,0,9,51,-.06+.24*tip);crown(0,-18,-.1);break;
+        case 'blessed_dice':arc(0,-7,25,0,tau,goldTint,2);die(0,1,39,-1);gleam(-18,-29);gleam(20,17,.22);break;
+        case 'judgment_npc':art(22,0,2,55,.38*tip);gleam(-21,10);gleam(21,9,.18);break;
+        case 'never_saw_a_robe':art(9,0,-1-5*lift,49,.19*tip);art(14,6,5,50,.22+.54*tip);gleam(22,-22);break;
+        case 'communion_wine':
+          shadow(32,22);at(c,0,-3-5*a,.24*tip,1,()=>{
+            path(c,[[-22,-21],[22,-22],[18,-5],[11,5],[4,8],[4,20],[16,25],[15,29],[-16,29],[-16,25],[-4,21],[-4,8],[-15,1]],'#e99829');
+            oval(c,0,-21,23,6,goldTint,ink);oval(c,0,-21,19,4,'#9b2430',ink);
+            line(c,[[-16,-15],[-13,-6],[-8,-2]],cream,2);art(5,3,-6,15,.6);
+          });gleam(17,-22);break;
+      }
+    }
     function picture(c,k,t,tier){
+      if(bosses[k])return bossPicture(c,k,t);
       const rich=tier>1,master=tier===3;
       const guild=(i,...args)=>piece(c,'guild',i,...args);
       const night=(i,...args)=>piece(c,'night',i,...args);
@@ -390,5 +529,5 @@ const FarkPrints=(()=>{
     }
     return {draw,ready,layers};
   }
-  return {create};
+  return {create,bosses};
 })();

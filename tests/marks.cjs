@@ -176,6 +176,19 @@ for(const id of Object.keys(M.cards)){
   }
   assert.equal(faces.size,cap,id);
 }
+// Every signature in the shipped boss decks must render, move and return to its print.
+const pool=require('../tools/run-rules.cjs')().RUNGS.flatMap(r=>r.cardPool);
+assert.deepEqual(Object.keys(painter.bosses).sort(),[...new Set(pool)].sort());
+const signatures=new Set();
+for(const id of pool){
+  const resting=print(id,0);
+  assert.equal(resting,print(id,1),id);
+  assert.notEqual(print(id,.31),print(id,.73),id);
+  for(let i=1;i<15;i++)print(id,i/15);
+  assert(fs.statSync('assets/fark/faces/'+id+'.webp').size>1000,id);
+  signatures.add(resting);
+}
+assert.equal(signatures.size,pool.length);
 // Full-size focus prints and live animation must sample the same painted
 // originals. A tiny effect atlas looks passable in hand but blurs on tap.
 let downscales=0;
