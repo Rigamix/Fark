@@ -46,7 +46,48 @@ const prints=[
  {img:sheet,x:41,y:6,w:459,h:659},
  {img:sheet,x:525,y:6,w:460,h:659}
 ];
-function print(c,i,shadow){
+// Each print has its own wrist registration. The thumb opens with the toss,
+// keeping the web of the hand planted in the palm throughout the reveal.
+function thumb(c,i,lift){
+ const base=i===0;
+ if(base){c.translate(-41,-5);c.scale(.89,.91)}
+ else if(i===2)c.translate(490,2);
+ const curl=4+lift*8;
+ const ink=base?'#592c18':'#29130f';
+ const skin=base?'#d68756':i===1?'#e28a54':'#dd854e';
+ const shade=base?'#ab5937':'#b76239';
+ const line=new Path2D();
+ const wrist=base?159:156;
+ line.moveTo(wrist,394);
+ line.bezierCurveTo(143,373,139,356,138,341);
+ line.quadraticCurveTo(138,333,135-curl*.6,323);
+ line.bezierCurveTo(130-curl,306,127-curl,286,136-curl,279);
+ line.bezierCurveTo(144-curl,272,158-curl,278,166-curl,291);
+ line.bezierCurveTo(173-curl,301,172-curl*.5,310,177,319);
+ line.bezierCurveTo(182,330,195,345,base?212:213,base?350:353);
+ const pad=new Path2D(line);
+ if(base)pad.bezierCurveTo(213,361,209,371,201,398);
+ else pad.bezierCurveTo(225,357,204,386,201,398);
+ pad.quadraticCurveTo(168,420,wrist,394);
+ const wash=c.createLinearGradient(185,389,202,405);
+ wash.addColorStop(.1,skin);wash.addColorStop(1,skin+'00');
+ c.fillStyle=wash;c.fill(pad);
+ c.save();c.clip(pad);
+ c.fillStyle=shade;
+ c.beginPath();c.moveTo(134-curl,278);
+ c.bezierCurveTo(132-curl,297,144-curl,314,147,332);
+ c.bezierCurveTo(151,352,158,371,171,380);
+ c.quadraticCurveTo(159,382,wrist-2,408);
+ c.lineTo(105,401);c.lineTo(105,270);c.fill();c.restore();
+ c.fillStyle=base?'#eda86a':'#ffb669';
+ c.beginPath();c.moveTo(139-curl,282);c.quadraticCurveTo(158-curl,277,167-curl,306);
+ c.quadraticCurveTo(154-curl,287,139-curl,282);c.fill();
+ c.strokeStyle=ink;c.lineCap='round';c.lineWidth=3.1;c.stroke(line);
+ c.fillStyle=ink;
+ c.beginPath();c.moveTo(144-curl*.5,327);c.quadraticCurveTo(153-curl*.5,320,163-curl*.5,322);
+ c.quadraticCurveTo(152-curl*.5,322,144-curl*.5,327);c.fill();
+}
+function print(c,i,shadow,lift=0){
  const {img,x,y,w,h}=prints[i];
  c.save();
  const edge=new Path2D();edge.roundRect(54,55,292,430,25);
@@ -54,6 +95,7 @@ function print(c,i,shadow){
   c.save();c.shadowColor='#0c0503c9';c.shadowBlur=22;c.shadowOffsetY=18;c.fillStyle='#20171a';c.fill(edge);c.restore();
  }
  c.clip(edge);c.drawImage(img,x,y,w,h,54,55,292,430);
+ c.translate(54,55);c.scale(292/w,430/h);c.translate(-x,-y);thumb(c,i,lift);
  c.restore();
 }
 function star(c,x,y,s,r){
@@ -66,7 +108,7 @@ function draw(before,after,t){
  const wave=Math.sin(Math.PI*phase(t,.03,.86)),path=before>=after?1:phase(t,.16,.76);
  const moving=before<after&&t<1;
  c.save();c.translate(200,270-(moving?13*wave:0));c.rotate(moving?-.03*wave:0);c.translate(-200,-270);
- print(c,path===1?after:before,true);
+ print(c,path===1?after:before,true,moving?wave:0);
  if(moving&&path>0&&path<1){
   // Open a four-point star from the die on the first upgrade. The
   // second opens as a moon. Keep the change of pose within the reveal.
@@ -78,7 +120,7 @@ function draw(before,after,t){
    const r=radius*(moon?1:.74+.24*Math.cos(4*a))*(1+.006*Math.sin(17*a));
    rim.lineTo(205+r*Math.cos(a),originY+r*Math.sin(a));
   }
-  rim.closePath();c.save();c.clip(rim);print(c,after,false);c.restore();
+  rim.closePath();c.save();c.clip(rim);print(c,after,false,wave);c.restore();
   c.save();c.beginPath();c.roundRect(57,58,286,424,21);c.clip();
   c.strokeStyle=moon?'#daefff':'#fff5c9';c.lineWidth=3;c.stroke(rim);c.restore();
  }
