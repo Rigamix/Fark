@@ -1367,6 +1367,8 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
   --core-b:1.83;--glow-b:0.40;--core-sharp:0.67;
   --halo:5;--bloom:17;--intensity:1;--speed:1.3;--flick:1;--blend:plus-lighter}
 #cardGlowLayer .cgw{position:absolute}
+#screen-match #cardGlowLayer:has(.cgw[data-k="drag"]){z-index:43}
+#screen-match #famRowP:has(.fcv-drag){z-index:44}
 .cgw .spill{position:absolute;left:50%;top:50%;width:190%;height:165%;
   translate:-50% -50%;pointer-events:none;
   background:radial-gradient(closest-side,var(--glow),transparent 70%);
@@ -1762,7 +1764,6 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
   /* Keep the far hand slightly foreshortened in a single plane. */
   transform:translateX(-50%) scaleY(.95);
   display:flex;gap:0.6cqw;z-index:40}
-#famRowO.compact-forecast{scale:var(--forecast-fit);transform-origin:0 0}
 /* P580: THE FAN, ON `rotate` RATHER THAN `transform`, and that is the point.
    The row's own plane lives on `transform`; the standalone `rotate` property
    composes with it instead of replacing it, so a fan angle costs it nothing and
@@ -2349,7 +2350,11 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
   width:max-content;max-width:43cqw;min-height:9cqw;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:1.3cqw;
   cursor:pointer;pointer-events:auto;background:none;border:0;border-radius:0;padding:0;margin:0;
   font-family:'JMH Beda',serif;text-align:left;z-index:20;animation:none;transition:opacity .18s ease}
-body.dlg-speaking #screen-match #tellBadge{opacity:0;pointer-events:none}
+/* Reserve a column for the rule throughout the conversation. */
+#screen-match:has(#tellBadge) #dlgBox{left:32cqw}
+#screen-match:has(#tellBadge) #dlgScroll{margin-left:1cqw;padding:3.4cqw 4.2cqw 4cqw;box-sizing:border-box}
+#screen-match:has(#tellBadge) #dlgText{font-size:clamp(13px,3.9cqw,18px)}
+#screen-match:has(#famRowO .fcv:nth-child(3)):has(#tellBadge) #dlgBox{left:23cqw}
 #screen-match #tellBadge::before{display:none}
 #screen-match #tellBadge .tb-art{width:8cqw;height:9cqw;object-fit:contain;flex:0 0 auto;filter:drop-shadow(0 2px 1px rgba(18,10,4,.7))}
 #screen-match #tellBadge .tb-copy{display:flex;flex-direction:column;gap:.2cqw;min-width:0}
@@ -4470,9 +4475,9 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 }
 #screen-match>.card-trig-label.opponent:not(.payout){color:#ffc2a2;background:#31130dcc}
 #cardNotice{flex-direction:column;gap:.45cqw;z-index:9;pointer-events:none;
-  filter:drop-shadow(0 2px 2px #160904);text-align:center}
-#cardNotice::before{content:"";position:absolute;inset:-2cqw 0;z-index:-1;
-  background:radial-gradient(ellipse closest-side,#1a0b04cb 0%,#20110894 68%,transparent 100%)}
+  text-shadow:0 2px 3px #1a0905,0 0 9px #200e08;text-align:center}
+#cardNotice::before{content:"";position:absolute;inset:-7cqw -4cqw;z-index:-1;
+  background:radial-gradient(ellipse closest-side,#1e0c0599,#21100852 52%,transparent 100%);filter:blur(2.4cqw)}
 #cardNotice strong{font:normal 5.25cqw/1.02 var(--font-ui);color:#ffdc8f;letter-spacing:.025em}
 #cardNotice.foe strong{color:#ffb19a}
 #cardNotice span.copy{font:normal max(14px,4cqw)/1.15 var(--font-dlg);color:#fff0d4;text-wrap:balance;max-width:96%}
@@ -19106,19 +19111,25 @@ CFX.powder_keg={
     /* everything rerolls, kept ones included — the turn resets */
     G.kept=[];G.turnPts=G._turnBonusPot||0;G._firstRollCommitted=0;
     refreshKeptTray();updHUD();
+    _renderSelTags([],0,true);
     G.pool.forEach(function(d){
       d.committed=false;d._frozen=false;d.sel=false;
+      if(d.el){
+        d.el.classList.remove('kept-still','committed','selected','die-frozen');
+        d.el.style.cursor='';
+        if(window.D3X)D3X._keptLook(D3X._dieOfChip(d.el),false);
+      }
       /* P828 puts the keg's explosion opposite encore's starstone, so the keg
          takes the plain reroll gold - and it rerolls the KEPT dice too, which
          is the one thing the card has to say. */
       if(d.el)_dieReroll(d.el,D3X.BEAT_INK.reroll);
-      _setDieVal(d,_rollD(d));
+      _setDieVal(d,_rollD(d),{tableReroll:true,fromRest:true});
       /* P824: the spec's one demand - every die VISIBLY detonates, the
          signal that kept dice are back in play. Same shards sacrifice's
          shatter proved visible over the 3D dice. */
       if(d.el)FarkMarks.play('blast',d.el,{silent:true,duration:690,delay:36*G.pool.indexOf(d),follow:()=>d.el});
-      if(d.el){d.el.classList.remove('committed','selected','die-frozen');}
     });
+    _dsDirty();
     /* P518: a MAX, not an assignment. This was G.numDice=G.pool.length, and
        numDice is the LANE COUNT for the turn while pool is what is physically
        on the table - they disagree on purpose in one window, the one
@@ -27271,7 +27282,7 @@ var D3X={
   PHYS:{
     on:true, gravity:-50, dt:1/60, cap:200, stopV:.09, stopW:.14,
     dropY:6.95, dropZ:2.7, restY:.5,
-    airDarkFrom:1.15, airDarkTo:7.6, airDark:.57, airSwell:.38, airGather:.43,
+    airDarkFrom:1.15, airDarkTo:7.6, airDark:.48, airSwell:.58, airGather:.44,
     proxy:1.22, tall:.96, drawn:1.82, stillEps:.006
   },
   _cannon:false,
@@ -29280,20 +29291,22 @@ var D3X={
     const t=pose.frame/hit,remaining=1-t;
     const start=frames[0][r.i],end=frames[hit][r.i];
     const spread=remaining*remaining*(1+2*t);
-    const angle=this.TABLE.tilt*Math.PI/180;
-    const height=pose.y-end.y;
-    // The raised lens already magnifies objects near it. Set travel along
-    // the image and towards the lens independently, or the near hand clips
-    // through the camera while the far hand appears to stop in mid-air.
-    const reach=3.0+.58*(r.i%2)+.35*(start.y-7.9);
-    // Don't let the lip of the hand hide a die on shorter phones.
-    const distance=reach*(r.sol.reachFactor??1)*side;
-    const travel=distance*remaining*(1+.46*t);
-    const lift=height*(side>0?.15:.24);
-    const y=end.y+lift*Math.sin(angle)-travel*Math.cos(angle);
-    const z=end.z+lift*Math.cos(angle)+travel*Math.sin(angle);
-    return {x:pose.x*(1-spread*this.PHYS.airGather),y,z,
-      lightHeight:1+(start.y-1)*Math.pow(remaining,1.03),q:pose.q,done:false};
+    const a=this.TABLE.tilt*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    // Project along the raised camera's rays. Depth alone pushes a die
+    // towards the near hand, especially on a short screen. Hold the lip
+    // near the centre and let gravity separate the two rows of the pour.
+    const lens=r.sol.lens,inv=lens?.inv||0,eye=lens?.eye||0;
+    const contactDepth=end.y*s+end.z*c;
+    const landing=(end.z*s-end.y*c+eye*contactDepth)/(1-inv*contactDepth);
+    const band=(r.i%2?1:-1)*.68;
+    const room=r.sol.reachFactor??1;
+    const drop=(1.18+band+.15*(start.y-7.9))*room;
+    const travel=drop*(1-t*t);
+    const depth=contactDepth+Math.max(0,pose.y-end.y)*.42;
+    const down=(landing+side*travel)*(1-inv*depth)-eye*depth;
+    const y=depth*s-down*c,z=depth*c+down*s;
+    const x=pose.x*(1-spread*this.PHYS.airGather)*(1-inv*depth)/(1-inv*contactDepth);
+    return {x,y,z,lightHeight:1+(start.y-1)*remaining*(1+.38*t),q:pose.q,done:false};
   },
   _airRamp:function(y){
     const P=this.PHYS,k=Math.max(0,Math.min(1,(y-P.airDarkFrom)/(P.airDarkTo-P.airDarkFrom)));
@@ -29533,11 +29546,14 @@ var D3X={
     sol.onTable=!!b.tableReroll;
     sol.side=key==='oppDiceRow'?-1:1;
     if(!sol.onTable){
+      const center=this._homeOf(mine[0]).y;
+      const dist=this.cam.position.z;
+      sol.lens={inv:sz/dist,eye:(this.cam.position.y+center)/dist};
       const hand=document.getElementById(sol.side===1?'famRowP':'famRowO');
       if(hand?.offsetHeight&&sz>0){
-        const box=hand.getBoundingClientRect(),center=mr.top+this._homeOf(mine[0]).y;
-        const room=sol.side===1?box.top-center:center-box.bottom;
-        sol.reachFactor=Math.max(.42,Math.min(1,(room/sz-1.55)/3.75));
+        const box=hand.getBoundingClientRect(),line=mr.top+center;
+        const room=sol.side===1?box.top-line:line-box.bottom;
+        sol.reachFactor=Math.max(.18,Math.min(1,(room/sz-2.2)/2.1));
       }
     }
     var clock={t0:null};
@@ -32679,45 +32695,27 @@ function _placeTurnText(){
   const speech=document.getElementById('dlgBox'),bubble=document.getElementById('dlgScroll');
   // Leave the rival's release arc empty even before the first score exists.
   // Short screens can put the explanation below that row instead.
-  let limit=_rowTop-gap-(showing?_mw*(G?.phase==='opp'?.34:.088):0);
+  let limit=_rowTop-gap-(showing?_mw*.10:0);
   const rivalScore=G?.phase==='opp'&&(document.querySelector('.oppTag.hand-award')||document.getElementById('oppTotal'));
   if(rivalScore?.offsetHeight)limit=Math.min(limit,rivalScore.getBoundingClientRect().top-gap);
   for(const ghost of window._pkGhosts||[]){
     if(ghost.isConnected&&!ghost.hidden)limit=Math.min(limit,ghost.getBoundingClientRect().top-gap);
   }
-  // A full rival hand can occupy the only line left above the forecast.
-  // Keep its centre fixed and lift the lower edge for as long as needed.
-  if(hand){
-    const fullHeight=hand.height/(+far.style.getPropertyValue('--forecast-fit')||1);
-    const room=limit-tall-gap-hand.top;
-    const scale=!nearNotice&&!rivalScore&&limit<_rowTop-gap&&tall?Math.max(.50,Math.min(1,room/fullHeight)):1;
-    // Keep the full-size fan for ordinary throws and after the forecast.
-    const fit=scale.toFixed(3);
-    if(fit!==(far.style.getPropertyValue('--forecast-fit')||'1.000')){
-      far.classList.toggle('compact-forecast',scale<1);
-      if(scale===1)far.style.removeProperty('--forecast-fit');
-      else far.style.setProperty('--forecast-fit',fit);
-    }
-    floor=Math.max(clip?.top||0,hand.top+fullHeight*scale);
-  }
-  let target=Math.max(floor+tall+gap,_rowTop-_mw*.223-gap);
-  if(speech?.classList.contains('show')&&bubble){
-    const frame=bubble.parentElement.getBoundingClientRect();
-    // Empty status strips reserve a line using a CSS space. That isn't a prompt.
-    const prompt=(showing||top.textContent.trim()||bot.textContent.trim())?tall+gap:0;
-    const below=frame.top+bubble.offsetHeight+prompt;
-    speech.classList.toggle('yield-prompt',below>limit||showing&&frame.top<floor);
-    if(below<=limit&&(!showing||frame.top>=floor))target=Math.max(target,below);
-  }else speech?.classList.remove('yield-prompt');
+  // Neither speaking nor playing a card should resize the opponent's hand.
+  if(hand)floor=Math.max(floor,hand.bottom);
+  const target=_rowTop-_mw*.285-gap;
   let baseline=Math.max(floor+tall+gap,Math.min(target,limit));
-  // Keep a crowded rival score readable by using the vacant player side.
-  if(!showing&&rivalScore&&tall&&baseline>limit){
-    const below=rr.bottom+gap+tall+_mw*(showing?.079:.04);
+  if(speech?.classList.contains('show')&&bubble){
+    const bottom=bubble.parentElement.getBoundingClientRect().top+bubble.offsetHeight;
+    const prompt=showing||top.textContent.trim()||bot.textContent.trim();
+    speech.classList.toggle('yield-prompt',!!prompt&&bottom+gap>baseline-tall);
+  }else speech?.classList.remove('yield-prompt');
+  // Prefer the rival side for their messages. If very tight, place the
+  // receipt below the line rather than shrinking and shifting their cards.
+  if(!nearNotice&&baseline>limit){
+    const below=rr.bottom+gap+tall+_mw*.06;
     const fan=document.getElementById('famRowP');
-    if(below+gap<(fan?.offsetHeight?fan.getBoundingClientRect().top:clip?.bottom||zr.bottom)){
-      baseline=below;
-      if(!showing)speech?.classList.remove('yield-prompt');
-    }
+    if(below+gap<(fan?.offsetHeight?fan.getBoundingClientRect().top:clip?.bottom||zr.bottom))baseline=below;
   }
   if(nearNotice){
     // Anchor personal effects to the hand. Fit in the larger of the
@@ -32728,10 +32726,9 @@ function _placeTurnText(){
     const tally=document.querySelector('#keptZone .turn-tally');
     const tr=tally?.getBoundingClientRect();
     const used=tr?.height&&tally.textContent.trim()&&tr.bottom>start&&tr.top<end;
-    const low=used?tr.bottom+gap:start,high=used?tr.top-gap:end;
-    if(end-low>=tall||!used)baseline=end-Math.max(0,(end-low-tall)*.42);
-    else if(high-start>=tall)baseline=high-(high-start-tall)/2;
-    else baseline=end;
+    // Same lower edge with zero points or a full tally. A tall message
+    // can cover the tally briefly without moving the hand or dice.
+    baseline=end-Math.min(_mw*.046,Math.max(0,end-start-tall));
     zone.classList.toggle('reading-own',!!used&&baseline-tall<tr.bottom+3&&baseline>tr.top-3);
   }else zone.classList.remove('reading-own');
   // Once the player has cashed out, the empty throw line is the safest
@@ -34072,7 +34069,7 @@ function toggleDie(d){
     return;
   }
   if(d.committed)return;
-  window.DLG?.action(560);
+  // A preview is reversible. Keep the current line through selection.
   d.sel=!d.sel;
   d.el.classList.toggle('selected',d.sel);
   if(d.el._d3)D3.draw(d.el._d3);
@@ -40087,17 +40084,8 @@ function dlgBubblePaint(scrollEl, textEl, seed) {
       // overshoot are outside the text box, and vary with the line's shape.
       const grow=Math.max(0,parseFloat(style.getPropertyValue('--lead-s'))-1);
       const floor=rect.bottom-host.getBoundingClientRect().top+rect.height*grow;
-      let y=floor+offY*1.06+2;
-      // On tall screens there's room below the rival's cards too. Leave
-      // space above the dice for a turn prompt. Short replies sit beside the hand.
-      const hand=document.querySelector('#famRowO:not(:empty)'),row=document.getElementById('throwLine');
-      if(hand&&row){
-        const cards=hand.getBoundingClientRect(),origin=host.getBoundingClientRect().top;
-        const under=cards.bottom-origin+8;
-        const right=scrollEl.getBoundingClientRect().left+coreW;
-        if(right>cards.left-6&&under+coreH+rect.width*.13<row.getBoundingClientRect().top-origin)
-          y=Math.max(y,under);
-      }
+      // A stable speech line below the score, independent of fan size.
+      const y=floor+offY*1.06+2;
       speech.style.setProperty('--speech-top',Math.ceil(y)+'px');
     }
   }

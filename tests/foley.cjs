@@ -40,6 +40,12 @@ async function check(fallback){
   for(let i=1;i<=6;i++)api.commitAt(i);
   assert.equal(hits.length,6);
   assert.ok(hits.every((h,i)=>h.legacy===fallback&&(!i||h.rate>hits[i-1].rate)));
+  const selected=hits[0].offset;
+  time+=500;
+  api.nav();api.nav();
+  assert.equal(hits.length,7);
+  assert.equal(hits.at(-1).offset,3.585);
+  assert.notEqual(hits.at(-1).offset,selected);
   api.complete();
   assert.equal(hits.at(-1).legacy,true);
   assert.equal(hits.at(-1).offset,17.484);

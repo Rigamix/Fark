@@ -2,12 +2,22 @@
 // Convert to CSS percentages only at the exit. Never displace one half of a pair.
 const FarkProps=(()=>{
   'use strict';
-  // Mid-table sizes, calibrated to the painted mass. The open purse
-  // includes its drawstring and spill. Give it more width than a tied one.
-  const widths={bowl_full:27,cheese:28,olives:23,loaf:22,bread:22,spoon:17,knife:9.8,
-    bottle01:12.2,bottle02:12.2,jug:20.5,mug01:15.2,mug_empty:15.6,pouch:17.3,pouch02:19.8,pouch03:16,
-    bag:25,package:21,coins:9.2,singleCoin_02:4.9,key:8.4,towel:18,towel01:16,towel02:16,
-    candle:16,fork:8.4,grapes:16,plateWood:24,plateMetal:24,cork:4};
+  // Painted extents at mid-table. A cup is the reference. Compare
+  // cutlery by length, and include the spill on the open coin bag.
+  const widths={bowl_full:30,cheese:31,olives:25,loaf:27,bread:26,spoon:21,knife:11.4,
+    bottle01:13.8,bottle02:13.6,jug:22,mug01:16.5,mug_empty:16.6,pouch:17.8,pouch02:20.2,pouch03:17,
+    bag:29,package:25,coins:9.8,singleCoin_02:5.1,key:9.2,towel:21,towel01:19,towel02:19,
+    candle:18,fork:9.8,grapes:19,plateWood:29,plateMetal:28,cork:4};
+  // Foreground / opposite place setting. Pick a whole arrangement,
+  // then try its smaller alternatives in order if the hand is wide.
+  const settings={
+    patron_supper:[['pouch03','bowl_full'],['mug01','bowl_full'],['pouch03','bottle02']],
+    patron_wine:[['pouch02','bottle01'],['cheese','bottle01'],['pouch02','cheese']],
+    patron_traveller:[['bag','jug'],['loaf','jug'],['package','loaf']],
+    patron_bread_and_ale:[['pouch','bread'],['bread','jug'],['towel01','jug']],
+    patron_late_cup:[['towel','olives'],['olives','mug01'],['mug01','olives']],
+    patron_merchant:[['pouch02','package'],['package','bottle02'],['pouch02','bottle02']]
+  };
   // Regulars make room for a familiar object on your side of the table.
   const favours={
     Twill:'towel02',Dunstan:'knife',Tam:'loaf',Tuck:'bread',Nell:'spoon',Squib:'fork',
@@ -39,6 +49,10 @@ const FarkProps=(()=>{
     const H=100/ratio,placed=[],boxes=hands.boxes||[];
     const gift=signature?null:favours[hands.regular];
     const names=signature||tpl.props.map(q=>q.n);
+    const scene=signature?[signature[2],signature[0]]:pick(settings[tpl.name]||[[null,null]]);
+    // Boss scenes use their own first full group at the far edge.
+    if(signature)scene[0]=signature.find(n=>groupOf(n)==='purse'&&n.startsWith('pouch'))||
+      signature.find(n=>groupOf(n)!==groupOf(scene[1])&&!/^(key|coins|spoon|fork|knife)$/.test(n));
     // One small still life at either end. No independent scatter of filler items.
     const fit=!hands.boxes;
     const far=fit?Math.max(16,hands.far||0)+4:15,near=fit?Math.max(19,hands.near||0)+4:18;
@@ -52,7 +66,7 @@ const FarkProps=(()=>{
     const size=Math.min(1,H/184);
     function prop(n,x,y,rot,cluster){
       const [W,L]=aspect[n]||[1,1],r=rot*Math.PI/180;
-      const scale=.66+.72*y/H;
+      const scale=.61+.82*y/H;
       const w=size*widths[n]*scale,h=w*L/W;
       const rx=(Math.abs(w*Math.cos(r))+Math.abs(h*Math.sin(r)))/2,
             ry=(Math.abs(w*Math.sin(r))+Math.abs(h*Math.cos(r)))/2;
@@ -61,7 +75,7 @@ const FarkProps=(()=>{
     function fits(p,z,side){
       // Keep complete silhouettes for vessels and purses. Reject the
       // complete arrangement, never slide one member across the table.
-      const lip=/^(pouch|mug|jug|bottle)/.test(p.n)?.065:
+      const lip=p.n.startsWith('pouch')?.12:/^(mug|jug|bottle)/.test(p.n)?.085:
         /^(knife|fork|spoon|key|coins|singleCoin)/.test(p.n)?.025:.24;
       return p.y0>=z.min&&p.y1<=z.max&&p.x0>=-lip*p.w&&p.x1<=100+lip*p.w&&
         (side===1?p.x1<50-z.gap:p.x0>50+z.gap)&&
@@ -75,8 +89,8 @@ const FarkProps=(()=>{
       if(n==='plateMetal')return [n,'fork'];
       if(n==='bowl_full')return [n,'spoon'];
       if(/^(loaf|cheese|bread)/.test(n))return [n,'knife'];
-      if(n==='package')return [n,'key'];
-      if(n==='grapes')return [n,'mug_empty'];
+      if(n==='package'||n==='bag')return [n,'key'];
+      if(n==='grapes'||n==='olives')return [n,'mug_empty'];
       if(n.startsWith('towel'))return [n,'mug01'];
       return [n];
     }
@@ -95,7 +109,8 @@ const FarkProps=(()=>{
         const slack=z.max-z.min-(edge.y1-edge.y0);
         if(slack<0)continue;
         const y=mid+(rand()-(spill?.66:.5))*slack*.92;
-        const inset=edge.x1+(rand()-(spill?.47:.28))*(spill?3:pair[1]?4.6:8);
+        const crop=spill?.12:/^(jug|bottle|mug)/.test(pair[0])?.082:.225;
+        const inset=edge.x1-edge.w*crop+rand()*(pair[1]?edge.w*crop+2:edge.w*crop+4);
         const x=(side===1?0:100)+side*inset;
         const a=prop(pair[0],x,y,tilt,cluster);
         if(!fits(a,z,side))continue;
@@ -103,10 +118,13 @@ const FarkProps=(()=>{
         if(pair[1]){
           // One loose coin fits alongside a full pouch where a pile cannot.
           const n=spill&&i%3===0?'singleCoin_02':pair[1];
-          const rot=side*(/^(knife|fork)/.test(n)?7+rand()*11:(rand()-.5)*23);
-          const cy=y+(spill?.14+rand()*.2:(rand()-.3)*.52)*(z.max-z.min);
+          const rot=side*(/^(knife|fork)/.test(n)?2+rand()*7:n==='spoon'?48+rand()*18:(rand()-.5)*18);
+          // Put the cup by the foot of the jug, and line up the handles
+          // of cutlery rather than floating a tiny knife by the bread.
+          const cy=spill?y+a.w*(.17+rand()*.24):/^mug/.test(n)?
+            a.y1-prop(n,0,y,rot,cluster).y1-.35-rand()*.55:y+(rand()-.5)*.19*(z.max-z.min);
           const b=prop(n,0,cy,rot,cluster);
-          let cx=(side===1?a.x1:a.x0)+side*(b.x1+(spill?.45:1.2)+rand()*1.3);
+          let cx=(side===1?a.x1:a.x0)+side*(b.x1+(spill?.35:.65)+rand()*.85);
           // A handful of coins can sit at the mouth instead of beside
           // the drawstring. Turn the illustrated opening toward the spill.
           if(spill&&a.n==='pouch02'&&side===1)a.fx=-1;
@@ -126,20 +144,20 @@ const FarkProps=(()=>{
       if(groups.some(pair=>pair.includes(n)))continue;
       groups.push(plan(n));
     }
-    if(!signature&&groups.length)groups.push(...groups.splice(0,Math.floor(rand()*groups.length)));
     for(const end of [1,0]){
-      const choices=end&&gift?[plan(gift)]:groups.filter(p=>!p.some(n=>placed.some(q=>q.n===n)));
-      // Prefer a wager near the player and food or drink opposite.
-      // A regular's gift and the boss's own inventory take precedence.
-      if(!gift||!end){
-        const rank=p=>Number(p.length>1)+(end?Number(groupOf(p[0])==='purse')*2:
-          Number(groupOf(p[0])==='drink')-Number(groupOf(p[0])==='purse'));
-        if(!signature&&(!end||rand()<.72))choices.sort((a,b)=>rank(b)-rank(a));
-      }
+      const anchor=scene[end?0:1];
+      const choices=end&&gift?[plan(gift)]:[...(anchor?[plan(anchor)]:[]),...groups]
+        .filter((pair,i,all)=>all.findIndex(p=>p[0]===pair[0])===i)
+        .filter(p=>!p.some(n=>placed.some(q=>q.n===n))&&
+          !placed.some(q=>q.cluster===groupOf(p[0]))&&
+          !(p[0]==='key'||(!end&&groupOf(p[0])==='purse')));
       const side=end?mirror:placed.length?(placed[0].x0<50?-1:1):-mirror;
       let set;
       for(const pair of choices){
         set=arrange(pair,end,side);
+        // Keep the intended food or parcel when only its companion
+        // fails. A bottle and a purse always need their companions.
+        if(!set&&!(end&&gift)&&pair[0]===anchor&&!/^(bottle|jug|pouch)/.test(anchor))set=arrange([anchor],end,side);
         if(set)break;
       }
       // An edge may only fit a single place setting. Keep the plate, cup
@@ -151,7 +169,7 @@ const FarkProps=(()=>{
       if(!set){
         const singles=[...new Set(choices.flat().filter(n=>!/^(bottle|jug|pouch|coins|singleCoin|knife|fork|spoon)/.test(n)))];
         if(end&&gift&&singles.includes(gift))singles.unshift(gift);
-        if(!end)singles.sort((a,b)=>Number(a==='key')-Number(b==='key'));
+        if(!gift||!end)singles.splice(0,singles.length,...singles.filter(n=>n!=='key'));
         for(const n of singles){
           set=arrange([n],end,side);
           if(set)break;

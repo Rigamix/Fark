@@ -85,7 +85,7 @@ const SFX=(()=>{
   const recent=(key,ms)=>performance.now()-last[key]<ms;
   function nav(){
     if(!allow('nav',80)||recent('fire',140)||recent('bank',120))return;
-    if(!recent('select',90)&&!recent('accent',96))hit('pearl',.125,.67*drift(),0,.21);
+    if(!recent('select',90)&&!recent('accent',96))hit('press',.17,.88*drift());
   }
   function select(n=1){
     const i=Math.max(0,Math.min(5,n-1));

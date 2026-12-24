@@ -27,6 +27,7 @@ for(const side of [-1,1]){
     const faces=slots.map((x,i)=>(i+j)%6+1);
     const sol=d._physSolve(slots,faces,held,limit,pitch,side<0,table);
     sol.side=side;sol.onTable=table;sol.reachFactor=[1,.42,.78][j%3];
+    sol.lens={inv:.05,eye:.36};
     assert.equal(JSON.stringify(held),before);
     const last=sol.frames.at(-1);
     times.push(sol.frames.length);
@@ -44,10 +45,17 @@ for(const side of [-1,1]){
         const a={...frame[i],frame:frame.sourceFrame};
         const p=d._throwPose({roll:{sol,i}},a);
         if(table||a.frame>=touch)assert.equal(p,a);
-        const screenY=s*p.z-c*p.y;
+        const project=v=>{
+          const depth=s*v.y+c*v.z;
+          return (s*v.z-c*v.y+sol.lens.eye*depth)/(1-depth*sol.lens.inv);
+        };
+        const screenY=project(p);
         if(!table&&prev==null){
           const hit=sol.frames[touch][i];
-          assert((screenY-(s*hit.z-c*hit.y))*side>2*sol.reachFactor);
+          const travel=(screenY-project(hit))*side;
+          assert(travel>.3*sol.reachFactor&&travel<2.1*sol.reachFactor);
+          const zoom=(1+d.PHYS.airSwell*d._airRamp(p.lightHeight))/(1-sol.lens.inv*(s*p.y+c*p.z));
+          assert(zoom>1.7&&zoom<2.1);
           assert(p.lightHeight>5&&Math.abs(p.x)<=Math.abs(a.x)*.6);
         }
         if(!table&&prev!=null&&a.frame<=touch)assert((screenY-prev)*side<1e-6);
