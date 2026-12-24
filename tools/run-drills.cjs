@@ -44,7 +44,7 @@ function trials(n,scenario){
     }
     if(scenario==='boss'){
       const cards=['pickpocket','falling_star','vanguard_f'];
-      const dice=['silver','lead','jade','starstone','amber','jade2'];
+      const dice=['silver','lead','jade','starstone','amber','flint'];
       for(let j=0;j<3;j++){
         const d=dice.slice();
         if(!j)d[3]='silver';
@@ -57,7 +57,7 @@ function trials(n,scenario){
       for(const [m,c] of Object.entries(X.FARK_STARTERS))test(m,[m],[c.card]);
       for(const c of ['pickpocket','falling_star','retort','reprisal','steady_hand','slow_cook','short_fuse','transmute',
         'fools_gold_f','double_or_nothing','vanguard_f','stargazer','tamper','encore','preserve','powder_keg'])test('card-'+c,[],[c]);
-      for(const m of ['jade','jade2','starstone','silver','amber'])test(m+'Only',[m],[]);
+      for(const m of ['jade','flint','starstone','silver','amber'])test(m+'Only',[m],[]);
       test('jadeBloom',['jade'],['bloom']);test('jadeCultivate',['jade'],['cultivate']);
       test('starFall',['starstone'],['falling_star']);
       test('twoStars',['starstone','starstone'],[]);

@@ -35,7 +35,7 @@ const FarkMarks=(()=>{
     }
     for(const d of dice){
       if(effect(d)?.mechanic==='starstone_bonus')seen.set(d,materials[d.mat]||'sky');
-      else if(d.mat==='iron'&&d.val===5||d.mat==='flint'&&d.val===4||d.mat==='lead'&&d.val===1)seen.set(d,materials[d.mat]);
+      else if(d.mat==='iron'&&d.val===5||d.mat==='flint'&&d.val===4&&result.singleAwards?.some(a=>dice[a.index]===d)||d.mat==='lead'&&d.val===1)seen.set(d,materials[d.mat]);
       else if(d.mat==='silver'&&!(typeof _famHushed==='function'&&_famHushed(d))&&(d.val===1||d.val===5))seen.set(d,'polish');
       else if(d.mat==='lucky'&&d.val===5)seen.set(d,'luck');
     }

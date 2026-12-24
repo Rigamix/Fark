@@ -7,7 +7,7 @@ for(const t of [6,7]){
   for(let i=0;i<n;i++){
     const s=start(i,'bone');
     s.run.tier=t;
-    s.run.dice=['silver','lead','jade','starstone','amber','jade2'];
+    s.run.dice=['silver','lead','jade','starstone','amber','flint'];
     s.run.fcards=['pickpocket','falling_star','vanguard_f'].map(id=>({id,tier:2}));
     const g=match(s,X.RUNGS[t],null,{threshold:500,left:2,act:true},'late/'+i,{});
     wins+=Number(g.win);

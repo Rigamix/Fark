@@ -12,15 +12,43 @@ const SCORING_BASE={
   triplesPenalty:50
 };
 function create({getDie,_archCountIn,_stillWaters,_matFam,gilded=()=>false}){
-/* WILD_LEVEL - the first row of the mechanic table, and the smallest honest
-   one. mechanic -> how many of a kind the wild can stand in for. Three
-   if-arms that differed only by this number; nothing else about them varied,
-   which is what makes it data rather than a refactor of behaviour.
-   A mechanic absent from this table reads undefined, which is falsy, so the
-   chain falls through exactly as an unmatched else-if did. */
+// Legacy restricted wilds and relics use the fixed scorer.
 var WILD_LEVEL={wild_triple:1,wild_quad:2,wild_straight:3};
 
-function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs){
+// Assign each Jade six a real face before evaluating ordinary scoring.
+// Only the best admissible hand survives. Equivalent Jade faces need one
+// ordering, so even six wilds require at most 462 distinct evaluations.
+function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs,whole=false){
+  const ids=[];
+  if(dieMats&&!(context?._noWild))for(let i=0;i<vals.length;i++){
+    if(vals[i]!==6||!dieMats[i]||getDie(dieMats[i])?.effect?.mechanic!=='wild_any')continue;
+    if(_stillWaters?.()&&_matFam?.(dieMats[i]))continue;
+    ids.push(i);
+  }
+  if(!ids.length)return scoreFixed(vals,cards,locked,context,dieMats,dieEnchs);
+  const faces=vals.slice();
+  let best=null;
+  function visit(pos,max){
+    if(pos<ids.length){
+      for(let f=max;f>=1;f--){faces[ids[pos]]=f;visit(pos+1,f);}
+      return;
+    }
+    const r=scoreFixed(faces,cards,locked,{...context},dieMats,dieEnchs);
+    if(whole&&!r.used.every(Boolean)&&!(r._bonusFired&&r.total>0))return;
+    if(best&&best.total>=r.total)return;
+    best=r;
+    r.hand.faces=vals.slice();
+    for(const i of ids){
+      if(faces[i]===6||!r.used[i])continue;
+      r.hand.wildIndices.push(i);
+      for(const pat of r.hand.patterns)if(pat.indices.includes(i))pat.wildIndices.push(i);
+      r.effects.push({idx:i,type:'wild_triple',face:6,as:faces[i]});
+    }
+  }
+  visit(0,6);
+  return best||scoreFixed(vals,cards,locked,context,dieMats,dieEnchs);
+}
+function scoreFixed(vals,cards,locked,context,dieMats,dieEnchs){
   cards=cards||[];locked=locked||0;context=context||{};dieMats=dieMats||null;
   /* Multi-pass scoring flag — when set, ladder/ascending blocks run AFTER
      the triples loop instead of before. scoreSelection tries both
@@ -51,53 +79,21 @@ function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs){
   const _tavernTales=_ttColCount>=3;
   const _tavernTalesPartial=_ttColCount===2;
 
-  /* Helper: get die effect for index i */
-  /* Still Waters (Aldric): a die of a hushed FAMILY forgets what it was made
-     of. The engine used to read the family effect raw, so the badge
-     suppressed only Silver's weighting and nothing else - Amber's triple
-     bonus, Starstone's bank bonus and the rest all still fired.
-     BY FAMILY, NOT BY BRAND, matching _famHushed - dieEnchs[i] is no longer
-     read. Gating on the brand meant a plain Amber die kept its triple bonus
-     while an enchanted one lost it, the same backwards rule the
-     ENCHANT_BADGE_REWORK ruling closes for _dieEffect, _rollTable and Break.
-     THE ARRAY IS STILL TESTED, AND THAT IS NOT LEFTOVER - it is the only
-     signal this function has for WHOSE dice these are. dieEnchs reaches
-     scoreRoll from scoreSelection alone, and scoreSelection is only ever
-     called from the player's own selection paths; runOppTurn scores with the
-     NPC's mats and no enchs array at all. Drop the test and a boss tell that
-     binds the PLAYER only would start hushing the opponent's Jade and Amber
-     dice, which is not a power this badge has. A sleeved or a sealed Still
-     Waters does bind both sides and would want them hushed - that is a real
-     gap, and closing it needs a side argument threaded through scoreRoll
-     rather than a guess made from the shape of the arguments here. */
+  // Still Waters affects both players, including probes with no enchant array.
   const dieEff=i=>{
     if(!dieMats||!dieMats[i])return null;
-    if(typeof _stillWaters==='function'&&_stillWaters()&&dieEnchs&&typeof _matFam==='function'&&_matFam(dieMats[i]))return null;
+    if(typeof _stillWaters==='function'&&_stillWaters()&&typeof _matFam==='function'&&_matFam(dieMats[i]))return null;
     const dt=getDie(dieMats[i]);return dt&&dt.effect?dt.effect:null;};
 
-  /* ── Wild prep (Jade variants): 6s on wild_* dice become -1 (wild marker).
-     Per-wild capability tracked in `wildLevel` so the scoring engine can
-     gate which wilds can fill which patterns:
-       1 = triples only       (legacy wild_triple — no current die uses this)
-       2 = triples + quads    (jade L1 — wild_quad)
-       3 = triples + quads + straights (jade L2 — wild_straight, plus legacy jade3) */
+  // Restricted wilds are retained for relics and legacy snapshots.
   const eVals=[...vals];
   const wildLevel={};/* index → level (1/2/3) */
   for(let i=0;i<n;i++){
     const eff=dieEff(i);
     if(!eff||vals[i]!==6)continue;
-    /* _noWild: score this pass with the die as the face it SHOWS. A wild was
-       substituted unconditionally, so a Jade 6 could only ever be spent as a
-       wild and never as a 6 - four Jade 6s scored 600 where four Bone 6s
-       score 1200, and a 1-2-3-4-5-6 straight could not complete because its
-       6 had been replaced. scoreSelection now runs both ways and keeps the
-       better, so the wild is an OPTION rather than a replacement. */
-    if(context&&context._noWild){/* natural face: leave eVals[i] alone */}
-    /* P464: three arms that differed only by a number, now one lookup.
-       STILL AFTER the _noWild arm above - that arm deliberately does nothing so
-       a natural face is left alone, and moving this ahead of it would wild a
-       die that asked not to be. */
-    else if(WILD_LEVEL[eff.mechanic]){eVals[i]=-1;wildLevel[i]=WILD_LEVEL[eff.mechanic];}
+    if(!context._noWild&&WILD_LEVEL[eff.mechanic]){
+      eVals[i]=-1;wildLevel[i]=WILD_LEVEL[eff.mechanic];
+    }
   }
 
   const cnt=f=>{let c=0;for(let i=0;i<n;i++)if(!used[i]&&eVals[i]===f)c++;return c};
@@ -204,14 +200,17 @@ function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs){
      Full House) silently did nothing on a two-triplets roll. */
   const _triplesFired=[];/* face values that produced a triple this roll (heavy_set/full_house/etc) */
   // A natural two-triple hand takes the combo path before ordinary kinds.
-  function materialBonus(face,matching){
+  function materialBonus(face,matching,base){
+    let doubled=false;
     let bonus=0,first=-1;
     if(dieMats)for(let i=0;i<n;i++){
       if(used[i]||!matching(i))continue;
       const e=dieEff(i);
-      if(e&&e.mechanic==='triple_bonus'){bonus+=e.amount||100;if(first<0)first=i;}
+      if(e?.mechanic!=='triple_bonus'||(e.double&&(doubled||!base)))continue;
+      if(e.double){doubled=true;bonus+=base;}else bonus+=e.amount||100;
+      if(first<0)first=i;
     }
-    if(bonus)effects.push({type:'triple_bonus',face,bonus,idx:first});
+    if(bonus)effects.push({type:'triple_bonus',face,bonus,idx:first,...(doubled&&bonus===base?{double:true}:{})});
     return bonus;
   }
   var _comboFound=false;
@@ -222,7 +221,13 @@ function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs){
     /* Two Triplets: two distinct faces each appearing 3+ (uses all 6). */
     if(_tripFaces.length>=2){
       var _ttBase=2500;
-      for(const face of _tripFaces)_ttBase+=materialBonus(face,i=>vals[i]===face);
+      // Two triples share one payout. A second Amber cannot double it again.
+      let paid=false;
+      for(const face of _tripFaces){
+        const group=i=>vals[i]===face;
+        _ttBase+=materialBonus(face,group,paid?0:2500);
+        if(!paid)paid=vals.some((_,i)=>group(i)&&dieEff(i)?.double);
+      }
       if(_tavernTales)_ttBase=Math.floor(_ttBase*1.25);else if(_tavernTalesPartial)_ttBase=Math.floor(_ttBase*1.10);
       pts+=_ttBase;used.fill(true);_comboFound=true;
       /* Record both triple faces so _triplesFired-based cards (Heavy Set
@@ -361,7 +366,7 @@ function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs){
       if(cards.includes('lucky_threes')&&setSize===3&&f===5)base=Math.max(base,1000);
       if(millersToll&&f>=2&&f<=4)base+=SCORING_BASE.millersTollTripleBonus;
       if(triplesPenalty&&f>=2)base=Math.max(0,base-SCORING_BASE.triplesPenalty);
-      base+=materialBonus(f,i=>eVals[i]===f||eVals[i]===-1);
+      base+=materialBonus(f,i=>eVals[i]===f||eVals[i]===-1,base);
       if(_tavernTales)base=Math.floor(base*1.25);
       else if(_tavernTalesPartial)base=Math.floor(base*1.10);
       pts+=base;var _groupIds=mark(f,realC);
@@ -545,7 +550,10 @@ function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs){
       if(!noSingles){pts+=single5;singleAwards.push({index:i,points:single5});}
       used[i]=true;
     }
-    /* Wild dice (jade 6s) that weren't used in triples: they don't score as singles */
+    if(v===4&&!noSingles&&dieEff(i)?.mechanic==='single4'){
+      const points=dieEff(i).amount;
+      pts+=points;singleAwards.push({index:i,points});used[i]=true;
+    }
   }
   /* Twin Dice: pair of 1s scored as singles = 300 (bonus +100 over normal 200) */
   if(cards.includes('twin_dice')&&_single1Count>=2)pts+=300;
@@ -568,28 +576,14 @@ function scoreRoll(vals,cards,locked,context,dieMats,dieEnchs){
     isStraight:patterns.some(function(p){return p.type==='straight';})};
   return{total:pts,singleAwards,used,context,effects,hand:hand,_triplesFired,_bonusFired:_bonusFiredFlag};
 }
-/* _scoreRollBest - scoreRoll, but a wild is an OPTION rather than a
-   replacement. LAW 6: whatever the player can do, an NPC can do.
-
-   scoreRoll substitutes a wild unconditionally, so a Jade 6 can only ever be
-   spent as a wild and never as a 6. The player has never had that problem
-   because every player keep goes through scoreSelection, which scores both
-   ways and keeps the better. The rival calls scoreRoll directly and so was
-   stuck with the substitution - measured, 23456 with a jade 6 scored 50 for
-   the rival and 750 for the player off identical dice.
-
-   Returns the WHOLE result of whichever pass scored higher, not just its
-   total: `used` decides which dice the rival keeps, so it has to come from
-   the pass that won. No validity gate here - scoreSelection needs one because
-   a SELECTION must be entirely scoring dice, but a ROLL's `used` is partial by
-   nature and that is the point of it. */
+// Compare restricted wilds to their natural faces for partial keeps.
 function _scoreRollBest(vals,cards,locked,context,dieMats,dieEnchs){
   var r=scoreRoll(vals,cards,locked,context,dieMats,dieEnchs);
   var _hasWild=false;
   try{
     (dieMats||[]).forEach(function(m){
       var dt=getDie(m);
-      if(dt&&dt.effect&&/^wild_/.test(dt.effect.mechanic||''))_hasWild=true;
+      if(dt&&dt.effect&&WILD_LEVEL[dt.effect.mechanic])_hasWild=true;
     });
   }catch(e){}
   if(!_hasWild)return r;/* control arm: with no wild this is scoreRoll exactly */
@@ -606,12 +600,12 @@ function resolveSelection(selVals,cards,locked,context,dieMats,dieEnchs){
   if(!selVals.length)return {total:0,valid:true,used:[],effects:[],context:Object.assign({},ctx),
     hand:{faces:[],resolvedFaces:[],patterns:[],counts:{},runLen:0,wildIndices:[],usedIndices:[],isTriple:false,isStraight:false}};
   function take(extra,preferTie){
-    var r=scoreRoll(selVals,cards,locked,Object.assign({},ctx,extra||{}),dieMats,dieEnchs);
+    var r=scoreRoll(selVals,cards,locked,Object.assign({},ctx,extra||{}),dieMats,dieEnchs,true);
     var valid=!r.used.some(function(u){return !u;})||(r._bonusFired&&r.total>0);
     if(valid&&(!best||r.total>best.total||(preferTie&&r.total===best.total)))best=r;
   }
   take();
-  var hasWild=(dieMats||[]).some(function(m){var d=getDie(m);return d&&d.effect&&/^wild_/.test(d.effect.mechanic||'');});
+  var hasWild=(dieMats||[]).some(function(m){var d=getDie(m);return d&&d.effect&&WILD_LEVEL[d.effect.mechanic];});
   if(hasWild)take({_noWild:true},true);
   if(cards.includes('the_ladder')||cards.includes('ascending'))take({_triplesFirst:true});
   if(!best){

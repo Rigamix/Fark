@@ -16,14 +16,8 @@ const recipes={
   perfect_storm:bonus('large',400,'Five or more dice'),
   triple_hunter:bonus('triple',500,'First natural triple'),
   bloom:{rules:[{when:[{fact:'jadePattern',is:true}],op:'add',amount:{parameter:'p'},reason:'Jade in a scoring pattern'}]},
-  short_fuse:{rules:[{when:[{fact:'rollCount',atLeast:{parameter:'lit',fallback:3}}],op:'multiply',amount:{parameter:'p',fallback:2},reason:'Ignition roll reached'}]},
-  vanguard_f:{fallbackTier:3,tiers:{
-    1:[{when:[{fact:'hitFirst',is:true}],op:'add',amount:200,reason:'First position scores'}],
-    2:[{when:[{fact:'hitFirst',is:true}],op:'add',amount:350,reason:'First position scores'},
-       {when:[{fact:'hitLast',is:true}],op:'add',amount:350,reason:'Last position scores'}],
-    3:[{when:[{fact:'bothEnds',is:true}],op:'add',amount:1200,reason:'Both positions score'},
-       {when:[{fact:'oneEnd',is:true}],op:'add',amount:350,reason:'One end scores'}]
-  }}
+  short_fuse:{rules:[{when:[{fact:'rollCount',atLeast:3}],op:'multiply',amount:{parameter:'p',fallback:2},reason:'Ignition roll reached'}]},
+  vanguard_f:bonus('hitFirst',{parameter:'p',fallback:200},'First die scores')
 };
 function _commitRecipeNumber(value,context){
   if(typeof value==='object'&&value){
@@ -183,26 +177,14 @@ function teach(offer,pick){
   }
   return offer;
 }
-function breakChoice(family,state){
-  const amount=Math.min(Math.max(0,state._oLastBank||0),Math.max(0,state.oPts||0));
-  const banking=!!(state._breakThenBank||state._breakBankNow||state._zeroHourEnds);
-  switch(family){
-    case 'obsidian':return {label:'+1,000',points:1000};
-    case 'vagabond':return {label:amount?'+'+amount:'',points:amount};
-    case 'starstone':return {label:'+1 turn'};
-    case 'silver':return {label:'Bank'};
-    case 'jade':return {label:banking?'':'Reroll'};
-    case 'amber':return {label:banking||state._bustImmuneTurn?'':'Save'};
-    default:return {label:''};
-  }
-}
+const breakPoints=600;
 // Take the toll up front, including on a bust. Playing with an empty purse stays possible.
 function rollToll(gold,fee){return Math.min(Math.max(0,gold),fee);}
 // One new material from the patron's actual set in lieu of a card or skip gold.
 function prizeDie(run,pat){
   if(run._fkArmed||run._prizeTier===run.tier)return null;
-  const owned=new Set([...run.dice,...(run.diceInv||[])]);
-  const mat=['starstone','jade2','jade','silver','amber','obsidian','vagabond','lead','flint','iron']
+  const owned=new Set([...run.dice,...(run.diceInv||[])].map(m=>/^jade/.test(m)?'jade':m));
+  const mat=['starstone','jade','silver','amber','obsidian','vagabond','lead','flint','iron']
     .find(m=>!owned.has(m)&&pat.dice?.includes(m));
   if(!mat)return null;
   // Offer a specific swap. A player's marked dice, relics and rarer
@@ -231,32 +213,19 @@ function newStock(offers,available,random){
   return order.concat(offers);
 }
 const restockCost=150;
-// Explain new combinations in plain language while the die is over a slot.
-function shopHint(mat,dice,slot){
-  const old=new Set(handGuide(dice).map(h=>h.name));
-  const next=dice.map((m,i)=>i===slot?mat:m);
-  const hand=handGuide(next).find(h=>!old.has(h.name));
-  if(!hand)return null;
-  if(hand.name===hands.mixed.name)return {...hand,tip:'Six different dice'};
-  if(hand.name===hands.fire.name)return {...hand,tip:'Amber + Jade'};
-  return null;
-}
 // Winnings are scaled first. The exact stake paid is returned once.
 function purse(tier,persona,sealed,doubled,high,stake=0){
   const reward=(20+12*tier)*(sealed?2:1)*(doubled?2:1);
-  const multiplier=!high?1:(persona==='hoard'||persona==='triples'?2:1.5);
+  const multiplier=high?1.5:1;
   return Math.floor(reward*multiplier)+stake;
 }
 // The optional purse buys one substantial enchant or several ordinary dice.
 function spoilsGold(){return 400;}
-function hotReward(previous=0,mates=false,scored=0){
-  const amount=(mates?500:250)+250*Math.min(2,Math.max(0,previous));
-  return scored===6?amount*2:amount;
-}
+function hotReward(){return 300;}
 // A draft can echo one of the player's purchases. These are existing cards,
 // with their ordinary rules, prerequisites and caps.
 const pairings=Object.freeze({
-  ward:['short_fuse','Ward saves turn points. Your bank can still burn.'],
+  ward:['short_fuse','Ward can save a long turn.'],
   snare:['stargazer','Peek before risking the Snare on another roll.'],
   fog:['ill_omen','Fog gives them fewer dice to score with.'],
   snuff:['ill_omen','Snuff gives them one fewer die for the whole turn.'],
@@ -272,91 +241,11 @@ function markPair(id,enchants=[]){
   const mark=(enchants||[]).find(e=>e&&pairings[e.t]?.[0]===id)?.t;
   return mark?{mark,hint:pairings[mark][1]}:null;
 }
-// One named bonus per keep. Read the existing scoring groups, never invent
-// a legal keep or inspect unselected values. Row order matters for Vagabond.
-const hands=freeze({
-  six:{name:'Six of a Kind',amount:1500,tone:'gold'},
-  mixed:{name:'Full Table',amount:800,tone:'gold'},
-  fire:{name:'Wildfire',amount:550,tone:'ember'},
-  black:{name:'Black Sixes',amount:650,tone:'stone'},
-  stars:{name:'Constellation',amount:500,tone:'sky'},
-  amber:{name:'Honeycomb',amount:250,tone:'ember'},
-  jade:{name:'Overgrowth',amount:250,tone:'leaf'},
-  flint:{name:'Sparks',amount:250,tone:'ember'},
-  road:{name:'Crossroads',amount:350,tone:'gold'},
-  silver:{name:'Loose Change',amount:250,tone:'silver'}
-});
-// Show only the paths available from the current loadout in the scoring sheet.
-function handGuide(materials=[]){
-  const mats=new Set(materials.map(m=>String(m).replace(/^jade[23]$/,'jade')));
-  const tips=[];
-  const add=(key,description)=>tips.push({...hands[key],description});
-  add('six','Keep six of a kind.');
-  if(mats.size>=6)add('mixed','Score six different materials at once. All Jade counts as one.');
-  if(mats.has('amber')&&mats.has('jade'))add('fire','Make four or more alike with Amber and a wild Jade.');
-  if(mats.has('obsidian'))add('black','Score three or more 6s with Obsidian.');
-  if(mats.has('starstone'))add('stars','Score a 1–6 straight with Starstone.');
-  if(mats.has('vagabond'))add('road','Slide Vagabond between two matching faces. Score all three together.');
-  if(mats.has('silver'))add('silver','From roll two, score a 1 and a 5 as singles. Use Silver for either.');
-  if(mats.has('amber'))add('amber','Make four or more alike with Amber.');
-  if(mats.has('jade'))add('jade','Use a wild Jade to make four or more alike.');
-  if(mats.has('flint'))add('flint','Score three or more 4s with Flint.');
-  return tips;
-}
-function specialKeep(row,dice,hand,hushed=false,roll=1,singleAwards=[]){
-  if(!hand||dice.length<2||hand.faces.length!==dice.length)return null;
-  let win=null;
-  const offer=id=>{
-    const next=hands[id];
-    if(!win||next.amount>win.amount||next.amount===win.amount&&next.name<win.name)win=next;
-  };
-  const groups=hand.patterns,used=hand.usedIndices;
-  if(groups.some(p=>p.type==='kind'&&p.indices.length===6))return hands.six;
-  if(used.length===6&&!hushed&&new Set(used.map(i=>String(dice[i].mat||'bone').replace(/^jade[23]$/,'jade'))).size===6)offer('mixed');
-  for(const p of groups){
-    const ids=p.indices;
-    const has=mat=>ids.some(i=>dice[i].mat===mat);
-    if(p.type==='kind'&&ids.length>=3){
-      if(p.face===4&&has('flint'))offer('flint');
-      if(hushed)continue;
-      if(p.face===6&&has('obsidian'))offer('black');
-      const amber=has('amber');
-      const wild=p.wildIndices.some(i=>/^jade/.test(dice[i].mat));
-      if(amber&&wild&&ids.length>=4)offer('fire');
-      if(ids.length>=4){
-        if(amber)offer('amber');
-        if(wild)offer('jade');
-      }
-    }
-    if(!hushed&&p.type==='straight'&&ids.length===6&&has('starstone'))offer('stars');
-  }
-  if(hushed)return win;
-  if(roll>=2&&dice.some(d=>d.mat==='silver')){
-    const singles=singleAwards.filter(a=>a.points>0&&[1,5].includes(dice[a.index].val)).map(a=>a.index);
-    if(singles.some(i=>dice[i].mat==='silver')&&singles.some(i=>dice[i].val===1)&&singles.some(i=>dice[i].val===5))offer('silver');
-  }
-  if(used.length>=3&&used.some(i=>dice[i].mat==='vagabond')){
-    const kept=d=>d&&used.some(i=>dice[i]===d);
-    for(let j=1;j<row.length-1;j++){
-      const d=row[j],a=row[j-1],b=row[j+1];
-      if(d?.mat==='vagabond'&&kept(d)&&kept(a)&&kept(b)&&a.val===b.val&&
-         (!Number.isInteger(d.lane)||a.lane===d.lane-1&&b.lane===d.lane+1)){offer('road');break;}
-    }
-  }
-  return win;
-}
 // Tips use the equipment actually at the table. They never change a draw.
 function buildHint(id,dice=[]){
-  const has=mat=>dice.includes(mat);
-  if(id==='transmute'){
-    if(has('amber')&&dice.some(m=>/^jade/.test(m)))return ['Wildfire','Turn Jade to 6 to join an Amber triple.'];
-    if(has('flint'))return ['Flint','Two 4s already? Make a third with Flint.'];
-    if(has('obsidian'))return ['Obsidian','Make triple 6s with Obsidian for Black Sixes.'];
-    if(has('amber'))return ['Amber','Add a fourth matching die to an Amber triple.'];
-  }
-  if(id==='vanguard_f'&&has('vagabond'))return ['Vagabond','Move to the edge for Vanguard, or between matches for Crossroads.'];
-  if(id==='steady_hand'&&has('starstone'))return ['Starstone','One face short of a full straight? Reroll the odd die.'];
-  if(id==='slow_cook'&&has('silver'))return ['Silver','From roll two, pair a Silver 1 with a 5, or a Silver 5 with a 1.'];
+  if(id==='transmute'&&dice.includes('amber'))return ['Amber','Match Amber to a pair for a doubled triple.'];
+  if(id==='vanguard_f'&&dice.includes('vagabond'))return ['Vagabond','Move a scoring Vagabond to the first slot.'];
+  if(id==='steady_hand'&&dice.includes('starstone'))return ['Starstone','Reroll the odd die to finish a straight.'];
   return null;
 }
 function partners(dice=[]){
@@ -371,6 +260,6 @@ function partners(dice=[]){
   }
   return [...cards];
 }
-return Object.freeze({restockCost,newStock,rollToll,prizeDie,takePrize,shopHint,purse,spoilsGold,hotReward,hands,handGuide,specialKeep,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakChoice});
+return Object.freeze({restockCost,newStock,rollToll,prizeDie,takePrize,purse,spoilsGold,hotReward,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

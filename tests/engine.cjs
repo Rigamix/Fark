@@ -61,10 +61,10 @@ assert(Object.isFrozen(R.recipes.bloom.rules[0]));
 assert.throws(()=>R.plan(R.recipes.bloom,{mine:true,facts:{},parameters:{p:[2]}}));
 assert.throws(()=>R.plan(R.recipes.cultivate,{mine:true,facts:{growth:NaN,grown:true}}));
 for(let tier=1;tier<=3;tier++){
-  const fuse=R.plan(R.recipes.short_fuse,{tier,mine:true,parameters:{p:[2,2,3],lit:[3,2,2]},facts:{rollCount:2}});
-  assert.equal(fuse.multiply,[1,2,3][tier-1]);
-  const v=R.plan(R.recipes.vanguard_f,{tier,mine:true,facts:{hitFirst:true,hitLast:true,bothEnds:true,oneEnd:false}});
-  assert.equal(v.add,[200,700,1200][tier-1]);
+  const fuse=R.plan(R.recipes.short_fuse,{tier,mine:true,parameters:{p:[2,3,4]},facts:{rollCount:3}});
+  assert.equal(fuse.multiply,[2,3,4][tier-1]);
+  const v=R.plan(R.recipes.vanguard_f,{tier,mine:true,parameters:{p:[200,300,400]},facts:{hitFirst:true}});
+  assert.equal(v.add,[200,300,400][tier-1]);
 }
 let g={phase:'choosing'},calls=0;
 const turns=T.create(()=>g);

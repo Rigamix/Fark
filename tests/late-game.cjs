@@ -76,9 +76,9 @@ for(const boosted of [false,true]){
   assert.equal(R.markPair('slow_cook',loaded._enchArr).mark,'quicksilver');
   assert.deepEqual([...R.markPartners(loaded._enchArr)],['transmute','slow_cook']);
 }
-for(const [n,reward] of [250,500,750,750].entries()){
+for(const [n,reward] of [300,300,300,300].entries()){
   assert.equal(R.hotReward(n,false,5),reward);
-  assert.equal(R.hotReward(n,false,6),2*reward);
+  assert.equal(R.hotReward(n,false,6),reward);
 }
 for(const id of ['the_quiet_decree','the_oath_npc']){
   const state={pPts:0,oPts:0,target:5000,turnNum:1,oppTurnCount:1,pCards:[],oCards:[id],pF:[],oF:[],npcCardState:{}};

@@ -8,7 +8,7 @@ for(let i=0;i<300;i++){
   X.Math.random=stream('market/'+i);
   const shelf=X._shopOfferMats(),roll=r._shopRoll;
   assert.deepEqual(shelf.slice(2).sort(),['flint','iron']);
-  assert.equal(X._dicePrice('flint'),80);
+  assert.equal(X._dicePrice('flint'),100);
   const q=X._shopQuote('iron');
   assert(!X._shopRestock(roll));assert.equal(r.gold,100);
   r.gold=R.restockCost;
@@ -75,11 +75,7 @@ for(let i=0;i<300;i++){
   assert(!R.prizeDie(r,{dice:['iron','flint','lucky']}));
   r.dieEnch[5]={t:'ward'};assert(!R.prizeDie(r,{dice:['amber']}));
 }
-const dice=['bone','bone','silver','iron','amber','lead'];
-assert.equal(R.shopHint('jade',dice,0).name,'Full Table');
-assert.equal(R.shopHint('jade',dice,2).name,'Wildfire');
-assert(!R.shopHint('jade',dice,4)); // Replacing Amber cannot unlock Wildfire.
-assert(!R.shopHint('jade2',['jade',...dice.slice(1)],0));
+assert.equal(R.purse(1,'hoard',false,false,true),R.purse(1,'ones',false,false,true));
 assert.deepEqual([-1,0,1,5,10].map(g=>R.rollToll(g,5)),[0,0,1,5,5]);
 console.log({changed,prize:'protected',toll:'capped'});
 for(const d of X.DICE_TYPES){

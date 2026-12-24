@@ -27,7 +27,7 @@ if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestoc
 if(/^function _fitPatronHand\(/m.test(html))names.push('_fitPatronHand');
 if(/^function _restoreCharges\(/m.test(html))names.push(...(`_restoreCharges _quickTarget _dealtEnchant _kindredActive _kindredEffects _seatRule
   _gbEnchantApply _enchDef _iconLive _iconRefused _isIcon _brandSpent _splitIcons _dieIsIcon _faceAltered _iconFaces _enchFaces _wardOwned
-  _laneOf _lmMap _lmLive _lmOccupied _lmHit _lmDueList _lmSpend _lmArm _lmEnd _lmBustDisarm _firstStrike _iconFire`).split(/\s+/));
+  _laneOf _lmMap _lmLive _lmOccupied _lmHit _lmDueList _lmSpend _lmArm _lmEnd _lmBustDisarm _iconFire`).split(/\s+/));
 const ends={BOSS_FAM:'};',_TRAIT_FAM:'};',FAM_LIVE:'};',_RELIC_FAM:'};'};
 if(names.includes('_iconFire'))Object.assign(ends,{ENCHANTS:'\n};',ENCH_ICONS:'\n};',_LM_OCCUPYING:'};'});
 const activation=html.match(/^\['transmute'.*FAM_LIVE.*$/m)[0]+'\n'+html.match(/^FAM_LIVE\.\w+=1;.*$/gm).join('\n');

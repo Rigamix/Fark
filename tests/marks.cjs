@@ -8,7 +8,7 @@ const html=fs.readFileSync('fark_proto.html','utf8');
   const rules=require('../assets/fark/rules.js'),cues=require('../assets/fark/cues.js');
   assert.equal(rules.purse(0,'steady',false,false,false,3),23);
   assert.equal(rules.purse(1,'steady',true,true,true,10),202);
-  for(const role of ['hoard','triples'])assert.equal(rules.purse(1,role,true,true,true,10),266);
+  for(const role of ['hoard','triples'])assert.equal(rules.purse(1,role,true,true,true,10),202);
   const ranks={ready:{equipped:true,tier:0,cap:3},owned:{tier:1,cap:2},cap:{tier:2,cap:2},absent:{missing:true,tier:0,cap:1}};
   const lesson=(...ids)=>rules.lesson(ids.map(id=>({id})),id=>ranks[id]);
   assert.equal(lesson('cap','absent','x'),null);
@@ -22,10 +22,7 @@ const html=fs.readFileSync('fark_proto.html','utf8');
   rules.teach(draw,upgrade);
   assert.equal(draw.filter(o=>o.id==='owned').length,1);
   assert.equal(rules.teach([{id:'ready',tier:2}],lesson('ready'))[0].tier,2);
-  assert.equal(rules.breakChoice('vagabond',{_oLastBank:700,oPts:240}).points,240);
-  assert.equal(rules.breakChoice('jade',{}).label,'Reroll');
-  assert.equal(rules.breakChoice('jade',{_breakThenBank:true}).label,'');
-  assert.equal(rules.breakChoice('amber',{_bustImmuneTurn:true}).label,'');
+  assert.equal(rules.breakPoints,600);
   const hand={patterns:[{type:'kind',indices:[2,3,5]}],usedIndices:new Set([0,2,3,5])};
   assert.deepEqual(M.contributors('honey',3,hand,6),[2,3,5]);
   assert.deepEqual(M.contributors('honey',4,hand,6),[]);
@@ -51,7 +48,7 @@ assert.deepEqual([...live].filter(id=>!elsewhere.includes(id)).sort(),Object.key
 const types=html.match(/const DICE_TYPES=\[[\s\S]*?\n\];/)[0];
 const mats=Array.from(types.matchAll(/\{id:'(\w+)'/g),m=>m[1]);
 assert.deepEqual(mats.filter(m=>!M.materials[m]).sort(),['bone','ruby']);
-const effects={amber:{mechanic:'triple_bonus',amount:200},mabels_thimble:{mechanic:'triple_bonus',amount:400},
+const effects={flint:{mechanic:'single4',amount:100},amber:{mechanic:'triple_bonus',amount:200},mabels_thimble:{mechanic:'triple_bonus',amount:400},
   jade:{mechanic:'wild_quad'},crystal:{mechanic:'single1_bonus',amount:50},starstone:{mechanic:'starstone_bonus'}};
 const getDie=mat=>({effect:effects[mat]});
 const {resolveSelection:resolve}=S.create({getDie,_archCountIn:()=>0,_stillWaters:()=>false,_matFam:()=>null});
@@ -70,7 +67,8 @@ assert.deepEqual(cues([6,3,3,1,5,5],['jade','amber','bone','crystal','starstone'
 assert.deepEqual(cues([1,5,1],['amber','crystal','bone']),[]);
 assert.deepEqual(cues([5,1],['lucky','silver']),[[0,'luck'],[1,'polish']]);
 assert.equal(new Set(Object.values(M.cards)).size,Object.keys(M.cards).length);
-assert.deepEqual(cues([5,1,4,4,4],['iron','lead','flint','bone','bone']),[[0,'iron'],[1,'lead'],[2,'flint']]);
+assert.deepEqual(cues([5,1,4,4,4],['iron','lead','flint','bone','bone']),[[0,'iron'],[1,'lead']]);
+assert.deepEqual(cues([4],['flint']),[[0,'flint']]);
 assert.deepEqual(cues([1,5,1],['iron','lead','flint']),[]);
 M.commit({preview:true}); // No DOM, selected dice or game required for a quote.
 const styles=new Set([...Object.values(M.cards),...Object.values(M.brands),...Object.values(M.materials)]);

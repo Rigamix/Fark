@@ -99,7 +99,7 @@ for(const id of rules){
   assert(!/undefined|NaN|both hands|target a rival/i.test(detail));
 }
 assert.equal(api.tell({id:'first_strike',perRoll:7}).replace(/\s/g,' '),'Each roll costs you 7 gold.');
-assert.match(api.tell({id:'first_strike'},true),/Snare, Trade, Snuff or Fog/);
+assert.match(api.tell({id:'first_strike'},true),/empty you roll for free/);
 assert.match(api.tell({id:'last_call',minBank:650}),/650/);
 // All introductions work in either direction, including already-seated friends.
 const visits=new Set();

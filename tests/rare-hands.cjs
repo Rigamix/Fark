@@ -1,46 +1,69 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {X,start}=require('../tools/run-audit.cjs');
-const R=X.FarkRules;
-X.set(start(0,'bone'),{pool:[],_enchArr:[],pCards:[],oCards:[],turnRollCount:1,_oRollNum:1,oppDice:[]});
-function evaluate(values,mats=[],roll=1,hushed=false,lanes,selection){
-  const row=values.map((val,i)=>({val,mat:mats[i]||'bone',lane:lanes?.[i]??i}));
-  const ds=selection?selection.map(i=>row[i]):row;
-  const r=X.score.resolveSelection(ds.map(d=>d.val),[],0,{},ds.map(d=>d.mat),ds.map(()=>null));
-  return r.valid&&r.total>0?R.specialKeep(row,ds,r.hand,hushed,roll,r.singleAwards):null;
+const {score,FarkRules:R}=X;
+const state={pool:[],oppDice:[],_enchArr:[],pCards:[],oCards:[]};
+X.set(start(0,'bone'),state);
+const resolve=(s,...ms)=>{
+  const values=Array.from(s,Number),mats=values.map((_,i)=>ms[i]||'bone');
+  return score.resolveSelection(values,[],0,{},mats,mats.map(()=>null));
+};
+assert.equal(R.specialKeep,undefined);
+assert.equal(R.handGuide,undefined);
+assert.equal(resolve('4').valid,false);
+assert.equal(resolve('4','flint').total,100);
+assert.equal(resolve('444','flint').total,400);
+assert.equal(resolve('444','amber').total,800);
+assert.equal(resolve('444','amber','amber').total,800);
+assert.equal(resolve('4444','amber').total,1600);
+assert.equal(resolve('111555','amber','bone','bone','amber').total,5000);
+assert.equal(resolve('222333','mabels_thimble','amber').total,5400);
+assert.equal(resolve('123456','amber').total,1500);
+assert.equal(resolve('666','obsidian').total,600);
+assert.equal(resolve('151','bone','vagabond','bone').total,250);
+assert.equal(resolve('15','silver').total,150);
+for(const mat of ['jade','jade2','jade3']){
+  const r=resolve('611111',mat,'amber');
+  assert.equal(r.total,16000);
+  assert.deepEqual([...r.hand.faces],[6,1,1,1,1,1]);
+  assert.deepEqual([...r.hand.resolvedFaces],[1,1,1,1,1,1]);
+  assert.deepEqual([...r.hand.patterns[0].wildIndices],[0]);
+  assert.equal(resolve('6',mat).total,100);
+  assert.equal(resolve('62345',mat).hand.wildIndices.length,0);
+  assert.equal(resolve('611223',mat).total,1000);
+  assert.equal(resolve('613456',mat).total,1500);
+  assert.equal(resolve('611222',mat).total,2500);
+  assert.equal(resolve('6644',mat,mat).total,800);
+  assert.equal(resolve('623',mat).valid,false);
 }
-const mixed=['silver','iron','obsidian','amber','starstone','bone'];
-const straight=[1,2,3,4,5,6];
-assert.equal(evaluate(straight,mixed),R.hands.mixed);
-assert.equal(evaluate(straight,['jade','jade2',...mixed.slice(2)]),R.hands.stars);
-assert.equal(evaluate(straight,mixed,1,true),null);
-assert.equal(evaluate([4,4,4,4,4,4],mixed),R.hands.six);
-assert.equal(evaluate([4,4,4],['flint']),R.hands.flint);
-assert.equal(evaluate([4,4,4,6,6,6],['flint','bone','bone','obsidian']),R.hands.black);
-assert.equal(evaluate([6,6,6,6],['jade']),null);
-assert.equal(evaluate([3,6,3,3],['amber','jade']),R.hands.fire);
-assert.equal(evaluate([3,6,3,3],['amber','jade'],1,true),null);
-assert.equal(evaluate([3,6,3,3],['bone','jade']),R.hands.jade);
-assert.equal(evaluate([3,3,3,3],['amber']),R.hands.amber);
-assert.equal(evaluate([3,3,3],['amber']),null);
-assert.equal(evaluate([1,5,1],['bone','vagabond']),R.hands.road);
-assert.equal(evaluate([1,5,1],['bone','vagabond'],1,false,[0,1,3]),null);
-assert.equal(evaluate([1,5,1],['bone','vagabond'],1,false,null,[2,0,1]),R.hands.road);
-assert.equal(evaluate([1,5,1],['bone','vagabond'],1,false,null,[1,2]),null);
-assert.equal(evaluate([1,5],['silver']),null);
-assert.equal(evaluate([1,5],['silver'],2),R.hands.silver);
-assert.equal(evaluate([1,5],['bone','silver'],3),R.hands.silver);
-assert.equal(evaluate([1,1,1,5],['silver'],2),null);
-assert.equal(evaluate(straight,['silver'],2),null);
-assert.equal(R.handGuide(['jade','jade2',...mixed.slice(2)]).some(t=>t.name==='Full Table'),false);
-assert.equal(R.handGuide(['bone']).length,1);
-assert.equal(R.handGuide(mixed).some(t=>t.name==='Wildfire'),false);
-assert.equal(R.handGuide(['amber','jade2']).some(t=>t.name==='Wildfire'),true);
-let count=0;
+assert.equal(resolve('666666',...Array(6).fill('jade')).total,8000);
+// Check wild choices against independent substitutions, including cases
+// where a higher partial score cannot actually be kept.
+for(let n=0;n<6**4;n++){
+  const rest=Array.from({length:4},(_,i)=>1+Math.floor(n/6**i)%6).join('');
+  const best=Math.max(...[1,2,3,4,5,6].map(face=>resolve(face+rest,'bone','amber').total));
+  assert.equal(resolve('6'+rest,'jade','amber').total,best,rest);
+}
+state._tell={id:'still_waters'};
+assert.equal(resolve('6','jade').valid,false);
+assert.equal(resolve('111','amber').total,1000);
+assert.equal(score.best([6],[],0,{},['jade']).total,0);
+assert.equal(resolve('4','flint').total,100);
+state._tell=null;
+for(const tier of [1,2,3]){
+  const plan=(id,facts)=>R.plan(R.recipes[id],{tier,mine:true,parameters:X.famDef(id),facts});
+  assert.equal(plan('vanguard_f',{hitFirst:false,hitLast:true}).add,0);
+  assert.equal(plan('vanguard_f',{hitFirst:true,hitLast:true}).add,100*(tier+1));
+  assert.equal(plan('short_fuse',{rollCount:2}).multiply,1);
+  assert.equal(plan('short_fuse',{rollCount:3}).multiply,tier+1);
+  for(const id of ['preserve','sleight','honeytrap','powder_keg'])assert.equal(X.famDef(id).charges[tier-1],tier);
+}
+let count=0,peak=0;
 for(let n=0;n<6**6;n++){
   const values=Array.from({length:6},(_,i)=>1+Math.floor(n/6**i)%6);
-  const hit=evaluate(values);
-  if(hit){assert.equal(hit,R.hands.six);assert.ok(values.every(v=>v===values[0]));count++}
+  const hit=score.best(values,[],0,{},Array(6).fill('bone'));
+  if(hit.hand.patterns.some(p=>p.type==='kind'&&p.indices.length===6))count++;
+  peak=Math.max(peak,hit.total);
 }
-assert.equal(count,6);
-console.log('Rare hands OK, including all 46,656 ordered Bone rolls');
+assert.equal(count,6);assert.equal(peak,8000);
+console.log('Simple hands OK, including all 46,656 ordered Bone rolls and 1,296 Jade comparisons');

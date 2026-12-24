@@ -411,7 +411,7 @@ function tell(t,full=false,shared=false){
   const cost=t.perRoll??5, chance=Math.round((t.chance??.15)*100), floor=t.minBank??500;
   const rule={
     first_strike:['Each roll costs you '+cost+'\u00a0gold.',
-      'Even busts cost gold. When your purse is empty you roll for free. Keep a Snare, Trade, Snuff or Fog symbol to see both rows of dice for the rest of the match.'],
+      'Even busts cost gold. When your purse is empty you roll for free.'],
     last_call:['Bank at least '+floor+' points or score zero.',
       'Below that, keep rolling. Banking too soon ends your turn.'],
     mending:['Roll at least '+(t.minRolls??2)+' times before you bank.',

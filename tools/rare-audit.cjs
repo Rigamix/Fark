@@ -1,33 +1,30 @@
 'use strict';
-// Exhaust each weighted table. Take the base scorer's choice, with no bonus
-// hunting, cards, enchantments, shattering, rerolling or movement.
+// Exhaust all six-die weighted throws. No card, enchant, shatter, bank payout
+// or second throw. "Sweep" is the share whose six dice can score together.
 const {X,start}=require('./run-audit.cjs');
 X.set(start(0,'bone'),{pool:[],oppDice:[],_enchArr:[],pCards:[],oCards:[]});
-function check(mats,roll=1){
-  const label=mats.join(' + ')||'six bone';
-  const row=Array.from({length:6},(_,lane)=>({lane,mat:mats[lane]||'bone'}));
-  const tables=row.map(d=>X._rollTable(d.mat,d));
-  const hits={};
-  let total=0;
+function check(...special){
+  const mats=Array.from({length:6},(_,i)=>special[i]||'bone');
+  const tables=mats.map(mat=>X._rollTable(mat,{mat}));
+  const values=[],empty=mats.map(()=>null);
+  let total=0,sum=0,bust=0,sweep=0,big=0,huge=0,peak=0;
   function visit(i){
     if(i<6){
-      for(const v of tables[i]){row[i].val=v;visit(i+1)}
+      for(const face of tables[i]){values[i]=face;visit(i+1)}
       return;
     }
     total++;
-    const r=X.score.best(row.map(d=>d.val),[],0,{},row.map(d=>d.mat),row.map(()=>null));
-    if(r.total<=0)return;
-    const hit=X.FarkRules.specialKeep(row,row,r.hand,false,roll,r.singleAwards);
-    if(hit)hits[hit.name]=(hits[hit.name]||0)+1;
+    const r=X.score.best(values,[],0,{},mats,empty);
+    sum+=r.total;
+    if(!r.total)bust++;
+    if(r.used.every(Boolean)||mats.includes('jade')&&X.score.resolveSelection(values,[],0,{},mats,empty).valid)sweep++;
+    if(r.total>=3000)big++;
+    if(r.total>=6000)huge++;
+    peak=Math.max(peak,r.total);
   }
   visit(0);
-  console.log(label,'roll',roll,total,hits);
+  const percent=n=>(100*n/total).toFixed(3);
+  console.log(special.join('+')||'bone',total,Math.round(sum/total),...[bust,sweep,big,huge].map(percent),peak);
 }
-check([]);
-check(['amber','jade']);
-check(['flint']);
-check(['obsidian']);
-check(['starstone']);
-check(['bone','vagabond']);
-check(['silver'],2);
-check(['silver','iron','obsidian','amber','starstone','bone']);
+console.log('dice throws mean bust% sweep% 3k% 6k% peak');
+for(const m of [[],['iron'],['lead'],['flint'],['silver'],['amber'],['jade'],['flint','iron','lead'],['amber','jade'],['amber','amber','jade']])check(...m);

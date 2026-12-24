@@ -1,50 +1,60 @@
-# Fark · Hands worth chasing
+# Fark scoring and balance
 
-Pick the dice you want to score together. You get the biggest matching hand bonus once per keep. The amount is included in the Bank total and itemised in the breakdown. It stays at risk until banked. You can earn another hand on a later roll. This works for either player.
+## What players need to know
 
-| Hand | Bonus | Score together |
-|---|---:|---|
-| Six of a Kind | 1,500 | Six matching dice |
-| Full Table | 800 | Six scoring dice of different materials. Jade grades count as one |
-| Black Sixes | 650 | Three or more 6s including Obsidian |
-| Wildfire | 550 | Four or more alike including Amber and a wild Jade |
-| Constellation | 500 | A full 1–6 straight with Starstone |
-| Crossroads | 350 | Vagabond between two equal faces. All three must score, with no gap in the row |
-| Honeycomb | 250 | Four or more alike with Amber |
-| Overgrowth | 250 | Four or more alike with a wild Jade |
-| Sparks | 250 | Three or more 4s with Flint |
-| Loose Change | 250 | Starting on the second roll of the turn, a single 1 and single 5. At least one must be Silver |
+Regular Farkle hands still pay their usual values. Each extra matching die beyond three doubles the set. Clearing the row and choosing another roll adds 300 to the turn for either side. Banking instead skips that bonus. A bust still risks the turn.
 
-These use the scoring groups in the chosen keep. A 1 inside a straight isn't a single. Jade rolling a natural 6 alongside three other 6s doesn't count as wild. A symbol with no points can't complete Full Table. Still Waters suppresses the material bonuses except Flint. Six of a Kind is always available.
+The separate list of named material combinations is gone. A straight, two triples, three pairs or four to six of a kind earns a label showing the value of the keep. There is no second payout for a particular arrangement or mixture of materials.
 
-The bonus is flat after keep multipliers. Snare cuts the trapped points including the hand bonus. Banking effects such as Double or Nothing still apply, and Hot Dice still works. The existing Rules page lists hands for the equipped materials. A tip on a compatible card gives an example of how to play it. No changes to available faces, random streams, shop odds, legality of keeps or enchant slots.
+| Die | Price | What changes |
+| --- | ---: | --- |
+| Iron | 60 | An extra 5 replaces the 3 |
+| Flint | 100 | A single 4 scores 100 |
+| Silver | 150 | 1 and 5 each have twice the weight of the other faces |
+| Vagabond | 150 | Drag it to another slot |
+| Lead | 200 | An extra 1 replaces the 6 |
+| Obsidian | 300 | A 6% chance to shatter for 1,500 at risk this turn. Returns next match |
+| Amber | 450 | Doubles three or more alike that include it |
+| Jade | 650 | A 6 can count as any face, including a natural 6 |
+| Starstone | 900 | Score the die and bank for an extra 400 |
 
-## How rare?
+Amber doubles a given payout once. Two triples share a single 2,500 payout. A second Amber improves the chance of involving one in a group. It cannot quadruple that payout. Jade takes the best legal face automatically. Existing higher Jade grades keep their identity in saves and use the same rule.
 
-`node tools/rare-audit.cjs` enumerates the weighted faces of fixed six-die throws using the usual base scorer's keep. Remaining dice are Bone. No cards, movement, shattering, extra throws or deliberately hunting a smaller subset. These are opportunities under those conditions, not observed win rates.
+Break always gives 600 for giving up another eligible die for the match. It works on plain Bone too. A natural Obsidian shatter has its own payout. One enchant per die remains the limit.
 
-| Equipment | Hand | Throws |
-|---|---|---:|
-| Six Bone | Six of a Kind | 6 / 46,656 |
-| Amber and Jade | Wildfire | 724 / 46,656 |
-| Starstone | Constellation | 720 / 46,656 |
-| Obsidian | Black Sixes | 1,525 / 46,656 |
-| Flint | Sparks | 3,050 / 46,656 |
-| Vagabond in lane two | Crossroads | 3,010 / 46,656 |
-| Silver, six dice on roll two | Loose Change | 12,320 / 62,208 |
-| Silver, Iron, Obsidian, Amber, Starstone, Bone | Full Table | 6,720 / 62,208 |
+Vanguard always rewards the leftmost die. Short Fuse always starts on roll three. Ranks increase the reward. Preserve, Powder Keg, Honeytrap, Sleight and Steady Hand increase uses. Tamper breaks one card and has one rank. High Table has the same gold multiplier against all patrons. Corvus charges up to 5 gold per roll until the purse is empty.
 
-## Campaign check
+## How large turns happen
 
-Compared with [the previous balance pass](LATE_GAME.md) at dbb3006, 1,000 campaigns per policy, seeds 0–999. The model scores bonuses for either side. It approximates decisions and omits enchant shopping and manual repositioning. The player and bosses have different equipment. These results cannot predict human difficulty.
+Five 1s and a Jade 6 make six 1s for 8,000. If one of the 1s is Amber, that same set scores 16,000. Neither die checks for the other. With ordinary Bone alone the six 1s occur once in 46,656 initial throws.
 
-| Policy | Previous clear | New clear | Bust per turn | Bank 3,000+ per turn |
-|---|---:|---:|---:|---:|
-| Cautious | 40.3% | 39.5% | 6.63% | 5.72% |
-| Steady | 46.6% | 45.8% | 8.60% | 5.75% |
-| Push | 60.9% | 57.9% | 14.66% | 9.79% |
-| Steady without shopping | 3.8% | 3.3% | 14.90% | 1.91% |
+Exhaustive weighted six-die enumeration from `node tools/rare-audit.cjs`. Empty slots are Bone. The percentages describe a single throw before cards, enchantments, a bank, shattering or a follow-up roll. A sweep means a valid keep of all six.
 
-In 170,532 steady player turns, 250 Wildfires and 21 Full Tables were kept, including those later lost on a bust. Rivals got 1,403 Wildfires. Requiring four alike kept Amber-heavy late opponents from earning the combined bonus on ordinary triples. Watch the shop advantage and the late bosses in live play.
+| Dice | Bust | Sweep | Score at least 3,000 |
+| --- | ---: | ---: | ---: |
+| Bone only | 2.315% | 10.108% | 0.073% |
+| Iron, Flint and Lead | 1.022% | 11.360% | 0.126% |
+| Amber | 2.315% | 10.108% | 1.417% |
+| Jade | 1.736% | 16.484% | 0.131% |
+| Amber and Jade | 1.736% | 16.484% | 2.311% |
 
-Run `node tests/rare-hands.cjs` for positive and negative cases including all ordered Bone throws. Repeat a campaign sample with `node tools/run-audit.cjs steady 1000 steady.json` or substitute cautious, push or noShop.
+## Campaign checks
+
+Each row uses the same 1,000 campaign seeds, 0 through 999. The prior version is a460c56. The older shopping preference favours Lead and Silver over Amber. The revised one favours Amber over those two and Flint over Iron. This changes the simulation policy only. The game never makes these purchases for a player.
+
+| Build and policy | Run clears | Busted turns | Banks of 6,000+ per 1,000 turns | Banks of 12,000+ per 1,000 turns |
+| --- | ---: | ---: | ---: | ---: |
+| Prior, steady | 42.5% | 8.27% | 3.02 | 0.03 |
+| Revised, steady, older shopping | 34.1% | 8.15% | 3.10 | 0.12 |
+| Revised, steady | 39.1% | 10.27% | 8.76 | 0.61 |
+| Prior, push | 59.9% | 13.68% | 5.37 | 0.08 |
+| Revised, push, older shopping | 54.4% | 14.29% | 5.47 | 0.11 |
+| Revised, push | 58.3% | 16.94% | 14.68 | 0.70 |
+| Revised, cautious | 37.1% | 8.09% | 8.34 | 0.56 |
+| Revised, steady without shopping | 9.9% | 14.18% | 2.58 | 0.10 |
+
+The revised push policy cleared 249 of the 666 runs that reached one heart. Its highest bank was 21,300. The steady policy recovered 211 of 820 runs from one heart. The final boss still had the lowest first-attempt win rate at 42% for steady play. The previous night was much easier at 75%. Watch that jump in human play, along with the value of Amber relative to Silver and the reliance on shopping.
+
+Run `node tools/run-audit.cjs steady 1000` or substitute `push`, `cautious` or `noShop`. Set `FARK_SHOP_ORDER=classic` to compare older buying priorities. The model uses the shipped scorer, progression and bank rules, with scripted decisions and simplified card play. It does not model enchant purchases or human adaptation. Rare counts vary across seeds. Player win rates and perceived clarity need playtesting.
+
+The browser check at 320 × 568 covered a scripted keep, both owners' score calculations, a patron prize and a Break cash-out. It did not run on physical iPhone hardware.

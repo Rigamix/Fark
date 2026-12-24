@@ -19,7 +19,7 @@ function score(row){
   }
   return h;
 }
-function keeps(row,free,list,roll,owner,growth,keg=false){
+function keeps(row,free,list,roll,owner,growth){
   let out=[],n=free.length,idx=subsets.get(n);
   if(!idx){idx=[...R.selections(Array.from({length:n},(_,i)=>i))];subsets.set(n,idx)}
   const recipes=list.filter(c=>!c.broken&&R.recipes[c.id]);
@@ -30,19 +30,16 @@ function keeps(row,free,list,roll,owner,growth,keg=false){
     const h=r.hand;
     let add=0,mul=1;
     for(const c of recipes){
-      const hitFirst=sel.includes(row[0]),hitLast=sel.includes(row.at(-1));
+      const hitFirst=sel.includes(row[0]);
       const jadePattern=h.patterns.some(p=>['kind','straight'].includes(p.type)&&p.indices.some(i=>sel[i].mat.startsWith('jade')));
       const grown=sel.reduce((a,d)=>a+(growth[d.lane]||0),0);
       const a=R.plan(R.recipes[c.id],{source:c.id,mine:true,tier:c.tier,parameters:defs[c.id],
-        facts:{grown:!!grown,growth:grown,jadePattern,rollCount:roll,hitFirst,hitLast,bothEnds:hitFirst&&hitLast,oneEnd:hitFirst!==hitLast}});
+        facts:{grown:!!grown,growth:grown,jadePattern,rollCount:roll,hitFirst}});
       add+=a.add;mul*=a.multiply;
     }
     let pts=Math.round(r.pts*mul)+add;
-    if(keg&&h.isTriple)pts*=2;
-    const bonus=R.specialKeep?.(row,sel,h,X._stillWaters(owner),roll,r.singles);
-    if(bonus)pts+=bonus.amount;
     const ss=X._starstonePay(sel);
-    out.push({sel,pts,ss,bonus,hand:h,left:n-sel.length,isTriple:h.isTriple,isStraight:h.isStraight,runLen:h.runLen,
+    out.push({sel,pts,ss,hand:h,left:n-sel.length,isTriple:h.isTriple,isStraight:h.isStraight,runLen:h.runLen,
       splitsGroup:counts.some((v,i)=>v>=3&&sel.filter(d=>d.val===i).length<v)});
   }
   return out.sort((a,b)=>b.pts-a.pts);
@@ -133,7 +130,7 @@ function match(s,rung,seal,pol,key,stat){
       const d=free.find(d=>d.lane===saved.lane&&d.mat===saved.mat);
       if(d){
         d.val=saved.val;free=free.filter(v=>v!==d);
-        base=(d.val===1?100:50)+saved.crack;
+        base=d.val===1?100:50;
         kept.push({pts:base,dice:[d],ss:X._starstonePay([d]),vals:[d.val]});
       }
     }
@@ -143,7 +140,7 @@ function match(s,rung,seal,pol,key,stat){
       if(!c||t>=g.turnCap)return;
       const keptHere=row.filter(d=>kept.some(k=>k.dice.includes(d)));
       const d=keptHere.find(d=>d.val===1)||keptHere.find(d=>d.val===5);
-      if(d){c.charges--;g[side+'Saved']={...d,crack:p&&c.tier===3?100:0}}
+      if(d){c.charges--;g[side+'Saved']={...d}}
     }
     const cook=has('slow_cook');if(cook)cook.state.acc=0;
     const input=(a=base,ks=kept)=>({actor:side,base:a,rolls:roll,keeps:ks,first,free:free.length});
@@ -155,6 +152,7 @@ function match(s,rung,seal,pol,key,stat){
       if(p){
         g._lastBankAmount=amt;g._featMaxBank=Math.max(amt,g._featMaxBank||0);
         if(amt>=1500)inc(stat,'big');if(amt>=3000)inc(stat,'jackpot');
+        if(amt>=6000)inc(stat,'sixK');if(amt>=12000)inc(stat,'twelveK');stat.peak=Math.max(stat.peak||0,amt);
         if(v.status==='refused')inc(stat,'refused');
         if(amt&&hot)inc(stat,'hotSaved');
         inc(stat,'paid',amt);
@@ -217,8 +215,7 @@ function match(s,rung,seal,pol,key,stat){
         if(b){Z.apply(g,b);g[mine]+=b.points}
         const consequence=Z.consequences(g,side,base,api);Object.assign(g,consequence.patch);
         counter(side);
-        const fuse=has('short_fuse');
-        if(burn||fuse&&roll>=defs.short_fuse.lit[fuse.tier-1])g[mine]=Math.max(0,g[mine]-base);
+        if(burn)g[mine]=Math.max(0,g[mine]-base);
         if(p){inc(stat,'bust');inc(stat,'lost',base);if(hot)inc(stat,'hotLost')}
         else g._oLastBank=0;
         return;
@@ -277,7 +274,6 @@ function match(s,rung,seal,pol,key,stat){
           evTable:forecast(mats),bankFn:consider}).pick;
       }
       if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,50);
-      if(k.bonus)inc(stat,side+'.'+k.bonus.name);
       const receipt={pts:k.pts,ss:k.ss,dice:k.sel,vals:k.sel.map(d=>d.val)};
       kept.push(receipt);base+=k.pts;if(roll===1)first=k.sel.length;
       if(!p){
@@ -315,15 +311,14 @@ function match(s,rung,seal,pol,key,stat){
       }
       free=free.filter(d=>!k.sel.includes(d));
       if(!free.length){
-        row=reset();free=row.slice();hot++;
-        if(p){g._featHotDiceCount=(g._featHotDiceCount||0)+1;if(k.sel.length===6)inc(stat,'clean');base+=X._hotReward(k.sel.length);g._sweeps=hot;inc(stat,'hot');if(hot===2)inc(stat,'doubleHot')}
+        row=reset();free=row.slice();hot++;base+=X._hotReward();
+        if(p){g._featHotDiceCount=(g._featHotDiceCount||0)+1;if(k.sel.length===6)inc(stat,'clean');inc(stat,'hot');if(hot===2)inc(stat,'doubleHot')}
       }
     }
     throw Error('Unfinished turn '+key+' '+side);
   }
   let side='p';
   for(let step=0;step<140;step++){
-    g._sweeps=0;
     if(side==='p')g._lastBankAmount=0;
     turn(side);
     if(side==='p'&&g.omen){
@@ -353,7 +348,8 @@ function worth(c,s){
   if(['cultivate','bloom'].includes(c.id)&&s.run.dice.some(m=>m.startsWith('jade')))return 7+c.tier;
   return prefs[c.id]?prefs[c.id]+1.3*c.tier:0;
 }
-const order=['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','jade2','starstone'];
+// The classic preference order makes before/after comparisons reproducible.
+const order=process.env.FARK_SHOP_ORDER==='classic'?['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','starstone']:['bone','vagabond','obsidian','iron','flint','silver','lead','amber','jade','starstone'];
 function draft(s,g,st,pol){
   const r=s.run,choices=X.famOffer(false,g.oF),rank=c=>worth(c,s);
   inc(st,'offers');
@@ -366,7 +362,7 @@ function draft(s,g,st,pol){
   const prize=!g._isBoss&&!pol.noPrize&&R.prizeDie?.(r,g.rung);
   if(prize){
     inc(st,'offeredDie');
-    if((skip||r.coins===1||['starstone','jade','jade2'].includes(prize.mat))&&
+    if((skip||r.coins===1||['starstone','jade'].includes(prize.mat))&&
        (pol.noShop||order.indexOf(prize.mat)>order.indexOf(prize.out))){
       inc(st,'wonDie');inc(st,'gift.'+prize.mat);
       if(r.coins===1)inc(st,'lastDie');
@@ -464,7 +460,7 @@ function campaign(i,pol,result){
       if(g.win){
         inc(st,'wins');if(seal)inc(st,'sealWin');
         r.points+=seal?2:1;
-        r._lastWinGold=R.purse(ti,pat.persona,!!seal,false,false,buy)+P.bonus(pat);
+        r._lastWinGold=R.purse(ti,pat.persona,!!seal,false,!!X.famOwnTier('high_table'),buy)+P.bonus(pat);
         r.gold+=r._lastWinGold;draft(s,g,st,pol);
       }else if(seal)r.points=Math.max(0,r.points-1);
       const lives=r.coins;X._checkNightFail();
