@@ -5,7 +5,7 @@ const w={};
 vm.runInNewContext(fs.readFileSync('assets/prop_templates.js','utf8'),{window:w});
 const templates=w.FK_PROP_TEMPLATES;
 const aspect=vm.runInNewContext('('+fs.readFileSync('fark_proto.html','utf8').match(/var ASPECT=({bag:[^;]+);/)[1]+')');
-let checked=0;
+let checked=0,comparisons=0;
 const unique=new Set();
 for(const ratio of [.45,.5,.56,.66,.72]){
   for(const hands of [{near:12,far:9},{near:24,far:19},{near:34.5,far:27}]){
@@ -17,6 +17,13 @@ for(const ratio of [.45,.5,.56,.66,.72]){
       if(has(/^(bottle|jug)/))assert(has(/^mug/));
       if(has(/^pouch/))assert(has(/^(coins|singleCoin)/));
       assert(placed.length);
+      const purse=placed.find(p=>p.n.startsWith('pouch')&&p.y0*ratio>=64);
+      const cup=placed.find(p=>p.n.startsWith('mug')&&p.y1*ratio<33);
+      if(purse&&cup){
+        const visible=p=>Math.min(p.x+p.w,100)-Math.max(p.x,0);
+        assert(visible(purse)>visible(cup)*1.2);
+        comparisons++;
+      }
       placed.forEach((q,j)=>{
         assert(aspect[q.n]);
         assert(q.y1*ratio<=33.71||q.y0*ratio>=61.99);
@@ -27,6 +34,7 @@ for(const ratio of [.45,.5,.56,.66,.72]){
     }
   }
 }
+assert(comparisons>0);
 assert(unique.size>checked*.9);
 const pinned=templates[0];
 assert.deepEqual(layout(templates,aspect,1,null,'',.5,pinned.name).placed,pinned.props.map(q=>({rot:0,...q})));
@@ -59,4 +67,4 @@ for(const regular of Object.keys(favours)){
  }
 }
 assert.equal(found.size,30,JSON.stringify(Object.keys(favours).filter(a=>!found.has(a))));
-console.log({checked,unique:unique.size,scenes,favours:found.size});
+console.log({checked,comparisons,unique:unique.size,scenes,favours:found.size});

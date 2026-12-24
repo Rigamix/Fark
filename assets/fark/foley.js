@@ -1,41 +1,47 @@
 // ElevenLabs v3 one-shots, cut from 48 kHz masters, plus the existing row jingle.
-// A single decoded mono reel. Times in milliseconds, including each natural tail.
+// The lossless effects share offsets with the fallback. The existing jingle stays on the legacy reel.
 // A short gap between slices keeps MP3 padding away from the next attack.
 const SFX=(()=>{
   const clips={"oak1": [0, 181], "oak2": [255, 133], "oak3": [462, 108], "oak4": [644, 116], "oak5": [834, 215], "hide1": [1123, 100], "hide2": [1297, 101], "hide3": [1472, 54], "hide4": [1600, 57], "hide5": [1731, 65], "one": [1870, 93], "body": [2037, 69], "suede": [2180, 425], "suede2": [2679, 379], "suede3": [3132, 379], "press": [3585, 118], "touch": [3777, 91], "drop": [3942, 343], "paper": [4359, 225], "slide": [4658, 262], "flip": [4994, 477], "sap": [5545, 288], "brew": [5907, 534], "leaf": [6515, 367], "coins": [6956, 923], "ping": [7953, 864], "purse": [8891, 514], "clink": [9479, 261], "stone": [9814, 1223], "spark": [11111, 829], "boom": [12014, 475], "wind": [12563, 603], "ding": [13240, 884], "fire": [14198, 969], "spill": [15241, 596], "few": [15911, 382], "tock": [16367, 117], "charm": [16558, 852], "lute": [17484, 1800]};
-  const url='assets/Audio/tavern-foley.mp3?v=4';
-  const mix=.47;
+  const legacyURL='assets/Audio/tavern-foley.mp3?v=4';
+  const mix=.38;
+  const url='assets/Audio/soft-touch.wav';
   const playing=new Set(),last=Object.create(null);
-  let ctx,bus,buffer,loading=false,retry=0,seed=(Date.now()^0x536f6674)>>>0;
+  let ctx,bus,seed=(Date.now()^0x536f6674)>>>0;
   const on=()=>S?.settings?.sfx!==false;
   // Do not consume any roll RNG for variation.
   const drift=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return .947+.106*seed/4294967296;};
   // Fetch without requesting audio output, so unlocking audio remains a user gesture.
-  let pending=null;
-  function fetchBank(){
-    if(!pending)pending=fetch(url).then(r=>{if(!r.ok)throw Error('foley');return r.arrayBuffer();});
-    return pending;
+  const effects={url},legacy={url:legacyURL};
+  function load(b){
+    if(b.audio||b.busy||performance.now()<b.retry||location.protocol==='file:')return;
+    if(!b.bytes)b.bytes=fetch(b.url).then(r=>{
+      if(!r.ok)throw Error('foley');
+      return r.arrayBuffer();
+    }).catch(()=>null);
+    if(!ctx)return;
+    b.busy=true;
+    b.bytes.then(bytes=>bytes&&ctx.decodeAudioData(bytes)).then(audio=>{
+      if(!audio)throw Error('decode');
+      b.audio=audio;
+    }).catch(()=>{b.retry=performance.now()+15000;}).finally(()=>{b.bytes=null;b.busy=false;});
   }
-  window.addEventListener('load',()=>{
-    if(on()&&location.protocol!=='file:')fetchBank().catch(()=>{pending=null;});
-  },{once:true});
+  window.addEventListener('load',()=>{if(on())load(effects);},{once:true});
   function get(){
     try{
       if(!ctx){
         ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
         bus=ctx.createGain();bus.gain.value=on() ? mix:0;
+        // Round the bright edge of rarer effects. Only catch exceptional peaks.
+        const shelf=ctx.createBiquadFilter();
+        shelf.type='highshelf';shelf.frequency.value=2350;shelf.gain.value=-5;
         const limiter=ctx.createDynamicsCompressor();
-        limiter.threshold.value=-9;limiter.knee.value=6;limiter.ratio.value=6;
+        limiter.threshold.value=-3;limiter.knee.value=3;limiter.ratio.value=6;
         limiter.attack.value=.002;limiter.release.value=.095;
-        bus.connect(limiter);limiter.connect(ctx.destination);
+        bus.connect(shelf);shelf.connect(limiter);limiter.connect(ctx.destination);
       }
       if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
-      if(!buffer&&!loading&&on()&&performance.now()>retry&&location.protocol!=='file:'){
-        loading=true;
-        fetchBank()
-          .then(b=>ctx.decodeAudioData(b)).then(b=>{buffer=b;})
-          .catch(()=>{retry=performance.now()+15000;}).finally(()=>{pending=null;loading=false;});
-      }
+      if(on()){load(effects);load(legacy);}
       return ctx;
     }catch(e){return null;}
   }
@@ -59,11 +65,12 @@ const SFX=(()=>{
     if(!on()||document.hidden||playing.size>=20||!clips[key])return;
     try{
       if(!get())return;
-      if(!buffer)return;
+      const source=(key!=='lute'&&effects.audio)||legacy.audio;
+      if(!source)return;
       const [at,length]=clips[key],dur=Math.min(trim,length/1000);
       const t=ctx.currentTime+delay,end=t+dur/rate;
       const o=ctx.createBufferSource(),g=ctx.createGain();
-      o.buffer=buffer;o.playbackRate.value=rate;
+      o.buffer=source;o.playbackRate.value=rate;
       g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,Math.max(t,end-Math.min(.075,dur*.35)));
       g.gain.linearRampToValueAtTime(0,end);o.connect(g);g.connect(bus);track(o,g);
       o.start(t,at/1000,dur);
@@ -73,17 +80,17 @@ const SFX=(()=>{
   const recent=(key,ms)=>performance.now()-last[key]<ms;
   function nav(){
     if(!allow('nav',80)||recent('fire',140)||recent('bank',120))return;
-    hit('press',.26,.84*drift());
+    if(!recent('select',90))hit('body',.31,.87*drift());
   }
   function select(n=1){
     const i=Math.max(0,Math.min(5,n-1));
     // One tactile sample per tap. Even very fast taps keep an unambiguous pitch order.
-    hit('drop',(.35+.022*i)*drift(),.65+.093*i);
-    hit('touch',.15,.78*drift());
+    last.select=performance.now();
+    hit('one',(.38+.009*i)*drift(),.81+.065*i);
   }
   function complete(){
     if(!allow('row',1550))return;
-    hit('lute',.45,1,.088);
+    hit('lute',.32,1,.088);
   }
   function coins(){if(allow('coins',120))hit('coins',.25,.81*drift());}
   function bell(v=.23,p=1,t=0){hit('ding',v*.62,p*.79,t,.62);}
@@ -103,7 +110,7 @@ const SFX=(()=>{
     hit(pick(cups),(far ? .068:.099)*(.46+.09*n),1.12*drift(),0,.16+.029*n);
   }
   // Separate variation histories keep a change of surface from resetting the others.
-  const woods=['oak1','oak2','oak3','oak4','oak5'],pads=['hide1','hide2','hide3','hide4','hide5'];
+  const woods=['oak1','oak4','oak5','hide4'],pads=['hide1','hide2','body','hide4','one'];
   const cups=['suede','suede2','suede3'],previous=new Map();
   function pick(pool){
     const lastIndex=previous.get(pool);
@@ -116,25 +123,18 @@ const SFX=(()=>{
   function land(i,n,far,table,group={},speed=12,bounce=1){
     if(!on()||document.hidden)return;
     const now=performance.now(),force=Math.min(1,speed/20);
-    if(bounce>2&&speed<3.4)return;
+    if(bounce>2&&speed<4.5)return;
     const soft=bounce>1||speed<9;
     // Nearby impacts share headroom. Only attenuate collisions, never
     // move a hit to another frame to make room in the mix.
     if(now-group.peakAt>38||group.peakAt==null){group.peakAt=now;group.hits=0;}
     const layer=group.hits++;
-    if(layer>=4||(soft&&layer>=2))return;
+    if(layer>=3||(soft&&layer>=2))return;
     const key=pick(soft?pads:woods);
     const v=(far ? .74:1)*(table ? .92:1)/Math.sqrt(1+.14*(n-1));
     const gain=v*(.031+.414*Math.pow(force,.94))*(soft ? .69:1)/(1+layer*.65);
     const rate=(soft ? .84:.9)*(.94+.115*force)*drift()*drift();
-    // Blend a little board resonance into the sharper bone hits, and
-    // a light contact into the two deeper, padded landing samples.
-    const woody=key==='oak4'||key==='oak5';
-    hit(key,gain*(soft ? .74:woody ? .78:.89),rate);
-    if(layer===0){
-      if(woody)hit(pick(pads),gain*.48,.87*drift());
-      else hit(drift()>1?'one':'body',gain*(soft ? .35:.61),.83*drift());
-    }
+    hit(key,gain*(soft ? .74:.9),rate);
   }
   function roll(n=6,far=false){
     // No collision track in the flat renderer.
@@ -183,7 +183,7 @@ const SFX=(()=>{
     if(passive&&recent(key,460))return;
     last[key]=last.fire=performance.now();
     const v=(far ? .74:1)*(passive ? .77:1);
-    if(!passive)hit('paper',.18*v,1.07*drift(),0,.205);
+    if(!passive)hit('paper',.14*v,.93*drift(),0,.205);
     const stack=passive&&!allow('print',80);
     const list=cards[id]||[['flip',.23,1.15]];
     motif(stack?list.slice(0,1):list,stack ? .52*v:v,passive?0:.061);
@@ -202,7 +202,7 @@ const SFX=(()=>{
     fang:['one',.3,.88],riposte:['ping',.26,.78],iron:['clink',.22,.65],
     flint:['leaf',.23,1.28],lead:['tock',.38,.59],trellis:['leaf',.26,.74],
     honey:['sap',.4,.81],stride:['few',.21,.93],debt:['purse',.19,.88],
-    luck:['drop',.26,1.25],palm:['slide',.24,1.23],ledger:['paper',.21,.76],
+    luck:['one',.26,1.15],palm:['slide',.24,1.23],ledger:['paper',.21,.76],
     square:['one',.27,1.06],scales:['coins',.21,.72],swap:['flip',.2,.98],
     seed:['sap',.32,1.13],sap:['sap',.32,.93],anvil:['boom',.24,1.03],
     net:['slide',.2,.9],parry:['ping',.28,.82],pennant:['flip',.22,.86]
@@ -222,9 +222,9 @@ const SFX=(()=>{
     nav();
   });
   return {
-    get _ctx(){return ctx;},get ready(){return !!buffer;},_get:get,_sfxOn:on,sync,nav,roll,cup,land,cardFlip,cardFire,complete,accent,bank,bust,win,coins,
+    get _ctx(){return ctx;},get ready(){return !!(effects.audio||legacy.audio);},_get:get,_sfxOn:on,sync,nav,roll,cup,land,cardFlip,cardFire,complete,accent,bank,bust,win,coins,
     _tone(f,type,v,a,d,t=0){hit(f>600?'ping':'one',Math.min(.23,v*3),drift(),t);},
-    select,commitAt:select,commit(){hit('touch',.28,.78*drift());},release(){hit('press',.23,.61*drift());},
+    select,commitAt:select,commit(){hit('touch',.28,.78*drift());},release(){last.select=performance.now();hit('body',.26,.91*drift());},
     posCard(){hit('flip',.18,1.16,.038);},
     coinLand(){hit('tock',.27,.83);hit('ping',.33,drift(),.018);},
     coinExplode(){hit('spark',.24,.98);hit('coins',.34,1.1,.06);},
@@ -238,12 +238,12 @@ const SFX=(()=>{
     hotDice(){if(allow('hot',620)){hit('fire',recent('row',820) ? .36:.51,1.16);hit('leaf',.093,1.37,.085);}},
     perfectStraight(){if(!recent('row',900))complete();},angelChoir(){bell(.27,.91);},
     cardTrigger(id,far){if(cards[id])cardFire(id,far,true);else if(!recent('fire',170))cardFlip();},
-    pop(){hit('press',.34,1.12);},lose(){hit('boom',.45,.72);hit('spill',.22,.66,.095);},
+    pop(){hit('one',.29,.91*drift());},lose(){hit('boom',.45,.72);hit('spill',.22,.66,.095);},
     err(){if(allow('err',160))hit('touch',.28,.5);},
-    combo(){if(!recent('row',900))hit('spark',.16,.78,.052);},
+    combo(){if(!recent('select',180)&&!recent('row',900))hit('one',.22,1.13,.052);},
     crit(){if(!recent('row',1100))bell(.24,1.13,.045);},
     split(glass){
-      if(glass){last.stone=performance.now();hit('stone',.39,.89*drift());hit('spark',.205,.94*drift(),.057);}
+      if(glass){last.stone=performance.now();hit('stone',.33,.83*drift());}
       else{hit('one',.33,.73);hit('leaf',.26,.74,.045);}
     }
   };

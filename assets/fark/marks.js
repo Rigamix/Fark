@@ -1358,6 +1358,7 @@ const FarkMarks=(()=>{
       const host=!opts.reply&&!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
       const d=host&&window.D3X?._dieOfChip?.(el);
       const chip=d?.chip,pose=surface(d,origin);
+      if(typeof window!=='undefined')window.DLG?.action?.(end-_cues.now());
       active.add({kind,reply:opts.reply,host,chip,info,
         sound:opts.silent||opts.info?.impact||opts.enchant||opts.fracture||opts.fragments?null:kind,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});

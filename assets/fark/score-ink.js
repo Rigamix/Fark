@@ -25,6 +25,7 @@ const FarkScoreInk=(()=>{
     el.dataset.ink=name;
     el.style.color=paper;el.style.textShadow=edge;
     const ms=moving?920:520;
+    if(typeof window!=='undefined')window.DLG?.action?.(ms);
     el._inkStop=_cues.play({duration:ms,valid:()=>el.isConnected,
       paint(t){
         if(!moving)return;

@@ -2,12 +2,12 @@
 // Convert to CSS percentages only at the exit. Never displace one half of a pair.
 const FarkProps=(()=>{
   'use strict';
-  // One scale for the whole table. The longest side of the knife is roughly
-  // the length of a loaf. Only depth changes an object's apparent size.
-  const widths={bowl_full:29,cheese:30,olives:26,loaf:24,bread:22,spoon:19,knife:10.6,
-    bottle01:12.8,bottle02:12.8,jug:22,mug01:16,mug_empty:17,pouch:14,pouch02:16,pouch03:13.5,
-    bag:25,package:21,coins:9,singleCoin_02:4.3,key:9,towel:19,towel01:17,towel02:17,candle:17,
-    fork:8.5,grapes:17,plateWood:23,plateMetal:23,cork:4};
+  // Mid-table sizes, calibrated to the painted mass. The open purse
+  // includes its drawstring and spill. Give it more width than a tied one.
+  const widths={bowl_full:27,cheese:28,olives:23,loaf:22,bread:22,spoon:17,knife:9.8,
+    bottle01:12.2,bottle02:12.2,jug:20.5,mug01:15.2,mug_empty:15.6,pouch:17.3,pouch02:19.8,pouch03:16,
+    bag:25,package:21,coins:9.2,singleCoin_02:4.9,key:8.4,towel:18,towel01:16,towel02:16,
+    candle:16,fork:8.4,grapes:16,plateWood:24,plateMetal:24,cork:4};
   // Regulars make room for a familiar object on your side of the table.
   const favours={
     Twill:'towel02',Dunstan:'knife',Tam:'loaf',Tuck:'bread',Nell:'spoon',Squib:'fork',
@@ -44,21 +44,25 @@ const FarkProps=(()=>{
     const far=fit?Math.max(16,hands.far||0)+4:15,near=fit?Math.max(19,hands.near||0)+4:18;
     const zones=[
       {min:H*.17,max:H*.322,gap:far},
-      {min:H*.641,max:H*.777,gap:near}
+      {min:H*.641,max:H*.796,gap:near}
     ];
     const mirror=rand()<.5?-1:1;
-    const size=Math.min(1,H/180);
+    // Preserve relative sizes across the entire table, including short
+    // screens. Never shrink just one piece to squeeze it into a gap.
+    const size=Math.min(1,H/184);
     function prop(n,x,y,rot,cluster){
       const [W,L]=aspect[n]||[1,1],r=rot*Math.PI/180;
-      const w=size*widths[n]*(.77+.49*y/H),h=w*L/W;
+      const scale=.66+.72*y/H;
+      const w=size*widths[n]*scale,h=w*L/W;
       const rx=(Math.abs(w*Math.cos(r))+Math.abs(h*Math.sin(r)))/2,
             ry=(Math.abs(w*Math.sin(r))+Math.abs(h*Math.cos(r)))/2;
       return {n,x:x-w/2,y:(y-h/2)/H*100,w,rot,cluster,x0:x-rx,x1:x+rx,y0:y-ry,y1:y+ry,depth:y+ry};
     }
     function fits(p,z,side){
-      // At most a third of an object can run off the edge. Reject the
+      // Keep complete silhouettes for vessels and purses. Reject the
       // complete arrangement, never slide one member across the table.
-      const lip=/^(knife|fork|spoon|key|coins|singleCoin)/.test(p.n) ? .04:.34;
+      const lip=/^(pouch|mug|jug|bottle)/.test(p.n)?.065:
+        /^(knife|fork|spoon|key|coins|singleCoin)/.test(p.n)?.025:.24;
       return p.y0>=z.min&&p.y1<=z.max&&p.x0>=-lip*p.w&&p.x1<=100+lip*p.w&&
         (side===1?p.x1<50-z.gap:p.x0>50+z.gap)&&
         !boxes.some(([x,y,r,b])=>p.x0<r&&p.x1>x&&p.y0<b&&p.y1>y);
@@ -78,27 +82,40 @@ const FarkProps=(()=>{
     }
     function arrange(pair,end,preferred){
       const z=zones[end],cluster=groupOf(pair[0]);
+      const spill=cluster==='purse';
       let best=null,high=-Infinity;
       for(let i=0;i<44;i++){
         const side=i%4?preferred:-preferred;
         // Rest the dominant object by the rim. Cups and cutlery go inboard.
-        const tilt=side*((rand()-.5)*(/^(jug|bottle|mug)/.test(pair[0])?9:23)+(pair[0]==='spoon'?69:0));
-        const edge=prop(pair[0],0,0,tilt,cluster);
-        const y=z.min+(z.max-z.min)*(.24+rand()*.52);
-        const x=(side===1?0:100)+side*edge.w*(.29+rand()*.52);
+        const tilt=side*(rand()-.5)*(spill?10:/^(jug|bottle|mug)/.test(pair[0])?9:23);
+        // Choose a feasible centre from the rotated footprint. Sampling
+        // first and rejecting made tall pieces almost disappear.
+        const mid=(z.min+z.max)*.5;
+        const edge=prop(pair[0],0,mid,tilt,cluster);
+        const slack=z.max-z.min-(edge.y1-edge.y0);
+        if(slack<0)continue;
+        const y=mid+(rand()-(spill?.66:.5))*slack*.92;
+        const inset=edge.x1+(rand()-(spill?.47:.28))*(spill?3:pair[1]?4.6:8);
+        const x=(side===1?0:100)+side*inset;
         const a=prop(pair[0],x,y,tilt,cluster);
         if(!fits(a,z,side))continue;
         const set=[a];
         if(pair[1]){
-          const n=pair[1],rot=side*(/^(knife|fork)/.test(n)?7+rand()*11:(rand()-.5)*23);
-          const cy=y+(rand()-.27)*(z.max-z.min)*.37;
+          // One loose coin fits alongside a full pouch where a pile cannot.
+          const n=spill&&i%3===0?'singleCoin_02':pair[1];
+          const rot=side*(/^(knife|fork)/.test(n)?7+rand()*11:(rand()-.5)*23);
+          const cy=y+(spill?.14+rand()*.2:(rand()-.3)*.52)*(z.max-z.min);
           const b=prop(n,0,cy,rot,cluster);
-          const cx=(side===1?a.x1:a.x0)+side*(b.x1+1.4+rand()*1.45);
+          let cx=(side===1?a.x1:a.x0)+side*(b.x1+(spill?.45:1.2)+rand()*1.3);
+          // A handful of coins can sit at the mouth instead of beside
+          // the drawstring. Turn the illustrated opening toward the spill.
+          if(spill&&a.n==='pouch02'&&side===1)a.fx=-1;
+          if(spill&&b.y0>a.y1+.4)cx-=side*a.w*.23;
           const piece=prop(n,cx,cy,rot,cluster);
           if(!fits(piece,z,side))continue;
           set.push(piece);
         }
-        const score=rand()+(side===preferred ? .7:0)+(a.x0>0&&a.x1<100 ? .27:0);
+        const score=rand()+(side===preferred ? 1.18:0)+(a.x0>0&&a.x1<100 ? .32:0);
         if(score>high){high=score;best=set;}
       }
       return best;
@@ -112,8 +129,14 @@ const FarkProps=(()=>{
     if(!signature&&groups.length)groups.push(...groups.splice(0,Math.floor(rand()*groups.length)));
     for(const end of [1,0]){
       const choices=end&&gift?[plan(gift)]:groups.filter(p=>!p.some(n=>placed.some(q=>q.n===n)));
-      if(!end&&gift)choices.sort((a,b)=>Number(b.length>1)-Number(a.length>1));
-      const side=end?mirror:-mirror;
+      // Prefer a wager near the player and food or drink opposite.
+      // A regular's gift and the boss's own inventory take precedence.
+      if(!gift||!end){
+        const rank=p=>Number(p.length>1)+(end?Number(groupOf(p[0])==='purse')*2:
+          Number(groupOf(p[0])==='drink')-Number(groupOf(p[0])==='purse'));
+        if(!signature&&(!end||rand()<.72))choices.sort((a,b)=>rank(b)-rank(a));
+      }
+      const side=end?mirror:placed.length?(placed[0].x0<50?-1:1):-mirror;
       let set;
       for(const pair of choices){
         set=arrange(pair,end,side);

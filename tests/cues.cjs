@@ -67,3 +67,39 @@ for(const reduced of [true,false]){
   assert.equal(reveal===0,reduced);
 }
 console.log('Cue clock, pauses, serial playback, handoff, cancellations, failures and bounds passed');
+
+// Exercise match speech with the same simulated frame clock as card playback.
+{
+  const {c,run,errors}=clock();
+  const html=require('node:fs').readFileSync('fark_proto.html','utf8');
+  const cut=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i);return html.slice(i,j);};
+  const turn={roll:1},lines=[];
+  const ctx={_cues:c,G:{},_activeTurn:()=>turn,_currentScreen:'match',_bankScene:null,
+    _cardFocusEl:null,_famDrag:null,_sacrificePick:null,
+    document:{getElementById:()=>null,querySelector:()=>null}};
+  const dlg=require('node:vm').runInNewContext('({'+cut('const DLG={quietUntil:','    lastTime:').split('DLG={')[1]+
+    cut("    show(text,cat='',remember=false){",'    say(text){')+'})',ctx);
+  dlg.hide=()=>{dlg.active=false;};
+  dlg.say=text=>{lines.push(text);dlg.active=true;};
+  dlg.show('Watch','MATCH_START');
+  dlg.action(300);
+  assert.equal(dlg.active,false);
+  for(let i=0;i<2;i++)c.play({track:'card-read',serial:true,duration:700});
+  dlg.show('After');
+  run(30);
+  assert.deepEqual(lines,['Watch']);
+  dlg.action(350); // Scoring follows the second card.
+  run(15);
+  assert.deepEqual(lines,['Watch']);
+  run(4);
+  assert.deepEqual(lines,['Watch','After']);
+  dlg.action(200);
+  dlg.show('Old setup','OPP_TURN_START');
+  turn.roll++;
+  run(22);
+  dlg.show('Wrong match');
+  ctx.G={};
+  run(10);
+  assert.deepEqual(lines,['Watch','After']);
+  assert.deepEqual(errors,[]);
+}
