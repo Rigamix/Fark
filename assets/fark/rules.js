@@ -225,61 +225,24 @@ function hotReward(){return 300;}
 // A draft can echo one of the player's purchases. These are existing cards,
 // with their ordinary rules, prerequisites and caps.
 const pairings=Object.freeze({
-  ward:['short_fuse','Keep the shield before risking a third roll.'],
-  snare:['stargazer','Peek before you roll away a Snare.'],
-  fog:['ill_omen','Fog hides a die on their next roll.'],
-  snuff:['ill_omen','Snuff gives them one fewer die for the whole turn.'],
-  trade:['transmute','Change your Trade die to arrows, then keep it.'],
-  break:['transmute','Change your Break die to a skull, then keep it.'],
-  quicksilver:['slow_cook','Use Reroll to keep a long turn alive.'],
-  tithe:['transmute','Turn your Gold die to its coin, then keep it.']
+  ward:'short_fuse',snare:'stargazer',fog:'ill_omen',snuff:'ill_omen',
+  trade:'transmute',break:'transmute',quicksilver:'slow_cook',tithe:'transmute'
 });
 function markPartners(enchants=[]){
-  return [...new Set((enchants||[]).map(e=>pairings[e?.t]?.[0]).filter(Boolean))];
+  return [...new Set((enchants||[]).map(e=>pairings[e?.t]).filter(Boolean))];
 }
 function markPair(id,enchants=[]){
-  const mark=(enchants||[]).find(e=>e&&pairings[e.t]?.[0]===id)?.t;
-  return mark?{mark,hint:pairings[mark][1]}:null;
+  const mark=(enchants||[]).find(e=>e&&pairings[e.t]===id)?.t;
+  return mark?{mark}:null;
 }
-// The same shortlist supplies the optional draft slot and the short tip
-// in the card preview. These explain existing plays, never add points.
-const suggestions={
-  amber:{
-    transmute:'A triple with Amber scores double.',
-    steady_hand:'Try to complete a triple with Amber for double.'
-  },
-  vagabond:{
-    vanguard_f:'Move a scoring Vagabond to the left.'
-  },
-  silver:{
-    slow_cook:'Keep a single 1 or 5 to roll again.',
-    preserve:'Silver rolls more 1s and 5s to save.'
-  },
-  obsidian:{
-    double_or_nothing:'Try doubling the 1,500 from a shatter.',
-    falling_star:'Bank the 1,500 from a shatter to go again.'
-  },
-  starstone:{
-    falling_star:'Count the Starstone bonus towards the extra turn.',
-    steady_hand:'Try a reroll if Starstone misses.'
-  },
-  jade:{
-    cultivate:'Keep a wild 6 to grow Jade.',
-    bloom:'Use a wild 6 to finish a triple or straight.'
-  }
+// Offer variety only. No matching bonus, card gate or recommended move.
+const support={
+  amber:['transmute','steady_hand'],vagabond:['vanguard_f'],silver:['slow_cook','preserve'],
+  obsidian:['double_or_nothing','falling_star'],starstone:['falling_star','steady_hand'],
+  jade:['cultivate','bloom']
 };
-function materials(dice){
-  return [...new Set(dice.map(m=>/^jade/.test(m)?'jade':m))];
-}
-function buildHint(id,dice=[]){
-  for(const mat of materials(dice)){
-    const tip=suggestions[mat]?.[id];
-    if(tip)return [mat[0].toUpperCase()+mat.slice(1),tip];
-  }
-  return null;
-}
 function partners(dice=[]){
-  return [...new Set(materials(dice).flatMap(m=>Object.keys(suggestions[m]||{})))];
+  return [...new Set(dice.flatMap(m=>support[/^jade/.test(m)?'jade':m]||[]))];
 }
 // Deal without replacement. Exclude only the last complete trio, in any order.
 // A reload reuses the saved deal without advancing the random stream.
@@ -299,6 +262,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,takePrize,purse,spoilsGold,hotReward,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,takePrize,purse,spoilsGold,hotReward,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

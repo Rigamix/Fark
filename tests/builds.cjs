@@ -54,7 +54,7 @@ for(const starter of keys){
   assert(seen.size>=15);
   r.fcards[0].tier=3;
   for(let i=0;i<20;i++)assert(!X.famOffer(false,[{id:card}]).some(o=>o.id===card));
-  for(const id of rules.partners([starter]))assert(rules.buildHint(id,[starter])?.[1]);
+  for(const id of rules.partners([starter]))assert(X._famDraftable(X.famDef(id)));
 }
 console.log({trios:trios.size,orders:positions.size,drafts});
 

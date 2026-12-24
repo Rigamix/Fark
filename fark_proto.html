@@ -1645,7 +1645,7 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
    panel rule - two ids put absolute back */
 #end-ov>#foFocusPanel{position:absolute;z-index:55}
 #foFocusPanel .ffaces{white-space:normal}
-#foFocusPanel .fo-play-tip{display:block;color:#ffda98;font:clamp(14px,2cqh,18px)/1.25 var(--font-dlg);margin-top:.65em;text-wrap:balance}
+#foFocusPanel .fo-change{display:block;color:#ffda98;font:clamp(14px,2cqh,18px)/1.25 var(--font-dlg);margin-top:.65em;text-wrap:balance}
 #end-ov .fo-card,#end-ov .fo-slot{transition:transform .18s ease,opacity .3s ease}
 /* P704: the flown card's own caption (famCardHtml's name line) rode the
    zoom up into the panel - the doubled name in Denis's screenshot. The
@@ -11370,7 +11370,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/offline.js"></script>
 <script src="assets/fark/foley.js?v=9"></script>
 <script src="assets/fark/score.js?v=2"></script>
-<script src="assets/fark/rules.js?v=8"></script>
+<script src="assets/fark/rules.js?v=9"></script>
 <script src="assets/fark/regulars.js?v=10"></script>
 <script src="assets/fark/bank.js?v=2"></script>
 <script src="assets/fark/rescues.js?v=1"></script>
@@ -16636,18 +16636,16 @@ function _foCardFocus(el,d,tier,opts){
   var scrim=document.getElementById('foFocusScrim');
   if(!scrim||!scrim.isConnected){scrim=document.createElement('div');scrim.id='foFocusScrim';host.appendChild(scrim);}
   scrim.onclick=_foUnfocus;
-  // Show one line for the upgrade or a suggested play.
-  const reward=opts?.claim!=null?_famOffer?.[opts.claim]:null;
-  const tip=opts?.upgrade?famUpgradeLabel(d,tier):reward&&!reward.lesson&&reward.id===d.id
-    ?(FarkRules.markPair(d.id,S.run.dieEnch)?.hint||FarkRules.buildHint(d.id,S.run.dice)?.[1]):null;
+  const upgrade=opts?.upgrade?famUpgradeLabel(d,tier):'';
+  const usesChange=!!upgrade&&d.charges?.[tier-1]>d.charges?.[tier-2];
   var pan=document.getElementById('foFocusPanel');
   if(!pan){pan=document.createElement('div');pan.id='foFocusPanel';ov.appendChild(pan);}
   pan.innerHTML='<div class="fname" style="color:'+col+';--fnoc:'+_fkDarker(col)+'">'+_fkSheen(d.name)+'</div>'
-    +'<div class="ffaces" style="font-size:2cqh"><span style="color:#e7d3b3">'+famUseLabel(d,tier)
+    +'<div class="ffaces" style="font-size:2cqh"><span style="color:#e7d3b3">'+(usesChange?_bsEscape(upgrade):famUseLabel(d,tier))
       +((d.consumable||d.id==='for_keeps')?' \u00b7 BURNS ON USE':'')
       +((opts&&opts.upgrade)?' \u00b7 UPGRADE':'')+'</span></div>'
     +'<div class="fdesc">'+_cardRuleInk(famRuleText(d,tier))+famRecipeNote(d.id,S.run)
-    +(tip?'<span class="fo-play-tip">'+(opts?.upgrade?'':'Tip · ')+_bsEscape(tip)+'</span>':'')+'</div>'
+    +(upgrade&&!usesChange?'<span class="fo-change">'+_bsEscape(upgrade)+'</span>':'')+'</div>'
     +((opts&&opts.claim!=null)?'<div id="foClaimBtn" onclick="_foClaim()">'
       +'<img class="plq" src="Art/Assets/Buttons/optimized/Button_new_02_opt.webp" alt=""><span>CLAIM</span></div>':'')
     +'<div id="foFBack" onclick="_foUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
@@ -16937,11 +16935,6 @@ function _patronTrick(hand){
       equipped:recipe.status==='equipped'&&recipe.needs.length>0};
   });
 }
-function _markOffer(id){
-  const pair=FarkRules.markPair(id,S.run.dieEnch);
-  const fits=pair||FarkRules.buildHint(id,S.run.dice);
-  return fits?'<span class="trick-note">Play tip</span>':null;
-}
 function famOffer(forceTier1,teacher){
   var night=(S.run.tier||0)+1;
   var pool=FAM_CARDS.filter(function(d){
@@ -17131,7 +17124,7 @@ function famCardSheet(id,tier,opts){
   var h='<div style="text-align:center;padding:4px 2px">'
     +'<div style="width:38%;max-width:170px;margin:0 auto">'+famCardArt(id,tier,{tierAlways:true})+'</div>'
     +'<div style="font-family:\'JMH Beda\',serif;font-size:19px;color:#2a1808;margin-top:10px;letter-spacing:.05em">'
-      +d.name.toUpperCase()+(d.fam==='tavern'?'':' <span style="color:'+col+'">'+['I','II','III'][tier-1]+'</span>')
+      +d.name.toUpperCase()
       +(opts.badge?' <span style="background:#ffd98a;color:#2a1808;font-size:11px;padding:2px 7px;border-radius:3px;vertical-align:middle">'+opts.badge+'</span>':'')+'</div>'
     +'<div style="font-size:11px;letter-spacing:1.5px;color:'+col+';margin-top:2px">'
       +famUseLabel(d,tier)
@@ -17236,7 +17229,7 @@ function famOfferHtml(offer,pickFn,declineGold){
          in the signature for the one caller; the tap wrapper reads
          _famOffer directly and CLAIM lives in the tip now. */
       +famCardHtml(o.id,o.tier,{onclick:"_foOfferTap("+i+")",
-        sub:o.lesson?'<span class="trick-note">'+_bsEscape((G?.rung?._art||G?.rung?.name||'Rival').split(' ')[0])+(o.upgrade?' · Upgrade':'’s card')+'</span>':(o.upgrade?'(upgrade)':_markOffer(o.id))})
+        sub:o.lesson?'<span class="trick-note">'+_bsEscape((G?.rung?._art||G?.rung?.name||'Rival').split(' ')[0])+(o.upgrade?' · Upgrade':'’s card')+'</span>':(o.upgrade?'(upgrade)':null)})
       +'</div>';
   });
   h+='</div>';

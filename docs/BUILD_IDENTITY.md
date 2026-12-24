@@ -17,7 +17,7 @@ The opening die uses one unit of shop supply. A Jade or Starstone start consumes
 
 The rival's eligible card sits first. Other draws prefer cards absent from the previous reward. An optional slot can offer an upgrade or support for current gear. The chance of trying that slot is 20% on night one and 35% later, provided the rival has not already offered an upgrade or supporting card. Other slots still roll normally. The last draw prefers a new family or can offer a tavern card. Existing caps, Jade requirements and the late For Keeps draw apply.
 
-A card preview shows uses or passive status. Colour stays on the artwork. Only real material requirements appear in the rule. Transmute works on any eligible rolled die. Three 4s pay 400, or 800 if Amber is one of them, regardless of which die changed. The preview explains a suggested play or shows exactly what an upgrade changes. A recommendation carries no bonus. Switching course costs no special progress.
+A card preview shows uses or passive status. Colour stays on the artwork. Only real material requirements appear in the rule. Transmute works on any eligible rolled die. Three 4s pay 400, or 800 if Amber is one of them, regardless of which die changed. The preview shows exactly what an upgrade changes. The player discovers scoring opportunities through play. Switching course costs no special progress.
 
 ## Simulation checks
 
