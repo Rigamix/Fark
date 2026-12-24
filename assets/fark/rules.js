@@ -1,5 +1,5 @@
 // Pure scoring decisions. Inputs are snapshots or borrowed read-only dice.
-// No timers, UI, random draws, charges or game globals belong here.
+// No timers, UI, charge mutation or game globals. Drafts take an explicit random source.
 const FarkRules=(()=>{
 'use strict';
 function bonus(fact,amount,reason){
@@ -225,9 +225,9 @@ function hotReward(){return 300;}
 // A draft can echo one of the player's purchases. These are existing cards,
 // with their ordinary rules, prerequisites and caps.
 const pairings=Object.freeze({
-  ward:['short_fuse','Ward can save a long turn.'],
-  snare:['stargazer','Peek before risking the Snare on another roll.'],
-  fog:['ill_omen','Fog gives them fewer dice to score with.'],
+  ward:['short_fuse','Keep the shield before risking a third roll.'],
+  snare:['stargazer','Peek before you roll away a Snare.'],
+  fog:['ill_omen','Fog hides a die on their next roll.'],
   snuff:['ill_omen','Snuff gives them one fewer die for the whole turn.'],
   trade:['transmute','Change your Trade die to arrows, then keep it.'],
   break:['transmute','Change your Break die to a skull, then keep it.'],
@@ -241,25 +241,64 @@ function markPair(id,enchants=[]){
   const mark=(enchants||[]).find(e=>e&&pairings[e.t]?.[0]===id)?.t;
   return mark?{mark,hint:pairings[mark][1]}:null;
 }
-// Tips use the equipment actually at the table. They never change a draw.
+// The same shortlist supplies the optional draft slot and the short tip
+// in the card preview. These explain existing plays, never add points.
+const suggestions={
+  amber:{
+    transmute:'A triple with Amber scores double.',
+    steady_hand:'Try to complete a triple with Amber for double.'
+  },
+  vagabond:{
+    vanguard_f:'Move a scoring Vagabond to the left.'
+  },
+  silver:{
+    slow_cook:'Keep a single 1 or 5 to roll again.',
+    preserve:'Silver rolls more 1s and 5s to save.'
+  },
+  obsidian:{
+    double_or_nothing:'Try doubling the 1,500 from a shatter.',
+    falling_star:'Bank the 1,500 from a shatter to go again.'
+  },
+  starstone:{
+    falling_star:'Count the Starstone bonus towards the extra turn.',
+    steady_hand:'Try a reroll if Starstone misses.'
+  },
+  jade:{
+    cultivate:'Keep a wild 6 to grow Jade.',
+    bloom:'Use a wild 6 to finish a triple or straight.'
+  }
+};
+function materials(dice){
+  return [...new Set(dice.map(m=>/^jade/.test(m)?'jade':m))];
+}
 function buildHint(id,dice=[]){
-  if(id==='transmute'&&dice.includes('amber'))return ['Amber','Match Amber to a pair for a doubled triple.'];
-  if(id==='vanguard_f'&&dice.includes('vagabond'))return ['Vagabond','Move a scoring Vagabond to the first slot.'];
-  if(id==='steady_hand'&&dice.includes('starstone'))return ['Starstone','Reroll the odd die to finish a straight.'];
+  for(const mat of materials(dice)){
+    const tip=suggestions[mat]?.[id];
+    if(tip)return [mat[0].toUpperCase()+mat.slice(1),tip];
+  }
   return null;
 }
 function partners(dice=[]){
-  const cards=new Set();
-  for(const mat of dice){
-    if(typeof mat==='string'&&mat.startsWith('jade')){cards.add('cultivate');cards.add('bloom');}
-    if(mat==='amber')cards.add('transmute');
-    if(mat==='vagabond')cards.add('vanguard_f');
-    if(mat==='silver')cards.add('slow_cook');
-    if(mat==='obsidian')cards.add('double_or_nothing');
-    if(mat==='starstone')cards.add('falling_star');
-  }
-  return [...cards];
+  return [...new Set(materials(dice).flatMap(m=>Object.keys(suggestions[m]||{})))];
 }
-return Object.freeze({restockCost,newStock,rollToll,prizeDie,takePrize,purse,spoilsGold,hotReward,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+// Deal without replacement. Exclude only the last complete trio, in any order.
+// A reload reuses the saved deal without advancing the random stream.
+function opening(keys,previous,saved,random){
+  const valid=a=>Array.isArray(a)&&a.length===3&&new Set(a).size===3&&a.every(k=>keys.includes(k));
+  if(valid(saved))return saved.slice();
+  const trios=[];
+  for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++)for(let k=j+1;k<keys.length;k++){
+    const trio=[keys[i],keys[j],keys[k]];
+    if(keys.length>3&&valid(previous)&&trio.every(x=>previous.includes(x)))continue;
+    trios.push(trio);
+  }
+  const deal=trios[Math.floor(random()*trios.length)];
+  for(let i=deal.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [deal[i],deal[j]]=[deal[j],deal[i]];
+  }
+  return deal;
+}
+return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,takePrize,purse,spoilsGold,hotReward,buildHint,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

@@ -222,9 +222,16 @@ function match(s,rung,seal,pol,key,stat){
       }
       const value=k=>k.pts+k.ss;
       if(p){
-        if(has('vanguard_f')&&free.includes(row[0])&&row[0].mat!=='vagabond'&&!options[0].sel.includes(row[0])){
-          const d=options[0].sel.find(v=>v.mat==='vagabond');
-          if(d){row[row.indexOf(d)]=row[0];row[0]=d;options=price()}
+        if(has('vanguard_f')&&free.includes(row[0])&&!options[0].sel.includes(row[0])){
+          // Slide the first Vagabond aside, or bring a scoring one to the front.
+          const slots=row.filter(d=>free.includes(d));
+          const to=slots[0].mat==='vagabond'&&options[0].sel.includes(slots[1])?1:0;
+          const from=to?0:slots.findIndex(d=>d.mat==='vagabond'&&options[0].sel.includes(d));
+          if(from>=0){
+            slots.splice(to,0,slots.splice(from,1)[0]);
+            row=row.map(d=>free.includes(d)?slots.shift():d);
+            options=price();
+          }
         }
         if(play('transmute')&&free.length>=3){
           let best=value(options[0]),move;
@@ -351,8 +358,10 @@ function worth(c,s){
 // The classic preference order makes before/after comparisons reproducible.
 const order=process.env.FARK_SHOP_ORDER==='classic'?['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','starstone']:['bone','vagabond','obsidian','iron','flint','silver','lead','amber','jade','starstone'];
 function draft(s,g,st,pol){
-  const r=s.run,choices=X.famOffer(false,g.oF),rank=c=>worth(c,s);
+  const r=s.run,choices=X.famOffer(false,g.oF),rank=c=>worth(c,s)+(pol.loyal&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
+  if(choices.some(c=>c.upgrade))inc(st,'upgradeOffer');
+  if(new Set(choices.map(c=>X.famDef(c.id).fam)).size>=2)inc(st,'variety');
   if(choices.some(c=>['cultivate','bloom'].includes(c.id))&&!r.dice.some(m=>m.startsWith('jade')))inc(st,'missing');
   let pick=choices.filter(rank);
   if(!pol.first)pick.sort((a,b)=>rank(b)-rank(a));
@@ -382,7 +391,8 @@ function shop(r,st,pol){
   const shelf=X._shopOfferMats();
   if(!shelf.some(m=>X._dicePrice(m)<=r.gold))inc(st,'pricedOut');
   inc(st,'visits');
-  const low=r.dice.reduce((i,m,j)=>order.indexOf(m)<order.indexOf(r.dice[i])?j:i,0);
+  const protect=pol.loyal?r.dice.indexOf(r.starter):-1;
+  const low=r.dice.reduce((i,m,j)=>j!==protect&&(i===protect||order.indexOf(m)<order.indexOf(r.dice[i]))?j:i,0);
   const choose=stock=>order.slice(Math.max(2,order.indexOf(r.dice[low])+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&stock.includes(m)&&X._dicePrice(m)<=r.gold);
   let buy=choose(shelf);
   if(!buy&&pol.restock&&r.gold>=R.restockCost+750&&X._shopReserve().length&&X._shopRestock(r._shopRoll)){
@@ -399,14 +409,16 @@ function start(i,chosen){
   X.Math.random=stream('start/'+i);
   const starter=chosen||sample(Object.keys(X.FARK_STARTERS));
   if(starter!=='bone'){
-    s.run.dice[5]=starter;
+    s.run.starter=starter;
+    s.run.diceStock=X._initDiceStock(starter);
+    s.run.dice[starter==='vagabond'?0:5]=starter;
     s.run.fcards=[{id:X.FARK_STARTERS[starter].card,tier:1}];
   }else s.run.fcards=[];
   s.run.dieEnch=Array(6).fill(null);
   return s;
 }
 function campaign(i,pol,result){
-  const s=start(i),r=s.run,starter=r.dice[5];
+  const s=start(i),r=s.run,starter=r.starter;
   const group=result.starters[starter]??={};
   inc(group,'runs');
   let count=0,last=false;
@@ -438,6 +450,12 @@ function campaign(i,pol,result){
       X.Math.random=stream(key+'/after');
       if(gate){
         inc(st,'boss');
+        if(b===1){
+          const paired=r.fcards.find(c=>c.id===X.FARK_STARTERS[starter].card);
+          inc(st,'keptDie',+r.dice.includes(starter));
+          inc(st,'keptCard',+!!paired);
+          inc(st,'raised',+(paired?.tier>1));
+        }
         const stars=r.dice.filter(m=>m==='starstone').length;
         inc(st,'stars'+stars);inc(st,'starWins'+stars,+g.win);
         inc(st,'player',g.pPts);inc(st,'npc',g.oPts);if(b===1){inc(st,'first');if(g.win)inc(st,'firstWin')}
@@ -473,7 +491,7 @@ function campaign(i,pol,result){
   result.lengths.push(count);
 }
 const policies={
-  steady:{},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
+  steady:{},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
   noShop:{noShop:true},restock:{restock:true},noPrize:{noPrize:true},bare:{noShop:true,noPrize:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
 function run(n,name,offset=0){
   if(!Object.hasOwn(policies,name))throw Error(name);

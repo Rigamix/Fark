@@ -835,6 +835,11 @@ body:has(#gbSheet.house-rule.on) #gbScrim{z-index:9900}
    final position once its die has landed, and sits lower off the die. */
 #nrDice .nrdie .sub{margin-top:24%;text-shadow:0 2px 4px rgba(0,0,0,.7);
   opacity:0;animation:nrSubIn .45s ease-out forwards}
+#nrDice .nrdie .d3host{flex:none}
+#nrDice .nrdie .sub{width:146%;white-space:nowrap;text-shadow:0 1px 2px #201108,0 0 5px #251407}
+#nrDice .sub small{display:block;font:600 min(3.6cqw,2cqh)/1.25 var(--font-dlg);color:#ffda96;margin-top:.35em}
+#nrDice .sub small.nr-record{margin-top:.9em;color:#f3dfc5;font-size:min(3.4cqw,1.85cqh)}
+#nrDice .sub small.nr-won{color:#ffdc7c;font-size:min(3.3cqw,1.8cqh)}
 #nrDice .nrdie:nth-child(1) .sub{animation-delay:1.5s}
 #nrDice .nrdie:nth-child(2) .sub{animation-delay:1.7s}
 #nrDice .nrdie:nth-child(3) .sub{animation-delay:1.9s}
@@ -1640,6 +1645,7 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
    panel rule - two ids put absolute back */
 #end-ov>#foFocusPanel{position:absolute;z-index:55}
 #foFocusPanel .ffaces{white-space:normal}
+#foFocusPanel .fo-play-tip{display:block;color:#ffda98;font:clamp(14px,2cqh,18px)/1.25 var(--font-dlg);margin-top:.65em;text-wrap:balance}
 #end-ov .fo-card,#end-ov .fo-slot{transition:transform .18s ease,opacity .3s ease}
 /* P704: the flown card's own caption (famCardHtml's name line) rode the
    zoom up into the panel - the doubled name in Denis's screenshot. The
@@ -3171,7 +3177,8 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
 #gbBarred .go-prize{margin-top:6cqh;text-align:center;color:#ffefd4;font:4.5cqw/1.35 var(--font-dlg);
   text-shadow:0 2px 2px #1f100a,0 0 6px #1f100a}
 .go-hand{text-align:center;color:#ffdda1;text-shadow:0 2px 3px #160803;font:4.3cqw/1.25 var(--font-dlg)}
-#gbBarred .go-hand{margin-top:3cqh}
+#gbBarred .go-hand{margin-top:2.5cqh}
+#gbBarred .go-hand+.go-prize{margin-top:2.5cqh}
 #gbBarred .go-prize b{display:block;font:6.4cqw/1.5 var(--font-ui);color:#ffda8d}
 #gbBarred .go-btns{position:absolute;left:0;right:0;bottom:5cqh;display:flex;
   flex-direction:column;align-items:center;gap:1.8cqh}
@@ -11363,7 +11370,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/offline.js"></script>
 <script src="assets/fark/foley.js?v=9"></script>
 <script src="assets/fark/score.js?v=2"></script>
-<script src="assets/fark/rules.js?v=7"></script>
+<script src="assets/fark/rules.js?v=8"></script>
 <script src="assets/fark/regulars.js?v=10"></script>
 <script src="assets/fark/bank.js?v=2"></script>
 <script src="assets/fark/rescues.js?v=1"></script>
@@ -13240,7 +13247,10 @@ var DICE_STORE=[
   {mat:'jade',     price:650, stock:1, label:'Jade'},
   {mat:'starstone',price:900, stock:1, label:'Starstone'},
 ];
-function _initDiceStock(){var s={};DICE_STORE.forEach(function(d){s[d.mat]=d.stock;});return s;}
+// The innkeeper and shop draw from one supply. Won dice still come from rivals.
+function _initDiceStock(starter){
+  return Object.fromEntries(DICE_STORE.map(d=>[d.mat,Math.max(0,d.stock-(d.mat===starter?1:0))]));
+}
 /* The persisted queue is the night's supply order. Display and purchases
    both read the first four entries with remaining stock. */
 function _shopRollNight(){
@@ -14739,7 +14749,7 @@ const DICE_TYPES=[
   {id:'vagabond',name:'VAGABOND',icon:'🦊',cost:150,
    faces:[1,2,3,4,5,6],
    effect:{type:'movement',mechanic:'drag_reorder'},
-   desc:'Drag this die anywhere in your row.'},
+   desc:'Hold and drag this die to change the order.'},
 ];
 /* Tooltip number style: numerals are reserved for die faces (1–6) and point values.
    Counts like "one use", "two dice", "three turns" should stay as words.
@@ -15122,6 +15132,26 @@ function famRecipeNote(id,loadout){
   if(result.status!=='missing'&&result.status!=='inventory')return '';
   return '<span class="frecipe" data-recipe-status="'+result.status+'" style="display:block;margin-top:7px">'
     +result.needs.filter(n=>n.status!=='equipped').map(n=>(n.status==='inventory'?'Equip your ':'Needs a ')+n.label).join(' · ')+'</span>';
+}
+// Show the change on the existing claim preview. Both values come from
+// the card definition, including fractional losses and lower thresholds.
+function famUpgradeLabel(d,tier){
+  if(!d||tier<2||tier>famMaxTier(d))return '';
+  const before=tier-2,after=tier-1;
+  if(d.charges?.[after]>d.charges?.[before])
+    return 'Uses per match  '+d.charges[before]+' → '+d.charges[after];
+  const a=d.p?.[before],b=d.p?.[after];
+  if(a==null||b==null)return '';
+  switch(d.id){
+    case 'double_or_nothing':return 'Loss  1/'+Math.round(1/a)+' → 1/'+Math.round(1/b);
+    case 'short_fuse':return 'Score  ×'+a+' → ×'+b;
+    case 'reprisal':return 'Steal  '+Math.round(a*100)+'% → '+Math.round(b*100)+'%';
+    case 'ill_omen':return 'Steal  '+a[0]+' → '+b[0]+(a[1]!==b[1]?' · Risk  '+a[1]+' → '+b[1]:'');
+    case 'falling_star':return 'Bank needed  '+a+' → '+b;
+    case 'pickpocket':return 'Steal  '+a+' → '+b;
+    case 'retort':return 'Rival loses  '+a+' → '+b;
+    default:return 'Bonus  +'+a+' → +'+b;
+  }
 }
 function famUseLabel(d,tier){
   const count=d.charges?.[(tier||1)-1];
@@ -16330,9 +16360,9 @@ function _tableRival(){
   const r=G?.rung;
   return FarkRegulars.identity(G)||(!G?._isBoss&&r?._art)||toTitleCase(r?.name||'Rival');
 }
-function _rivalFamilyRule(d,tier,n){
+function _rivalFamilyRule(d,tier,n,showUses=true){
   const i=Math.max(0,Math.min(famMaxTier(d),tier||1)-1);
-  const pts=d.p?.[i],count=d.charges?.[i],uses=count>1?' Up to '+count+' times.':'';
+  const pts=d.p?.[i],count=d.charges?.[i],uses=showUses&&count>1?' Up to '+count+' times.':'';
   switch(d.id){
     case 'retort':return `When ${n} busts or is hit by your card, you lose ${pts} points.`;
     case 'reprisal':return `When ${n} is 1,000+ behind, they steal ${Math.round(pts*100)}% of each bank from you.`;
@@ -16606,14 +16636,18 @@ function _foCardFocus(el,d,tier,opts){
   var scrim=document.getElementById('foFocusScrim');
   if(!scrim||!scrim.isConnected){scrim=document.createElement('div');scrim.id='foFocusScrim';host.appendChild(scrim);}
   scrim.onclick=_foUnfocus;
+  // Show one line for the upgrade or a suggested play.
+  const reward=opts?.claim!=null?_famOffer?.[opts.claim]:null;
+  const tip=opts?.upgrade?famUpgradeLabel(d,tier):reward&&!reward.lesson&&reward.id===d.id
+    ?(FarkRules.markPair(d.id,S.run.dieEnch)?.hint||FarkRules.buildHint(d.id,S.run.dice)?.[1]):null;
   var pan=document.getElementById('foFocusPanel');
   if(!pan){pan=document.createElement('div');pan.id='foFocusPanel';ov.appendChild(pan);}
   pan.innerHTML='<div class="fname" style="color:'+col+';--fnoc:'+_fkDarker(col)+'">'+_fkSheen(d.name)+'</div>'
-    +'<div class="ffaces" style="font-size:2cqh"><span style="color:'+col+'">'+FAMILIES[d.fam].name+'</span>'
-      +'<span style="color:#cfc0a8"> \u00b7 '+famUseLabel(d,tier)
+    +'<div class="ffaces" style="font-size:2cqh"><span style="color:#e7d3b3">'+famUseLabel(d,tier)
       +((d.consumable||d.id==='for_keeps')?' \u00b7 BURNS ON USE':'')
       +((opts&&opts.upgrade)?' \u00b7 UPGRADE':'')+'</span></div>'
-    +'<div class="fdesc">'+_cardRuleInk(famRuleText(d,tier))+famRecipeNote(d.id,S.run)+'</div>'
+    +'<div class="fdesc">'+_cardRuleInk(famRuleText(d,tier))+famRecipeNote(d.id,S.run)
+    +(tip?'<span class="fo-play-tip">'+(opts?.upgrade?'':'Tip · ')+_bsEscape(tip)+'</span>':'')+'</div>'
     +((opts&&opts.claim!=null)?'<div id="foClaimBtn" onclick="_foClaim()">'
       +'<img class="plq" src="Art/Assets/Buttons/optimized/Button_new_02_opt.webp" alt=""><span>CLAIM</span></div>':'')
     +'<div id="foFBack" onclick="_foUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
@@ -16905,8 +16939,8 @@ function _patronTrick(hand){
 }
 function _markOffer(id){
   const pair=FarkRules.markPair(id,S.run.dieEnch);
-  const name=pair?_enchDef(pair.mark).name:FarkRules.buildHint(id,S.run.dice)?.[0];
-  return name?'<span class="trick-note">With '+name+'</span>':null;
+  const fits=pair||FarkRules.buildHint(id,S.run.dice);
+  return fits?'<span class="trick-note">Play tip</span>':null;
 }
 function famOffer(forceTier1,teacher){
   var night=(S.run.tier||0)+1;
@@ -16921,46 +16955,54 @@ function famOffer(forceTier1,teacher){
   }
   var ownedFams=famOwnedFams();
   var _FAMS=['jade','amber','silver','obsidian','starstone','vagabond'];
-  function draw(){
-    if(!forceTier1&&Math.random()<0.12){/* tavern: 10-15% of all offers (brief §4) */
-      var tv=pool.filter(function(d){return d.fam==='tavern';});
-      if(tv.length)return tv[Math.floor(Math.random()*tv.length)];
+  // The patron's own card stays available even if it came up last time.
+  // Pick the rest without replacement. A fresh card can still change the plan.
+  const run=S.run,lesson=forceTier1||!teacher?null:_patronTrick(teacher);
+  const recent=new Set(forceTier1?[]:run._lastRewards||[]);
+  const offer=[],pick=items=>items[Math.floor(Math.random()*items.length)];
+  const partnerIds=new Set([...FarkRules.partners(run.dice),...FarkRules.markPartners(run.dieEnch)]);
+  const active=new Set((run.fcards||[]).map(c=>c.id));
+  function add(d){
+    if(d.fam==='tavern')offer.push({id:d.id,tier:1});
+    else{
+      const owned=famOwnTier(d.id);
+      const tier=owned?owned+1:(!forceTier1&&night>=3&&Math.random()<.30?2:1);
+      offer.push({id:d.id,tier:Math.min(tier,famMaxTier(d)),upgrade:owned>0});
     }
-    /* FAMILY-FIRST (brief §4): pick the family by the weighting, THEN a
-       card inside it — family sizes never skew draft rates */
-    var live=function(f){return pool.some(function(d){return d.fam===f;});};
-    var inF=_FAMS.filter(function(f){return ownedFams[f]&&live(f);});
-    var outF=_FAMS.filter(function(f){return !ownedFams[f]&&live(f);});
-    var inBias=(night<=2)?0.5:0.6;/* nights 1-2 run 50/50 so the starter die seeds, not locks */
-    var fams=(inF.length&&outF.length)?((Math.random()<inBias)?inF:outF):(inF.length?inF:outF);
-    if(!fams.length)return null;
-    var fam=fams[Math.floor(Math.random()*fams.length)];
-    var cands=pool.filter(function(d){return d.fam===fam;});
-    return cands[Math.floor(Math.random()*cands.length)];
+    pool=pool.filter(v=>v.id!==d.id);
   }
-  var offer=[],guard=0;
-  while(offer.length<3&&guard++<80){
-    var d=draw();if(!d)break;
-    if(offer.some(function(o){return o.id===d.id;}))continue;
-    if(d.fam==='tavern'){offer.push({id:d.id,tier:1});continue;}
-    var owned=famOwnTier(d.id),tier;
-    if(owned>0)tier=owned+1;              /* duplicate -> upgrade in place */
-    else if(forceTier1)tier=1;
-    else tier=(night>=3&&Math.random()<0.30)?2:1; /* II raw from night 3; III never raw */
-    offer.push({id:d.id,tier:Math.min(tier,famMaxTier(d)),upgrade:owned>0});
+  if(lesson){
+    const card=pool.find(d=>d.id===lesson.id);
+    if(card){add(card);offer[0].lesson=true;}
+    else FarkRules.teach(offer,lesson);
   }
-  if(!forceTier1&&teacher)FarkRules.teach(offer,_patronTrick(teacher));
-  if(!forceTier1&&Math.random()<.4){
-    const paired=FarkRules.markPartners(S.run.dieEnch);
-    const partners=paired.length&&Math.random()<.5?paired:FarkRules.partners(S.run.dice);
-    // One possible nudge. Never replace the patron's offer, an upgrade or a tavern card.
-    const slot=offer.findLastIndex(o=>!o.lesson&&o.upgrade===false);
-    const options=partners.filter(id=>!famOwnTier(id)&&pool.some(d=>d.id===id));
-    if(slot>=0&&options.length&&!offer.some(o=>partners.includes(o.id))){
-      const id=options[Math.floor(Math.random()*options.length)];
-      offer[slot]={id,tier:1,upgrade:false};
+  // A single optional slot follows what the player actually uses. No
+  // permanent class, extra payouts or dependence on the original starter.
+  if(!forceTier1&&!offer.some(o=>o.upgrade||partnerIds.has(o.id))&&Math.random()<(night===1 ? .2 : .35)){
+    const upgrades=pool.filter(d=>active.has(d.id)&&!recent.has(d.id));
+    const support=pool.filter(d=>partnerIds.has(d.id)&&!recent.has(d.id)&&!famOwnTier(d.id));
+    if(upgrades.length&&(!support.length||Math.random()<.55))add(pick(upgrades));
+    else if(support.length)add(pick(support));
+  }
+  while(offer.length<3&&pool.length){
+    const fresh=pool.filter(d=>!recent.has(d.id));
+    let choices=fresh.length?fresh:pool;
+    const tv=choices.filter(d=>d.fam==='tavern');
+    if(!forceTier1&&tv.length&&Math.random()<.15){add(pick(tv));continue;}
+    if(offer.length===2){
+      const used=offer.map(o=>famDef(o.id).fam);
+      const other=choices.filter(d=>!used.includes(d.fam)&&!famOwnTier(d.id)&&d.fam!=='tavern');
+      if(other.length)choices=other;
     }
+    const live=_FAMS.filter(f=>choices.some(d=>d.fam===f));
+    if(!live.length){add(pick(choices));continue;}
+    const familiar=live.filter(f=>ownedFams[f]),outside=live.filter(f=>!ownedFams[f]);
+    const families=!outside.length?familiar:!familiar.length?outside:
+      Math.random()<(night<=2 ? .5 : .6)?familiar:outside;
+    const family=pick(families);
+    add(pick(choices.filter(d=>d.fam===family)));
   }
+  if(!forceTier1)run._lastRewards=offer.map(o=>o.id);
   offer._run=S.run;/* a reward cannot be claimed in a different run */
   return offer;
 }
@@ -17092,7 +17134,7 @@ function famCardSheet(id,tier,opts){
       +d.name.toUpperCase()+(d.fam==='tavern'?'':' <span style="color:'+col+'">'+['I','II','III'][tier-1]+'</span>')
       +(opts.badge?' <span style="background:#ffd98a;color:#2a1808;font-size:11px;padding:2px 7px;border-radius:3px;vertical-align:middle">'+opts.badge+'</span>':'')+'</div>'
     +'<div style="font-size:11px;letter-spacing:1.5px;color:'+col+';margin-top:2px">'
-      +FAMILIES[d.fam].name+' \u00b7 '+famUseLabel(d,tier)
+      +famUseLabel(d,tier)
       +(d.consumable||d.id==='for_keeps'?' \u00b7 BURNS ON USE':'')+'</div>'
     +(opts.sub?'<div style="font-size:12px;color:#6a5238;margin-top:5px">'+opts.sub+'</div>':'')
     +'<div style="font-size:14px;line-height:1.5;color:#3a2812;margin:10px auto 4px;max-width:88%">'+_cardRuleInk(famRuleText(d,tier))+'</div>'
@@ -17567,23 +17609,20 @@ function _famEndReady(){
 /* run-start draft: 1 of 3, tier I, no decline (brief §4) */
 /* A small opening interaction; existing effects and tiers, two card slots still open. */
 var FARK_STARTERS={
- amber:{card:'transmute',hint:'Change one face. Complete a triple.'},
- silver:{card:'steady_hand',hint:'Reroll one die. Keep the new face.'},
- obsidian:{card:'double_or_nothing',hint:'Flip for double or lose half.'},
- starstone:{card:'stargazer',hint:'Peek before you roll again.'},
- vagabond:{card:'vanguard_f',hint:'Move a scorer to the first spot.'}
+ amber:{card:'transmute',play:'Make triples',hint:'Change any rolled die to any face.'},
+ silver:{card:'steady_hand',play:'Reroll',hint:'Reroll one die. Two tries per match.'},
+ obsidian:{card:'double_or_nothing',play:'Bet double',hint:'Flip to double your next bank or lose half.'},
+ starstone:{card:'stargazer',play:'Peek ahead',hint:'See your next roll before you risk it.'},
+ vagabond:{card:'vanguard_f',play:'Shift dice',hint:'Score the leftmost die for +200.'},
+ jade:{card:'bloom',play:'Wild sixes',hint:'Score a triple or straight with Jade for +300.'}
 };
 var _starterOffer=null;
 function famRunDraftShow(){
   if(document.getElementById('famRunDraft'))return;
   _gbSheetInfra();
-  if(!_starterOffer){
-    var pool=['amber','silver','obsidian','starstone','vagabond'];
-    _starterOffer=[];
-    while(_starterOffer.length<3){
-      _starterOffer.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
-    }
-  }
+  _starterOffer=FarkRules.opening(Object.keys(FARK_STARTERS),S.lastDeal,S.run._firstDeal,Math.random);
+  S.run._firstDeal=_starterOffer;
+  save();
   var NR=FK_ART.newRun;
   var ov=document.createElement('div');ov.id='famRunDraft';
   ov.style.cssText='position:fixed;inset:0;background:#0a0806;z-index:9500';
@@ -17603,7 +17642,9 @@ function famRunDraftShow(){
     dice+='<div class="nrdie" style="--fd:'+(0.95+i*0.2)+'s" onclick="_nrFocus('+i+')">'
       +'<div class="nrglow"></div><div class="nrparts"></div>'
       +'<div class="d3host d3chip" data-mat="'+mt+'" data-val="'+_fv+'" data-anim="1"></div>'
-      +'<span class="sub">'+dt.name.toLowerCase()+'</span></div>';
+      +'<span class="sub">'+dt.name.toLowerCase()+'<small>'+FARK_STARTERS[mt].play+'</small>'
+      +(S.openingBests?.[mt]?'<small class="nr-record">Best bank<br>'+Number(S.openingBests[mt]).toLocaleString('en-US')+'</small>':'')
+      +(S.openingWins?.[mt]?'<small class="nr-won">8 nights won</small>':'')+'</span></div>';
   });
   ov.innerHTML='<div id="nrStage">'
     +'<img class="nr-env" src="'+NR+'optimized/bg_opt.webp" alt="">'
@@ -17611,7 +17652,7 @@ function famRunDraftShow(){
     +'<img class="nr-env" id="nrHand" src="'+NR+'optimized/hand_opt.webp" alt="">'
     +'<div id="nrScrim" onclick="_nrUnfocus()"></div>'
     +'<div id="nrDice">'+dice+'</div>'
-    +'<div id="nrChalk"><span class="nrN">FIRST NIGHT</span><br>the innkeep offers<br>a die with your ale&hellip;</div>'
+    +'<div id="nrChalk"><span class="nrN">FIRST NIGHT</span><br>Pick a die.<br>Its card comes too.</div>'
     +'<div id="nrFocusPanel"></div>'
     +'</div>';
   document.body.appendChild(ov);
@@ -17708,7 +17749,15 @@ function _starterCompanionHtml(mat){
 function famRunDraftPick(i){
   var mt=_starterOffer&&_starterOffer[i];if(!mt)return;
   _getS();
-  var bi=(S.run.dice||[]).lastIndexOf('bone');
+  if(!S.run?._famFirstDraft||S.run._firstDeal!==_starterOffer)return;
+  S.lastDeal=_starterOffer.slice();
+  delete S.run._firstDeal;
+  S.run.starter=mt;
+  S.run._bankToBeat=S.openingBests?.[mt]||0;
+  if(!S.run.diceStock)S.run.diceStock=_initDiceStock(mt);
+  else S.run.diceStock[mt]=Math.max(0,(S.run.diceStock[mt]||0)-1);
+  const dice=S.run.dice||[];
+  var bi=mt==='vagabond'?dice.indexOf('bone'):dice.lastIndexOf('bone');
   if(bi>=0)S.run.dice[bi]=mt;
   else{S.run.diceInv=S.run.diceInv||[];S.run.diceInv.push(mt);}
   var companion=FARK_STARTERS[mt];
@@ -20250,8 +20299,7 @@ function _loCardFocus(el,tier){
   var pan=document.getElementById('loFocusPanel');
   if(!pan){pan=document.createElement('div');pan.id='loFocusPanel';ov.appendChild(pan);}
   pan.innerHTML='<div class="fname" style="color:'+col+';--fnoc:'+_fkDarker(col)+'">'+_fkSheen(d.name)+'</div>'
-    +'<div class="ffaces" style="font-size:2cqh"><span style="color:'+col+'">'+FAMILIES[d.fam].name+'</span>'
-      +'<span style="color:#cfc0a8"> \u00b7 '+famUseLabel(d,tier)+'</span></div>'
+    +'<div class="ffaces" style="font-size:2cqh"><span style="color:#e7d3b3">'+famUseLabel(d,tier)+'</span></div>'
     +'<div class="fdesc">'+_cardRuleInk(famRuleText(d,tier))+famRecipeNote(d.id,S.run)+'</div>'
     +'<div id="loFBack" onclick="_loUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
   var gr=ov.getBoundingClientRect(),nr=el.getBoundingClientRect();
@@ -20869,7 +20917,7 @@ function _gbBarred(){
   var gold=(S.run&&S.run.gold)||0;
   var feats=(S.run&&S.run._featsThisRun)||0;
   var cards=((S.run&&S.run.fcards)||[]).length+((S.run&&S.run.finv)||[]).length;
-  var stats=won?[[S.run._matchesThisRun||0,'GAMES'],[S.run._highBank||0,'BEST BANK'],
+  var stats=won?[[S.run._matchesThisRun||0,'GAMES'],[S.run.starter?cards:S.run._highBank||0,S.run.starter?'CARDS':'BEST BANK'],
     [S.run._hotCount||0,'HOT DICE'],[gold,'GOLD']]:[[night,'NIGHT'],[gold,'GOLD'],[feats,'FEATS'],[cards,'CARDS']];
   var h='<img class="go-bg" src="'+GO+'GameOver_bg_opt.webp" alt="">'
     +'<div class="go-col">';
@@ -20886,6 +20934,10 @@ function _gbBarred(){
       +'<b>'+st[0].toLocaleString()+'</b><span>'+st[1]+'</span></div>';
   });
   h+='</div>';
+  if(S.run?.starter&&Object.hasOwn(FARK_STARTERS,S.run.starter)&&S.run._highBank){
+    const label=S.run._bankToBeat&&S.run._highBank>S.run._bankToBeat?'New best bank':'Best bank';
+    h+='<div class="go-hand">'+toTitleCase(getDie(S.run.starter).name)+' start · '+label+' '+S.run._highBank.toLocaleString('en-US')+'</div>';
+  }
   if(won&&S.run._n8Paid)h+='<div class="go-prize"><b>Ambrose’s Weight</b>Trophy earned · +150 renown</div>';
   h+='<div class="go-btns">';
   /* P690: TO THE SHELF removed with the shelf - the brief rules the feats
@@ -23439,9 +23491,8 @@ function _ptCardFocus(el,tier){
   pan.style.setProperty('--rule-rival',_oppAccent());
   pan.innerHTML='<div class="fname" style="color:'+col+';--fnoc:'+_fkDarker(col)+'">'+_fkSheen(d.name)+'</div>'
     +'<div class="ffaces" style="font-size:2cqh">'
-      +(family?'<span style="color:'+col+'">'+FAMILIES[d.fam].name+'</span> \u00b7 ':'')
-      +'<span style="color:#cfc0a8">'+((d.kind||d.type)==='active'?'ACTIVE':'PASSIVE')+'</span></div>'
-    +'<div class="fdesc">'+_cardRuleInk(family?_rivalFamilyRule(d,tier,rival):_rivalSpecialRule(d,rival),rival)+'</div>'
+      +'<span style="color:#e7d3b3">'+(family?famUseLabel(d,tier):((d.kind||d.type)==='active'?'ACTIVE':'PASSIVE'))+'</span></div>'
+    +'<div class="fdesc">'+_cardRuleInk(family?_rivalFamilyRule(d,tier,rival,false):_rivalSpecialRule(d,rival),rival)+'</div>'
     +'<div id="ptFBack" onclick="_ptUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>';
   var nr=el.getBoundingClientRect();
   // Render a fresh full-size print. A transform of the tiny fan image
@@ -36868,7 +36919,7 @@ function handleBank(){
   }
   _turnScoreClear();G.numDice=6;
   /* Feat tracking */
-  if(total>(G._featMaxBank||0))G._featMaxBank=total;
+  if(!_bankRefused&&total>(G._featMaxBank||0))G._featMaxBank=total;
   /* THE BANK IS WHERE A TURN'S CLAIMS SETTLE. Green Thumb and Powder
      Monkey are both stated as "bank a ...", so their pending flags are
      promoted here and dropped in doBust - a turn that busts proves
@@ -38403,6 +38454,12 @@ function endMatch(win){
   if(S?.run&&!G._practice&&!G._isGauntlet){
     S.run._matchesThisRun=(S.run._matchesThisRun||0)+1;
     S.run._highBank=Math.max(S.run._highBank||0,G._featMaxBank||0);
+    // Track a run by its opening choice even if the die is traded later.
+    const start=S.run.starter;
+    if(start&&Object.hasOwn(FARK_STARTERS,start)&&S.run._highBank){
+      S.openingBests=S.openingBests||{};
+      S.openingBests[start]=Math.max(S.openingBests[start]||0,S.run._highBank);
+    }
     S.run._hotCount=(S.run._hotCount||0)+(G._featHotDiceCount||0);
   }
   /* addendum copy: the continue button reads per outcome (reset every match) */
@@ -38842,6 +38899,10 @@ var _DRAFT_DELAY={bossWin:500,patronWin:500,loss:900};
     if(_spRelic&&!S.trophies.includes(_spRelic))S.trophies.push(_spRelic);
     if(finalWin&&!S.run._n8Paid){
       S.run._n8Paid=true;S.renown=(S.renown||0)+150;
+      if(S.run.starter&&Object.hasOwn(FARK_STARTERS,S.run.starter)){
+        S.openingWins=S.openingWins||{};
+        S.openingWins[S.run.starter]=true;
+      }
     }
   }
   const resultOwner=G;
@@ -47064,7 +47125,7 @@ function _runEconomySim(cfg){
     buys:[0,0,0,0,0,0,0,0],alive:[0,0,0,0,0,0,0,0],gold:[0,0,0,0,0,0,0,0]};
   for(var r=0;r<RUNS;r++){
     var gold=100,hearts=3,dead=false,boughtEver=false,g2Stamp=false,g3Stamp=false;
-    var fam=[['amber','silver','obsidian','starstone','vagabond'][Math.floor(Math.random()*5)]];/* starter die draft */
+    var starts=Object.keys(FARK_STARTERS),fam=[starts[Math.floor(Math.random()*starts.length)]];/* starter die draft */
     for(var night=1;night<=8&&!dead;night++){
       var t=night-1;
       agg.alive[t]++;agg.gold[t]+=gold;

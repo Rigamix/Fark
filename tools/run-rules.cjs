@@ -18,7 +18,7 @@ const names=(`TURN_CAP_PATRON TURN_CAP_BOSS NIGHT_BUYINS RUNGS TIERS DICE_STORE 
 _shopRollNight _shopOfferMats _shopQuote _shopBuyDie _dicePrice _SEAL_POOL _rollSealTell _RETIRED_RULES _ruleActive LUCKY_NAMES generatePatron _generatePatronInner
 NPC_CARDS NPC_CARDS_MAP getCard _archCountIn _useCap getNpcCard
 DICE_TYPES DICE_MAP getDie dieRank PERSONAS _PERSONA_KEYS _BOSS_PERSONAS _npcPersona _npcPersonaKey FAMILIES FAM_CARDS _FAM_ALIAS famDef
-famMaxTier _isJadeMaterial FAM_RECIPE_REQUIREMENTS famRecipeStatus _bossKey _famInitOpp _famInit
+famMaxTier famUpgradeLabel _isJadeMaterial FAM_RECIPE_REQUIREMENTS famRecipeStatus _bossKey _famInitOpp _famInit
 NPC_FAM_READY famOwnedAll famOwnTier _patronTrick famOffer _MAT_FAMS _matFam famOwnedFams famApplyPick _famDeclineGold FARK_STARTERS NPC_MAX_GIVE
 _npcDecide _npcChooseKeep FAM_PLAYER_RETIRED _famDraftable PT_ART_POOL _tableHabits _habitChoice
 _stillWaters _famHushed _dieEffect _starstonePay _rollTable _seedText _newRandomStream _randomFloat _hotReward
