@@ -1,10 +1,11 @@
 // A single decoded mono reel. Times in milliseconds, including each natural tail.
 // A short gap between slices keeps MP3 padding away from the next attack.
 const SFX=(()=>{
-  const clips={"drop": [0, 520], "lute": [592, 1800], "stone": [2464, 2097], "spark": [4633, 335], "hand": [5040, 1085], "one": [6197, 153], "few": [6422, 465], "touch": [6959, 292], "press": [7323, 279], "paper": [7674, 359], "slide": [8104, 371], "flip": [8548, 592], "sap": [9212, 393], "leaf": [9676, 495], "coins": [10243, 1048], "ping": [11363, 377], "purse": [11812, 893], "boom": [12777, 243], "wind": [13092, 155], "ding": [13319, 1170], "fire": [14561, 1321], "cup": [15954, 315], "spill": [16341, 882], "tock": [17295, 197], "clink": [17564, 197], "gold": [17833, 318], "pair": [18223, 548]};
-  const url='assets/Audio/tavern-foley.mp3?v=2';
+  const clips={"drop": [0, 520], "lute": [592, 1800], "stone": [2464, 2097], "spark": [4633, 335], "hand": [5040, 1085], "one": [6197, 153], "few": [6422, 465], "touch": [6959, 292], "press": [7323, 279], "paper": [7674, 359], "slide": [8104, 371], "flip": [8548, 592], "sap": [9212, 393], "leaf": [9676, 495], "coins": [10243, 1048], "ping": [11363, 377], "purse": [11812, 893], "boom": [12777, 243], "wind": [13092, 155], "ding": [13319, 1170], "fire": [14561, 1321], "spill": [15954, 882], "tock": [16908, 197], "clink": [17177, 197], "gold": [17446, 318], "oak1": [17836, 138], "oak2": [18046, 112], "oak3": [18230, 161], "hide1": [18463, 77], "hide2": [18612, 121], "suede": [18806, 430], "suede2": [19308, 390]};
+  const url='assets/Audio/tavern-foley.mp3?v=3';
+  const mix=.47;
   const playing=new Set(),last=Object.create(null);
-  let ctx,bus,buffer,loading=false,retry=0,seed=12345;
+  let ctx,bus,buffer,loading=false,retry=0,seed=(Date.now()^0x536f6674)>>>0;
   const on=()=>S?.settings?.sfx!==false;
   // Do not consume any roll RNG for variation.
   const drift=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return .947+.106*seed/4294967296;};
@@ -21,7 +22,7 @@ const SFX=(()=>{
     try{
       if(!ctx){
         ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
-        bus=ctx.createGain();bus.gain.value=on() ? .83:0;
+        bus=ctx.createGain();bus.gain.value=on() ? mix:0;
         const limiter=ctx.createDynamicsCompressor();
         limiter.threshold.value=-9;limiter.knee.value=6;limiter.ratio.value=6;
         limiter.attack.value=.002;limiter.release.value=.095;
@@ -43,7 +44,7 @@ const SFX=(()=>{
   }
   function sync(){
     if(!on())stop();else get();
-    if(bus)bus.gain.value=on() ? .83:0;
+    if(bus)bus.gain.value=on() ? mix:0;
   }
   function allow(key,ms){
     const t=performance.now();
@@ -95,35 +96,42 @@ const SFX=(()=>{
     if(!allow('bust',420))return;
     hit('boom',.64,.81);hit('spill',.34,.77*drift(),.069);
   }
+  // Release only. The first knock must wait for a real surface contact.
   function cup(n,far){
-    const v=(far ? .72:1)*(.21+.031*n);
-    hit(n>=4?'cup':n>1?'few':'one',v,(n>=4?1.15:.86)*drift(),0,n===1 ? .136:.212);
-    hit('slide',v*.39,.87*drift(),.018,.25);
+    hit(drift()>1?'suede':'suede2',(far ? .056:.089)*(.62+.064*n),.92*drift());
   }
-  // The first contact starts the tumble. Let a late die answer it, instead of
-  // stacking six full-volume attacks when they land in the same frame.
-  function land(i,n,far,table,group){
-    const first=group?!group.heard:!i;
-    if(group)group.heard=true;
-    const v=(far ? .74:1)*(table ? .81:1);
-    if(!first){
-      if(allow('contact',54))hit('one',v*.14,(.75+i*.056)*drift());
-      return;
-    }
-    last.contact=performance.now();
-    const p=(far?1.06:1)*drift();
-    hit('tock',.22*v,.78*p);
-    if(n>=4)hit('hand',.38*v,(1.05+.032*n)*p,0,.87);
-    else if(n>1)hit('few',.39*v,.92*p);
-    else{hit('one',.4*v,.81*p);hit('one',.17*v,1.02*p,.1*p);hit('one',.07*v,1.15*p,.176*p);}
+  const woods=['oak1','oak2','oak3'],pads=['hide1','hide2'];
+  let previous='';
+  function land(i,n,far,table,group={},speed=12,bounce=1){
+    if(!on()||document.hidden)return;
+    const now=performance.now(),force=Math.min(1,speed/20);
+    if(bounce>2&&speed<3.4)return;
+    const soft=bounce>1||speed<9;
+    // Nearby impacts share headroom. Only attenuate collisions, never
+    // move a hit to another frame to make room in the mix.
+    if(now-group.peakAt>38||group.peakAt==null){group.peakAt=now;group.hits=0;}
+    const layer=group.hits++;
+    if(layer>=4||(soft&&layer>=2))return;
+    const choice=soft&&drift()>.99?pads:woods;
+    let index=Math.floor(((drift()-.947)/.106)*choice.length)%choice.length;
+    if(previous===choice[index])index=(index+1)%choice.length;
+    const key=previous=choice[index];
+    const v=(far ? .74:1)*(table ? .92:1)/Math.sqrt(1+.14*(n-1));
+    const gain=v*(.043+.47*Math.pow(force,.88))*(bounce>1 ? .82:1)/(1+layer*.65);
+    const rate=(choice===woods ? 1.03:.91)*(.94+.14*force)*drift()*drift();
+    hit(key,gain,rate);
+    // A harder arrival has a little bone at its leading edge, then
+    // only the table resonance. No delayed second strike.
+    if(!soft&&layer<2)hit('one',gain*.31,.81*drift(),0,.069);
   }
   function roll(n=6,far=false){
+    // No collision track in the flat renderer.
     if((window.D3X?.PHYS?.on&&!D3X.fail)||!n)return;
-    cup(n,far);land(0,n,far,false);
+    cup(n,far);
   }
   // Shared materials, separate gestures. Offsets are seconds from the painted beat.
   const cards={
-    steady_hand:[['one',.44,.88],['one',.16,1.14,.092]],
+    steady_hand:[['hide1',.3,.87],['wind',.13,1.18,.026]],
     transmute:[['spark',.26,.8],['sap',.5,1.23,.07]],
     fools_gold_f:[['purse',.28,1.18],['ping',.35,.79,.12]],
     cultivate:[['leaf',.38,.81],['sap',.37,1.06,.12]],
@@ -137,11 +145,11 @@ const SFX=(()=>{
     short_fuse:[['leaf',.2,1.21],['fire',.27,1.55,.042]],
     sacrifice:[['wind',.32,.75],['boom',.3,.72,.12]],
     double_or_nothing:[['ping',.42,.96],['purse',.2,1.29,.075]],
-    encore:[['hand',.34,1.38],['spark',.21,.84,.07]],
+    encore:[['flip',.21,1.38],['spark',.21,.84,.07]],
     stargazer:[['spark',.24,.66],['ding',.15,1.02,.1]],
     ill_omen:[['wind',.34,.52],['ding',.22,.46,.085]],
     falling_star:[['spark',.29,1.1],['stone',.17,1.34,.045]],
-    sleight:[['flip',.24,1.27],['few',.23,1.18,.099]],
+    sleight:[['flip',.24,1.27],['slide',.18,1.13,.099]],
     pickpocket:[['purse',.31,1.31],['clink',.23,.87,.075]],
     tamper:[['slide',.3,1.29],['leaf',.31,1.16,.08]],
     vanguard_f:[['tock',.31,.86],['wind',.23,.79,.048]],

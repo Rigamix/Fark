@@ -174,7 +174,15 @@ try{
   function force(vals){const orig=window._enchRollM;window._enchRollM=(m,e)=>vals.length?vals.shift():orig(m,e);}
 
 const card=id=>({id,tier:1,charges:2,state:{}});
+// Contacts belong to the displayed throw. No fixed rattle or fake delay.
+const knocks=[],land=SFX.land;
+SFX.land=(i,n,far,table,group,v,ordinal)=>{
+  knocks.push({i,n,v,ordinal});
+  land(i,n,far,table,group,v,ordinal);
+};
 G.pF=['slow_cook','pickpocket','falling_star'].map(card);G.oPts=2200;G.pF[0].state.acc=300;G.matchDice=['mabels_thimble','amber','aldrics_square','whispers_fang','finnicks_palm','corvus_ledger_d'];famRenderRow();force([2,2,6,1,5,5]);await roll();
+SFX.land=land;
+check('impacts',knocks.length>6&&knocks.every(k=>k.v>0&&k.n===6)&&knocks.some(k=>k.ordinal>1),knocks);
 const poses=()=>G.pool.map(d=>{
   const p=D3X._dieOfChip(d.el)?.phys;
   return p&&[p.x,p.y,p.z,p.q.x,p.q.y,p.q.z,p.q.w];
@@ -195,6 +203,11 @@ check('confirm',q('#quit-ov.show #btnStay')&&q('#fleeCost').textContent.length>0
 tap(q('#btnStay'));await sleep(520);
 check('resume',JSON.stringify(poses())===JSON.stringify(rest));
 // Exercise the action dock without spending the card or changing the settled hand.
+G._sealRule='last_call';G._tell=_tellById('last_call');G.oF=[card('retort')];famRenderRow();_initTellHUD();
+const crest=q('#tellBadge'),hand=q('#famRowO').getBoundingClientRect(),table=q('#screen-match').getBoundingClientRect();
+check('curse art',crest.querySelector('.curse-eye')&&!crest.querySelector('img'));
+check('hand centre',Math.abs(hand.left+hand.right-table.left-table.right)<2&&hand.left>crest.getBoundingClientRect().right);
+G._sealRule=G._tell=null;G.oF=[];_initTellHUD();famRenderRow();
 const saved=G.pF[0];G.pF[0]=card('double_or_nothing');famRenderRow();
 tap(q('#famRowP .fcv'));await sleep(270);
 const action=q('.cft-play')?.getBoundingClientRect();
