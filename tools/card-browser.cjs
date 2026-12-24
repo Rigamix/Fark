@@ -1,0 +1,203 @@
+'use strict';
+// Run in a disposable Playwright page on fark_proto.html after startup.
+// Real handlers and ledgers, deterministic faces and immediate presentation callbacks.
+module.exports=async function checkCards(page){
+  return page.evaluate(()=>{
+    _getS();S.run=_freshRun();S.settings.music=false;
+    let count=0;
+    function eq(a,b,key){if(a!==b)throw Error(key+' got '+JSON.stringify(a)+' expected '+JSON.stringify(b));count++;}
+    const errors=[],noop=()=>{};
+    const render=famRenderRow;
+    const report=console.error;
+    console.error=(...args)=>{errors.push(args.join(' '));report(...args);};
+    _familyCue=_cardRead=famRenderRow=_famPop=famLog=updHUD=refreshSelUI=refreshKeptTray=setStatusMsg=setBtns=
+      _updatePlayerCardVisuals=_updateNpcCardVisuals=_updateCardGlints=triggerCard=spawnPop=save=showScreen=
+      _markSeatResult=_checkNightFail=_refreshBankLabel=_renderSelTags=_placeTurnText=_famRefloatGhosts=_honeyMarks=noop;
+    _afterRowSettle=(row,ms,f)=>f();_savedThrow=(side,id,free,f)=>f();_diceRowInMotion=()=>false;
+    _matchRandom=()=>0;_rollD=()=>1;
+    let dead=0;
+    _tryBustSave=()=>false;doBust=()=>{dead++;};_resolveDeadRoll=()=>{dead++;};
+    function inst(id,tier=1){const d=famDef(id);return {id,tier,state:{},charges:d.charges?.[tier-1]||0};}
+    function reset(ids=[],tier=1,actor='p'){
+      G=newG({...RUNGS[0]},[],[],0,0);
+      G.pF=[];G.oF=[];G[actor+'F']=ids.map(id=>inst(id,tier));
+      G.phase=actor==='p'?'choosing':'opp';G.pPts=G.oPts=3000;G.target=10000;
+      G.turnNum=4;G.turnRollCount=2;G.matchDice=Array(6).fill('bone');
+      G.pool=[5,3,5,4,4,1].map((val,lane)=>({val,lane,mat:'bone',committed:false,sel:false}));
+      G.oppDice=G.pool.map(d=>({...d}));
+      _beginTurn(G,actor);
+      return G[actor+'F'][0];
+    }
+    const on=(hook,actor='p',more={})=>{const ev={actor,...more};famFire(hook,ev);return ev;};
+    for(let t=1;t<=3;t++){
+      for(const side of ['p','o']){
+        const c=reset(['short_fuse','slow_cook','bloom','vanguard_f'],t,side);
+        const commit=()=>on('commit',side,{isTriple:true,jade:[{}],hitFirst:true,preview:true});
+        _countThrow(side,2);eq(commit()._mul,1,'early fuse');
+        _countThrow(side,3);eq(commit()._mul,t+1,'fuse '+side);
+        eq(commit()._delta,[500,900,1400][t-1],'bloom and vanguard');
+        eq(G[side+'F'][1].state.acc,[150,250,400][t-1],'cook '+side);
+        on('bust',side);eq(G[side+'F'][1].state.acc,0,'cook reset');
+        reset(['retort'],t,side);on('cardHit',side);
+        eq(G[side==='p'?'oPts':'pPts'],3000-[400,700,1000][t-1],'retort');
+        for(const pts of [0,500]){
+          reset(['ill_omen'],t,side);famUse(0,side);on('rivalTurn',side,{pts});on('rivalTurn',side,{pts});
+          const take=[800,1200,1600][t-1],risk=[400,400,300][t-1];
+          eq(G[side+'Pts'],pts?3000:3000+take,'omen');
+          eq(G[side==='p'?'oPts':'pPts'],pts?3000+risk:3000-take,'omen rival');
+        }
+        for(const id of ['double_or_nothing','sleight','preserve','honeytrap','stargazer']){
+          const item=reset([id],t,side),p=side==='p';
+          G.pool[0].sel=true;G.kept=[{dice:[{mat:'bone',val:5,lane:2}],vals:[5],pts:50}];G.pool[2].committed=true;
+          G.oppDice[0].kept=G.oppDice[2].kept=true;
+          const before=item.charges;
+          famUse(0,side);famUse(0,side);
+          eq(item.charges,before-1,id+' spend once '+side);
+          const result={double_or_nothing:item.state.armed,sleight:p?G._famSleight:G._oSleight,
+            preserve:(p?G._famPreserve:G._ovDie)?.val,honeytrap:p?G._famHoneyVal:G._oHoneyVal,
+            stargazer:(p?G._famPeekVals:G._oPeekVals)?.length}[id];
+          eq(result,({double_or_nothing:true,sleight:true,preserve:5,honeytrap:5,stargazer:p?5:4})[id],id+' '+side);
+        }
+      }
+      for(const id of ['powder_keg','encore']){
+        const c=reset([id,'slow_cook'],t);
+        G.pool[2].committed=true;G.pool[1]._frozen=true;G.pool[3].sel=true;
+        G.kept=[{dice:[G.pool[2]],pts:50}];G._turnBonusPot=250;G.turnPts=300;
+        G._famHoneyVal=5;G._famPeekVals=[{lane:4,val:6}];
+        famUse(0);
+        eq(c.charges,t-1,id);eq(G.turnRollCount,3,id+' rolls');
+        eq(G.pF[1].state.acc,[150,250,400][t-1],id+' cook');
+        eq(G.pool[0].val,5,id+' honey');eq(G.pool[4].val,6,id+' forecast');
+        eq(G._famPeekVals,null,'consumed forecast');
+        eq(G.pool[1].val,id==='powder_keg'?1:3,id+' frozen');
+        eq(G.kept.length,id==='powder_keg'?0:1,id+' kept');eq(G.phase,'choosing',id);
+        eq(G.turnPts,id==='powder_keg'?250:300,id+' pot');
+      }
+      let card=reset(['fools_gold_f'],t);G.pool[1]._frozen=true;
+      eq(on('deadRoll','p',{free:G.pool})._claimed,true,'rescue');eq(card.charges,t-1,'fools');
+      eq(G.pool[1].val,3,'frozen protected');eq(G.phase,'choosing','rescue success');
+      card=reset(['fools_gold_f'],t);_rollD=()=>2;G.pool=G.pool.slice(0,2);
+      on('deadRoll','p',{free:G.pool});eq(card.state.burn,true,'debt armed');
+      on('bust','p',{lost:350});on('bust','p',{lost:350});eq(G.pPts,2650,'debt once');
+      _rollD=()=>1;
+      card=reset(['steady_hand'],t);G.pool[1].el=document.createElement('div');
+      famUse(0);eq(card.charges,t+1,'steady target');G.pool[1].el.onclick();eq(G.pool[1].val,1,'steady face');eq(card.charges,t,'steady cost');
+      card=reset(['transmute'],t);
+      const pick=v=>{window._transDie=G.pool[1];window._transInst=card;window._transScope=_activeTurn(G);_transPick(v);};
+      pick(3);eq(card.charges,t,'same face');pick(5);eq(G.pool[1].val,5,'transmute');eq(card.charges,t-1,'transmute cost');
+      card=reset(['sacrifice'],t);famUse(0,'p',G.pool[1]);
+      eq(G.matchDice.length,5,'sacrifice');eq(G._sacPot,[800,1200,2000][t-1],'sacrifice bonus');
+    }
+    reset(['cultivate']);const jade={lane:3};
+    on('commit','p',{scoredJade:[jade],wildJade:[jade]});
+    eq(on('commit','p',{scoredJade:[jade]})._delta,50,'cultivate');
+    eq(on('commit','p',{scoredJade:[{lane:1}]})._delta,0,'other lane');
+    reset(['tamper']);G.oF=[inst('slow_cook'),inst('reprisal',3)];
+    famUse(0);eq(G.oF[1].broken,true,'tamper');
+    reset(['encore'],3,'o');G.oppDice[0].kept=true;famUse(0,'o');
+    eq(G.oppDice[0].val,5,'encore kept');eq(G.oppDice[1].val,1,'encore new');
+
+    for(const c of NPC_CARDS){
+      reset();G.oCards=[c.id];G.rung={...RUNGS.find(r=>r.cardPool.includes(c.id))||RUNGS[0]};
+      const r=G.rung,e=c.effect;G.rung.agg=-100;
+      _npcOpeningCards(r);
+      if(e.type==='start_bonus')eq(G.oPts,3000+e.amount,c.id);
+      if(e.mechanic==='immune_modifiers')eq(G.rung.agg,RUNGS[r.id].agg,c.id);
+      if(e.mechanic==='hidden_cards')eq(_npcHandHidden(),true,c.id);
+      if(e.mechanic==='reduce_first_roll'){
+        G.turnRollCount=0;_npcFirstThrowCards();eq(G.numDice,5,c.id);
+        G.numDice=6;G.turnRollCount=1;_npcFirstThrowCards();eq(G.numDice,6,c.id+' next');
+      }
+      if(e.mechanic==='challenge'){_npcTurnCards();eq(G.npcCardState.challengeThreshold,e.threshold,c.id);}
+      if(['swap_die','steal_die'].includes(e.mechanic)){
+        G.matchDice=['silver','silver','bone'];G.matchOppDice=['bone','bone'];G.pool=[];
+        _npcTurnCards();_npcTurnCards();
+        eq(G.matchDice.join(),({best_for_worst:'bone,silver,bone',downgrade_best:'bone,bone,bone',take_best:'silver,bone',take_and_use:'silver,bone'})[e.mode],c.id);
+        eq(G.matchOppDice.includes('silver'),['take_and_use','best_for_worst'].includes(e.mode),c.id+' received');
+      }
+      if(e.mechanic==='swap_best_to_3'){
+        const free=G.pool;
+        _npcAfterThrow(free);eq(free[5].val,e.swapTo||3,c.id);
+        eq(free[0].val,e.swapTo||3,c.id+' second');eq(free[2].val,5,c.id+' untouched');
+        _npcAfterThrow(free);eq(G.npcCardState.usedOnce[c.id],_useCap(c.id),c.id+' cap');
+      }
+      if(e.mechanic==='reroll_all_kept'){
+        G.pF=[inst('retort')];const d=G.pool[0];d.committed=true;
+        G.kept=[{pts:50,vals:[5],dice:[_keepFace(d)]}];
+        _npcAfterThrow(G.pool.slice(1));eq(d.val,1,c.id);eq(G.turnPts,100,c.id+' new total');eq(G.oPts,2600,c.id+' hit');
+      }
+    }
+    for(const c of CARDS.filter(c=>_isTrophy(c.id))){
+      reset();G.pCards=[c.id];G.activeCardState.usedCards[c.id]=c.maxUses;
+      if(c.id==='loan')G.phase='idle';
+      if(c.id==='frozen_die')G.pool[2].sel=true;
+      if(c.id==='alchemists_chisel'){
+        G.pool[1].sel=G.pool[3].sel=true;G.pool[1].lane=4;G.pool[3].mat='silver';
+      }
+      if(c.id==='double_down')G.kept=[{vals:[5],pts:50,dice:[{val:5,mat:'bone'}]}];
+      if(c.id==='the_pyre')G.pF=[inst('slow_cook')];
+      if(c.id==='grogs_flask'){
+        G.pool[1].val=4;eq(_flaskTargets().length,0,'keep scoring triples');G.pool[1].val=3;
+      }
+      activateCard(c.id);eq(G.activeCardState.usedCards[c.id],c.maxUses-1,c.id+' spent');
+      switch(c.id){
+        case 'the_pyre':document.querySelector('.pyre-card').click();eq(G.activeCardState.pyreBonus,500,c.id);eq(G.pF[0].broken,true,'burnt');_countThrow('p',4);eq(G.pF[0].state.acc,undefined,'burnt passive');break;
+        case 'frozen_die':eq(G.pool[2]._frozen,true,c.id);break;
+        case 'grogs_flask':eq(G.pool[1].val!==3&&G.pool[3].val!==4,true,c.id);break;
+        case 'second_wind':eq(G.activeCardState.secondWindActive,true,c.id);break;
+        case 'loan':eq(G.pPts,4500,c.id);eq(G._loanRemaining,5,'note');break;
+        case 'gamblers_eye':eq(G.phase,'gamblers_eye',c.id);break;
+        case 'alchemists_chisel':eq(G.matchDice[4],'silver',c.id);break;
+        case 'double_down':eq(G.turnPts,100,c.id);break;
+        default:throw Error('untested '+c.id);
+      }
+    }
+    reset(['transmute']);
+    const last=G.pool[0];G.pool=[last,{val:3,mat:'bone',lane:1}];
+    window._transDie=last;window._transInst=G.pF[0];window._transScope=_activeTurn(G);_transPick(4);
+    eq(dead,4,'changing the last scoring die');
+    reset(['honeytrap','stargazer','steady_hand'],2);
+    G.pool[0].sel=G.pool[2].sel=true;
+    famUse(0);famUse(1);G.pool[3].el=document.createElement('div');
+    famUse(2);G.pool[3].el.onclick();
+    eq(G._famHoneyVal,5,'honey survives single edit');
+    eq(G._famPeekVals?.length,6,'forecast survives single edit');
+    reset();G.oCards=['royal_seizure'];G.matchDice=['silver'];_npcTurnCards();eq(G.matchDice.length,1,'last die safe');
+    reset();G.oCards=['collateral_die'];_npcTurnCards();eq(G.npcCardState.usedOnce.collateral_die,undefined,'no downgrade on bone');
+    reset();S.run.fcards=[inst('the_tab'),inst('high_table'),inst('marked_table')];S.run.gold=200;
+    famTabTake();famTabTake();eq(S.run.gold,450,'borrow only once');_tabSettle();eq(S.run.gold,50,'repayment');
+    eq(_seatTarget({target:2000}),2500,'high table');S.run.points=4;S.run._hotdNext=true;_hotdToll();eq(S.run.points,3,'hair of the dog');
+    _rsFire('matchArmed',{plays:{double_stakes:true,for_keeps:true}});
+    eq(G._doubleStakes,true,'double stakes');eq(G._forKeeps,true,'wager');
+    S.run.dice=['silver',...Array(5).fill('bone')];S.run.diceInv=[];
+    const route={win:false,isHandicap:true,curseLoss:2,_forKeeps:true};
+    _settleEndRoute(route);_settleEndRoute(route);
+    eq(S.run.points,1,'marked table');eq(route._fkLost,'silver','for keeps');eq(S.run.dice.length,6,'replacement');
+    reset();G.oCards=['old_roads','the_quiet_decree','royal_seizure'];
+    G.oF=[inst('vanguard_f'),inst('sleight'),inst('pickpocket')];
+    const hidden=()=>document.querySelectorAll('#famRowO .facedown').length;
+    render();eq(hidden(),6,'old roads conceals both kinds of card');
+    _revealOpponentCard('sleight');_revealOpponentCard('royal_seizure');render();
+    eq(hidden(),4,'old roads reveals only played cards');
+    eq(errors.length,0,errors.join('; '));
+    return count;
+  });
+};
+
+if(require.main===module){
+  // Pass an isolated local test server, e.g. node tools/card-browser.cjs http://127.0.0.1:8000
+  (async()=>{
+    const url=new URL('/fark_proto.html',process.argv[2]);
+    if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Use a local checkout');
+    const browser=await require('playwright').chromium.launch({headless:true});
+    try{
+      const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+      const errors=[];page.on('pageerror',e=>errors.push(e.message));
+      await page.goto(url.href,{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>typeof newG==='function'&&typeof FarkTurns!=='undefined');
+      const n=await module.exports(page);
+      if(errors.length)throw Error(errors.join(', '));
+      console.log(n,'browser checks passed');
+    }finally{await browser.close();}
+  })().catch(err=>{console.error(err);process.exitCode=1;});
+}
