@@ -77,6 +77,27 @@ for(let i=0;i<300;i++){
 }
 assert.equal(R.purse(1,'hoard',false,false,true),R.purse(1,'ones',false,false,true));
 assert.deepEqual([-1,0,1,5,10].map(g=>R.rollToll(g,5)),[0,0,1,5,5]);
+{
+  const r=start(123,'bone').run;
+  r.dice=['silver','bone','bone','bone','bone','iron'];r.dieEnch=[null,{t:'ward'}];
+  const pat={dice:['jade','amber','jade','silver','lucky','bone']};
+  const options=R.prizeSwaps(r,pat);
+  assert.deepEqual([...new Set(options.map(x=>x.mat))],['jade','amber']);
+  assert.deepEqual(options.filter(x=>x.mat==='amber').map(x=>x.slot),[2,3,4,5]);
+  assert(!R.prizeSwaps(r,pat,true).some(p=>p.mat===p.out||p.mat==='lucky'));
+  const pick=options.find(p=>p.mat==='amber'&&p.slot===4);
+  r.dice[4]='lead';assert(!R.takePrize(r,pat,pick));r.dice[4]='bone';
+  assert(R.takePrize(r,pat,pick));assert(!R.takePrize(r,pat,options[0]));
+  assert.equal(r.dice[4],'amber');
+  const die=m=>({effect:m==='amber'});
+  r.dieEnch[4]={t:'tithe'};
+  const risk=R.wagerRisk(r,die);
+  assert.equal(risk.mark,'tithe');assert.equal(risk.slot,4);
+  assert.deepEqual(R.loseWager(r,die),risk);
+  assert.equal(r.dice[4],'bone');assert.equal(r.dieEnch[4],null);assert.equal(r.dieEnch[1].t,'ward');
+  r.diceInv=['amber'];r.dieEnchInv=[{t:'trade'}];
+  assert.equal(R.loseWager(r,die).key,'diceInv');assert(!r.diceInv.length&&!r.dieEnchInv.length);
+}
 console.log({changed,prize:'protected',toll:'capped'});
 for(const d of X.DICE_TYPES){
   assert(d.desc.length<=72,d.id);

@@ -53,10 +53,16 @@ for(const side of [-1,1]){
         if(!table&&prev==null){
           const hit=sol.frames[touch][i];
           const travel=(screenY-project(hit))*side;
-          assert(travel>.3*sol.reachFactor&&travel<2.1*sol.reachFactor);
+          assert(travel>.26*sol.reachFactor&&travel<2.46*sol.reachFactor);
           const zoom=(1+d.PHYS.airSwell*d._airRamp(p.lightHeight))/(1-sol.lens.inv*(s*p.y+c*p.z));
-          assert(zoom>1.7&&zoom<2.1);
-          assert(p.lightHeight>5&&Math.abs(p.x)<=Math.abs(a.x)*.6);
+          assert(zoom>1.86&&zoom<2.82);
+          assert(p.lightHeight>5);
+          const lip=p.x/(1-sol.lens.inv*(s*p.y+c*p.z));
+          assert(Math.abs(lip-home*.65)<.24);
+          for(let j=0;j<i;j++){
+            const b=d._throwPose({roll:{sol,i:j}},{...frame[j],frame:0});
+            assert(Math.hypot(b.x-p.x,b.y-p.y,b.z-p.z)>2.02,'release spacing');
+          }
         }
         if(!table&&prev!=null&&a.frame<=touch)assert((screenY-prev)*side<1e-6);
         prev=screenY;

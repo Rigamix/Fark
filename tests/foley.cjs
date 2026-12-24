@@ -71,7 +71,13 @@ async function check(fallback){
   api.bank();api.bank();api.coins();
   assert.equal(hits.length,4);
   api.win();api.lose();
-  assert.equal(hits.length,7);
+  assert.equal(hits.length,6);
+  assert(!hits.slice(4).some(h=>h.offset===12.014));
+  if(!fallback){
+    assert.equal(hits.at(-1).offset,1.5);
+    api.hotDice();api.hotDice();api.heartLose();api.heartLose();
+    assert.deepEqual(hits.slice(6).map(h=>h.offset),[0,3.23]);
+  }
   assert.ok(hits.every(h=>h.offset+h.length<=h.duration+1e-8));
   assert.ok(hits.every(h=>h.legacy===fallback&&(!fallback||h.offset+h.length<=17.484)));
   const marks=require('../assets/fark/marks.js');

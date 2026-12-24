@@ -15,7 +15,9 @@ const SFX=(()=>{
   // Do not consume any roll RNG for variation.
   const drift=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return .947+.106*seed/4294967296;};
   // Fetch without requesting audio output, so unlocking audio remains a user gesture.
-  const effects={url},legacy={url:legacyURL};
+  const effects={url},legacy={url:legacyURL},outcomes={url:'assets/Audio/turns.wav'};
+  // Isolated performances. Never fall through to the impact reel.
+  const turns={kindle:[0,1500],out:[1500,1500],heart:[3230,870]};
   function load(b){
     if(b.audio||b.busy||performance.now()<b.retry||location.protocol==='file:')return;
     if(!b.bytes)b.bytes=fetch(b.url).then(r=>{
@@ -44,7 +46,7 @@ const SFX=(()=>{
         bus.connect(shelf);shelf.connect(limiter);limiter.connect(ctx.destination);
       }
       if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
-      if(on()){load(effects);load(legacy);}
+      if(on()){load(effects);load(legacy);load(outcomes);}
       return ctx;
     }catch(e){return null;}
   }
@@ -65,12 +67,12 @@ const SFX=(()=>{
     playing.add(o);o.onended=()=>{playing.delete(o);o.disconnect();g.disconnect();};
   }
   function hit(key,v=.55,rate=1,delay=0,trim=Infinity){
-    if(!on()||document.hidden||playing.size>=20||(!clips[key]&&!takes[key]))return;
+    if(!on()||document.hidden||playing.size>=20||(!clips[key]&&!takes[key]&&!turns[key]))return;
     try{
       if(!get())return;
-      const take=effects.audio&&takes[key];
+      const take=turns[key]||(effects.audio&&takes[key]);
       if(!take&&takes[key])key=takes[key][2];
-      const source=(key!=='lute'&&effects.audio)||legacy.audio;
+      const source=turns[key]?outcomes.audio:((key!=='lute'&&effects.audio)||legacy.audio);
       if(!source)return;
       const [at,length]=take||clips[key],dur=Math.min(trim,length/1000);
       const t=ctx.currentTime+delay,end=t+dur/rate;
@@ -111,7 +113,7 @@ const SFX=(()=>{
   }
   function bust(){
     if(!allow('bust',420))return;
-    hit('boom',.52,.93*drift());hit('wind',.18,.7*drift(),.055);
+    hit('suede2',.23,.84*drift());hit('wind',.12,.82*drift(),.055);
   }
   // Release only. The first knock must wait for a real surface contact.
   function cup(n,far){
@@ -293,8 +295,8 @@ const SFX=(()=>{
   }
   function lose(){
     last.ending=performance.now();
-    hit('boom',.23,.77);
-    hit('sigh',.245,.72,.048);
+    if(outcomes.audio)hit('out',.46,.98);
+    else hit('pearl',.18,.63);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   // Only controls with no bespoke action need the soft button cue.
@@ -329,11 +331,15 @@ const SFX=(()=>{
     },
     coinScatter(n=4){coins();if(n>4&&!recent('ending',2100))hit('purse',.1,.91,.16);},
     deadAir(){hit('wind',.25,.61);},
-    heartLose(){hit('boom',.32,.85);hit('leaf',.29,.69,.052);},
+    heartLose(){if(allow('heart',1300))outcomes.audio?hit('heart',.255,.63):hit('pearl',.17,.58);},
     heartGain(){hit('sap',.33,.96);bell(.24,1.21,.084);},
     synergy(){hit('wind',.21,1.08);bell(.22,1.36,.075);},
     sand(){hit('slide',.25,.73);},lastCallFail(){hit('boom',.38,.76);hit('tock',.28,.68,.105);},
-    hotDice(){if(allow('hot',620)){hit('fire',recent('row',820) ? .34:.46,1.09);hit('wind',.106,1.32,.012,.416);}},
+    hotDice(far=false){
+      if(!allow('hot',620))return;
+      if(outcomes.audio)hit('kindle',far ? .24 : .44,far ? .91 : 1);
+      else hit('charm',.31,1.05);
+    },
     perfectStraight(){if(!recent('row',900))complete();},angelChoir(){bell(.27,.91);},
     pop(){hit('pearl',.14,.91*drift());},lose,
     err(){if(allow('err',160))hit('touch',.28,.5);},

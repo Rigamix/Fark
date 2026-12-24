@@ -7,6 +7,8 @@ const FarkPrints=(()=>{
   if(stage)stage.src='assets/fark/stages.webp?v=1';
   // Boss signatures have a single print. Only the illustration moves.
   const bosses=Object.freeze({
+    grogs_flask:'amber',second_wind:'vagabond',gamblers_eye:'jade',loan:'obsidian',
+    frozen_die:'silver',alchemists_chisel:'jade',double_down:'starstone',the_pyre:'obsidian',
     her_lucky_coin:'obsidian',one_more_round:'amber',grogs_bump:'obsidian',
     the_last_stitch_npc:'silver',measure_twice:'jade',worn_thimble:'starstone',the_nightshift:'starstone',mabels_pinch:'jade',
     quick_hands:'vagabond',the_skim:'jade',beginners_luck:'amber',the_lords_seal:'vagabond',sticky_fingers_die:'jade',
@@ -93,6 +95,44 @@ const FarkPrints=(()=>{
       });
       const quill=(x,y)=>art(14,x+6*tip,y+6*hit,45,-.2+.34*tip);
       switch(k){
+        case 'grogs_flask':
+          shadow(34,24);mug(-8,7-10*lift,-.24+.69*hit,.96);
+          die(11+6*tip,-25+8*hit,23);die(19-4*tip,22,19,-1);break;
+        case 'second_wind':
+          thread(-29,19,56);art(31,-10,-3,43,-.22+.18*tip);
+          at(c,11,-8+13*hit,.35+.34*tip,1,()=>{
+            path(c,[[-2,-30],[2,-30],[0,31]],'#f4eccd');
+            oval(c,0,-28,3,6,'#fbebb4',ink);thread(-24,-28,24);
+          });die(13,23,20);gleam(-21,-27);break;
+        case 'gamblers_eye':
+          for(const d of [-1,1])die(16*d,21+3*d,24,d);
+          path(c,[[-30,-13],[-16,-26],[0,-30],[16,-26],[30,-13],[14,-2],[1,2],[-14,-2]],cream);
+          oval(c,6*tip,-14,12,13,'#cd7c2b',ink);
+          oval(c,6*tip,-14,5,10,ink);gleam(-3+6*tip,-20);break;
+        case 'loan':
+          art(43,-5,4,42,-.27);quill(10,-19);gold(-10,18-6*hit,28);gold(12,25-14*lift,19);break;
+        case 'frozen_die':
+          shadow(33,24);
+          for(let i=0;i<6;i++){
+            const r=tau*i/6+.2+.26*tip;
+            at(c,0,0,r,1,()=>path(c,[[-6,-18],[0,-31-6*lift],[6,-18],[1,-14]],'#a0e0ea','#3c505d'));
+          }
+          art(19,0,0,37,.13+.05*tip);gleam(15,-16);gleam(-15,15,.22);break;
+        case 'alchemists_chisel':
+          shadow(31,24);art(38,-1,15,35);
+          art(16,4+12*tip,-10-7*lift,61,-.89-.28*tip);
+          gleam(-13,5);gleam(-22,1,.06);break;
+        case 'double_down':
+          art(17,1,-16,44,.23+.4*tip);
+          for(const d of [-1,1])die(d*(14+4*hit),12+d*7,27,d);
+          gleam(19,-24);gleam(-24,-9,.21);break;
+        case 'the_pyre':
+          art(43,0,24,24,.03);
+          for(const d of [-1,1,0])at(c,d*13,16,0,1,()=>{
+            const h=(d?32:55)+lift*(8-3*d);
+            path(c,[[-9,0],[-12,-h*.43],[-5+tip*6,-h*.71],[-4*d+9*tip,-h],[10,-h*.5],[10,0]],'#f57123');
+            path(c,[[-6,0],[-1+5*tip,-h*.6],[7,0]],'#ffe284',null);
+          });gleam(19,-24);break;
         case 'her_lucky_coin':
           shadow(28,22);gold(0,-1-17*lift,50,-.13);gleam(-24,-26);gleam(20,17,.2);break;
         case 'one_more_round':

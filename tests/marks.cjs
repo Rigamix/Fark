@@ -177,7 +177,8 @@ for(const id of Object.keys(M.cards)){
   assert.equal(faces.size,cap,id);
 }
 // Every signature in the shipped boss decks must render, move and return to its print.
-const pool=require('../tools/run-rules.cjs')().RUNGS.flatMap(r=>r.cardPool);
+const trophies=["grogs_flask","second_wind","gamblers_eye","loan","frozen_die","alchemists_chisel","double_down","the_pyre"];
+const pool=require('../tools/run-rules.cjs')().RUNGS.flatMap(r=>r.cardPool).concat(trophies);
 assert.deepEqual(Object.keys(painter.bosses).sort(),[...new Set(pool)].sort());
 const signatures=new Set();
 for(const id of pool){

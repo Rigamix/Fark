@@ -180,29 +180,62 @@ function teach(offer,pick){
 const breakPoints=600;
 // Take the toll up front, including on a bust. Playing with an empty purse stays possible.
 function rollToll(gold,fee){return Math.min(Math.max(0,gold),fee);}
-// One new material from the patron's actual set in lieu of a card or skip gold.
-function prizeDie(run,pat){
-  if(run._fkArmed||run._prizeTier===run.tier)return null;
+// Each option describes one legal exchange. The first is the old quick pick.
+// Use the same list for the table, the reward and final validation.
+function prizeSwaps(run,pat,keeps=false){
+  if(!keeps&&(run._fkArmed||run._prizeTier===run.tier))return [];
   const owned=new Set([...run.dice,...(run.diceInv||[])].map(m=>/^jade/.test(m)?'jade':m));
-  const mat=['starstone','jade','silver','amber','obsidian','vagabond','lead','flint','iron']
-    .find(m=>!owned.has(m)&&pat.dice?.includes(m));
-  if(!mat)return null;
-  // Offer a specific swap. A player's marked dice, relics and rarer
-  // materials are never put up as the cost of the prize.
-  const grades=['bone','iron','flint','lead'];
-  const limit=grades.includes(mat)?grades.indexOf(mat):grades.length;
-  for(const out of grades.slice(0,limit)){
-    const slot=run.dice.findIndex((m,i)=>m===out&&!run.dieEnch?.[i]);
-    if(slot!==-1)return {mat,slot,out};
+  const ordinary=['bone','iron','flint','lead'];
+  const materials=['starstone','jade','silver','amber','obsidian','vagabond','lead','flint','iron'];
+  const offers=[];
+  const slots=run.dice.map((out,slot)=>({slot,out,grade:ordinary.indexOf(out)}));
+  // Default to an unmarked, inexpensive die. Never silently sacrifice a mark.
+  const cost=p=>(run.dieEnch?.[p.slot]?100:0)+(p.grade<0?4:p.grade);
+  slots.sort((a,b)=>cost(a)-cost(b));
+  for(const mat of keeps?[...new Set(pat.dice||[])]:materials){
+    if(!mat||mat==='lucky'||!pat.dice?.includes(mat)||!keeps&&owned.has(mat))continue;
+    const grade=ordinary.indexOf(mat);
+    for(const {slot,out,grade:old} of slots){
+      if(keeps){
+        if(mat===out)continue;
+      }else if(old<0||run.dieEnch?.[slot]||grade>=0&&old>=grade)continue;
+      offers.push({mat,slot,out});
+    }
   }
-  return null;
+  return offers;
 }
+function prizeDie(run,pat){return prizeSwaps(run,pat)[0]||null;}
 function takePrize(run,pat,pick){
-  const actual=prizeDie(run,pat);
-  if(!actual||!pick||actual.mat!==pick.mat||actual.out!==pick.out||actual.slot!==pick.slot)return false;
-  run.dice[actual.slot]=actual.mat;
+  if(!pick||!prizeSwaps(run,pat).some(p=>p.mat===pick.mat&&p.out===pick.out&&p.slot===pick.slot))return false;
+  run.dice[pick.slot]=pick.mat;
   run._prizeTier=run.tier;
   return true;
+}
+// The rival always picks by grade, breaking ties from the left.
+function wagerRisk(run,getDie){
+  let best=null,rank=-1;
+  for(const key of ['dice','diceInv']){
+    (run[key]||[]).forEach((mat,slot)=>{
+      const d=getDie(mat),value=d.relic?3:d.effect?2:mat!=='bone'?1:0;
+      if(value<=rank)return;
+      const ench=key==='dice'?'dieEnch':'dieEnchInv';
+      best={mat,slot,key,ench,mark:run[ench]?.[slot]?.t||null};rank=value;
+    });
+  }
+  return best;
+}
+function loseWager(run,getDie){
+  const lost=wagerRisk(run,getDie);
+  if(!lost)return null;
+  const {key,ench,slot}=lost;
+  // Preserve the other lanes, including all attached enchantments.
+  if(key==='dice'){
+    run.dice[slot]='bone';
+    if(run[ench])run[ench][slot]=null;
+  }else{
+    run[key].splice(slot,1);run[ench]?.splice(slot,1);
+  }
+  return lost;
 }
 // Lay out as many different types as possible, using only unsold stock.
 function newStock(offers,available,random){
@@ -262,6 +295,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,takePrize,purse,spoilsGold,hotReward,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

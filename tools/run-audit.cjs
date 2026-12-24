@@ -213,6 +213,7 @@ function match(s,rung,seal,pol,key,stat){
         if(a){Z.apply(g,a);base=a.points;if(a.bankOnly){credit();return}continue}
         const b=rescue('bust');
         if(b){Z.apply(g,b);g[mine]+=b.points}
+        Z.expireBet(g,side);
         const consequence=Z.consequences(g,side,base,api);Object.assign(g,consequence.patch);
         counter(side);
         if(burn)g[mine]=Math.max(0,g[mine]-base);
@@ -377,7 +378,17 @@ function draft(s,g,st,pol){
   const c=pick[0],weak=r.fcards.reduce((i,v,j)=>rank(v)<rank(r.fcards[i])?j:i,0);
   const full=c&&!c.upgrade&&r.fcards.length===3;
   const skip=!c||full&&rank(c)<=rank(r.fcards[weak]);
-  const prize=!g._isBoss&&!pol.noPrize&&R.prizeDie?.(r,g.rung);
+  const swaps=!g._isBoss&&!pol.noPrize&&R.prizeSwaps?.(r,g.rung);
+  let prize=swaps?swaps[0]:!g._isBoss&&!pol.noPrize&&R.prizeDie?.(r,g.rung);
+  if(swaps?.length){
+    if(new Set(swaps.map(p=>p.mat)).size>1)inc(st,'materialChoice');
+    if(new Set(swaps.map(p=>p.slot)).size>1)inc(st,'slotChoice');
+    if(pol.chooseDie){
+      const rankDie=p=>order.indexOf(p.mat)-order.indexOf(p.out);
+      prize=swaps.reduce((a,b)=>rankDie(b)>rankDie(a)?b:a);
+      if(prize.mat!==swaps[0].mat)inc(st,'changedMaterial');
+    }
+  }
   if(choices.some(c=>c.matchTier))inc(st,'matched');
   if(prize){
     inc(st,'offeredDie');
@@ -518,7 +529,7 @@ function campaign(i,pol,result){
   result.lengths.push(count);
 }
 const policies={
-  steady:{},scout:{scout:true},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
+  steady:{},chooseDie:{chooseDie:true},scout:{scout:true},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
   noShop:{noShop:true},restock:{restock:true},noPrize:{noPrize:true},bare:{noShop:true,noPrize:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
 function run(n,name,offset=0){
   if(!Object.hasOwn(policies,name))throw Error(name);

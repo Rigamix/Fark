@@ -65,6 +65,17 @@ function apply(s,plan){
 }
 // Resolve a bust once, including when insurance recovers part of the loss.
 // Continuations such as Martyr never enter this phase.
+// A charge is spent at activation. Only an actual bust cancels the flip.
+// Dead-roll rerolls and prevented busts keep the bet alive.
+function expireBet(s,actor){
+  let spent=false;
+  for(const card of s[actor+'F']||[]){
+    if(card.id==='double_or_nothing'&&card.state?.armed){
+      card.state.armed=false;spent=true;
+    }
+  }
+  return spent;
+}
 function consequences(s,actor,lost,api){
   const p=actor==='p',counter=p?'playerBustCount':'oppBustCount',side=p?'o':'p';
   const n=s.npcCardState||{},book=p?'usedOnce':'playerOnce',once={...n[book]};
@@ -104,6 +115,6 @@ function consequences(s,actor,lost,api){
   }
   return {patch,effects};
 }
-return Object.freeze({choose,apply,halve,blocked,consequences});
+return Object.freeze({choose,apply,halve,blocked,expireBet,consequences});
 })();
 if(typeof module!=='undefined')module.exports=FarkRescues;
