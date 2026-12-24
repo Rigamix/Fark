@@ -279,6 +279,9 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
   assert.ok(big.rich&&big.land>850&&big.land<1000);
   assert.ok(big.slots.every(s=>s.length>=870&&s.at+s.length<=1180));
   assert.ok(big.slots.filter(s=>s.item.card).every(s=>s.at>100));
+  assert.equal(M.depositDelay([]),0);
+  assert.equal(M.depositDelay([{sound:null,start:200,queued:100}]),0);
+  assert.equal(M.depositDelay([{sound:'coin',start:120,queued:120},{sound:'rope',start:400,queued:120}]),525);
   assert.equal(M.bankTime(true,false),700);
   assert.equal(M.bankTime(false,false),900);
   const group=Array.from({length:5},(_,i)=>({enchant:true,b:{x:i/6,y:.45}}));

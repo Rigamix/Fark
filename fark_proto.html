@@ -11303,7 +11303,7 @@ body.reduced-motion .sheenTxt{display:none}
 </div>
 
 <script src="assets/fark/offline.js"></script>
-<script src="assets/fark/foley.js?v=8"></script>
+<script src="assets/fark/foley.js?v=9"></script>
 <script src="assets/fark/score.js?v=1"></script>
 <script src="assets/fark/rules.js?v=2"></script>
 <script src="assets/fark/regulars.js?v=6"></script>
@@ -11319,7 +11319,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=4"></script>
 <script src="assets/fark/inlays.js?v=7"></script>
-<script src="assets/fark/marks.js?v=19"></script>
+<script src="assets/fark/marks.js?v=20"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){}};
@@ -11334,7 +11334,7 @@ const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelecto
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=10"></script>
+<script src="assets/fark/table.js?v=11"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/table.css?v=5">
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
@@ -13855,7 +13855,7 @@ function _consumeWard(label){
   FarkMarks.respond?.('p','warded',{flag:true});
   setStatusMsg('WARDED — '+(label||'DISRUPTION')+' BLOCKED','silver');
   triggerCard('warded','WARDED!',true);
-  try{SFX.commit&&SFX.commit();}catch(e){}
+  SFX.rescue?.('warded');
   return true;
 }
 /* ── PICKPOCKET (Finnick, renamed from Cutpurse): random post-roll die palm
@@ -15513,7 +15513,7 @@ CFX.steady_hand={
            scoring dice that were already gone. A bust means "no legal keep on
            the table" - the table as it is now. */
         _afterRowSettle('#playerDiceRow',140,function(){
-          FarkMarks.play('steady',d.el,{duration:760});
+          FarkMarks.play('steady',d.el,{duration:760,silent:true});
         var _sfree=(G.pool||[]).filter(function(x){return !x.committed&&!x._shattered;});
         var fv=_sfree.map(function(x){return x.val;}),fm=_sfree.map(function(x){return x.mat;});
         if(!anyScoring(fv,effectiveCards(),fm,_sfree)&&!_anchorRescues(effectiveCards())){_resolveDeadRoll(_sfree);return;}
@@ -16100,7 +16100,6 @@ function _famDragInit(el,i){
     var dx=t.clientX-_famDrag.x0,dy=t.clientY-_famDrag.y0;
     if(!_famDrag.live&&Math.hypot(dx,dy)<10)return;
     if(!_famDrag.live){window.DLG?.action(240);_famDrag.live=true;el.classList.add('fcv-drag');
-      if(!_famDrag.why&&_famDrag.card.id!=='double_or_nothing')SFX.cardFlip();
       /* The focus must never
          sit on top of the gesture */
       try{_cardFocusClose();}catch(e){}}
@@ -16147,10 +16146,6 @@ function _famDragInit(el,i){
     var armed=past&&!why;
     if(armed!==_famDrag.armed){
       _famDrag.armed=armed;el.classList.toggle('armed',armed);
-      if(armed&&!_famDrag.notched){
-        _famDrag.notched=true;
-        if(_famDrag.card.id!=='double_or_nothing')SFX.pop();
-      }
     }
     /* P747: THE SAME SURFACE A CARD'S OWN EFFECT SPEAKS ON. Denis: 'the
        text that tells me why I cannot play a card should be positioned
@@ -16924,9 +16919,10 @@ function _seatTarget(pat){
 function _tabSettle(){
   if(!S.run||!S.run._tabOwed)return;
   var owed=S.run._tabOwed;S.run._tabOwed=0;
-  if((S.run.gold||0)>=owed){S.run.gold-=owed;famLog('THE TAB IS PAID — '+owed+'g TO THE INNKEEP');}
+  if((S.run.gold||0)>=owed){S.run.gold-=owed;SFX.accent('debt');famLog('THE TAB IS PAID — '+owed+'g TO THE INNKEEP');}
   else{
     _rubOutCircles(1);
+    SFX.accent('skull');
     famLog('THE TAB GOES UNPAID — A CIRCLE RUBBED OUT');
   }
 }
@@ -16940,7 +16936,7 @@ function famTabTake(){
 function famTabPay(){
   _getS();if(!S.run._tabOwed||(S.run.gold||0)<S.run._tabOwed)return;
   S.run.gold-=S.run._tabOwed;S.run._tabOwed=0;save();
-  famLog('THE TAB IS PAID');showScreen('gauntlet');
+  SFX.accent('debt');famLog('THE TAB IS PAID');showScreen('gauntlet');
 }
 function _patronTrick(hand){
   return FarkRules.lesson(hand,id=>{
@@ -17303,7 +17299,7 @@ function _foDropOn(offerIdx,slotEl){
   if(!Number.isInteger(pos)||pos<0||pos>2)return;
   var result=famApplyPick(o,ci!=null&&ci!==''?+ci:undefined);
   if(!result.ok){if(result.reason==='replacement-required')_famReplacePick(o);return;}
-  try{SFX.cardTrigger&&SFX.cardTrigger();}catch(e){}
+  try{SFX.cardFlip();}catch(e){}
   if(result.stored)_famDraftDone(o);else _foDraftDoneAt(o,pos,result.index);
 }
 /* the drag's own finish. _famDraftDone writes "TAKEN: NAME" over the panel,
@@ -18556,6 +18552,7 @@ CFX.short_fuse={
     if(ev.preview)return;
     _familyBustBurn(ev,'lit',function(outcome){
       if(outcome.actual<=0)return;
+      SFX.accent?.('burn');
       if(ev.owner==='p')famLog('THE FIRE SPREADS — '+outcome.actual+' BURNS OFF YOUR BANK');
       else setStatusMsg('THE FIRE SPREADS — '+outcome.actual+' BURNS OFF THEIR BANK','gold');
       try{updHUD();}catch(e){}
@@ -18743,7 +18740,7 @@ function _honeyMarks(pairVal,animate){
         (G.pool||[]).forEach(function(d){
           if(d.val!==pairVal||!(d.sel||d.committed)||!d.el)return;
           var r=_effectBounds(d.el);if(!r)return;
-          if(animate)FarkMarks.play('honeycomb',d.el);
+          if(animate)FarkMarks.play('honeycomb',d.el,{silent:true});
           var g=document.createElement('div');
           g.className='honey-float';
           g.innerHTML='<svg viewBox="0 0 30 23" width="26" height="20" aria-label="Honeytrap"><path fill="#ef9927" stroke="#753506" stroke-width="2" d="M2 12l6-4 6 4v7l-6 3-6-3zM14 12l6-4 6 4v7l-6 3-6-3zM8 2l6-2 6 2v6l-6 4-6-4z"/><path stroke="#fff0ab" stroke-width="2" d="M5 14l3-2m9 2 3-2M11 5l3-1"/></svg>';
@@ -18893,7 +18890,7 @@ function famApplyRollForces(preflight){
       if(_vt2>=2&&G.pool.length>1)_spots.push(G.pool[G.pool.length-1]);
       _spots.forEach(function(sd){
         if(!sd||!sd.el)return;
-        FarkMarks.play('pennant',sd.el,{duration:1400,follow:()=>sd.el});
+        FarkMarks.play('pennant',sd.el,{silent:true,duration:1400,follow:()=>sd.el});
       });
     }
   }catch(e){}
@@ -19059,7 +19056,7 @@ CFX.powder_keg={
       /* P824: the spec's one demand - every die VISIBLY detonates, the
          signal that kept dice are back in play. Same shards sacrifice's
          shatter proved visible over the 3D dice. */
-      if(d.el)FarkMarks.play('blast',d.el,{duration:690,delay:36*G.pool.indexOf(d),follow:()=>d.el});
+      if(d.el)FarkMarks.play('blast',d.el,{silent:true,duration:690,delay:36*G.pool.indexOf(d),follow:()=>d.el});
       if(d.el){d.el.classList.remove('committed','selected','die-frozen');}
     });
     /* P518: a MAX, not an assignment. This was G.numDice=G.pool.length, and
@@ -19396,9 +19393,10 @@ CFX.ill_omen={
     if(!_armed)return;
     var _ioT=_armed.tier||1,_ioP=famDef('ill_omen').p[_ioT-1]||[0,0];
     FarkRegulars.used(G,ev.owner,'ill_omen');
-    FarkMarks.card(ev.owner,'ill_omen');
+    FarkMarks.card(ev.owner,'ill_omen',undefined,undefined,true);
     if(ev.pts<=0){
       var take=Math.min(_ioP[0],Math.max(0,_meP?G.oPts:G.pPts));
+      SFX.omen?.(_meP,take);
       if(_meP){G.oPts-=take;G.pPts+=take;
         G._featOmenTrue=true;/* OMENS TRUE */
         _cardRead('p','ill_omen','You took '+take+' points.');
@@ -19409,8 +19407,9 @@ CFX.ill_omen={
         _cardRead('o','ill_omen','They took '+take+' points from you.');
         if(take)try{famFire('cardHit',{actor:'p',src:'ill_omen'});}catch(e){}}
     }else{
+      SFX.omen?.(!_meP,_ioP[1]);
       if(_meP){G.oPts+=_ioP[1];_cardRead('p','ill_omen','They banked and gained '+_ioP[1]+'.');
-        FarkMarks.play('coin',document.getElementById('oScore'));}
+        FarkMarks.play('coin',document.getElementById('oScore'),{silent:true});}
       else{G.pPts+=_ioP[1];_cardRead('o','ill_omen','You banked and gained '+_ioP[1]+'.');}
     }
     if(_meP)G._famIllOmen=null;else G._oIllOmen=null;
@@ -19440,7 +19439,7 @@ CFX.tamper={
     try{famRenderRow();}catch(e){}
     // The broken card is already grey in the rebuilt row. Tear it in place.
     const slot=G.oF.indexOf(tgt),find=()=>_liveCard('o',tgt.id,slot);
-    FarkMarks.play('tear',find(),{card:true,actor:'o',follow:find});
+    FarkMarks.play('tear',find(),{card:true,actor:'o',follow:find,silent:true});
     return true;
   }
 };
@@ -19509,7 +19508,7 @@ CFX.preserve={
       });
       if(!_kd)return false;
       G._ovDie={val:_kd.val,mat:_kd.mat||'bone',ench:_kd.ench||null,lane:_kd.lane};
-      if(_kd.el){_amberRide(_kd.el,{spray:false});FarkMarks.play('honey',_kd.el);}
+      if(_kd.el){_amberRide(_kd.el,{spray:false});FarkMarks.play('honey',_kd.el,{silent:true});}
       return true;
     }
     /* CAPTURE THE MATERIAL, NOT JUST THE NUMBER. The old version stored a bare
@@ -19589,9 +19588,8 @@ CFX.preserve={
       if(_hit){
         // The selected die is still free to roll. Only keep the shell on a held die.
         if(!selectedCarrier)_amberRide(_hit,{spray:false});
-        FarkMarks.play('honey',_hit);
+        FarkMarks.play('honey',_hit,{silent:true});
       }
-      SFX.bank&&SFX.bank();
     }catch(e){}
     return true;
   }
@@ -19814,7 +19812,6 @@ var FKFX={
     if(_quietMotion()||!this.on||!el)return false;
     var c=ink||'#d8b054';
     try{
-      this.snd('shimmer',1,1.35);
       this._glow(el,c,5,220);
       this._motion(el,[{o:0,sc:1},{o:.5,sc:1.06},{o:1,sc:1,t:200}]);
     }catch(e){return false;}
@@ -24776,11 +24773,6 @@ var ENCH_ICONS={
          exists to prevent. Stamped here because the save pays out at the bust,
          long after this. */
       G._wardBoost=(c&&c.mult===2)||false;
-      /* SFX.shield, re-homed rather than deleted. It was written for the
-         Silver full-save this rework removes, and Ward - the mechanic that
-         inherited that job - was arming in total silence. Its only other
-         caller is gone. */
-      try{SFX.shield&&SFX.shield();}catch(e){}
       try{setStatusMsg(G._wardBoost?'WARD — TWO THIRDS SAFE':'WARD — HALF SAFE','gold');}catch(e){}
     }},
 
@@ -32142,8 +32134,7 @@ function returnCardToHand(mcardEl,savedState){
    card goes: if uses remain (multi-use / Brewer bonus) bounce it back to the
    hand so it can be used again; if spent (0 uses) park it in the zone, greyed. */
 function _commitActivation(mcardEl,cardId,savedState){
-  /* P619: the card's own sound, not the menu click this used to borrow */
-  try{SFX.cardFire();}catch(e){try{SFX.nav();}catch(e2){}}
+  // The effect handler owns the sound, including refunded or cancelled plays.
   try{_haptic([12,30,12]);}catch(e){}
   /* P617: the plume, in the card's own colour, BEFORE the effect runs - so a
      card that rebuilds the row as part of its effect (the Pyre, a self-refund)
@@ -33239,7 +33230,6 @@ function triggerCard(cardId,msg,isPlayer,persist,beat){
       window.DLG?.action(persist?820:duration);
       pulse=_liveCard(actor,cardId);
       if(!pulse)return;
-      if(!beat&&!_bankScene)SFX.cardTrigger(cardId,actor==='o');
       cls=pulse.classList.contains('fcv')?'fx-pulse':'card-trigger';
       if(!quiet&&!FarkMarks.cards[cardId]){pulse.classList.remove(cls);void pulse.offsetWidth;pulse.classList.add(cls);}
       if(!msg)return;
@@ -33792,7 +33782,7 @@ function _splitDie(el,material,kind='glass',origin=FarkMarks.capture(el)){
     const now=_cues.now();
     if(SFX._lastSplit==null||now<SFX._lastSplit||now-SFX._lastSplit>85){
       SFX._lastSplit=now;
-      SFX.split(kind==='glass'&&material==='obsidian');
+      SFX.split(kind==='glass'&&material==='obsidian',material);
     }
   }catch(e){}
   try{
@@ -33817,7 +33807,7 @@ function spawnSawdust(el,count){
   }
 }
 function spawnPop(txt,anchorEl,clearance=0,source){
-  if(txt&&txt[0]==='+')SFX.coins();
+  // Text is a receipt. The effect that earned it owns the sound.
   const root=document.getElementById('screen-match'),box=root.getBoundingClientRect();
   const r=_effectBounds(anchorEl)||_effectBounds(document.getElementById('keptTotal'))||
     _effectBounds(document.getElementById('pScore'));
@@ -33911,6 +33901,7 @@ function _savedThrow(actor,id,dice,launch){
   const scope=_activeTurn(G),roll=scope?.roll;
   const live=()=>_turnCurrent(scope,false)&&scope.roll===roll&&!scope.settled;
   const lead=_quietMotion()||!window.FKFX?.on?0:actor==='p'?315:Math.max(215,_oppDelay(315));
+  if(id==='amber'||id==='jade')SFX.rescue?.(id,actor==='o');
   if(lead){
     _rescueFX(actor,id,{dice,duration:lead+190,launch:true});
     _cues.later(lead,_turnCallback(scope,launch,false),live);
@@ -33920,11 +33911,7 @@ function _rescueFX(actor,id,opts={}){
   try{
     if(!FarkMarks.respond?.(actor,id,opts)&&!opts.flag&&window.FKFX?.on&&!_quietMotion())
       JADE_MAGIC.shield('#cba367',actor);
-    if(_quietMotion()||!window.FKFX?.on)return;
-    if(opts.launch&&(id==='fools_gold_f'||id==='encore'))return; // card supplies the sound
-    if(id==='ward'||id==='aegis'||id==='warded')SFX.shield?.();
-    else FKFX.snd(({mabels_stitch:'scratch',iron_stomach:'thud',brutus_grit:'thud',
-      second_wind:'shimmer',fools_gold_f:'coin',martyr:'shimmer'})[id]||'set',1);
+    if(!opts.launch)SFX.rescue?.(id,actor==='o');
   }catch(e){}
 }
 /* P734: THE AMBER CRACKS WHEN THE THROW IS DONE. Called on every roll;
@@ -33987,7 +33974,7 @@ function _amberReturnWhenSettled(){
       try{
         var dd=window.D3X&&D3X._dieOfChip&&D3X._dieOfChip(chip);
         if(dd&&D3X.amberShell)D3X.amberShell(dd,false);
-        FarkMarks.play('honey',chip,{duration:790});
+        FarkMarks.play('honey',chip,{duration:790,silent:true});
         SFX.cardFire&&SFX.cardFire('preserve',false,true);
       }catch(e){}
       window._fkAmberChip=window._fkAmberWrap=null;
@@ -34277,8 +34264,7 @@ function toggleDie(d){
         d.el.classList.remove('die-pos-pulse');void d.el.offsetWidth;
         d.el.classList.add('die-pos-pulse');
         d.el.addEventListener('animationend',function(){d.el.classList.remove('die-pos-pulse');},{once:true});
-        FarkMarks.play('pennant',d.el,{duration:620,follow:()=>d.el});
-        if(SFX.posCard)SFX.posCard();
+        FarkMarks.play('pennant',d.el,{silent:true,duration:620,follow:()=>d.el});
         _haptic(24);
       }
     }catch(e){}
@@ -34682,6 +34668,7 @@ function startPTurn(){
         var pOld=G.matchDice[pBestIdx],oOld=G.matchOppDice[oWorstIdx];
         G.matchDice[pBestIdx]=oOld;G.matchOppDice[oWorstIdx]=pOld;
         _dieLeftSeat(pBestIdx);_oppDieLeftSeat(oWorstIdx);
+        SFX.transfer?.('swap_die');
         triggerCard(cid,npc.name+': SWAPPED '+pOld.toUpperCase()+' ↔ '+oOld.toUpperCase(),false);
         setStatusMsg(G.rung.name+' SWAPPED YOUR '+pOld.toUpperCase()+'!','red');
         spawnPop('🔄 SWAPPED');
@@ -34706,6 +34693,7 @@ function startPTurn(){
         }
         if(_dgnDowngraded.length){
           var _dgLabel=_dgnDowngraded.map(function(d){return d.toUpperCase();}).join(' + ');
+          SFX.transfer?.('downgrade_die');
           triggerCard(cid,npc.name+': '+_dgLabel+' → BONE',false);
           setStatusMsg(G.rung.name+' DOWNGRADED '+_dgLabel+'!','red');
           spawnPop('📦 ×'+_dgnDowngraded.length+' DOWNGRADED');
@@ -34745,6 +34733,7 @@ function startPTurn(){
            loan pointing at a seat that had moved - or, once matchDice was
            shorter than the recorded lane, at no seat at all. */
         var _seized=_removeDieAt(pBestIdx3);
+        SFX.transfer?.('steal_die');
         triggerCard(cid,npc.name+': TOOK YOUR '+stolen.toUpperCase()+'!',false);
         setStatusMsg(G.rung.name+' SEIZED YOUR '+stolen.toUpperCase()+'!','red');
         spawnPop('👑 SEIZED');
@@ -34797,6 +34786,7 @@ function startPTurn(){
              opponent choosing a worse die is a behaviour bug, not a design. */
           if(dieRank(stolen)>dieRank(G.matchOppDice[_oW])){G.matchOppDice[_oW]=stolen;_oppDieLeftSeat(_oW);}
         })();
+        SFX.transfer?.('steal_die');
         triggerCard(cid,npc.name+': TOOK YOUR '+stolen.toUpperCase()+' AND USES IT!',false);
         setStatusMsg(G.rung.name+' CONFISCATED YOUR '+stolen.toUpperCase()+'!','red');
         spawnPop('✝️ CONFISCATED');
@@ -34934,6 +34924,7 @@ function handleRoll(){
         if(!_consumeWard((_rfrCard?_rfrCard.name:'POCKET SAND'))){
           G.numDice=Math.min(G.numDice,5);
           try{famFire('cardHit',{actor:'p',src:'reduce_first_roll'});}catch(e){}/* P836 */
+          SFX.transfer?.('reduce_first_roll');
           triggerCard(_rfrId,(_rfrCard?_rfrCard.name:'').toUpperCase()+' — 5 DICE!',false);
         }
       }
@@ -35092,7 +35083,6 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
        no save migration is owed. */
     G._turnBonusPot=(G._turnBonusPot||0)+_hotBonus;
     FarkTable.record(G,'hot','p',{atRisk:G.turnPts+_hotBonus,bonus:_hotBonus});
-    try{SFX.coins();}catch(e){}/* The bonus is already in the turn total. */
     if(G.pCards.includes('iron_crown')){
       G._ironCrownHits=(G._ironCrownHits||0)+1;
       var _icBonus=500+(G._ironCrownHits-1)*250;
@@ -35342,10 +35332,10 @@ function _showStrikes(row,entries,settle,done){
           ' changed to '+targets[0].val+'.');
         _cardRead(mine?'p':'o',cid,effect);
       }
-      if(!quiet)try{FKFX.snd(({flask:'coin',bump:'thud',nudge:'scratch',slip:'scratch',recast:'set'})[kind],1);}catch(e){}
     };
     const move=()=>{
       if(!live())return;
+      if(targets.some(({d})=>last.get(d)===i&&d.el?.isConnected))try{SFX.strike?.(kind);}catch(e){}
       for(const {d,val} of targets){
         if(last.get(d)!==i||!d.el?.isConnected)continue;
         try{reDrawDieFace({...d,val},{tableReroll:true,fromRest:true});}
@@ -35383,7 +35373,7 @@ function _afterRollImpl(){
       if(!G._tellState)G._tellState={bonus:0};
       G._tellState.bonus=(G._tellState.bonus||0)+(_tellById('steeped')?.perRoll||100);
       _updateTellHUD();
-      try{SFX.coins&&SFX.coins();}catch(e){}
+      SFX.accent('simmer');
     }
     /* P853 (Denis's ruling): THE TOLL IS BACK, AND IT IS ONE-WAY.
        Every roll against Corvus costs gold, it can drive the purse
@@ -36125,7 +36115,10 @@ function _bustConsequences(actor,lost){
 function _creditRescue(actor,id,points,dice=[],deferCue=false){
   if(!(points>0))return;
   G[actor+'Pts']+=points;
-  if(points>0&&(id==='aegis'||id==='safety_net'))FarkMarks.respond?.(actor,id,{flag:true,duration:actor==='o'?690:980});
+  if(id==='aegis'||id==='safety_net'){
+    FarkMarks.respond?.(actor,id,{flag:true,duration:actor==='o'?690:980});
+    SFX.rescue?.(id,actor==='o');
+  }
   if(!deferCue)FarkTable.record(G,'saved',actor,{points,source:id});
   _bsRecordBank(actor,points,'banked',[],dice.length?[{pts:points,dice,parts:[{name:_bsName(id),pts:points}]}]:[],
     actor==='p'?G.turnNum:G.oppTurnCount,dice.length?[]:[{name:id==='safety_net'?'Safety Net':id==='thick_skin'&&G[actor+'Cards'].includes('aegis')?'Thick Skin + Aegis':_bsName(id),source:id,pts:points}]);
@@ -36648,6 +36641,7 @@ function doBust(){
   if(G.pCards.includes('loose_thread')&&G._consecutiveBusts>=2){
     G.pPts+=400;FarkTable.record(G,'saved','p',{points:400,source:'loose_thread'});
     FarkMarks.respond?.('p','loose_thread',{flag:true});
+    SFX.rescue?.('loose_thread');
     triggerCard('loose_thread','',true,false,{times:new Map(),span:980});G._consecutiveBusts=0;
   }
   let insured=0;
@@ -36798,7 +36792,7 @@ function _settleBank(actor,base,rolls){
     G._lastBankAmount=G._pTurnBanked=G._lastBankForDlg=total;
     G._bankHeldNow=held;
     G._chainCount=0;
-    if(r.consumedDog){S.run._hotdNext=false;SFX.cardFire('hair_of_the_dog',false,true);}
+    if(r.consumedDog)S.run._hotdNext=false;
     if(r.gold)S.run.gold=(S.run.gold||0)+r.gold;
     if(r.gold||r.consumedDog)try{save();}catch(e){}
   }else{
@@ -36813,17 +36807,27 @@ function _settleBank(actor,base,rolls){
   // several beats. Never replay the stake, payment or random draw.
   function bankEffects(after){
     const counter=after?.counter??252;
+    if(r.gold)SFX.accent?.('ledger');
+    if(r.consumedDog)SFX.cardFire('hair_of_the_dog',false,true);
     if(p){clearCardLabel('all_in');clearCardLabel('corvus_ledger');}
     const notices=[];
     for(const x of r.parts){
       if(x.source==='double_or_nothing')continue;
       if(x.source==='bounty_board'){_updateBountyHUD();_showHandicapFlash('+'+x.amount+' BOUNTY!','','#c0a050');continue;}
       const sign=x.amount>0?'+':'';
-      if(x.amount){FarkRegulars.used(G,x.side||actor,x.source);FarkMarks.card(x.side||actor,x.source);}
+      if(x.amount){
+        FarkRegulars.used(G,x.side||actor,x.source);
+        // Slow Cook already bubbled on each eligible roll.
+        FarkMarks.card(x.side||actor,x.source,undefined,undefined,x.source==='slow_cook');
+      }
       if(x.source==='ambrose_weight'&&credited&&x.amount>0)
         FarkMarks.play('scales',document.getElementById(p?'pScore':'oScore'));
-      if(x.source==='starstone'&&credited&&x.amount>0)
-        FarkMarks.play('sky',document.getElementById(p?'pScore':'oScore'));
+      if(x.source==='starstone'&&credited&&x.amount>0){
+        // The ledger shares the scoring bucket. Only an actual banked star should sing.
+        const star=input.keeps.some(k=>k.ss>0&&k.dice?.some(d=>d.mat==='starstone'));
+        FarkMarks.play('sky',document.getElementById(p?'pScore':'oScore'),{silent:!star});
+      }
+      if(x.amount<0&&x.side!==actor)SFX.transfer?.(getNpcCard(x.source)?.effect?.mechanic);
       if(x.amount&&['pickpocket','reprisal','retort'].includes(x.source)){
         const owner=x.side||actor;
         const effect=x.source==='retort'?(owner==='o'?'You':'They')+' lose '+Math.abs(x.amount)+' points.':
@@ -36922,8 +36926,14 @@ function _settleBank(actor,base,rolls){
   }catch(err){console.warn('Bank presentation',err);}
   return r;
 }
-function _bankFeedback(){
-  if(G.pPts<G.target)SFX.bank();
+function _bankFeedback(afterEffects=false){
+  if(G.pPts<G.target){
+    // A small bank has no score flight. Leave room for the last audible
+    // die or trap in this frame, inside the existing handoff.
+    const delay=afterEffects?FarkMarks.depositDelay():0;
+    if(delay)_turnLater(_activeTurn(G),()=>SFX.bank(),delay,false);
+    else SFX.bank();
+  }
   Haptic.bank();
   const score=document.getElementById('pScore');
   if(score&&!_quietMotion()&&!score.classList.contains('bank-pop')){
@@ -37075,7 +37085,7 @@ function handleBank(){
   G.phase='yielding';
   if(!_bankRefused){
     G._consecutiveBusts=0;
-    if(!settlement.flips.length&&!FarkMarks.pace(document.getElementById('pScore'),G.pPts))_bankFeedback();
+    if(!settlement.flips.length&&!FarkMarks.pace(document.getElementById('pScore'),G.pPts))_bankFeedback(true);
   }
   _turnScoreClear();G.numDice=6;
   /* Feat tracking */
@@ -37896,6 +37906,7 @@ function runOppTurn(){
     const rollDice=(oppRollNum===1&&(leakyActive||_pocketSandActive))?Math.min(left,5):left;
     if(oppRollNum===1&&leakyActive&&left===6)triggerCard('leaky_cup','LEAKY CUP — 5 DICE',true);
     if(_pocketSandActive&&left===6&&_psPlayerCardId){
+      SFX.transfer?.('reduce_first_roll');
       var _psPlayerName=(getNpcCard(_psPlayerCardId)||{}).name||'POCKET SAND';
       triggerCard(_psPlayerCardId,_psPlayerName.toUpperCase()+' — 5 DICE!',true);
     }
@@ -41398,7 +41409,7 @@ function activateStickyFingersPlayer(){
   setStatusMsg('STICKY FINGERS: '+pOld.toUpperCase()+' ↔ '+oOld.toUpperCase(),'gold');
   /* spawnPop arrow badge removed — status-msg above already communicates
      the swap and the dice visibly change. The floating badge was redundant. */
-  SFX.commit();
+  SFX.transfer?.('swap_die');
 }
 
 /* Collateral: downgrade opp's best-quality die to bone */
@@ -41409,7 +41420,7 @@ function activateCollateralPlayer(){
   if(oldDie==='bone'){setStatusMsg('ALREADY BONE — NO EFFECT','red');return;}
   G.matchOppDice[oBestIdx]='bone';_oppDieLeftSeat(oBestIdx);
   setStatusMsg('COLLATERAL: '+oldDie.toUpperCase()+' → BONE','gold');
-  spawnPop('📦 DOWNGRADED');SFX.commit();
+  spawnPop('📦 DOWNGRADED');SFX.transfer?.('downgrade_die');
 }
 
 /* Royal Seizure: remove opp's best die — they play rest of match with one fewer */
@@ -41419,7 +41430,7 @@ function activateRoyalSeizurePlayer(){
   var stolen=G.matchOppDice[oBestIdx];
   _oRemoveOppDieAt(oBestIdx);
   setStatusMsg('ROYAL SEIZURE: TOOK '+stolen.toUpperCase(),'gold');
-  spawnPop('👑 SEIZED');SFX.commit();
+  spawnPop('👑 SEIZED');SFX.transfer?.('steal_die');
 }
 
 /* Blessed Confiscation: take opp's best die and add it to player's pool */
@@ -41443,7 +41454,7 @@ function activateBlessedConfiscationPlayer(){
   }else{
     setStatusMsg('BLESSED CONFISCATION: TOOK THEIR '+stolen.toUpperCase(),'gold');
   }
-  spawnPop('✝️ CONFISCATED');SFX.commit();
+  spawnPop('✝️ CONFISCATED');SFX.transfer?.('steal_die');
 }
 
 /* Quick Hands: arm a flag — on opp's next scoring roll, swap their highest die → 3 */
@@ -46819,7 +46830,6 @@ function _startVagabondDrag(die){
   var from=order.indexOf(me);
   if(from<0)return;
   try{_haptic(25);}catch(e){}
-  try{SFX.pop&&SFX.pop();}catch(e){}
   die.classList.add('vg-drag-origin');
   _vgDragState={me:me,die:die,order:order,homes:homes,from:from,to:from,
                 info:info,target:{},raf:0,y0:me.phys.y};
@@ -47055,7 +47065,6 @@ function _commitVagabondDrag(){
   setTimeout(function(){try{_famRefloatGhosts();}catch(e){}},350);
   FarkMarks.play('stride',st.die,{follow:()=>st.die,duration:640,info:{direction:Math.sign(to-from)}});
   try{_haptic(20);}catch(e){}
-  try{SFX.commit&&SFX.commit();}catch(e){}
   setStatusMsg('REARRANGED','active');
   setTimeout(function(){if(G&&G.phase==='choosing')setStatusMsg('','');},900);
 }

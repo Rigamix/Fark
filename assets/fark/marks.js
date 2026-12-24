@@ -1204,7 +1204,10 @@ const FarkMarks=(()=>{
       if(!repose&&(item.t==null||!item.still)){
         if(item.sound){
           const sound=item.sound;item.sound=null;
-          try{if(item.card)SFX.cardFire(item.id,item.actor==='o',true);else FKFX.accent(sound,item.rank||0);}catch(e){}
+          try{
+            if(item.card)SFX.cardFire(item.id,item.actor==='o',true);
+            else SFX.accent(sound,item.rank||0);
+          }catch(e){}
         }
         const u=(now-item.start)/(item.end-item.start);
         // Keep the attack and release quick, linger on the illustrated pose.
@@ -1360,7 +1363,9 @@ const FarkMarks=(()=>{
       const chip=d?.chip,pose=surface(d,origin);
       if(typeof window!=='undefined')window.DLG?.action?.(end-_cues.now());
       active.add({kind,reply:opts.reply,host,chip,info,
-        sound:opts.silent||opts.info?.impact||opts.enchant||opts.fracture||opts.fragments?null:kind,surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
+        sound:opts.silent||opts.info?.impact||opts.fracture||opts.fragments?null:
+          opts.info?.caught?(kind==='rope'?'caught':'veiled'):opts.enchant?null:kind,
+        surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});
       return true;
     }catch(e){console.warn('Table effect',kind,e);return false;}
@@ -1508,7 +1513,9 @@ const FarkMarks=(()=>{
       if(!target&&!flag&&opts.dice)return false;
       const delay=_quietMotion()?0:opts.delay||0,duration=opts.duration||(opts.launch?490:1060);
       const reply={row:target,boost:opts.boost,delay,duration,id,launch:opts.launch};
-      const played=play(kind,el,{actor,reply,delay,duration:Math.max(380,duration-delay),follow:target?null:()=>el});
+      // Retort has a separate impact. Other responses already sound at the save or cast.
+      const silent=id!=='retort';
+      const played=play(kind,el,{actor,reply,delay,silent,duration:Math.max(380,duration-delay),follow:target?null:()=>el});
       if(played&&!target)arrangeFlags(actor);
       return played;
     }catch(e){return false;}
@@ -1622,7 +1629,7 @@ const FarkMarks=(()=>{
       const from=capture(src?.el),to=capture(target?.el);
       if(!from||!to)return 0;
       const lead=Math.round(165+115*Math.abs(from.x-to.x));
-      return play('strike',target.el,{origin:to,duration:lead,info:{from}})?lead:0;
+      return play('strike',target.el,{silent:true,origin:to,duration:lead,info:{from}})?lead:0;
     }catch(e){return 0;}
   }
   function skullStrike(c,item,w,h){
@@ -1668,6 +1675,11 @@ const FarkMarks=(()=>{
     return play(kind,el,{enchant:true,follow:()=>el,info:{caught:true,boost},delay,duration:ms-delay});
   }
   // Ordinary banks and motion-reduced play keep the original handoff.
+  function depositDelay(items=rewards()){
+    let delay=0;
+    for(const i of items)if(i.sound)delay=Math.max(delay,i.start-i.queued+245);
+    return Math.min(540,delay);
+  }
   function bankTime(win,paid){
     const base=win?700:900;
     if(!paid||!G||_quietMotion()||window.FKFX?.on===false||_cues.busy('center'))return base;
@@ -1730,7 +1742,7 @@ const FarkMarks=(()=>{
   function chime(sound,brand){
     const item=batch().reverse().find(m=>m.kind===brands[brand]);
     if(item)item.sound=sound;
-    else FKFX.accent(sound);
+    else SFX.accent(sound);
   }
   function sweepLead(){
     const marks=rewards().filter(i=>i.enchant);
@@ -1770,7 +1782,8 @@ const FarkMarks=(()=>{
     const times=new Map(),start=_cues.now(),valid=_tableValid();
     for(const {item,at,length} of plan.slots){
       const reply=item.card&&flags.find(f=>f.reply.id===item.id&&f.actor!==item.actor);
-      const offset=reply?Math.min(plan.span*.36,reply.start-start):at;
+      const strike=reply&&item.id==='retort';
+      const offset=reply?Math.max(0,Math.min(plan.span*.36,reply.start-start)-(strike?134:0)):at;
       item.rank=Math.min(5,Math.round(offset/70));
       item.start=start+offset;item.end=start+Math.min(plan.span,offset+length);
       if(item.card)times.set(item.actor+':'+item.id,offset);
@@ -1894,7 +1907,8 @@ const FarkMarks=(()=>{
           joined.add(key);
           info={links:indices.map(j=>({host:dice[j]?.el,b:capture(dice[j]?.el)}))};
         }
-        play(kind,d.el,{delay:i*48,info});
+        // Starstone pays on bank. Bloom is already voiced by the source card.
+        play(kind,d.el,{delay:i*48,info,silent:kind==='sky'||kind==='ledger'||kind==='bloom'});
       }
       const ids=new Set(ev._bsEffects.map(e=>e.source));
       if(ev.wildJade.length&&(ev.actor==='p'?G.pF:G.oF)?.some(c=>c.id==='cultivate'&&!c.broken))ids.add('cultivate');
@@ -1908,6 +1922,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
+  return Object.freeze({cards,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

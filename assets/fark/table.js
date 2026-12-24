@@ -300,7 +300,7 @@ const FarkTable=(()=>{
       beats.forEach((group,i)=>{
         const f=(age-(fixed?0:i*385))/930;
         if(f<0||f>=1)return;
-        if(!strikes.has(i)){strikes.add(i);SFX._tone(i?664:498,'sine',.052,.006,.16);}
+        if(!strikes.has(i)){strikes.add(i);SFX.accent('shift',i);}
         group.lanes.forEach(lane=>{
           const d=game.pool.find(x=>_laneOf(x)===lane);
           const box=_effectBounds(d?.el);

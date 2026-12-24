@@ -49,7 +49,6 @@ async function check(fallback){
   assert.equal(hits.length,1);
   api.cardFire('double_or_nothing',false,true);
   api.cardFire('double_or_nothing',false,true);
-  api.cardTrigger('double_or_nothing');
   assert.deepEqual(hits.map(h=>h.offset),[13.24]); // Metal on arming, no paper or passive replay.
   api.coinToss(false);
   api.coinLand(false,false);
@@ -69,7 +68,46 @@ async function check(fallback){
   assert.equal(hits.length,7);
   assert.ok(hits.every(h=>h.offset+h.length<=h.duration+1e-8));
   assert.ok(hits.every(h=>h.legacy===fallback&&(!fallback||h.offset+h.length<=17.484)));
-  settings.sfx=false;api.sync();api.select(2);api.win();
-  assert.equal(hits.length,7);
+  const marks=require('../assets/fark/marks.js');
+  function beat(trigger,label,min=1,max=2){
+    time+=2000;
+    hits.length=0;
+    trigger();
+    assert.ok(hits.length>=min&&hits.length<=max,label+' layers: '+hits.length);
+    for(const h of hits){
+      assert.equal(h.legacy,fallback,label);
+      assert.ok(h.rate>0&&h.length>0&&h.offset+h.length<=h.duration+1e-8,label);
+      if(fallback)assert.ok(h.offset+h.length<=17.484,label+' leaked into jingle');
+    }
+    return hits.map(h=>h.offset);
+  }
+  const extras=['double_stakes','high_table','marked_table','the_tab','hair_of_the_dog','for_keeps'];
+  for(const id of [...Object.keys(marks.cards),...extras]){
+    const clips=beat(()=>api.cardFire(id),id);
+    if(!['pickpocket','stargazer','the_tab','tamper'].includes(id)){
+      assert.ok(!clips.some(o=>o===24.11||o===4.359),id+' got a page turn');
+    }
+  }
+  for(const kind of new Set([...Object.values(marks.brands),...Object.values(marks.materials)])){
+    if(kind==='glass')continue; // Physical shatters use split().
+    beat(()=>api.accent(kind),kind);
+    const n=hits.length;
+    time+=100;api.accent(kind);
+    assert.equal(hits.length,n,kind+' repeated');
+  }
+  for(const id of ['ward','warded','second_wind','safety_net','thick_skin','mabels_stitch','iron_stomach',
+    'brutus_grit','martyr','one_more_round','sundays_rest','jade','amber'])beat(()=>api.rescue(id),id);
+  for(const kind of ['flask','bump','nudge','slip','recast'])beat(()=>api.strike(kind),kind);
+  for(const kind of ['caught','veiled','vacancy','burn'])beat(()=>api.accent(kind),kind);
+  for(const id of ['steal_die','swap_die','downgrade_die'])beat(()=>api.transfer(id),id);
+  assert.deepEqual(beat(()=>{api.cardFire('powder_keg');api.cardFire('powder_keg',false,true);
+    api.accent('blast');},'single explosion'),[12.014,14.198]);
+  assert.deepEqual(beat(()=>api.cardFire('preserve'),'seal'),[5.545,2.037]);
+  assert.deepEqual(beat(()=>api.cardFire('retort',true,true),'wind up'),[12.563]);
+  time+=120;api.accent('sky');api.accent('riposte');
+  assert.deepEqual(hits.slice(-2).map(h=>h.offset),[9.479,13.24]);
+  beat(()=>{api.accent('steady');api.accent('pennant');api.cardFire('unknown');api.cardFire();},'decoration',0,0);
+  settings.sfx=false;api.sync();api.select(2);api.win();api.cardFire('encore');api.accent('coin');
+  assert.equal(hits.length,0);
 }
 Promise.all([check(false),check(true)]).then(()=>console.log('Foley reel, fallback, timing and mute passed'));

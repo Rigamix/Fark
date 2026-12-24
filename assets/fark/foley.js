@@ -85,7 +85,7 @@ const SFX=(()=>{
   const recent=(key,ms)=>performance.now()-last[key]<ms;
   function nav(){
     if(!allow('nav',80)||recent('fire',140)||recent('bank',120))return;
-    if(!recent('select',90))hit('pearl',.125,.67*drift(),0,.21);
+    if(!recent('select',90)&&!recent('accent',96))hit('pearl',.125,.67*drift(),0,.21);
   }
   function select(n=1){
     const i=Math.max(0,Math.min(5,n-1));
@@ -106,8 +106,8 @@ const SFX=(()=>{
     if(!allow('bank',240))return;
     // Only the arrival speaks. Chip movement has no duplicate tick track.
     if(recent('ending',1900)||recent('tails',100))return;
-    const quiet=recent('row',1100)||recent('stone',950)||recent('heads',100);
-    hit('deposit',quiet ? .145:.235,.86*drift());
+    const quiet=recent('row',1100)||recent('stone',950)||recent('heads',100)||recent('accent',145);
+    hit('deposit',quiet ? .145:.215,.86*drift());
   }
   function bust(){
     if(!allow('bust',420))return;
@@ -150,82 +150,142 @@ const SFX=(()=>{
     if((window.D3X?.PHYS?.on&&!D3X.fail)||!n)return;
     cup(n,far);
   }
-  // Shared materials, separate gestures. Offsets are seconds from the painted beat.
+  // Each layer is [cut, gain, rate, delay seconds, optional trim seconds].
+  // Use one take for the object, at most one more for the motion it makes.
   const cards={
-    steady_hand:[['pearl',.2,.87],['wind',.13,1.18,.026]],
-    transmute:[['spark',.26,.8],['sap',.5,1.23,.07]],
-    fools_gold_f:[['purse',.28,1.18],['ping',.35,.79,.12]],
-    cultivate:[['leaf',.19,.81],['sap',.37,1.06,.12]],
-    bloom:[['sap',.37,1.35],['spark',.26,1.1,.095]],
-    preserve:[['sap',.52,.68],['touch',.27,.74,.12]],
-    honeytrap:[['sap',.49,.9],['few',.25,1.18,.12]],
-    slow_cook:[['brew',.36,.86],['fire',.14,1.24,.11]],
-    retort:[['wind',.24,1.24],['ping',.34,.68,.08]],
-    reprisal:[['purse',.28,.85],['boom',.26,1.17,.09]],
-    powder_keg:[['boom',.46,1.16],['fire',.33,1.22,.02]],
-    short_fuse:[['leaf',.2,1.21],['fire',.27,1.55,.042]],
-    sacrifice:[['wind',.32,.75],['boom',.3,.72,.12]],
-    encore:[['flip',.21,1.38],['spark',.21,.84,.07]],
-    stargazer:[['charm',.2,.7],['ding',.15,1.02,.1]],
-    ill_omen:[['wind',.34,.52],['ding',.22,.46,.085]],
-    falling_star:[['spark',.29,1.1],['stone',.17,1.34,.045]],
-    sleight:[['flip',.24,1.27],['slide',.18,1.13,.099]],
-    pickpocket:[['purse',.31,1.31],['clink',.23,.87,.075]],
-    tamper:[['slide',.3,1.29],['leaf',.31,1.16,.08]],
-    vanguard_f:[['tock',.31,.86],['wind',.23,.79,.048]],
-    double_stakes:[['coins',.31,.81],['ping',.19,1.05,.12]],
-    high_table:[['charm',.18,.8],['purse',.17,1.18,.085]],
-    marked_table:[['wind',.26,.56],['spark',.18,.61,.11]],
-    the_tab:[['paper',.26,.82],['coins',.3,.84,.13]],
-    hair_of_the_dog:[['sap',.4,.76],['purse',.25,.98,.07]],
-    for_keeps:[['one',.36,.79],['ping',.23,.85,.078]]
+    steady_hand:[['body',.19,1.09],['wind',.072,1.68,0,.30]],
+    transmute:[['dust',.111,1.38,0,.51]],
+    fools_gold_f:[['purse',.16,1.04,0,.21],['wind',.125,1.32,.035]],
+    cultivate:[['leaf',.103,.83,0,.24],['sap',.16,1.3,.045,.17]],
+    bloom:[['leaf',.1,1.15],['flare',.13,1.23,.046,.64]],
+    preserve:[['sap',.181,.63,0,.16],['body',.214,.81,.154]],
+    honeytrap:[['sap',.186,1.07,0,.123],['sap',.162,1.19,.103,.121]],
+    slow_cook:[['fire',.165,.82,0,.36],['brew',.175,.81,.032,.405]],
+    retort:[['wind',.115,1.51,0,.36]],
+    reprisal:[['boom',.22,1.18],['purse',.19,.83,.053,.29]],
+    powder_keg:[['boom',.47,.76],['fire',.51,1.12,.026,.69]],
+    short_fuse:[['leaf',.11,1.16,0,.19],['fire',.36,1.52,.082,.51]],
+    sacrifice:[['fire',.28,.69,.064,.53]],
+    double_or_nothing:[['ding',.16,1.14,0,.25]],
+    encore:[['wind',.157,.91],['dust',.092,1.18,.06,.43]],
+    stargazer:[['page',.10,.91,0,.25],['dust',.139,1.21,.053,.82]],
+    ill_omen:[['wind',.093,.63,0,.48],['ding',.16,.43,.076,.37]],
+    falling_star:[['dust',.114,1.33],['flare',.165,1.14,.068,.78]],
+    sleight:[['slide',.18,1.25,0,.19]],
+    pickpocket:[['page',.11,1.12,0,.26],['purse',.225,1.21,.062,.225]],
+    tamper:[['leaf',.144,.79,0,.23],['paper',.213,.8,.044]],
+    vanguard_f:[['wind',.105,1.33,0,.35],['body',.25,.8,.084]],
+    double_stakes:[['clink',.149,.88,0,.14],['purse',.165,1.05,.102]],
+    high_table:[['boom',.24,1.16],['ping',.16,.79,.066]],
+    marked_table:[['wind',.12,.64],['dust',.09,.56,.062]],
+    the_tab:[['page',.17,.86],['purse',.17,.98,.14]],
+    hair_of_the_dog:[['brew',.14,.73,0,.28],['deposit',.135,.9,.095]],
+    for_keeps:[['toss2',.18,.82],['toss1',.136,1.08,.097]]
   };
-  function motif(list,v,delay){
+  const replies={
+    // Resolve after the first play, sometimes on the other side of the table.
+    sleight:[['wind',.131,1.3],['toss1',.135,.98,.1]],
+    preserve:[['fracture',.175,1.24],['sap',.157,1.25,.041,.18]],
+    riposte:[['clink',.21,.84,0,.113],['ding',.179,.68,.011,.34]],
+    sealed:[['ding',.16,.66,0,.35],['boom',.18,1.15,.023]],
+    ward:[['boom',.285,1.12],['ding',.15,.63,.018,.39]],
+    second_wind:[['wind',.144,.84],['dust',.09,1.08,.072]],
+    safety_net:[['leaf',.116,.77],['body',.223,.72,.12]],
+    thick_skin:[['boom',.275,.92]],
+    mabels_stitch:[['page',.15,1.13,0,.24],['body',.154,1.28,.14]],
+    iron_stomach:[['boom',.25,.88],['brew',.146,.76,.053,.26]],
+    brutus_grit:[['boom',.236,.81],['clink',.145,.61,.024,.115]],
+    martyr:[['fire',.225,.76],['dust',.121,.75,.081]],
+    one_more_round:[['brew',.152,.79,0,.31],['wind',.102,1.1,.058]],
+    sundays_rest:[['dust',.102,.77],['ding',.094,.71,.04,.43]],
+    jade:[['leaf',.113,.92],['sap',.175,1.17,.04]],
+    amber:[['sap',.22,.94],['wind',.096,1.32,.05]],
+    // Counterplay lands when a die actually changes face.
+    flask:[['brew',.168,1.22,0,.27],['toss1',.15,1.1,.055]],
+    bump:[['boom',.32,1.09],['toss2',.124,1.12,.032]],
+    nudge:[['toss1',.183,1.1]],
+    slip:[['slide',.155,.91,0,.19]],
+    recast:[['wind',.142,1.3]],
+    caught:[['leaf',.112,.72,0,.24],['body',.21,.77,.077]],
+    veiled:[['sigh',.108,.97,0,.53]],
+    vacancy:[['ding',.12,.6,0,.24],['wind',.088,1.35]],
+    burn:[['fire',.31,.8],['sigh',.092,.82,.045,.56]]
+  };
+  const materials={
+    // A scoring die gets a small accent. Unchanged faces and preview marks are quiet.
+    iron:[['clink',.109,.72,0,.11]],
+    flint:[['fracture',.135,1.28,0,.13]],
+    lead:[['boom',.21,.92,0,.25]],
+    luck:[['ding',.118,1.04,0,.21]],
+    honey:[['sap',.196,.78,0,.23]],
+    honeycomb:[['sap',.183,1.31,0,.2],['body',.14,.99,.068]],
+    sprout:[['leaf',.088,.86,0,.15],['sap',.116,1.19,.041,.15]],
+    trellis:[['leaf',.096,1.15],['sap',.142,1.37,.065,.21]],
+    prism:[['fracture',.124,1.37,0,.19],['ding',.128,1.26,.018,.35]],
+    sky:[['dust',.114,1.19,0,.54]],
+    polish:[['ding',.118,1.07,0,.34]],
+    stride:[['slide',.14,1.22,0,.18],['toss1',.096,1.16,.093]],
+    debt:[['purse',.174,.71,0,.29],['boom',.195,.72,.04]],
+    stitch:[['page',.12,1.19,0,.2],['ding',.09,1.19,.064,.21]],
+    palm:[['body',.2,.98],['toss2',.117,1.1,.076]],
+    ledger:[['page',.135,.88,0,.28],['ping',.116,1.06,.074]],
+    square:[['body',.21,.86],['tock',.116,.84,.08,.07]],
+    fang:[['wind',.092,1.43,0,.29],['fracture',.141,.92,.058,.21]],
+    scales:[['clink',.134,.73,0,.13],['body',.147,.87,.092]],
+    // Enchantments. Setting a trap and catching a die are different events.
+    cut:[['page',.127,1.13,0,.245],['body',.192,.75,.074]],
+    tarnish:[['fracture',.18,.79],['body',.16,.68,.065]],
+    coin:[['clink',.125,1.09,0,.1],['ping',.17,1.12,.039,.43]],
+    shield:[['body',.196,.71],['ding',.165,.77,.029,.39]],
+    rope:[['page',.128,.79,0,.24],['leaf',.079,.79,.058,.21]],
+    skull:[['boom',.235,.68],['wind',.081,.8,.034,.3]],
+    swap:[['slide',.154,1.15,0,.195],['slide',.156,.88,.104,.16]],
+    mist:[['wind',.11,.66,0,.42]],
+    snuff:[['ding',.176,.72,0,.27],['sigh',.098,1.25,.068,.37]],
+    mercury:[['sap',.139,1.32,0,.167],['dust',.139,1.48,.01,.44]],
+    set:[['body',.174,1.07]],chime:[['ding',.13,1.08]],
+    thud:[['boom',.26,.92]],shimmer:[['dust',.119,1.11,0,.4]],
+    bell:[['ding',.139,.93]],drum:[['boom',.245,1.04]],
+    scratch:[['page',.13,1.29,0,.25]],crack:[['fracture',.17,1.04]],
+    shift:[['fracture',.128,1.4,0,.23],['body',.136,1.1,.01]],
+    simmer:[['brew',.137,.96,0,.29]],fuse:cards.short_fuse
+  };
+  function motif(list,v=1){
     const pitch=drift();
-    for(const [k,g,r,t=0] of list)hit(k==='coins'?'ping':k,v*g*.82,r*pitch,delay+t);
+    for(const [k,g,r,t=0,trim] of list)hit(k,v*g,r*pitch,t,trim);
   }
   function cardFire(id,far=false,passive=false){
     if(!on()||document.hidden)return;
     if(id==='anchor_f'||id==='bookends_f')id='vanguard_f';
+    if(!id)return;
+    // Only the animated coin can dispatch the toss and the landing.
+    if(passive&&id==='double_or_nothing')return;
+    const list=(passive&&replies[id])||cards[id];
+    if(!list)return;
     const key=(far?'far:':'near:')+id;
-    // The animated coin owns the toss and the reveal. Its passive card
-    // repaint can happen on a different frame and should stay silent.
-    if(id==='double_or_nothing'){
-      if(!passive){last.fire=performance.now();hit('ding',far ? .115:.16,1.14,0,.25);}
-      return;
-    }
-    if(passive&&recent(key,460))return;
+    if(passive&&!replies[id]&&recent(key,460))return;
+    if(passive&&!allow('passive:'+key,180))return;
     last[key]=last.fire=performance.now();
-    const v=(far ? .74:1)*(passive ? .77:1);
-    if(!passive)hit('page',.156*v,1.17*drift());
-    const stack=passive&&!allow('print',80);
-    const list=cards[id]||[['flip',.23,1.15]];
-    motif(stack?list.slice(0,1):list,stack ? .46*v:.83*v,passive?0:.086);
+    const crowded=passive&&!allow('printed',110);
+    const level=(far ? .76:1)*(passive ? .89:1);
+    motif(crowded?list.slice(-1):list,level*(crowded ? .65:1));
   }
-  function cardFlip(){if(allow('flip',90))hit('page',.14,1.31*drift());}
-  // Per-material articulation. Repeating dice of one kind share a single accent.
-  const timbres={
-    glass:['spark',.24,.79],skull:['boom',.32,.73],snuff:['wind',.25,.69],
-    rope:['slide',.26,.69],shield:['ping',.29,.61],brace:['tock',.32,.8],
-    coin:['ping',.18,1.04],mercury:['ping',.29,1.23],sprout:['leaf',.29,1.03],
-    set:['touch',.33,1],chime:['ping',.28,1],thud:['boom',.34,1.1],
-    shimmer:['spark',.19,1.03],bell:['charm',.16,1],drum:['boom',.29,.92],
-    scratch:['paper',.23,1.17],mist:['slide',.2,.64],crack:['leaf',.25,1.04],
-    polish:['ping',.24,.87],bloom:['sap',.38,1.38],prism:['spark',.25,1.12],
-    sky:['ding',.16,1.32],hook:['clink',.21,.9],stitch:['paper',.26,1.43],
-    fang:['one',.3,.88],riposte:['ping',.26,.78],iron:['clink',.22,.65],
-    flint:['leaf',.23,1.28],lead:['tock',.38,.59],trellis:['leaf',.26,.74],
-    honey:['sap',.4,.81],stride:['few',.21,.93],debt:['purse',.19,.88],
-    luck:['one',.26,1.15],palm:['slide',.24,1.23],ledger:['paper',.21,.76],
-    square:['one',.27,1.06],scales:['ping',.16,.72],swap:['flip',.2,.98],
-    seed:['sap',.32,1.13],sap:['sap',.32,.93],anvil:['boom',.24,1.03],
-    net:['slide',.2,.9],parry:['ping',.28,.82],pennant:['flip',.22,.86]
-  };
+  function cardFlip(){if(allow('flip',90))hit('page',.132,1.25*drift());}
+  function rescue(id,far=false){
+    id=({aegis:'ward',warded:'sealed',hold_the_line:'ward',
+      the_last_stitch_npc:'mabels_stitch',loose_thread:'mabels_stitch'})[id]||id;
+    const list=replies[id];
+    if(list&&allow('rescue:'+id,350))motif(list,far ? .78:1);
+  }
   function accent(kind,rank=0,volume=1){
-    if(!allow('ink:'+kind,155)||!allow('accent',42))return;
-    const [key,v,p]=timbres[kind]||['touch',.27,.9];
-    const duck=recent('stone',790)||recent('row',920) ? .48:recent('fire',145) ? .72:1;
-    hit(key,v*volume*duck/(1+Math.min(5,rank)*.12),p*drift());
+    const list=materials[kind]||replies[kind];
+    if(!list||!allow('ink:'+kind,280))return;
+    // Keep the counter audible over incidental die bonuses.
+    if(kind==='riposte'){motif(list,.87);return;}
+    const busy=recent('row',920)||recent('stone',790)||recent('fire',135)||recent('accent',76)||recent('bank',85);
+    last.accent=performance.now();
+    const level=kind==='sky'&&rank>=2 ? .44 : busy ? .59 : 1;
+    motif(busy?list.slice(-1):list,volume*level/(1+Math.min(5,rank)*.12));
   }
   function win(){
     last.ending=performance.now();
@@ -240,14 +300,26 @@ const SFX=(()=>{
   // Only controls with no bespoke action need the soft button cue.
   document.addEventListener('click',e=>{
     if(!e.target.closest?.('button,.hsBtn,.hsIcon,.go-btn,.menu-btn,.tab-btn,.sbtn,.gm-btn,#matchPause,#setSheet .row,[role=button]')||
-       e.target.closest('.fcv,.die,.cft-play,.disabled,:disabled,#btnRoll,#btnBank,[aria-disabled=true]'))return;
+       e.target.closest('.fcv,.die,.cft-play,.fk-face,.disabled,:disabled,#btnRoll,#btnBank,#quickWing,[aria-disabled=true]'))return;
     nav();
   });
   return {
     get _ctx(){return ctx;},get ready(){return !!(effects.audio||legacy.audio);},_get:get,_sfxOn:on,sync,nav,roll,cup,land,cardFlip,cardFire,complete,accent,bank,bust,win,coins,
-    _tone(f,type,v,a,d,t=0){hit(f>600?'ping':'one',Math.min(.23,v*3),drift(),t);},
+    rescue,
+    transfer(id){
+      const kind=({swap_die:'swap',steal_die:'stride',downgrade_die:'tarnish',
+        steal_pct:'debt',steal_low_bank:'debt',halve_big_bank:'cut',halve_first_bank:'cut',
+        periodic_drain:'debt',reduce_first_roll:'snuff',block_activations:'sealed',
+        limit_activations:'sealed',flat_bonus:'ledger'})[id];
+      if(kind)accent(kind);
+    },
+    strike(kind){if(replies[kind]&&allow('strike:'+kind,90))motif(replies[kind]);},
+    omen(gained,amount){
+      if(!amount)return;
+      if(gained)hit('deposit',.156,.76*drift());
+      else motif(materials.debt,.9);
+    },
     select,commitAt:select,commit(){hit('pearl',.16,.85*drift());},release(){last.select=performance.now();hit('pearl',.125,.64*drift(),0,.16);},
-    posCard(){hit('flip',.18,1.16,.038);},
     coinToss(far){hit('ping',far ? .19:.27,1.04*drift(),0,.66);},
     coinLand(won,far){
       const v=far ? .74:1;
@@ -260,23 +332,29 @@ const SFX=(()=>{
     heartLose(){hit('boom',.32,.85);hit('leaf',.29,.69,.052);},
     heartGain(){hit('sap',.33,.96);bell(.24,1.21,.084);},
     synergy(){hit('wind',.21,1.08);bell(.22,1.36,.075);},
-    shield(){hit('ping',.26,.75);bell(.25,.72,.066);},
     sand(){hit('slide',.25,.73);},lastCallFail(){hit('boom',.38,.76);hit('tock',.28,.68,.105);},
-    hotDice(){if(allow('hot',620)){hit('fire',recent('row',820) ? .36:.51,1.16);hit('leaf',.093,1.37,.085);}},
+    hotDice(){if(allow('hot',620)){hit('fire',recent('row',820) ? .34:.46,1.09);hit('wind',.106,1.32,.012,.416);}},
     perfectStraight(){if(!recent('row',900))complete();},angelChoir(){bell(.27,.91);},
-    cardTrigger(id,far){if(cards[id]||id==='double_or_nothing')cardFire(id,far,true);else if(!recent('fire',170))cardFlip();},
     pop(){hit('pearl',.14,.91*drift());},lose,
     err(){if(allow('err',160))hit('touch',.28,.5);},
     combo(){if(!recent('select',180)&&!recent('row',900))hit('one',.22,1.13,.052);},
     crit(){if(!recent('row',1100))bell(.24,1.13,.045);},
-    split(glass){
+    split(glass,material){
       if(glass){
         if(!allow('stone',115))return;
         hit('fracture',.265,.8*drift());
         hit('dust',.21,.79,.01);
         hit('ding',.215,.79,.045);
       }
-      else{hit('one',.33,.73);hit('leaf',.26,.74,.045);}
+      else if(allow('split',112)){
+        const metal=['silver','brass','iron','lead','brutus_shield'].includes(material);
+        const gem=['crystal','starstone','obsidian','jade','jade2','jade3','amber'].includes(material);
+        hit('boom',.241,.86);
+        if(material==='grogs_tooth')hit('stone',.198,.75,0,.36);
+        else if(metal)hit('clink',.195,.74,0,.215);
+        else if(gem)hit('fracture',.262,.97);
+        else hit('leaf',.157,1.57,0,.23);
+      }
     }
   };
 })();
