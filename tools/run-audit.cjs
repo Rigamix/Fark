@@ -514,7 +514,9 @@ function campaign(i,pol,result){
       }
       inc(st,'patron');if(seal)inc(st,'seal');
       if(ti===0&&a===1){inc(group,'open',+g.win);inc(st,'open',+g.win)}
-      P.finish(s,g,{seatIdx:idx,win:g.win},buy);
+      P.finish(s,g,{seatIdx:idx,win:g.win},buy,X.NIGHT_BUYINS[ti]);
+      if(g._roundGuest)inc(st,'housePaid');
+      if(pat._visit?.treat)inc(st,'housePlayed');
       if(g.win){
         inc(st,'wins');if(seal)inc(st,'sealWin');
         r.points+=seal?2:1;

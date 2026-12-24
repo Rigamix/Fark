@@ -1,26 +1,5 @@
-/* D23(a) - every live boss tell must have a cursed-seat route.
- *
- * still_waters was the one that did not: eight boss tells in TIERS, seven of
- * them in _SEAL_POOL, and the eighth slot held the PARKED `steeped` instead. So
- * Aldric's badge was the only one a player could never meet on a sealed seat -
- * on a rule the file had already unblocked for exactly that purpose (see the
- * note above _SEAL_POOL about "a rule the player had won and could not use").
- *
- * ASSERTS THE CLASS, NOT THE INSTANCE. A check for `still_waters` in the array
- * would pass forever and catch nothing the next time a tell is added. This
- * derives the tell list from the LIVE TIERS table and asks whether the pool
- * covers it, so a ninth boss with a new rule fails here on the day it lands.
- *
- * CONTROLS
- *   - the census found a plausible number of tells at all. A TIERS walk that
- *     silently yielded [] would make "every tell is covered" vacuously true,
- *     which is the shape a zero-from-a-name-search keeps taking in this project.
- *   - _rollSealTell can actually PRODUCE the newly-added rule. Membership in the
- *     array and reachability through the picker are different claims; the picker
- *     is driven 400 times rather than read.
- *   - a rule NOT in the pool is never produced, so the picker is bounded by the
- *     array rather than by something else.
- */
+/* Every boss rule independent of enchantments can appear on a cursed seat.
+ * Test the general pool here. tests/tavern-night.cjs covers the opening night. */
 const v = {}, notes = {};
 
 /* The live tell list, off RUNGS rather than off a hand-kept copy.
@@ -36,14 +15,15 @@ try {
 } catch (e) { notes._rungsErr = String(e).slice(0, 80); }
 
 const pool = (typeof _SEAL_POOL !== 'undefined' ? _SEAL_POOL : []).slice();
-const missing = tells.filter(function (id) { return pool.indexOf(id) < 0; });
+const missing = tells.filter(function (id) { return id !== 'kindred' && pool.indexOf(id) < 0; });
 notes._census = { tells: tells, tellCount: tells.length, pool: pool, poolCount: pool.length,
                   missing: missing };
 
 /* CONTROL: the walk found tells at all. Without this, an empty list makes the
    coverage claim below true and meaningless. */
 v.tellCensusFoundTells = tells.length >= 8;
-v.everyLiveTellHasACursedSeatRoute = tells.length >= 8 && missing.length === 0;
+v.allGearIndependentRulesAvailable = tells.length >= 8 && missing.length === 0;
+v.noEnchantPrerequisite = !pool.includes('kindred') && !pool.includes('zero_hour');
 
 /* CONTROL: membership is not reachability - drive the picker. */
 const drawn = {};

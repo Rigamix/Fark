@@ -1,6 +1,6 @@
 /* THE BADGE REMAP — and the class of bug it kept turning up.
  *
- * Three rules moved: Grog Zero Hour -> Last Call (own id, 800), Mabel Steeped
+ * Three rules moved: Grog Zero Hour -> Last Call (own id, 500), Mabel Steeped
  * -> Zero Hour, Steeped parked with no badge. Each move could fail silently in
  * the same way, and that shape is what this asserts:
  *
@@ -77,14 +77,11 @@ if (realG) G = realG; else try { G = null; }catch(e){}
 
 out.verdict = {
   grogIsLastCall:     !!(out.grogTell && out.grogTell.id === 'last_call'
-                         && out.grogTell.name === 'LAST CALL' && out.grogTell.minBank === 800),
+                         && out.grogTell.name === 'LAST CALL' && out.grogTell.minBank === 500),
   /* P861: Mabel carries THE MENDING now. This verdict used to assert Zero
      Hour and would have sat permanently false after the swap - a red light
      nobody can act on is one people learn to scroll past, so it is re-pointed
-     at the new truth rather than left to rot. Zero Hour is asserted PARKED
-     just below, which is the half that could actually break: it stays in
-     _SEAL_POOL, so a cursed seat can still draw it, and _tellById has to keep
-     answering for it from PARKED_TELLS now that no rung carries the record. */
+     at the new truth. Existing matches can still carry Zero Hour. */
   mabelIsTheMending:  !!(out.mabelTell && out.mabelTell.id === 'mending'
                          && out.mabelTell.name === 'THE MENDING'
                          && out.mabelTell.minRolls === 2),

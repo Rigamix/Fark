@@ -34,85 +34,162 @@ const FarkTable=(()=>{
     const resolved=_resolveDiceSelection(live,'p',effectiveCards(),game.kept.reduce((n,k)=>n+k.pts,0));
     record(game,'transmute','p',{from,die:die(d),charges,groups:groups(resolved,resolved.dice)}, {origin,el:d.el});
   }
+  // Rotate a separate copy. A drag never touches the live body, its roll or its charge.
   function picker(d){
     setStatusMsg('','');
-    const cancel='_gbModalClose();_transPick(0)';
-    const faces=Array.from({length:6},(_,i)=>'<button type="button" class="gbx-btn fk-face" aria-label="Change to '+(i+1)+'" data-f="'+(i+1)+'" onclick="_gbModalClose();_transPick(this.dataset.f)"></button>');
-    const tray=items=>'<div class="fk-tray">'+items.join('')+'</div>';
-    _gbModalOpen('<div class="fk-faces" role="dialog" aria-label="Transmute">'+
-      '<div class="fk-ribbon">Choose a face</div>'+tray(faces.slice(0,3))+tray(faces.slice(3))+
-      '<button type="button" class="fk-cancel" aria-label="Leave unchanged" onclick="'+cancel+'"></button></div>');
-    const buttons=[...document.querySelectorAll('#gbModalHost .fk-face')];
-    try{if(renderChoices(d,buttons))return;}catch(e){console.warn('Die preview unavailable',e);}
-    buttons.forEach((button,i)=>{button.replaceChildren();_stargazerFacePreview(button,d,i+1);});
-  }
-  // One offscreen pass for all six poses. Share the table's geometry, light rig
-  // and material atlas without moving a live die or changing its physics state.
-  function renderChoices(d,buttons){
-    const dx=window.D3X,T=window.THREE,live=dx?._dieOfChip?.(d.el);
-    if(!live?.obj||!dx.ready||dx.fail||!T)return false;
-    const renderer=dx.renderer,size=192,w=3*size,h=2*size,span=1.58;
-    const stage=new T.Scene(),camera=new T.OrthographicCamera(-span*1.5,span*1.5,span,-span,.1,40);
-    camera.position.z=12;
-    for(const light of dx.scene.children)if(light.isLight){
-      const copy=light.clone();
-      if(copy.name==='fkBounce')copy.intensity*=.35;
-      if(copy.isAmbientLight)copy.intensity*=.82;
-      stage.add(copy);
-    }
-    const materials=[];
-    const target=new T.WebGLRenderTarget(w,h,{depthBuffer:true,stencilBuffer:false});
-    target.texture.encoding=renderer.outputEncoding;
-    const previous=renderer.getRenderTarget();
-    try{
-      // Build lightweight mesh instances. Cloning the match root would copy live
-      // animation data and the dimmed atlas for a different value.
-      const model=new T.Group();
-      const copy=(src,parent,outline)=>{
-        const out=outline||src.userData.outline;
-        const obj=src.isMesh?new T.Mesh(src.geometry,src.material):new T.Group();
-        obj.position.copy(src.position);obj.quaternion.copy(src.quaternion);obj.scale.copy(src.scale);
-        if(src.isMesh&&!out){
-          const m=src.material;
-          if(m.userData.liveMap&&m.map!==m.userData.liveMap){
-            obj.material=m.clone();materials.push(obj.material);obj.material.map=m.userData.liveMap;
-          }
-        }
-        parent.add(obj);src.children.forEach(child=>copy(child,obj,out));
-      };
-      copy(live.obj.children[0],model,false);
-      if(live.obj.userData.out)copy(live.obj.userData.out,model,true);
-      for(let i=0;i<6;i++){
-        const obj=model.clone(true);
-        obj.position.set((i%3-1)*span,(i<3 ? .5:-.5)*span,0);
-        obj.quaternion.copy(dx._isoQ(i+1,64,true));
-        obj.quaternion.premultiply(new T.Quaternion().setFromEuler(new T.Euler(0,[-.27,-.22,-.26][i%3],.10)));
-        stage.add(obj);
+    const start=d.val,scope=window._transScope;
+    _gbModalOpen(`<div class="fk-faces" role="dialog" aria-modal="true" aria-label="Transmute">
+      <div class="fk-prompt">Turn the die</div>
+      <div class="fk-turn">
+        <button type="button" aria-label="Previous face" data-step="-1"></button>
+        <div class="fk-die" role="slider" tabindex="0" aria-label="Die face" aria-valuemin="1" aria-valuemax="6"></div>
+        <button type="button" aria-label="Next face" data-step="1"></button>
+      </div>
+      <div class="fk-actions"><button type="button">Cancel</button><button type="button" disabled>Confirm</button></div>
+    </div>`);
+    const modal=document.getElementById('gbModalHost'),slot=modal.querySelector('.fk-die');
+    const [back,apply]=modal.querySelectorAll('.fk-actions button');
+    let view,drag,selected=start,closed=false;
+    try{view=turnModel(d,slot);}catch(e){console.warn('Die preview unavailable',e);}
+    function choose(face,axis=0,direction=0){
+      if(view){
+        try{face=view.land(face,axis,direction);}
+        catch(e){view.dispose();view=null;face=face||selected;}
       }
-      const data=new Uint8Array(w*h*4);
-      renderer.setRenderTarget(target);renderer.clear();renderer.render(stage,camera);
-      renderer.readRenderTargetPixels(target,0,0,w,h,data);
-      if(!data.some((value,index)=>index%4===3&&value))return false;
-      // WebGL's origin is bottom left. Convert once, then cut out each pose.
-      const sheet=document.createElement('canvas');sheet.width=w;sheet.height=h;
-      const ctx=sheet.getContext('2d'),pixels=ctx.createImageData(w,h);
-      for(let y=0;y<h;y++)pixels.data.set(data.subarray(y*w*4,(y+1)*w*4),(h-1-y)*w*4);
-      ctx.putImageData(pixels,0,0);
-      buttons.forEach((button,i)=>{
-        const view=document.createElement('canvas');view.width=view.height=size;
-        view.className='fk-cube';view.setAttribute('aria-hidden','true');
-        view.getContext('2d').drawImage(sheet,(i%3)*size,(i<3?0:size),size,size,0,0,size,size);
-        button.appendChild(view);
-      });
-      return true;
-    }finally{
-      renderer.setRenderTarget(previous);target.dispose();materials.forEach(m=>m.dispose());
+      if(!view)slot.innerHTML=_bsMiniDie(face,d.mat);
+      selected=face;
+      slot.setAttribute('aria-valuenow',face);
+      slot.setAttribute('aria-valuetext',face===6&&/^jade/.test(d.mat)?'6, wild':String(face));
+      apply.disabled=face===start;
+      apply.textContent=apply.disabled?'Confirm':'Change to '+face;
     }
+    function step(by){
+      if(!drag)choose((selected+by+5)%6+1);
+    }
+    function finish(face){
+      if(closed)return;
+      // The existing pick handler validates turn, card, die and remaining uses.
+      const commit=!!face&&_turnCurrent(scope,false)&&d.val===start&&window._transDie===d;
+      _gbModalClose(commit);
+      if(commit)_transPick(face);
+    }
+    modal._disposePicker=confirmed=>{
+      closed=true;view?.dispose();document.removeEventListener('keydown',key,true);
+      if(!confirmed&&window._transDie===d)window._transDie=window._transScope=window._transInst=null;
+    };
+    const key=e=>{
+      if(e.key==='Escape')finish(0);
+      else if(['ArrowRight','ArrowUp'].includes(e.key))step(1);
+      else if(['ArrowLeft','ArrowDown'].includes(e.key))step(-1);
+      else if(e.key==='Enter'&&e.target===slot&&!apply.disabled)finish(selected);
+      else return;
+      e.preventDefault();e.stopPropagation();
+    };
+    document.addEventListener('keydown',key,true);
+    modal.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>step(+b.dataset.step));
+    back.onclick=()=>finish(0);
+    apply.onclick=()=>{if(!drag&&!apply.disabled)finish(selected);};
+    slot.onpointerdown=e=>{
+      if(drag||e.button!==0)return;
+      slot.setPointerCapture(e.pointerId);
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+      view?.grab();
+    };
+    function move(e){
+      const x=e.clientX-drag.x,y=e.clientY-drag.y;
+      if(!drag.axis&&Math.max(Math.abs(x),Math.abs(y))>6)drag.axis=Math.abs(x)>Math.abs(y)?'x':'y';
+      if(!drag.axis)return 0;
+      const amount=(drag.axis==='x'?x:y)/Math.max(56,slot.clientWidth*.44);
+      if(!_quietMotion())view?.tilt(drag.axis,Math.max(-1,Math.min(1,amount)));
+      return amount;
+    }
+    slot.onpointermove=e=>{if(drag?.id===e.pointerId)move(e);};
+    slot.onpointerup=e=>{
+      if(drag?.id!==e.pointerId)return;
+      const amount=move(e),axis=drag.axis;drag=null;
+      if(Math.abs(amount)<.28)choose(selected);
+      else if(view)choose(null,axis,Math.sign(amount));
+      else step(amount<0?1:-1);
+    };
+    slot.onlostpointercapture=slot.onpointercancel=e=>{
+      if(drag?.id===e.pointerId){drag=null;choose(selected);}
+    };
+    choose(start);
+    if(document.activeElement?.matches(':focus-visible'))slot.focus({preventScroll:true});
+  }
+
+  // Keep the same renderer, light rig, material and painted pips as the table.
+  // Only draw while moving. The two small render targets are released on close.
+  function turnModel(d,slot){
+    const dx=window.D3X,T=window.THREE;
+    if(!dx?.ready||dx.fail||!T||dx.renderer.getContext().isContextLost())return;
+    const r=dx.renderer,scene=new T.Scene(),cam=new T.OrthographicCamera(-.91,.91,.91,-.91,.1,20);
+    cam.position.z=5;
+    for(const light of dx.scene.children)if(light.isLight)scene.add(light.clone());
+    const model=dx._mkDie(d.mat,d.ench,[1,2,3,4,5,6]);
+    scene.add(model);
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    const stillSize=Math.min(512,Math.max(256,Math.round(slot.clientWidth*Math.min(2.5,devicePixelRatio))));
+    canvas.width=canvas.height=stillSize;
+    slot.appendChild(canvas);
+    const buffers=new Map();
+    function paint(moving){
+      const size=moving?Math.min(224,stillSize):stillSize;
+      if(!buffers.has(size)){
+        const target=new T.WebGLRenderTarget(size,size,{encoding:r.outputEncoding,generateMipmaps:false,minFilter:T.LinearFilter});
+        const pixels=ctx.createImageData(size,size);
+        buffers.set(size,{target,pixels,bytes:new Uint8Array(pixels.data.buffer)});
+      }
+      const {target,pixels,bytes}=buffers.get(size),prev=r.getRenderTarget();
+      try{
+        r.setRenderTarget(target);r.clear();r.render(scene,cam);
+        r.readRenderTargetPixels(target,0,0,size,size,bytes);
+      }finally{r.setRenderTarget(prev);}
+      if(canvas.height!==size)canvas.width=canvas.height=size;
+      ctx.putImageData(pixels,0,0);
+    }
+    const Q=T.Quaternion,V=T.Vector3,base=new Q().setFromEuler(new T.Euler(.32,-.28,-.035));
+    const poses=Array.from({length:6},(_,i)=>dx._isoQ(i+1,0,false));
+    const axes={x:new V(0,1,0),y:new V(1,0,0)};
+    const front=new V(0,0,1),normals=poses.map(q=>front.clone().applyQuaternion(q.clone().conjugate()));
+    let rest=poses[d.val-1].clone(),frame;
+    const turn=(axis,amount)=>new Q().setFromAxisAngle(axes[axis],amount*Math.PI/2).multiply(rest);
+    function grab(){cancelAnimationFrame(frame);model.quaternion.copy(base).multiply(rest);}
+    function tilt(axis,amount){
+      model.quaternion.copy(base).multiply(turn(axis,amount));
+      cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>paint(true));
+    }
+    function land(face,axis,direction){
+      cancelAnimationFrame(frame);
+      if(axis){
+        rest=turn(axis,direction).normalize();
+        face=normals.findIndex(n=>n.clone().applyQuaternion(rest).z>.99)+1;
+      }else if(face&&normals[face-1].clone().applyQuaternion(rest).z<.99)rest=poses[face-1].clone();
+      const from=model.quaternion.clone(),to=base.clone().multiply(rest);
+      if(!buffers.size||_quietMotion()||Math.abs(from.dot(to))>.99999){model.quaternion.copy(to);paint(false);}
+      else{
+        const began=performance.now();
+        const animate=now=>{
+          const t=Math.max(0,Math.min(1,(now-began)/205));
+          model.quaternion.copy(from).slerp(to,1-(1-t)**3);paint(t<1);
+          if(t<1)frame=requestAnimationFrame(animate);
+        };
+        frame=requestAnimationFrame(animate);
+      }
+      return face;
+    }
+    function dispose(){
+      cancelAnimationFrame(frame);
+      for(const b of buffers.values())b.target.dispose();
+      model.traverse(o=>{if(o.isMesh)o.material.dispose();});
+    }
+    return {grab,tilt,land,dispose};
   }
   const host=()=>document.getElementById('screen-match');
   const quiet=()=>_quietMotion();
   function unpin(){document.getElementById('wardPin')?.remove();}
   function clear(){
+    if(window._transDie)_gbModalClose();
     if(G){purses.delete(G);saves.delete(G);}
     _cues.clear();unpin();
     window._fkAmberChip=window._fkAmberWrap=null;

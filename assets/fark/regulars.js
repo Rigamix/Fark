@@ -414,10 +414,10 @@ function tell(t,full=false,shared=false){
       'Even busts cost gold. When your purse is empty you roll for free.'],
     last_call:['Bank at least '+floor+' points or score zero.',
       'Below that, keep rolling. Banking too soon ends your turn.'],
-    mending:['Roll at least '+(t.minRolls??2)+' times before you bank.',
+    mending:[(t.minRolls??2)===2?'Roll twice before you can bank.':'Roll at least '+t.minRolls+' times before you bank.',
       'The Bank button unlocks after roll '+(t.minRolls??2)+'. If you can’t roll again, you can bank early.'],
-    zero_hour:['Keep an enchant symbol to end your turn.',
-      'The enchant fires first. Any points you have are banked automatically.'],
+    zero_hour:['Using an enchant ends your turn.',
+      'You bank your points automatically. Without enchants, play as usual.'],
     steeped:['Each extra roll adds '+(t.perRoll??100)+' points to your bank.',
       'The bonus starts on your second roll each turn. Bust and you lose the bonus.'],
     pickpocket:['Each roll has a '+chance+'% chance of losing a die.',
@@ -438,7 +438,7 @@ function tell(t,full=false,shared=false){
 }
 function table(a,seed,visit){
   // Use the existing prop sets to put the object in their story on the table.
-  if(visit?.round)return 'patron_bread_and_ale';
+  if(visit?.round||visit?.treat)return 'patron_bread_and_ale';
   if(visit?.invite){
     const set={
       Nell:'supper',Squib:'late_cup',Tam:'bread_and_ale',Tuck:'traveller',
@@ -455,8 +455,9 @@ function table(a,seed,visit){
   }[a];
   return pair?'patron_'+({b:'bread_and_ale',s:'supper',t:'traveller',w:'wine',m:'merchant',l:'late_cup'})[pair[seed%3===0?1:0]]:null;
 }
+function paid(pat){return !!(pat?._visit?.treat||pat?._visit?.invite?.hosted);}
 function stake(pat,limit,gold,double){
-  if(pat?._visit?.invite?.hosted)return 0;
+  if(paid(pat))return 0;
   return Math.min(Math.max(0,gold),Math.min(limit,pat?._visit?.cap||limit)*(double?2:1));
 }
 // The house sweetens one close rematch. Only the seat in this saved
@@ -465,7 +466,7 @@ function houseRound(roster){
   const guest=roster.find(p=>p._visit?.close&&!p._visit.invite&&!p._visit.claim&&!p._visit.stake);
   if(guest)guest._visit.round=25;
 }
-function bonus(pat){return (pat?._visit?.stake||0)+(pat?._visit?.round||0);}
+function bonus(pat){return (pat?._visit?.stake||0)+(pat?._visit?.round||0)+(pat?._visit?.treat||0);}
 function rematch(name,v,s){
   if(!v||s.roll!==1||s.left<3||s.pot<250||s.pot>550)return null;
   if(v.stake&&name==='Twill')return {bank:true,line:"This bit goes straight in my apron."};
@@ -486,8 +487,24 @@ function hint(pat,hand){
   if(v.close)return 'A close one last time';
   return v.games>2?'Saved you a seat':'Back for another';
 }
+// A crowd-pleasing loss buys one more game. Use the regular stake even
+// if the player later doubles the pot. No draw from the dice RNG.
+function buyRound(run,g,route,limit){
+  if(route.win||route._forKeeps||g._forKeeps||!(g._featHotDiceCount>0)||!(limit>0)||run.roundTier===run.tier)return;
+  const n=run.night;
+  const guests=n.roster.filter((pat,i)=>{
+    const v=pat?._visit;
+    return v&&i!==route.seatIdx&&i!==n.handicapSeat&&!n.seatsPlayed?.[i]&&!n.results?.[i]&&
+      !v.invite&&!v.round&&!v.treat&&!v.claim&&!v.stake&&!v.rematchCard;
+  });
+  const guest=guests.find(p=>p._visit.friend)||guests.find(p=>p._visit.games)||guests[0];
+  if(!guest)return;
+  guest._visit.treat=Math.min(limit,guest._visit.cap||limit);
+  run.roundTier=run.tier;
+  g._roundGuest=guest._art;
+}
 // Only called by the existing once-only settlement. No mutation on peek or restore.
-function finish(s,g,route,buy){
+function finish(s,g,route,buy,limit){
   const a=identity(g);
   if(!a||g._fled||route.isBoss||route.practice||route.seatIdx==null||
      s.run.night?.roster?.[route.seatIdx]?._art!==a||g._metRegular)return;
@@ -509,6 +526,7 @@ function finish(s,g,route,buy){
   p.bank=g._featMaxBank||0;
   const here=s.run.regulars||(s.run.regulars={});
   introduce(s,a,g);
+  buyRound(s.run,g,route,limit);
   here[a]={visits:(here[a]?.visits||0)+1,metHere:true,stake:route.win?0:buy||0};
 }
 function claim(s,g,mat){
@@ -543,6 +561,8 @@ function line(s,g,cat){
   const fresh=t=>t&&!g._heardHere?.includes(t)&&!p?.heard?.includes(t);
   const choose=lines=>lines.find(fresh);
   if(opening(cat)){
+    if(v?.treat&&!v.invite)return a==='Golgoth'?"The innkeeper puts your stake down. A gloved hand applauds.":
+      choose(["Heard the cheers from here. Your stake’s paid!","Hot Dice, eh? Let’s see you do it again."]);
     if(v?.round&&!v.invite)return a==='Golgoth'?"The innkeeper slides a few coins between you.":
       choose(["We were so close last time, the innkeeper’s put in 25 gold.","Hear that? They’ve put 25 gold on our rematch."]);
     if(v?.invite){
@@ -830,7 +850,7 @@ function pose(kind){
   f.timer=setTimeout(()=>{if(face===f){f.index=-1;paint(f);}},kind==='talk'?2050:1440);
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
-return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
+return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,paid,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
   line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;

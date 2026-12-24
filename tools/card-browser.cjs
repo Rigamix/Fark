@@ -83,6 +83,24 @@ module.exports=async function checkCards(page){
       card=reset(['steady_hand'],t);G.pool[1].el=document.createElement('div');
       famUse(0);eq(card.charges,t+1,'steady target');G.pool[1].el.onclick();eq(G.pool[1].val,1,'steady face');eq(card.charges,t,'steady cost');
       card=reset(['transmute'],t);
+      const open=()=>{
+        window._transDie=G.pool[1];window._transInst=card;window._transScope=_activeTurn(G);
+        FarkTable.picker(G.pool[1]);
+        return document.querySelector('#gbModalHost .fk-faces');
+      };
+      const picker=open(),die=picker.querySelector('.fk-die');
+      eq(die.getAttribute('aria-valuenow'),'3','picker starts on rolled value');
+      eq(picker.querySelector('.fk-actions button:last-child').disabled,true,'no charge for unchanged face');
+      const values=new Set();
+      for(let i=0;i<6;i++){
+        picker.querySelector('[data-step="1"]').click();
+        values.add(die.getAttribute('aria-valuenow'));
+      }
+      eq(values.size,6,'all choices reachable');
+      picker.querySelector('[data-step="-1"]').click();
+      picker.querySelector('.fk-actions button').click();
+      eq(card.charges,t,'cancel free');eq(G.pool[1].val,3,'cancel restores original');
+      eq(!!window._transDie,false,'picker released');
       const pick=v=>{window._transDie=G.pool[1];window._transInst=card;window._transScope=_activeTurn(G);_transPick(v);};
       pick(3);eq(card.charges,t,'same face');pick(5);eq(G.pool[1].val,5,'transmute');eq(card.charges,t-1,'transmute cost');
       card=reset(['sacrifice'],t);famUse(0,'p',G.pool[1]);
