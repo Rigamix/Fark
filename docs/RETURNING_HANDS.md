@@ -4,7 +4,7 @@ With a full hand, every new tiered card in the reward row comes at least at the 
 
 From the second night, one returning patron per room can bring back a card you won from them if it is still in your hand and can improve. Their card count, signature slot, early active limit and dice requirements still apply. The preview and the reward use the same priority. Passing or changing course is free.
 
-The prize label on a patron previews your guaranteed rank. The card itself shows the rival’s actual effect. If you tap Swap Card after winning, you can compare the incoming effect with each of your three cards before committing. Dragging onto a specific slot still trades immediately. A cancelled drag changes nothing.
+The prize label on a patron previews your guaranteed rank. The card itself shows the rival’s actual effect. With a full hand, tap a new reward to fan out the cards you hold and compare their rules directly on the win screen. Keep Hand goes back to all three rewards. Swap commits the selected trade. Dragging onto a specific slot still trades immediately. A cancelled drag changes nothing.
 
 ## Comparing all three offers
 

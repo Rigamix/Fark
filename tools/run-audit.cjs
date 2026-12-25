@@ -389,6 +389,13 @@ function draft(s,g,st,pol){
   const order=priorities(pol);
   const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
+  // Measure the visible choices independently of the bot's fixed card rankings.
+  const supported=new Set([...R.partners(r.dice),...R.markPartners(r.dieEnch)]);
+  if(choices.some(c=>c.upgrade||supported.has(c.id)))inc(st,'gearOffer');
+  if(choices.filter(c=>X.famDef(c.id).fam!=='tavern'&&c.id!=='for_keeps').length<2)inc(st,'thin');
+  const prior=s.auditHistory||[];
+  if(choices.some(c=>!c.lesson&&!c.curse&&prior.flat().includes(c.id)))inc(st,'repeated');
+  s.auditHistory=[choices.map(c=>c.id),...prior.slice(0,1)];
   if(choices.some(c=>c.curse))inc(st,'cursePrize');
   const upgrade=choices.some(c=>c.upgrade);
   if(upgrade)inc(st,'upgradeOffer');

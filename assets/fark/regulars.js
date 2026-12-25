@@ -244,7 +244,19 @@ const room=[
    "Tallest mark on the door belongs to the cook’s hat."],
   ["Who orders a harp for an upstairs room?",
    "Two lads are hauling a harp upstairs. One note per step.",
-   "The harp’s stuck on the landing. Concert’s on the stairs!"]
+   "The harp’s stuck on the landing. Concert’s on the stairs!"],
+  ["A hen’s walked in. Straight to the warmest chair.",
+   "Nobody’s had the heart to move that hen.",
+   "That hen’s paid for her seat. Look, an egg!"],
+  ["Someone’s left a mitten by the fire.",
+   "Six folk have tried on that mitten. Too big for all of them.",
+   "Grog’s back for his mitten. He’s brought the other one."],
+  ["Cook’s teaching the pot boy to flip a pancake.",
+   "See that pale circle on the beam? Pancake.",
+   "The pot boy’s brought us a pancake. Third try, he says."],
+  ["The baker’s little girl is drawing us in charcoal.",
+   "That little artist’s given you a crown.",
+   "They’ve hung our portraits up beside the price of ale."]
 ];
 // A friend puts in a word. Each side has its own welcome and payoff.
 // [other regular, greeting when sent here, greeting when returning here]
@@ -644,6 +656,43 @@ function used(g,actor,id){
 const lessons=["That’s my trick! I left out the bit where you beat me.",
  "You kept that little trick of mine. Nicely done.",
  "Ah. I really ought to charge for lessons."];
+const recognitionLines={
+  Corbin:"My own trick. Which column does that go in?",
+  Dunstan:"I showed you that once. Took me a year!",
+  Eira:"My card! I recognise the little ink stain.",
+  Golgoth:"The beak dips towards the familiar card. A slow clap.",
+  Krox:"My own card. Still smells of the tannery, eh?",
+  Mudge:"My trick’s come all the way back across the river.",
+  Nebb:"You kept my card! Wait till I tell them at home.",
+  Nell:"You kept that card, love. I was hoping you would.",
+  Nix:"That was my card. Am I meant to look scared?",
+  Osgood:"My card! Well, I did say to make good use of it.",
+  Pell:"Straight back at me with my own trick. Good aim.",
+  Poll:"That’s my card! I kept it in my hat for luck.",
+  Rask:"My own trick. Walked right into it.",
+  Regis:"Ahem. Kindly credit your tutor.",
+  Remny:"Oh! That’s where my card went.",
+  Rilla:"My card! I’d know that plum stain anywhere.",
+  Roan:"You kept my card dry. Better than I ever did.",
+  Sil:"A dose of my own medicine. Fair enough.",
+  Sparr:"My own card, delivered right back to me.",
+  Squib:"You used my trick! Did Nell see?",
+  Thorne:"I set that very trap myself once.",
+  Tuck:"You picked all the flour off my card!",
+  Twill:"That one was free. Next lesson costs a tip.",
+  Vess:"I knew I should’ve charged you for that.",
+  Odo:"Caught me on my own hook!",
+  Ollis:"You remembered! I had to write it down.",
+  Peck:"I knew you’d use my card today.",
+  Ferrand:"My own trick! Now try it left-handed!",
+  Fenn:"See that nick in the corner? That’s my card.",
+  Tam:"My own recipe! You’ve added something."
+};
+function recognition(a,i,fresh){
+  const reply=recognitionLines[a];
+  if(a==='Golgoth')return fresh(reply)?reply:'A gloved hand gives you a little bow.';
+  return (fresh(reply)&&reply)||lessons.find(fresh)||lessons[i%lessons.length];
+}
 const grudge=["Still got that die you took? I’ve been practising.",
  "You took my best die. This time I’m pressing my luck.",
  "That die you won off me? I miss the little brute."];
@@ -652,7 +701,18 @@ const purse=["Kept your coin separate. Come and win it back.",
  "Recognise those coins? Still warm from your pocket."];
 const quiet=['PLAYER_IDLE','OPP_TURN_START','OPP_HESITATE_BANK','EARLY_BANK'];
 const opening=cat=>cat==='MATCH_START'||cat==='REMATCH_START';
+// A cue may be replaced by a roll before it paints. Keep proposals out
+// of the save. Only the bubble that actually opened consumes its turn.
+const proposals=new WeakMap();
 function line(s,g,cat){
+  const text=chooseLine(s,g,cat);
+  if(text&&quiet.includes(cat)){
+    if(!proposals.has(g))proposals.set(g,new Map());
+    proposals.get(g).set(text,g._lessonDue?'lesson':'room');
+  }
+  return text;
+}
+function chooseLine(s,g,cat){
   const a=identity(g);
   if(!a)return null;
   const p=own(s,a),v=g.rung._visit,voice=voices[a],i=p?.games||0;
@@ -714,24 +774,11 @@ function line(s,g,cat){
   if(!quiet.includes(cat))return null;
   if(a==='Golgoth'&&!g._lessonDue&&(!v?.invite||v.invite.hosted))return null;
   if(g._lessonDue){
-    g._lessonDue=false;g._lessonSaid=true;
-    if(a==='Golgoth')return i%2?'The beak dips. A slow clap.':'A gloved hand gives you a little bow.';
-    const reply={
-      Tam:"My own recipe! You’ve added something.",
-      Twill:"That one was free. Next lesson costs a tip.",
-      Ferrand:"HAH! Now try it left-handed!",
-      Fenn:"I know that click. Taught you that one.",
-      Regis:"Ahem. Kindly credit your tutor.",
-      Vess:"I knew I should’ve charged you for that.",
-      Peck:"I knew you’d use my card today.",
-      Ollis:"You remembered! I had to write it down."
-    }[a];
-    return (fresh(reply)&&reply)||choose(lessons)||lessons[i%3];
+    return recognition(a,i,fresh);
   }
   // Keep the game moving. Room stories borrow a quiet line, never a timer.
   if(g._dlgAmbientDone)return null;
-  g._dlgAmbientDone=true;
-  const book=s.regulars||(s.regulars={});
+  const book=s.regulars||{};
   const friend=mates[a];
   if(v?.invite&&!v.invite.hosted){
     return a==='Golgoth'?'A note from '+friend+'. Your next stake is paid.':
@@ -762,7 +809,6 @@ function line(s,g,cat){
   if(p?.story===1&&fresh(voice[5]))return voice[5];
   const cursor=book.room||0;
   const t=room[Math.floor(cursor/3)%room.length][cursor%3];
-  book.room=(cursor+1)%(room.length*3);
   return t;
 }
 // Each reaction names the decision or the result. Reserve the longer
@@ -836,12 +882,28 @@ function reaction(g,cat){
   const choices=pool.filter(t=>!g._heardHere?.includes(t));
   return choices[Math.floor(Math.random()*choices.length)]||null;
 }
-function outcome(a,won){
-  return known(a)?voices[a][won?7:8]:null;
+// Reuse the regular's parting line slot if their own trick ended the
+// match before a quiet turn. House invitations still take precedence.
+function outcome(a,won,g,s){
+  if(!known(a))return null;
+  if(won&&g?._lessonDue&&!g._lessonSaid&&!g._fled&&a===identity(g)){
+    const p=s?.regulars?.people?.[a];
+    return recognition(a,p?.games||0,t=>!p?.heard?.includes(t)&&!g._heardHere?.includes(t));
+  }
+  return voices[a][won?7:8];
 }
 function heard(s,g,t){
   const a=identity(g);
   if(!a||!t)return;
+  const pending=proposals.get(g),kind=pending?.get(t);
+  if(kind==='lesson'){
+    g._lessonDue=false;g._lessonSaid=true;
+  }else if(kind==='room'&&!g._dlgAmbientDone){
+    g._dlgAmbientDone=true;
+    const book=s.regulars||(s.regulars={}),cursor=book.room||0;
+    if(t===room[Math.floor(cursor/3)%room.length][cursor%3])book.room=(cursor+1)%(room.length*3);
+  }
+  pending?.delete(t);
   if(t===gesture(g))g._dlgAmbientDone=true;
   if(t===overheard(a,g.rung._news)){
     g._dlgAmbientDone=true;

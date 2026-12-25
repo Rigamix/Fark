@@ -64,8 +64,13 @@ for(const a of pool){
   api.used(pupil,'o','slow_cook');api.used(pupil,'p','retort');
   assert(!pupil._lessonDue);
   api.used(pupil,'p','slow_cook');
-  assert(api.line(s,pupil,'OPP_TURN_START'));
+  const cue=api.line(s,pupil,'OPP_TURN_START');
+  assert(cue&&pupil._lessonDue&&!pupil._lessonSaid);
+  assert.equal(api.outcome(a,true,pupil,s),cue);
+  assert.equal(api.outcome(a,false,pupil,s),api.outcome(a,false));
+  api.heard(s,pupil,cue);
   assert(pupil._lessonSaid);
+  assert.equal(api.outcome(a,true,pupil,s),api.outcome(a,true));
   s.run={tier:4};
   const later=guest(s,a);
   assert(styles.includes(later.rung.persona));
@@ -76,7 +81,10 @@ for(const a of pool){
   const reunion=guest(s,a);
   assert.equal(reunion.rung._visit.lesson,'slow_cook');
   api.used(reunion,'p','slow_cook');
-  assert(api.line(s,reunion,'OPP_TURN_START')&&reunion._lessonSaid);
+  const reply=api.line(s,reunion,'OPP_TURN_START');
+  assert(reply&&reunion._lessonDue);
+  api.heard(s,reunion,reply);
+  assert(reunion._lessonSaid&&!reunion._lessonDue);
   s.run.fcards=[{id:'retort'}];
   assert(!guest(s,a).rung._visit.lesson);
 }
@@ -149,9 +157,11 @@ for(const a of pool){
 }
 assert.equal(visits.size,pool.length);
 const heard=new Set();
-for(let i=0;i<27;i++){
+for(let i=0;i<39;i++){
  const g=guest(s,'Twill'),text=api.line(s,g,'PLAYER_IDLE');
  assert(text&&!heard.has(text));heard.add(text);
+ assert.equal(api.line(s,g,'OPP_TURN_START'),text);
+ api.heard(s,g,text);
  assert.equal(api.line(s,g,'OPP_TURN_START'),null);
 }
 for(let i=0;i<500;i++){
@@ -160,4 +170,4 @@ for(let i=0;i<500;i++){
  api.seat(s,room);
  settle(s,guest(s,room[0]),rng()>.5);
 }
-console.log('30 distinct regulars, 90 poses, 30 introductions, 27 room beats, 500 rosters and rematch checks passed');
+console.log('30 distinct regulars, 90 poses, 30 introductions, 39 room beats, 500 rosters and rematch checks passed');

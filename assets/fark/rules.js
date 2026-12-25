@@ -277,6 +277,30 @@ const support={
 function partners(dice=[]){
   return [...new Set(dice.flatMap(m=>support[/^jade/.test(m)?'jade':m]||[]))];
 }
+// A single observed fact, never a forecast or a retroactive payout.
+// Read the finished match only. Missing counters in older saves stay quiet.
+function rewardNote(card,tier,match){
+  if(!match||!card)return '';
+  const count=value=>Number.isSafeInteger(value)&&value>0?value:0;
+  const points=n=>n.toLocaleString('en-US');
+  const rolls=count(match._featMaxRolls),busts=count(match._featBusts);
+  const bank=count(match._featMaxBank),gap=count(match._featMaxDeficit);
+  switch(card.id){
+    case 'short_fuse':case 'slow_cook':
+      if(rolls>=3)return 'Your longest turn lasted '+rolls+' rolls.';
+      break;
+    case 'falling_star':
+      if(bank&&bank>=card.p?.[tier-1])return 'Your best bank was '+points(bank)+'.';
+      break;
+    case 'reprisal':
+      if(gap>=1000)return 'You came back from '+points(gap)+' behind.';
+      break;
+    case 'retort':case 'fools_gold_f':
+      if(busts)return 'You busted '+(busts===1?'once':busts===2?'twice':busts+' times')+' this match.';
+      break;
+  }
+  return '';
+}
 // Deal without replacement. Exclude only the last complete trio, in any order.
 // A reload reuses the saved deal without advancing the random stream.
 function opening(keys,previous,saved,random){
@@ -295,6 +319,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;
