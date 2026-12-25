@@ -339,9 +339,10 @@
     dust.visible=t>2.9;
     dust.material.opacity=.61*ease(2.9,4.25,t);
     logo.style.opacity=1-ease(1.1,2.15,t);
-    [[.11,3.4],[3.77,7.95],[8.28,12.55],[14.3,17.41]].forEach(([start,b],i)=>{
-      const k=ease(start,start+.48,t);
-      captions[i].style.opacity=k*(1-ease(b-.47,b,t));
+    [[.11,3.2],[3.26,5.74],[5.85,8.01],[8.15,12.55],[14.3,17.41]].forEach(([start,b],i)=>{
+      const fade=Math.min(.47,(b-start)*.13);
+      const k=ease(start,start+fade,t);
+      captions[i].style.opacity=k*(1-ease(b-fade,b,t));
       captions[i].style.transform='translateY('+(1-k)*12+'px)';
     });
     end.hidden=t<19.6;
