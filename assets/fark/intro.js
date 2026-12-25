@@ -366,12 +366,15 @@
   function playback(stop){
     cancelAnimationFrame(frame); last=0; paused=stop;
     pause.title=stop?'Resume':'Pause';pause.setAttribute('aria-label',pause.title);
-    pause.textContent=stop?'▶':'Ⅱ';
+    pause.textContent=pause.title;
     if(!stop&&elapsed<duration&&!document.hidden)frame=requestAnimationFrame(tick);
   }
-  function finish(){playback(true);elapsed=duration;render(elapsed)}
+  function finish(){
+    const hadFocus=transport.contains(document.activeElement);
+    playback(true);elapsed=duration;render(elapsed);
+    if(hadFocus)$('#end a').focus({preventScroll:true});
+  }
   $('#skip').onclick=finish;
-  $('#replay').onclick=()=>{elapsed=0;render(0);playback(false);pause.focus()};
   pause.onclick=()=>playback(!paused);
   addEventListener('keydown',e=>{
     if(e.key==='Escape')finish();
