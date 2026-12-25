@@ -6,7 +6,7 @@ const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const files = ['fark_proto.html','index.html','manifest.json','favicon.png'];
 for (const tree of ['Art','assets']) for (const f of fs.readdirSync(path.join(root,tree),{recursive:true})) {
   const name = tree+'/'+f.split(path.sep).join('/');
-  if (name==='assets/fark/intro.js') continue; // Standalone camera study
+  if (name==='assets/fark/intro.js'||name.startsWith('assets/fark/inn/')) continue; // Standalone camera study
   if (/^assets\/(_archive|audit|_mockups\/props)\//.test(name)) continue;
   if (/\.(webp|png|jpe?g|gif|avif|css|js|json|mp3|wav|ogg|m4a|svg|ttf|otf|woff2?|glb|wasm)$/i.test(name)) files.push(name);
 }
