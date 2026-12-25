@@ -2,23 +2,19 @@
 // again. Only the final confirmation calls the existing acquisition writers.
 const FarkRewards=(()=>{
   const lines={
-    Grog:'One more pint and I’d have won!', Mabel:'Mind the gravy stain, dear.',
-    Finnick:'Check your other pocket.', Corvus:'I’ll need a receipt.',
-    Brutus:'Won fair and square.', Aldric:'Do try to look after it.',
-    Whisper:'You never saw me.', Ambrose:'Until we meet again.',
-    Corbin:'Can I put that down as a loan?', Dunstan:'Ha! Forged that one myself.',
-    Eira:'I signed the back for you.', Golgoth:'…', Krox:'Touch it. I dare you.',
-    Mudge:'Free ferry ride if you leave it!', Nebb:'That was my good one!',
-    Nell:'Go on. See if you can bluff with it.', Nix:'Ha! Almost scared you off.',
-    Osgood:'You’ll have to come and get it.', Pell:'Mind the bent corner.',
-    Poll:'I was saving that one!', Rask:'You slipped past my guard.',
-    Regis:'Hear ye! I’ve been robbed!', Remny:'First my purse, now this?',
-    Rilla:'Keep it, plum. You earned it.', Roan:'One more round for it?',
-    Sil:'Use it sparingly.', Sparr:'That’s addressed to me!', Squib:'Was my bluff that bad?',
-    Thorne:'A fine catch!', Tuck:'Trade you a pie for it!', Twill:'Oh, please leave me that one!',
-    Vess:'Looks better on you.', Odo:'That was my lucky lure.', Ollis:'But I only just got it!',
-    Peck:'I knew you’d pick that one.', Ferrand:'A trophy worthy of you!',
-    Fenn:'I’ll carve you a die instead!', Tam:'Leave me the pie, then.'
+    Grog:'Another round?', Mabel:'Mind the gravy!', Finnick:'Check your gold.',
+    Corvus:'Sign here.', Brutus:'Fair fight.', Aldric:'How gallant.',
+    Whisper:'Hush, now.', Ambrose:'Until next time.',
+    Corbin:'Just a loan?', Dunstan:'Made it myself!', Eira:'I signed it.',
+    Golgoth:'…', Krox:'I dare you.', Mudge:'Free ride?',
+    Nebb:'My best one!', Nell:'Nice bluff.', Nix:'You bit!',
+    Osgood:'Come get it.', Pell:'Bent corner.', Poll:'I need that!',
+    Rask:'Well played.', Regis:'Robbery!', Remny:'That too?',
+    Rilla:'Yours, plum.', Roan:'Play for it?', Sil:'Use it wisely.',
+    Sparr:'My mail!', Squib:'You knew?', Thorne:'Fine catch!',
+    Tuck:'Pie instead?', Twill:'Please, no!', Vess:'It suits you.',
+    Odo:'My lucky one!', Ollis:'But it’s new!', Peck:'I knew it.',
+    Ferrand:'A fine trophy!', Fenn:'Trade you?', Tam:'Leave the pie!'
   };
   const owner=o=>o.lesson&&(G._isBoss?toTitleCase(_bossKey(G.rung)):FarkRegulars.identity(G));
   function head(o,talk=false){
@@ -104,7 +100,7 @@ const FarkRewards=(()=>{
     const change=o.upgrade?famUpgradeLabel(d,o.tier):'',note=!o.upgrade&&FarkRules.rewardNote(d,o.tier,G);
     const aside=head(o,true);
     ctx.caption=change?'<strong>'+_bsEscape(change)+'</strong>':note?_bsEscape(note):swap?'Tap a card to compare.':'';
-    stage.innerHTML=_tradeEntry(o,'take')+aside+
+    stage.innerHTML=_tradeEntry(o,'take',aside)+
       '<div class="reward-hand">'+(swap?'Choose a card to replace':'Your hand')+'</div>'+
       '<div class="trade-slots">'+slots+'</div>'+
       '<div class="trade-compare" aria-live="polite">'+
@@ -117,7 +113,7 @@ const FarkRewards=(()=>{
       ctx.stop=dlgBubbleWatch(paper,text,_bbSeed(text.textContent));
     }
     if(!_quietMotion()){
-      _tradeFlight(start[0],stage.querySelector('.take .fcv'),350);
+      _tradeFlight(start[0],stage.querySelector('.prize-printing'),350);
       for(const b of stage.querySelectorAll('[data-index]'))_tradeFlight(start[+b.dataset.index+1],b.firstChild,370);
     }
     window._rewardFocus=stage;_idlePrint(stage,'_rewardFocus');

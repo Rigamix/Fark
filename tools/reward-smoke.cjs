@@ -64,6 +64,12 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         const stage=p.locator('.reward-read');
         assert.equal(await stage.locator('.lesson-face').getAttribute('aria-label'),owner);
         assert(await stage.locator('.dlg-text').innerText());
+        assert(!(await p.locator('#end-ov .win-banner').isVisible()));
+        const art=await stage.locator('.take .fcv').boundingBox();
+        const face=await stage.locator('.lesson-face').boundingBox();
+        assert(Math.abs(art.x+art.width/2-p.viewportSize().width/2)<3);
+        assert(face.x<art.x&&face.x+face.width>art.x&&face.y<art.y&&face.y+face.height>art.y);
+
         const confirm=stage.locator('.trade-choices button:last-child');
         if(mode==='swap'){
           assert(await confirm.isDisabled());await tap('.trade-slots button:last-child');
@@ -73,6 +79,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         assert.deepEqual(await p.evaluate(()=>S.run.fcards),before.cards);
         await tap('.reward-read .trade-choices button:first-child');
         assert.deepEqual(await p.evaluate(()=>S.run.fcards),before.cards);
+        assert(await p.locator('#end-ov .win-banner').isVisible());
         await tap(first);
         if(mode==='swap')await tap('.trade-slots button:last-child');
         await tap('.reward-read .trade-choices button:last-child');
