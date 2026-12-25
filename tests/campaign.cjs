@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {X,run,start,stream}=require('../tools/run-audit.cjs');
+const {X,run,start,stream,steadyTarget,betNow}=require('../tools/run-audit.cjs');
 const R=X.FarkRules,P=X.FarkRegulars;
 assert.equal(P.stake({},10,-20,false),0);
 assert.equal(P.stake({},10,8,true),8);
@@ -72,6 +72,18 @@ assert.deepEqual(X._shopOfferMats(),s.run._shopRoll.order);
 assert.equal(s.run.diceStock.starstone,3);
 assert(P.rematch('Nell',{round:25},{roll:1,left:4,pot:400}).bank===false);
 assert(!P.rematch('Nell',{round:25},{roll:2,left:4,pot:400}));
+// New policy tests use only public scores and visible dice.
+const silver={mat:'silver',val:2},one={mat:'bone',val:1},pair=[{val:4},{val:4}],keep={sel:[one],pts:100};
+assert.equal(steadyTarget([one,...pair,silver],keep,true),silver);
+assert.equal(steadyTarget([one,...pair],keep,true),null);
+assert.equal(steadyTarget([one,...pair],keep,false),pair[0]);
+assert.equal(steadyTarget([one,silver,{val:4},{val:6}],keep,true),null);
+const chase={pPts:1000,oPts:1750,target:2800};
+assert.equal(betNow(chase,900,false,'selective'),true);
+assert.equal(betNow(chase,800,false,'selective'),false);
+assert.equal(betNow(chase,800,true,'selective'),false);
+assert.equal(betNow(chase,500,true,'selective'),true);
+assert.equal(betNow(chase,500,true,'never'),false);
 const a=run(6,'steady');assert.deepEqual(a,run(6,'steady'));
 assert.equal(a.nights[0].enter,6);assert(a.lengths.every(n=>n>=3));
 console.log({patrons,lessons,rounds,reproducible:true});

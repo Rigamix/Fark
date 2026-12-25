@@ -22,6 +22,24 @@ const cook=fam('slow_cook',0,{acc:150});
 const lift=fam('pickpocket',100);
 const pay=(s,amt,a=api,side='p',roll=1)=>Bank.plan(s,input(amt,side),a,()=>roll);
 const quoted=(s,amt,a=api)=>Bank.quote(s,input(amt),a);
+// Comparing both sides of a wager must not arm the card or consume a charge.
+for(const power of [.5,1/3,.25]){
+  const bet={...fam('double_or_nothing',power),charges:1};
+  const g=state({pF:[bet,lift,fam('reprisal',.25)],oF:[fam('retort',125)]});
+  const original=structuredClone(g);
+  const peek=Bank.wager(g,input(575),api,bet);
+  assert.deepEqual(g,original);
+  const live=structuredClone(g);live.pF[0].state.armed=true;
+  live.pF[0].charges=0;
+  assert.equal(peek.min,pay(live,575).net);
+  assert.equal(peek.max,pay(live,575,api,'p',0).net);
+  assert.deepEqual(peek,Bank.wager(live,input(575),api,live.pF[0]));
+  assert.equal(Bank.wager({...g,_tabArmedVsPlayer:true},input(575),api,bet),null);
+  assert.equal(Bank.wager(g,input(125),{...api,rule:id=>id==='last_call'},bet),null);
+  assert.equal(Bank.wager(g,input(575),api,{...bet}),null);
+  bet.charges=0;
+  assert.equal(Bank.wager(g,input(575),api,bet),null);
+}
 const refused=state({pCards:['beggars_bowl','the_ledger'],pF:[flip,cook,lift],oCards:['levy']});
 const rules={...api,dog:true,rule:id=>id==='last_call'};
 const before=structuredClone(refused);

@@ -69,6 +69,23 @@ function pickIndex(mats,high){
 }
 const card=(list,id)=>list.find(c=>!c.broken&&c.id===id);
 const deal=(deck,die)=>({mat:die,lane:deck});
+// Experiments use visible faces and scores only. In particular, never read
+// the next roll or the outcome of a flip to decide whether to spend a use.
+function steadyTarget(free,keep,mode){
+  if(!mode)return keep.pts<500&&free.find(d=>!keep.sel.includes(d));
+  const rest=free.filter(d=>!keep.sel.includes(d));
+  const loose=rest.filter(d=>!rest.some(other=>other!==d&&other.val===d.val));
+  const pair=loose.length<rest.length;
+  if(!loose.length||(!pair&&rest.length>2))return null;
+  return loose.find(d=>d.mat==='silver')||loose[0];
+}
+function betNow(g,points,answer,mode){
+  if(!mode)return points>=450||answer;
+  if(mode==='never')return false;
+  const after=g.pPts+points;
+  if(answer)return after<=g.oPts;
+  return after+points>=g.target||after<g.oPts&&points>=450;
+}
 function match(s,rung,seal,pol,key,stat){
   X.Math.random=stream(key+'/setup');
   const boss=rung.id>=0;
@@ -247,9 +264,9 @@ function match(s,rung,seal,pol,key,stat){
           }
           if(move&&best>=value(options[0])+300){move[0].val=move[1];play('transmute').charges--;options=price()}
         }
-        if(play('steady_hand')&&options[0].pts<500){
-          const d=free.find(d=>!options[0].sel.includes(d));
-          if(d){d.val=rd(d);play('steady_hand').charges--;options=price()}
+        if(play('steady_hand')){
+          const d=steadyTarget(free,options[0],pol.target);
+          if(d){inc(stat,'rerolls');d.val=rd(d);play('steady_hand').charges--;options=price()}
         }
         if(options[0].pts<=100&&free.length>=4&&play('encore')){
           play('encore').charges--;continue;
@@ -314,7 +331,7 @@ function match(s,rung,seal,pol,key,stat){
         }
         if(!need&&(stop&&safe||cap&&k.left)){
           const flip=play('double_or_nothing');
-          if(flip&&!win&&safe&&(points>=450||answer)){flip.state.armed=true;flip.charges--}
+          if(flip&&!win&&safe&&betNow(g,points,answer,pol.bet)){inc(stat,'bets');flip.state.armed=true;flip.charges--}
           preserve();
           credit();return;
         }
@@ -404,6 +421,7 @@ function draft(s,g,st,pol){
     }
   }
   if(choices.some(c=>c.matchTier))inc(st,'matched');
+  if(choices.filter(c=>c.matchTier).length>1)inc(st,'moreMatched');
   if(prize){
     inc(st,'offeredDie');
     if((skip||r.coins===1||pol.prefer===prize.mat||['starstone','jade'].includes(prize.mat))&&
@@ -549,6 +567,7 @@ function campaign(i,pol,result){
   result.lengths.push(count);
 }
 const policies={
+  aim:{target:true},wager:{bet:'selective'},fold:{bet:'never'},readTable:{target:true,bet:'selective',push:true},
   pressLater:{threshold:800,left:1},sweeps:{push:true},
   flexible:{explore:1},roaming:{explore:2},keepDie:{keepDie:true},keepCard:{keepCard:true},
   ...Object.fromEntries(Object.keys(X.FARK_STARTERS).map(prefer=>['buy-'+prefer,{prefer}])),
@@ -568,4 +587,4 @@ if(require.main===module){
   if(dest)require('node:fs').writeFileSync(dest,JSON.stringify(res));
   console.log(name,n,res.nights.map(r=>[r.enter||0,r.wins||0,r.clear||0]));
 }
-module.exports={X,match,run,start,stream};
+module.exports={X,match,run,start,stream,steadyTarget,betNow};

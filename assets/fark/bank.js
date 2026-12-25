@@ -353,6 +353,15 @@ function plan(s,input,api,draw){
   }
   return result('banked');
 }
+// Read an unplayed coin from a copy. Let the same two settlement plans
+// apply rounding, rival effects and any post-flip transfers.
+function wager(s,input,api,card){
+  if(input.actor!=='p'||!card||card.id!=='double_or_nothing'||card.broken||
+    !s.pF?.includes(card)||(!card.state?.armed&&!(card.charges>0)))return null;
+  const pF=s.pF.map(c=>c===card?{...c,state:{...c.state,armed:true}}:c);
+  const q=quote({...s,pF},input,api);
+  return q.exact||q.held||q.refused?null:q;
+}
 function quote(s,input,api){
   // Both extrema use fixed draws. Inspecting the button never advances gameplay RNG.
   const lo=plan(s,input,api,()=>1), hi=lo.uncertain?plan(s,input,api,()=>0):lo;
@@ -384,6 +393,6 @@ function hotStreak(row,draw){
   }
   return changes;
 }
-return Object.freeze({plan,quote,facts,recipes,hotStreak});
+return Object.freeze({plan,quote,wager,facts,recipes,hotStreak});
 })();
 if(typeof module!=='undefined')module.exports=FarkBank;

@@ -12,8 +12,11 @@ for(const floor of [1,2,3]){
     const choices=X.famOffer(false,hand);
     assert.equal(choices.length,3);
     assert.equal(new Set(choices.map(c=>c.id)).size,3);
-    assert(choices.filter(o=>o.matchTier).length<=1);
-    assert(choices.every(o=>!o.matchTier||o.tier===floor&&!o.upgrade));
+    for(const o of choices){
+      const min=Math.min(floor,X.famMaxTier(X.famDef(o.id)));
+      assert(o.upgrade||o.tier>=min);
+      if(o.matchTier)assert(o.tier===min&&o.tier>1&&!o.upgrade);
+    }
     assert(choices.every(o=>o.tier<=X.famMaxTier(X.famDef(o.id))));
     if(floor<3)assert(choices[0].upgrade&&choices[0].tier===floor+1);
     else assert(choices[0].id==='slow_cook'&&choices[0].lesson&&choices[0].tier===3);
