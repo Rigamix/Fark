@@ -556,6 +556,12 @@ function campaign(i,pol,result){
       if(!gate){
         if(pat._visit?.round)inc(st,'house');
         r.gold-=buy;P.sit(s,pat);n.seatsPlayed[idx]=true}
+      // Replay from an independent copy, with the same turn and dice streams.
+      // Restore the original state before the campaign plays its real match.
+      if(gate&&b===1&&pol.probe){
+        pol.probe(s,ti,pol,key);
+        X.set(s,null);
+      }
       const g=match(s,pat,seal,pol,key,st);
       if(r.gold<0)inc(st,'inDebt');
       if(g._featMaxDeficit>=1000){inc(st,'behind');if(g.win)inc(st,'cameBack')}
@@ -623,10 +629,10 @@ const policies={
   ...Object.fromEntries(Object.keys(X.FARK_STARTERS).map(prefer=>['buy-'+prefer,{prefer}])),
   steady:{},chooseDie:{chooseDie:true},scout:{scout:true},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
   noShop:{noShop:true},restock:{restock:true},noPrize:{noPrize:true},bare:{noShop:true,noPrize:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
-function run(n,name,offset=0,starter){
+function run(n,name,offset=0,starter,probe){
   if(starter&&!Object.hasOwn(X.FARK_STARTERS,starter))throw Error(starter);
   if(!Object.hasOwn(policies,name))throw Error(name);
-  const pol={threshold:500,left:2,act:true,starter,...policies[name]};
+  const pol={threshold:500,left:2,act:true,starter,probe,...policies[name]};
   const result={name,n,offset,starters:{},lengths:[],nights:X.RUNGS.map(r=>({name:r.name,purses:[]}))};
   for(let i=offset;i<n+offset;i++)campaign(i,pol,result);
   return result;

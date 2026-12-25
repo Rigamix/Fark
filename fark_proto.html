@@ -1902,13 +1902,33 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
 #famAux img.aux-badge{display:block;margin:auto;width:10cqw}
 .fcv{position:relative;aspect-ratio:911/1298;filter:drop-shadow(2px 3px 0 rgba(15,9,4,.4))}
 .fcv .fcvIn{position:relative;width:100%;height:100%}
-.fcv .fcvIn:has(.gold-print){isolation:isolate;overflow:hidden;border-radius:10% / 7%}
-.gold-print{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden;border-radius:inherit}
-.gold-print::after{content:"";position:absolute;inset:-10% -50%;
-  background:linear-gradient(112deg,transparent 35%,#fff2bc16 44%,#fff8c930 47%,#fff8c930 51%,transparent 51.3%,transparent 53%,#fff7ca27 53.3%,transparent 58%);
-  animation:goldPrint 6.4s ease-in-out infinite alternate}
-@keyframes goldPrint{from{transform:translateX(-48%)}to{transform:translateX(48%)}}
-@media(prefers-reduced-motion:reduce){.gold-print::after{animation:none;background:none}}
+.fcv .glass-in{isolation:isolate;overflow:hidden;border-radius:9% / 6.3%;container-type:inline-size}
+.glass-in::before,.glass-release>div::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:3;pointer-events:none;
+  border:max(2px,3.6cqw) solid #211621}
+.glass-release{container-type:inline-size}
+.glass-release .glass-pane{z-index:2}
+.glass-in .fcvUses{z-index:4;bottom:5%}
+.glass-in .fcvUses i{width:max(4px,8cqw);height:max(4px,8cqw)}
+.fcv .glass-in:has(.glass-pane)>img{opacity:0}
+.glass-pane,.glass-light{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;border-radius:inherit}
+/* Window light shines through translucent colour only. Lead and rim stay matte. */
+.glass-pane{z-index:2;image-rendering:auto}
+.glass-light{overflow:hidden;z-index:1;display:none;
+  background:linear-gradient(145deg,#fff6da12,transparent 25% 70%,#11193129)}
+.glass-in:has(.glass-pane)>.glass-light{display:block}
+.glass-light::before{content:"";position:absolute;top:-21%;left:-6%;width:82%;height:150%;
+  background:linear-gradient(90deg,#edfaff00,#eeffff58 42%,#ffffefba 43% 47%,transparent 47% 51%,#fffce989 51%,#eafcff21 78%,transparent 79%);
+  clip-path:polygon(0 0,100% 0,100% 33%,0 33%,0 36%,100% 36%,100% 100%,0 100%);
+  transform:skewX(-23deg);animation:glassWalk 8s ease-in-out infinite alternate}
+@keyframes glassWalk{from{translate:-39% -7%}to{translate:89% 5%}}
+.fcv:nth-child(even) .glass-light::before{animation-delay:-3.6s}
+
+.fcv.fcv-drag .glass-light::before{animation:none;translate:calc(-25% + 91% * var(--arm,0)) 0}
+#famRowP .fcv.fcv-drag:has(.glass-in):not(.fcv-cant){filter:none}
+body.reduced-motion .glass-light::before{animation:none;translate:-28% 0}
+@media(prefers-reduced-motion:reduce){.glass-light::before{animation:none;translate:-28% 0}}
+.glass-release>div,.glass-release img,.glass-release i{position:absolute;inset:0;width:100%;height:100%;background-size:100% 100%;border-radius:9% / 6.3%}
+.glass-release i{z-index:1;background:linear-gradient(110deg,#fff9e9c4,#ccecff59 45%,#fffdf0bc)}
 /* P670: the art-less card's face - CARD_BG colour plus the card's icon,
    which is exactly what the mcard system showed for the 16 opponent ids
    with no webp. The img sits above it (z-index 1 vs 0) and simply paints
@@ -11583,7 +11603,8 @@ body.reduced-motion .sheenTxt{display:none}
 </div>
 
 <script src="assets/fark/offline.js"></script>
-<script src="assets/fark/foley.js?v=11"></script>
+<script src="assets/fark/glass.js?v=1"></script>
+<script src="assets/fark/foley.js?v=12"></script>
 <script src="assets/fark/score.js?v=2"></script>
 <script src="assets/fark/rules.js?v=13"></script>
 <script src="assets/fark/regulars.js?v=15"></script>
@@ -15377,7 +15398,7 @@ function famUpgradeLabel(d,tier){
   }
 }
 function famUseLabel(d,tier){
-  if(d.epic)return d.kind==='passive'?'EPIC · AUTO · BURNS ON USE':'EPIC · BURNS ON USE';
+  if(d.epic)return d.kind==='passive'?'EPIC · AUTO · ONE USE':'EPIC · ONE USE';
   const count=d.charges?.[(tier||1)-1];
   if(d.kind==='passive')return 'PASSIVE';
   if(d.consumable||d.id==='for_keeps'||!count)return 'ACTIVE';
@@ -15417,18 +15438,18 @@ const BOSS_HANDS={
   brutus:[
     ['iron flint amber jade bone iron','short_fuse vanguard_f'],
     ['iron bone flint iron bone amber','retort honeytrap'],
-    ['flint iron bone silver amber bone','vanguard_f preserve']],
+    ['flint iron bone silver amber bone','vanguard_f retort']],
   aldric:[
     ['iron lead silver bone bone bone','retort reprisal'],
     ['silver bone iron iron bone silver','vanguard_f retort'],
-    ['iron iron bone silver lead bone','reprisal preserve']],
+    ['iron iron bone silver lead bone','retort preserve']],
   whisper:[
     ['amber jade silver lead obsidian flint','bloom sleight ill_omen'],
     ['vagabond bone jade silver amber flint','honeytrap pickpocket preserve'],
     ['silver lead obsidian iron amber jade','bloom ill_omen stargazer']],
   ambrose:[
     ['amber iron jade silver lead starstone','bloom preserve slow_cook'],
-    ['silver iron starstone amber bone jade','falling_star bloom retort'],
+    ['silver iron starstone amber bone jade','falling_star stargazer preserve'],
     ['lead amber iron jade silver bone','slow_cook preserve reprisal']]
 };
 function _dealBossHands(previous={},random=Math.random){
@@ -15452,7 +15473,12 @@ function _bossFor(tier,run=S.run){
       if(swaps[id])ids[i]=[swaps[id],'sleight','preserve','slow_cook'].find(c=>!ids.includes(c));
     });
   }
-  return {...boss,dice:hand[0].split(' '),bossHand:ids.map(id=>({id,tier:Math.min(famMaxTier(famDef(id)),rank)}))};
+  const bossHand=ids.map(id=>{
+    // Ambrose needs a 1,500-point bank to earn the extra turn.
+    const level=key==='ambrose'&&id==='falling_star'?1:rank;
+    return {id,tier:Math.min(famMaxTier(famDef(id)),level)};
+  });
+  return {...boss,dice:hand[0].split(' '),bossHand};
 }
 function _famInitOpp(rung){
   try{
@@ -15909,31 +15935,6 @@ function _rareBlocked(id){
     G.pool.some(d=>d.committed||d._frozen||d._shattered)))return 'Roll all six dice first.';
   return '';
 }
-function _burnPrint(id){
-  const source=_liveCard('p',id),box=source?.getBoundingClientRect();
-  if(!box?.width)return;
-  const host=document.createElement('div');
-  host.className='ember-print';
-  host.style.cssText='position:fixed;pointer-events:none;z-index:99960;left:'+box.left+'px;top:'+box.top+'px;width:'+box.width+'px;height:'+box.height+'px';
-  const img=new Image();img.src=_cardArtSrc(id,1);img.style.cssText='width:100%;height:100%;border-radius:7%';
-  host.appendChild(img);document.body.appendChild(host);
-  const quiet=_quietMotion(),duration=quiet?210:1080;
-  setTimeout(()=>host.remove(),duration+50);
-  if(quiet){img.animate([{opacity:1},{opacity:0}],duration);return;}
-  const edge=y=>'polygon(0 0,100% 0,100% '+y+'%,'+
-    [87,74,65,50,33,22,12,0].map((x,j)=>x+'% '+(y+[4,-4,8,-6,0,7,-7,3][j])+'%').join(',')+')';
-  img.animate([{transform:'translateY(0)',clipPath:edge(110)},
-    {offset:.28,transform:'translateY(-22%) rotate(-5deg) scale(1.1)',clipPath:edge(107),filter:'brightness(1.06)'},
-    {offset:.66,clipPath:edge(52),filter:'sepia(.18) brightness(.96) drop-shadow(0 2px 1px #ff992e)'},
-    {transform:'translateY(-47%) rotate(4deg)',clipPath:edge(-11),filter:'brightness(.66)'}],{duration,fill:'forwards'});
-  for(let i=0;i<16;i++){
-    const mote=document.createElement('i'),x=i*37%100;
-    mote.style.cssText='position:absolute;left:'+x+'%;top:'+(70-i*5)+'%;width:'+(i%4+3)+'%;aspect-ratio:.6;clip-path:polygon(50% 0,70% 38%,100% 51%,65% 60%,50% 100%,35% 64%,0 50%,37% 36%);background:'+['#ffe499','#f7f2dd','#e98a37'][i%3];
-    host.appendChild(mote);
-    mote.animate([{opacity:0},{opacity:1,offset:.16},{opacity:0,transform:'translate('+(x-50)*.84+'px,-55px) rotate(145deg) scale(.25)'}],
-      {duration:380,delay:260+i*28,fill:'both'});
-  }
-}
 function _consumeRare(inst,replacement){
   const slot=S.run.fcards.findIndex(c=>c.id===inst.id),index=G.pF.indexOf(inst);
   if(slot<0||index<0)return false;
@@ -15951,7 +15952,9 @@ function _consumeRare(inst,replacement){
     if(i!==-1)hand.splice(i,1,...JSON.parse(JSON.stringify(add)));
   }
   save();
-  _burnPrint(inst.id);
+  window.DLG?.action(850);
+  try{FarkGlass.release(_liveCard('p',inst.id),inst.id,_quietMotion());}
+  catch(e){console.warn('Glass animation unavailable',e);}
   famRenderRow();
   SFX.cardFire(inst.id,false,true);Haptic.commit();
   return true;
@@ -15976,7 +15979,7 @@ function _playRare(inst){
     refreshSelUI();copy='Six ones. Choose what to keep.';
   }
   _consumeRare(inst,victim);
-  _cardRead('p',id,copy);
+  _cardRead('p',id,copy,_quietMotion()?0:540);
   return true;
 }
 function _lastLaugh(){
@@ -16744,7 +16747,7 @@ function _famDragInit(el,i){
        all, and "no glow" was the correct outcome of a bad decision. The
        halo is now the drag's own feedback and its COLOUR is the verdict:
        gold if releasing fires the card, the refusal red if it will not. */
-    try{if(window.D3X&&D3X.cardGlow)
+    try{if(window.D3X&&D3X.cardGlow&&(_famDrag.why||!famDef(el.dataset.cid)?.epic))
       D3X.cardGlow('drag',el,_k,_famDrag.why?(window.OPP_INK||'#d94c3d'):null);}catch(e){}
     var past=(_famDrag.cy0+dy)<_famDrag.line;
     /* P737: past the line is not the same as PLAYABLE. A card that
@@ -17835,9 +17838,9 @@ function famCardArt(id,tier,opts){
   return '<div class="fcv'+(opts.cls?' '+opts.cls:'')+'" data-cid="'+d.id+'" data-tier="'+rank+'"'
     +(opts.onclick?' onclick="'+opts.onclick+'"':'')
     +(opts.style?' style="'+opts.style+'"':'')+'>'
-    +'<div class="fcvIn">'
-    +(d.epic?'<span class="gold-print"></span>':'')
-    +(art?'<img src="'+art+'" alt="'+d.name.replace(/"/g,'&quot;')+(famMaxTier(d)>1?', tier '+rank:'')+'" draggable="false" onerror="this.onerror=null;this.src=\'assets/fark/faces/'+d.id+'.webp?v=5\'">':'')
+    +'<div class="fcvIn'+(d.epic?' glass-in':'')+'">'
+    +(d.epic?'<span class="glass-light"></span>':'')
+    +(art?'<img '+(d.epic?'onload="FarkGlass.mount(this)" ':'')+'src="'+art+'" alt="'+d.name.replace(/"/g,'&quot;')+(famMaxTier(d)>1?', tier '+rank:'')+'" draggable="false" onerror="this.onerror=null;this.src=\'assets/fark/faces/'+d.id+'.webp?v=5\'">':'')
     +(opts.badge?'<span class="fcvBadge">'+opts.badge+'</span>':'')
     +(opts.uses?'<span class="fcvUses">'+new Array(opts.uses+1).join('<i></i>')+'</span>':'')/* P727 */
     +'</div></div>';

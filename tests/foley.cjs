@@ -93,7 +93,7 @@ async function check(fallback){
     }
     return hits.map(h=>h.offset);
   }
-  const extras=['double_stakes','high_table','marked_table','the_tab','hair_of_the_dog','for_keeps'];
+  const extras=['royal_heist','royal_ransom','second_sunrise','divine_grace','last_laugh','last_chance','double_stakes','high_table','marked_table','the_tab','hair_of_the_dog','for_keeps'];
   for(const id of [...Object.keys(marks.cards),...extras]){
     const clips=beat(()=>api.cardFire(id),id);
     if(!['pickpocket','stargazer','the_tab','tamper'].includes(id)){

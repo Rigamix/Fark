@@ -21,6 +21,7 @@ for(let i=0;i<1000;i++){
     for(const c of cards){
       const d=X.famDef(c.id);
       assert(X._famDraftable(d));
+      if(k==='ambrose'&&c.id==='falling_star')assert.equal(d.p[c.tier-1],1500);
       if(d.kind==='active')assert(X.NPC_FAM_READY[d.id]);
       assert.notEqual(X.famRecipeStatus(d.id,boss).status,'missing');
     }

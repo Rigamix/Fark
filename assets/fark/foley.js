@@ -156,6 +156,12 @@ const SFX=(()=>{
   // Each layer is [cut, gain, rate, delay seconds, optional trim seconds].
   // Use one take for the object, at most one more for the motion it makes.
   const cards={
+    royal_heist:[['wind',.12,1.19,0,.24],['fracture',.11,1.26,.16,.24]],
+    second_sunrise:[['pearl',.13,.78],['flare',.14,1.09,.14,.9]],
+    royal_ransom:[['purse',.14,.92,0,.28],['deposit',.13,1.16,.19,.55]],
+    divine_grace:[['fracture',.11,.94,0,.27],['dust',.15,1.25,.18,.81]],
+    last_laugh:[['sigh',.12,1.26,0,.35],['pearl',.14,1.08,.22]],
+    last_chance:[['wind',.1,1.4,0,.22],['body',.15,1.19,.11]],
     steady_hand:[['body',.19,1.09],['wind',.072,1.68,0,.30]],
     transmute:[['dust',.111,1.38,0,.51]],
     fools_gold_f:[['purse',.16,1.04,0,.21],['wind',.125,1.32,.035]],
