@@ -366,7 +366,7 @@
   function playback(stop){
     cancelAnimationFrame(frame); last=0; paused=stop;
     pause.title=stop?'Resume':'Pause';pause.setAttribute('aria-label',pause.title);
-    pause.textContent=pause.title;
+    pause.firstElementChild.textContent=pause.title;
     if(!stop&&elapsed<duration&&!document.hidden)frame=requestAnimationFrame(tick);
   }
   function finish(){
