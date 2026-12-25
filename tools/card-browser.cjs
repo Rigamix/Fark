@@ -14,6 +14,7 @@ module.exports=async function checkCards(page){
       _updatePlayerCardVisuals=_updateNpcCardVisuals=_updateCardGlints=triggerCard=spawnPop=save=showScreen=
       _markSeatResult=_checkNightFail=_refreshBankLabel=_renderSelTags=_placeTurnText=_famRefloatGhosts=_honeyMarks=noop;
     _afterRowSettle=(row,ms,f)=>f();_savedThrow=(side,id,free,f)=>f();_diceRowInMotion=()=>false;
+    const draw=_matchRandom,roll=_rollD;
     _matchRandom=()=>0;_rollD=()=>1;
     let dead=0;
     _tryBustSave=()=>false;doBust=()=>{dead++;};_resolveDeadRoll=()=>{dead++;};
@@ -197,6 +198,29 @@ module.exports=async function checkCards(page){
     render();eq(hidden(),6,'old roads conceals both kinds of card');
     _revealOpponentCard('sleight');_revealOpponentCard('royal_seizure');render();
     eq(hidden(),4,'old roads reveals only played cards');
+    // Exercise both charges on the SAME die with the real match stream.
+    // A legitimate repeat must survive, and Silver keeps its weighted table.
+    _matchRandom=draw;_rollD=roll;
+    for(const mat of ['bone','silver']){
+      let repeats=0;
+      for(let seed=42;seed<106;seed++){
+        const hand=reset(['steady_hand']),die=G.pool[1];
+        die.el=document.createElement('div');die.mat=mat;
+        G._random=_newMatchRandom(seed);
+        const expected=_newMatchRandom(seed).streams.playerDice,faces=_enchFaces(mat,null);
+        let first;
+        for(let i=0;i<2;i++){
+          const next=faces[Math.floor(_randomFloat(expected)*faces.length)];
+          famUse(0);die.el.onclick();
+          eq(hand.charges,1-i,'Steady Hand charges');
+          eq(G._random.streams.playerDice.draws,i+1,'one fresh draw per reroll');
+          eq(die.val,next,'Steady Hand result');
+          eq(die.el._trueVal,next,'face handed to renderer');
+          if(i===0)first=next;else if(first===next)repeats++;
+        }
+      }
+      eq(repeats>0&&repeats<64,true,'both repeats and changes');
+    }
     eq(errors.length,0,errors.join('; '));
     return count;
   });
