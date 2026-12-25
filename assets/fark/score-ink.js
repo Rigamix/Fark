@@ -66,7 +66,85 @@ const FarkScoreInk=(()=>{
     if(r.status!=='banked'||r.note||r.flips?.length||r.net!==r.total||r.net<=0)return '';
     if(before.deficit>=Math.max(700,after.target*.18)&&after.pPts>after.oPts)return 'BACK IN FRONT';
     if(before.record>0&&r.net>before.record&&r.net>=800)return 'NEW BEST BANK';
+    if(after._bustSavedThisTurn&&r.net>=500)return 'SAVED FROM A BUST';
+    if(after._hotChain>1)return 'HOT STREAK';
+    if(before.lastDie&&r.net>=700)return 'LAST DIE';
+    if(r.net>=3000)return 'GREAT BANK';
     return '';
+  }
+  // The same clipped stretch of paint measures saved points and the
+  // tentative addition. Keep the portrait size fixed until settlement.
+  function extent(edge,end,share,scale=1){
+    const start=edge*scale;
+    return 2*(start+(end-start)*Math.max(0,Math.min(1,share)));
+  }
+  function decision(g,q){
+    const to=q?.projection;
+    if(!to||!q.exact||q.blocked||q.refused||q.held||g.phase!=='choosing'||
+      g._endMatchFired||!(g.target>0)||!(to.player>g.pPts)||g.pPts>=g.target||
+      g.oPts>=g.target||g._sacPot>0||g._breakThenBank||g._zeroHourEnds)return null;
+    const answer=!!(g._finalAnswerUsed&&g.turnCap&&g.pTurns>=g.turnCap&&g.oTurns>=g.turnCap);
+    const left=g.target-to.player;
+    let hint='';
+    if(left>0&&to.rival<g.target){
+      if(answer&&!to.extraTurn){
+        const gap=to.rival-to.player;
+        hint=gap>0?gap.toLocaleString()+' short of a tie':gap===0?'Ties the score':'Takes the lead';
+      }else if(left<=Math.min(500,g.target*.12))hint=left.toLocaleString()+' short of goal';
+      else if(g.oPts-g.pPts>=Math.max(700,g.target*.18)&&to.player>to.rival)hint='Takes the lead';
+    }
+    return {share:Math.min(1,to.player/g.target),hint};
+  }
+  // Never infer a pattern from raw pips. In particular a wild can be
+  // assigned to a single, or left outside the group that actually paid.
+  function award(result){
+    const groups=result?.hand?.patterns||[];
+    const sets=groups.filter(p=>p.type==='kind'&&p.indices.length>=3);
+    const count=sets[0]?.indices.length;
+    const straight=groups.find(p=>p.type==='straight'&&p.indices.length===6);
+    const doubles=result?.effects?.some(e=>e.type==='triple_bonus'&&e.double);
+    const wild=groups.some(p=>p.wildIndices?.length);
+    const name=sets.length===2?'Two triples':count>=4?['Four','Five','Six'][count-4]+' of a kind':
+      groups.some(p=>p.type==='threePairs')?'Three pairs':straight?'Straight':
+      count===3&&doubles?'Amber triple':count===3&&wild?'Wild triple':'';
+    if(!name)return null;
+    return {name,grand:count>=5||sets.length===2||!!straight||count>=4&&doubles,
+      color:wild?'leaf':doubles?'ember':'gold'};
+  }
+  // The pot draws in once as the dice leave the cup. No repeating pulse,
+  // gameplay delay or scale animation on the dice themselves.
+  function risk(roll,thrown){
+    const el=document.getElementById('keptTotal');
+    if(!el?.textContent||_quietMotion()||!_turns.ownsRoll(roll))return;
+    const node=el.parentElement,urgent=thrown<=2||heat(G.turnPts)>=3;
+    if(!urgent&&heat(G.turnPts)<2)return;
+    node.classList.add('wagered');
+    _cues.play({key:'stake-draw',duration:760,
+      valid:()=>_turns.ownsRoll(roll)&&G.phase==='rolling'&&node.isConnected,
+      paint(t){
+        const u=t/760,k=Math.sin(Math.PI*u),beat=k*k*(.5+.5*Math.cos(4*Math.PI*(u-.35)));
+        node.style.scale=String(1+(.038*k+.058*beat)*(urgent?1:.66));
+        node.style.setProperty('--tension',(k*(urgent ? .84 : .56)).toFixed(2));
+      },
+      cleanup(){
+        node.classList.remove('wagered');
+        node.style.removeProperty('scale');node.style.removeProperty('--tension');
+      }});
+  }
+  function catchCard(id){
+    if(_quietMotion())return;
+    const print=_liveCard('p',id)?.querySelector('.fcvIn');
+    if(!print||!print.animate)return;
+    const owner=G,turn=_activeTurn(owner),roll=turn?.roll;
+    const anim=print.animate([
+      {filter:'brightness(1)'},{filter:'brightness(1.26) saturate(1.14)',offset:.34},
+      {filter:'brightness(1)'}
+    ],{duration:570,easing:'ease-out'});
+    anim.pause();
+    _cues.play({key:'score-source:'+id,duration:570,
+      valid:()=>print.isConnected&&G===owner&&turn===_activeTurn(G)&&turn?.roll===roll&&
+        !turn?.settled&&G.phase==='choosing'&&G._keepSources?.includes(id),
+      paint(t){anim.currentTime=t;},cleanup(){anim.cancel();}});
   }
   function heat(pts){return pts>=2200?3:pts>=1400?2:pts>=700?1:0;}
   function stake(pts){
@@ -75,6 +153,6 @@ const FarkScoreInk=(()=>{
     const level=String(heat(pts));
     if(el.dataset.heat!==level)el.dataset.heat=level;
   }
-  return {accent,tally,commit,loss,stake,milestone,heat};
+  return {accent,tally,commit,loss,stake,milestone,heat,extent,decision,award,risk,catchCard};
 })();
 if(typeof module!=='undefined')module.exports=FarkScoreInk;

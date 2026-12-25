@@ -154,6 +154,11 @@ for(const attack of ['levy','writ','trap','seal','drain',null])for(const flag of
     assert.equal(b+r.parts.filter(x=>!x.saved).reduce((n,x)=>n+x.amount,0),r.total);
     assert.equal((r.status==='banked'?r.total:0)+r.parts.filter(x=>x.saved).reduce((n,x)=>n+x.amount,0),r.net);
     if(q.exact&&!q.held)assert.equal(q.amount,r.net);
+    if(q.exact&&r.status==='banked'&&r.net>0){
+      assert.equal(q.projection.player,r.patch.pPts);
+      assert.equal(q.projection.rival,r.patch.oPts);
+      assert.equal(q.projection.extraTurn,!!r.patch._fExtraTurn);
+    }else assert.equal(q.projection,null);
   }
   cases++;
 }

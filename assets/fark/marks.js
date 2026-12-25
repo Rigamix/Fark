@@ -1769,10 +1769,10 @@ const FarkMarks=(()=>{
       item.end=item.start+Math.min(Math.max(span,990),1210-at);
     }
   }
-  function cash(actor,total,ms){
-    try{return payout(actor,total,ms);}catch(e){console.warn('Bank sequence',e);return null;}
+  function cash(actor,total,ms,moment=''){
+    try{return payout(actor,total,ms,moment);}catch(e){console.warn('Bank sequence',e);return null;}
   }
-  function payout(actor,total,ms){
+  function payout(actor,total,ms,moment){
     if(!G||_quietMotion()||window.FKFX?.on===false||_cues.busy('center'))return null;
     const items=rewards(),plan=choreography(items,ms,total);
     const flags=[...active].filter(i=>i.reply&&!i.reply.row&&i.valid()&&i.queued===_cues.now());
@@ -1806,7 +1806,7 @@ const FarkMarks=(()=>{
       const from=origins.length?origins:[{x:.5,y:.56}];
       const pick=from.length<3?from:[from[0],from[Math.floor(from.length/2)],from.at(-1)];
       mount(root);
-      if(layer)active.add({valid,start,end:start+span,flight:{pick,target},b:target});
+      if(layer)active.add({valid,start,end:start+span,flight:{pick,target,prize:total>=3000||!!moment},b:target});
     }
     const sound=actor==='p'&&total>0&&G.pPts<G.target;
     _cues.later(land,()=>{
@@ -1816,7 +1816,7 @@ const FarkMarks=(()=>{
     },valid);
     return note;
   }
-  function collect(c,{pick,target},t,w,h){
+  function collect(c,{pick,target,prize},t,w,h){
     const endX=target.x*w,endY=target.y*h;
     const sign=endX<w/2?-1:1;
     // Spin along short curved paths, bending round the status line.
@@ -1836,6 +1836,20 @@ const FarkMarks=(()=>{
       stroke(c,trail,'#c5752d',4.5,i);stroke(c,trail,cream,2.3,i);
       toss(c,x,y,p,Math.min(22,w*.054)*(.82+.18*sin(p*PI)));
       c.restore();
+    }
+    // On a landmark payment, a fan of small gold leaves follows the last
+    // coin. Aim inwards from the flag and keep the score itself readable.
+    if(prize&&t>.57){
+      const size=Math.min(1.4,w/380);
+      for(let i=0;i<7;i++){
+        const u=cl((t-.57-.013*i)/.35);
+        if(u<=0||u>=1)continue;
+        const a=-1.08+i*.34+.08*sin(i*7),r=(15+(23+9*cos(i*3))*(1-(1-u)**3))*size;
+        const x=endX+sign*r*cos(a),y=endY+r*sin(a)+10*u*u*size;
+        const k=sin(PI*Math.pow(u,.76))*size;
+        if(i%3===1)star(c,x,y,k*5);
+        else at(c,x,y,a*sign+u*.38,k,()=>path(c,[[-5,0],[1,-2.1],[4,-.6],[1,1.7]],i%2?butter:cream,'#934418',.65));
+      }
     }
     if(t>.72){
       const f=cl((t-.72)/.28);

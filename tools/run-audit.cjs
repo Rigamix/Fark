@@ -217,7 +217,7 @@ function match(s,rung,seal,pol,key,stat){
         const consequence=Z.consequences(g,side,base,api);Object.assign(g,consequence.patch);
         counter(side);
         if(burn)g[mine]=Math.max(0,g[mine]-base);
-        if(p){inc(stat,'bust');inc(stat,'lost',base);if(hot)inc(stat,'hotLost')}
+        if(p){inc(stat,'bust');inc(stat,'lost',base);if(base>=1000)inc(stat,'lostThousand');if(hot)inc(stat,'hotLost')}
         else g._oLastBank=0;
         return;
       }
@@ -329,7 +329,10 @@ function match(s,rung,seal,pol,key,stat){
   }
   let side='p';
   for(let step=0;step<140;step++){
-    if(side==='p')g._lastBankAmount=0;
+    if(side==='p'){
+      g._lastBankAmount=0;
+      g._featMaxDeficit=Math.max(g._featMaxDeficit||0,g.oPts-g.pPts);
+    }
     turn(side);
     if(side==='p'&&g.omen){
       if(g._lastBankAmount)g.pPts+=g.omen[1];
@@ -360,8 +363,14 @@ function worth(c,s){
 }
 // The classic preference order makes before/after comparisons reproducible.
 const order=process.env.FARK_SHOP_ORDER==='classic'?['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','starstone']:['bone','vagabond','obsidian','iron','flint','silver','lead','amber','jade','starstone'];
+// Move one material to the front of the shopper's preferences everywhere,
+// including trades. No forced stock, discounts or replacement of dice in play.
+function priorities(pol){
+  return pol.prefer?[...order.filter(m=>m!==pol.prefer),pol.prefer]:order;
+}
 function draft(s,g,st,pol){
-  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+(pol.loyal&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
+  const order=priorities(pol);
+  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
   if(choices.some(c=>c.curse))inc(st,'cursePrize');
   const upgrade=choices.some(c=>c.upgrade);
@@ -379,7 +388,10 @@ function draft(s,g,st,pol){
   if(!pol.first)pick.sort((a,b)=>rank(b)-rank(a));
   const c=pick[0],weak=r.fcards.reduce((i,v,j)=>rank(v)<rank(r.fcards[i])?j:i,0);
   const full=c&&!c.upgrade&&r.fcards.length===3;
-  const skip=!c||full&&rank(c)<=rank(r.fcards[weak]);
+  // Test the cost of changing course without accepting a lower rank.
+  // An experiment uses the same offer and consumes no gameplay random draw.
+  const swap=full&&pol.explore&&r.tier>=4&&c.tier>=r.fcards[weak].tier&&rank(c)+pol.explore>=rank(r.fcards[weak]);
+  const skip=!c||full&&!swap&&rank(c)<=rank(r.fcards[weak]);
   const swaps=!g._isBoss&&!pol.noPrize&&R.prizeSwaps?.(r,g.rung);
   let prize=swaps?swaps[0]:!g._isBoss&&!pol.noPrize&&R.prizeDie?.(r,g.rung);
   if(swaps?.length){
@@ -394,7 +406,7 @@ function draft(s,g,st,pol){
   if(choices.some(c=>c.matchTier))inc(st,'matched');
   if(prize){
     inc(st,'offeredDie');
-    if((skip||r.coins===1||['starstone','jade'].includes(prize.mat))&&
+    if((skip||r.coins===1||pol.prefer===prize.mat||['starstone','jade'].includes(prize.mat))&&
        (pol.noShop||order.indexOf(prize.mat)>order.indexOf(prize.out))){
       s.passStreak=0;inc(st,'wonDie');inc(st,'gift.'+prize.mat);
       if(r.coins===1)inc(st,'lastDie');
@@ -421,7 +433,8 @@ function shop(r,st,pol){
   const shelf=X._shopOfferMats();
   if(!shelf.some(m=>X._dicePrice(m)<=r.gold))inc(st,'pricedOut');
   inc(st,'visits');
-  const protect=pol.loyal?r.dice.indexOf(r.starter):-1;
+  const order=priorities(pol);
+  const protect=pol.loyal||pol.keepDie?r.dice.indexOf(r.starter):-1;
   const low=r.dice.reduce((i,m,j)=>j!==protect&&(i===protect||order.indexOf(m)<order.indexOf(r.dice[i]))?j:i,0);
   const choose=stock=>order.slice(Math.max(2,order.indexOf(r.dice[low])+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&stock.includes(m)&&X._dicePrice(m)<=r.gold);
   let buy=choose(shelf);
@@ -448,7 +461,7 @@ function start(i,chosen){
   return s;
 }
 function campaign(i,pol,result){
-  const s=start(i),r=s.run,starter=r.starter;
+  const s=start(i,pol.starter),r=s.run,starter=r.starter;
   const group=result.starters[starter]??={};
   inc(group,'runs');
   let count=0,last=false;
@@ -484,6 +497,7 @@ function campaign(i,pol,result){
         r.gold-=buy;P.sit(s,pat);n.seatsPlayed[idx]=true}
       const g=match(s,pat,seal,pol,key,st);
       if(r.gold<0)inc(st,'inDebt');
+      if(g._featMaxDeficit>=1000){inc(st,'behind');if(g.win)inc(st,'cameBack')}
       if(g.win&&g._featMaxBank>=3000)inc(st,'luckyWin');
       if(Math.abs(g.pPts-g.oPts)<=250)inc(st,'close');
       inc(st,'matches');if(g.cap)inc(st,'cap');
@@ -492,6 +506,8 @@ function campaign(i,pol,result){
         inc(st,'boss');
         if(b===1){
           const paired=r.fcards.find(c=>c.id===X.FARK_STARTERS[starter].card);
+          for(const mat of new Set(r.dice))inc(st,'hold.'+mat);
+          for(const c of r.fcards)inc(st,'card.'+c.id);
           inc(st,'keptDie',+r.dice.includes(starter));
           inc(st,'keptCard',+!!paired);
           inc(st,'raised',+(paired?.tier>1));
@@ -533,18 +549,22 @@ function campaign(i,pol,result){
   result.lengths.push(count);
 }
 const policies={
+  pressLater:{threshold:800,left:1},sweeps:{push:true},
+  flexible:{explore:1},roaming:{explore:2},keepDie:{keepDie:true},keepCard:{keepCard:true},
+  ...Object.fromEntries(Object.keys(X.FARK_STARTERS).map(prefer=>['buy-'+prefer,{prefer}])),
   steady:{},chooseDie:{chooseDie:true},scout:{scout:true},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
   noShop:{noShop:true},restock:{restock:true},noPrize:{noPrize:true},bare:{noShop:true,noPrize:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
-function run(n,name,offset=0){
+function run(n,name,offset=0,starter){
+  if(starter&&!Object.hasOwn(X.FARK_STARTERS,starter))throw Error(starter);
   if(!Object.hasOwn(policies,name))throw Error(name);
-  const pol={threshold:500,left:2,act:true,...policies[name]};
+  const pol={threshold:500,left:2,act:true,starter,...policies[name]};
   const result={name,n,offset,starters:{},lengths:[],nights:X.RUNGS.map(r=>({name:r.name,purses:[]}))};
   for(let i=offset;i<n+offset;i++)campaign(i,pol,result);
   return result;
 }
 if(require.main===module){
-  const [name='steady',n='10',dest,offset='0']=process.argv.slice(2);
-  const res=run(+n,name,+offset);
+  const [name='steady',n='10',dest,offset='0',starter]=process.argv.slice(2);
+  const res=run(+n,name,+offset,starter);
   if(dest)require('node:fs').writeFileSync(dest,JSON.stringify(res));
   console.log(name,n,res.nights.map(r=>[r.enter||0,r.wins||0,r.clear||0]));
 }
