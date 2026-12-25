@@ -183,6 +183,7 @@ function rollToll(gold,fee){return Math.min(Math.max(0,gold),fee);}
 // Each option describes one legal exchange. The first is the old quick pick.
 // Use the same list for the table, the reward and final validation.
 function prizeSwaps(run,pat,keeps=false){
+  if(run.houseRule==='bone')return [];
   if(!keeps&&(run._fkArmed||run._prizeTier===run.tier))return [];
   const owned=new Set([...run.dice,...(run.diceInv||[])].map(m=>/^jade/.test(m)?'jade':m));
   const ordinary=['bone','iron','flint','lead'];

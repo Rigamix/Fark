@@ -110,6 +110,11 @@ function plan(s,input,api,draw){
   };
   function result(status){
     const refused=status==='refused',held=status==='held',credit=status==='banked';
+    if(s.houseRule?.id==='high'){
+      own=credit?Math.max(s[mine],total):s[mine];
+      opp=s[theirs];
+      if(credit&&own===s[mine])note='Best bank stays '+own;
+    }
     const net=own-s[mine];
     if(refused){
       const toll=plan(s,{...input,base:0},api,draw);

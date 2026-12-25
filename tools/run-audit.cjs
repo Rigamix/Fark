@@ -88,13 +88,13 @@ function betNow(g,points,answer,mode){
 }
 function match(s,rung,seal,pol,key,stat){
   X.Math.random=stream(key+'/setup');
-  const boss=rung.id>=0;
-  const g={rung,pPts:0,oPts:0,turnNum:0,oppTurnCount:0,pTurns:0,oTurns:0,_isBoss:boss,
-    turnCap:boss?X.TURN_CAP_BOSS:X.TURN_CAP_PATRON,
+  const boss=rung.id>=0,houseRule=X._houseRule?.(s);
+  const g={rung,houseRule,pPts:0,oPts:0,turnNum:0,oppTurnCount:0,pTurns:0,oTurns:0,_isBoss:boss,
+    turnCap:houseRule?X._houseTurns(houseRule,boss):boss?X.TURN_CAP_BOSS:X.TURN_CAP_PATRON,
     target:rung.target+(X.famOwnTier('high_table')?500:0),_sealRule:seal,_tell:boss?rung.tell:null,_tellState:{lastNpcBank:0},
     matchDice:s.run.dice.slice(),matchOppDice:rung.dice.slice(),pCards:[],oCards:boss?X.generateOppCards(rung,0):[],
     pF:X._famInit(),oF:X._famInitOpp(rung),npcCardState:{usedOnce:{},playerOnce:{}},growth:{p:[],o:[]}};
-  X.set(s,g);
+  X._recordMatch?.(g);X.set(s,g);
   g.special=g.oCards.map(id=>({id,name:id,cap:X._useCap(id),...X.getNpcCard(id).effect}));
   for(const e of g.special)if(e.type==='start_bonus')g.oPts+=e.amount;
   const tamper=card(g.pF,'tamper');
@@ -163,6 +163,7 @@ function match(s,rung,seal,pol,key,stat){
     const input=(a=base,ks=kept)=>({actor:side,base:a,rolls:roll,keeps:ks,first,free:free.length});
     const credit=()=>{
       const v=B.plan(g,input(),api,fx);
+      if(g.bestBank&&v.status==='banked')g.bestBank[side]=v.patch[side+'Pts'];
       Object.assign(g,v.patch);
       for(const ch of v.changes)Object.assign(ch.card.state,ch.state);
       const amt=v.status==='banked'?v.total:0;
@@ -220,7 +221,9 @@ function match(s,rung,seal,pol,key,stat){
       }
       if(!options.length&&!broken){
         if(!p&&play('encore')){play('encore').charges--;continue}
-        const fg=p&&play('fools_gold_f');
+        const last=p&&free.length===1&&play('last_chance');
+        if(last){last.charges--;free[0].val=rd(free[0]);options=price()}
+        const fg=!options.length&&p&&play('fools_gold_f');
         if(fg&&!burn){fg.charges--;burn=true;for(const d of free)d.val=rd(d);options=price();if(options.length)burn=false}
       }
       if(!options.length){
@@ -318,7 +321,7 @@ function match(s,rung,seal,pol,key,stat){
         }
       }else{
         const q=B.plan(g,input(),api,()=>1);
-        const safe=q.status==='banked',points=q.net;
+        const safe=q.status==='banked'&&(!g.bestBank||q.net>0),points=q.net;
         const win=g.pPts+points>=g.target;
         const answer=g._finalAnswerUsed||t>=g.turnCap&&g.oTurns>=g.turnCap;
         let stop=win||cap&&k.left>0||answer&&g.pPts+points>g.oPts||
@@ -389,6 +392,7 @@ function draft(s,g,st,pol){
   const order=priorities(pol);
   const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
+  for(const c of choices)if(c.epic)inc(st,'offered.'+c.id);
   // Measure the visible choices independently of the bot's fixed card rankings.
   const supported=new Set([...R.partners(r.dice),...R.markPartners(r.dieEnch)]);
   if(choices.some(c=>c.upgrade||supported.has(c.id)))inc(st,'gearOffer');
@@ -399,9 +403,21 @@ function draft(s,g,st,pol){
   if(choices.some(c=>c.curse))inc(st,'cursePrize');
   const upgrade=choices.some(c=>c.upgrade);
   if(upgrade)inc(st,'upgradeOffer');
-  const capped=r.fcards.length===3&&r.fcards.every(c=>c.tier>=X.famMaxTier(X.famDef(c.id)));
+  const capped=r.fcards.length===(X._handLimit?.(r)??3)&&r.fcards.every(c=>c.tier>=X.famMaxTier(X.famDef(c.id)));
   if(capped)inc(st,'capped');
-  if(r.fcards.length===3&&!capped){
+  if(r.fcards.length===(X._handLimit?.(r)??3)){
+    inc(st,'fullRows');
+    const peak=Math.max(...r.fcards.map(c=>c.tier));
+    const manual=c=>X.famDef(c.id).kind==='active'&&!['last_chance','fools_gold_f'].includes(c.id);
+    const wantManual=r.fcards.filter(manual).length<2;
+    const fresh=choices.filter(c=>!c.upgrade&&X.famMaxTier(X.famDef(c.id))>1&&!r.fcards.some(o=>o.id===c.id));
+    if(!fresh.length)inc(st,'noAlternative');
+    if(fresh.some(c=>c.tier>=peak&&manual(c)===wantManual&&X.famRecipeStatus(c.id,r).status!=='inventory'))inc(st,'otherStyle');
+    if(fresh.some(c=>c.tier>=peak))inc(st,'levelAlternative');
+    if(fresh.some(c=>c.tier===3))inc(st,'maxAlternative');
+    if(fresh.some(c=>c.tier===3&&supported.has(c.id)))inc(st,'maxPartner');
+  }
+  if(r.fcards.length===(X._handLimit?.(r)??3)&&!capped){
     inc(st,'roomToUpgrade');
     if(upgrade)inc(st,'upgradeInFullHand');
   }
@@ -411,7 +427,7 @@ function draft(s,g,st,pol){
   let pick=choices.filter(rank);
   if(!pol.first)pick.sort((a,b)=>rank(b)-rank(a));
   const c=pick[0],weak=r.fcards.reduce((i,v,j)=>rank(v)<rank(r.fcards[i])?j:i,0);
-  const full=c&&!c.upgrade&&r.fcards.length===3;
+  const full=c&&!c.upgrade&&r.fcards.length===(X._handLimit?.(r)??3);
   // Test the cost of changing course without accepting a lower rank.
   // An experiment uses the same offer and consumes no gameplay random draw.
   const swap=full&&pol.explore&&r.tier>=4&&c.tier>=r.fcards[weak].tier&&rank(c)+pol.explore>=rank(r.fcards[weak]);
@@ -443,6 +459,7 @@ function draft(s,g,st,pol){
   if(skip){
     if(s.passStreak>=3)inc(st,'longPass');
     if(!capped)inc(st,'uncappedPass');
+    if(upgrade)inc(st,'passedUpgrade');
     const extra=X._famDeclineGold();r.gold+=extra;inc(st,'skip');inc(st,'extra',extra);return;
   }
   inc(st,c.upgrade?'upgraded':full?'replaced':'filled');
@@ -487,11 +504,23 @@ function start(i,chosen){
 }
 function campaign(i,pol,result){
   const s=start(i,pol.starter),r=s.run,starter=r.starter;
+  if(pol.house){
+    s.totalWins=1;r.houseRule=pol.house;
+    if(X._houseRule(s).id!==pol.house)throw Error('Unknown house rule');
+  }
+  if(pol.house==='bone'){
+    r.dice.fill('bone');r.diceStock=X._initDiceStock('bone');
+    if(starter==='jade')r.fcards=[{id:X.FARK_STARTERS.amber.card,tier:1}];
+  }
+  if(pol.house==='collector')X._openingExtras(r,starter,stream('run/'+i+'/extras'));
+  if(pol.rare)r.rareDeal=X._rareDeal(stream('run/'+i+'/rare'));
+  if(r.rareDeal)inc(result,'eligible');
+  r.bossHands=X._dealBossHands?.({},stream('run/'+i+'/hands'));
   const group=result.starters[starter]??={};
   inc(group,'runs');
   let count=0,last=false;
   for(let ti=0;ti<X.RUNGS.length;ti++){
-    const st=result.nights[ti],boss=X.RUNGS[ti],root='run/'+i+'/'+ti,need=X.TIERS[ti].pointsNeeded;
+    const st=result.nights[ti],boss=X._bossFor?.(X.TIERS[ti],r)??X.RUNGS[ti],root='run/'+i+'/'+ti,need=X.TIERS[ti].pointsNeeded;
     inc(st,'enter');st.purses.push(r.gold);
     let a=0,b=0;
     X.Math.random=stream(root+'/room');
@@ -536,6 +565,10 @@ function campaign(i,pol,result){
       X.Math.random=stream(key+'/after');
       if(gate){
         inc(st,'boss');
+        if(r.bossHands&&b===1){
+          const hand=r.bossHands[X._bossKey(boss)];
+          inc(st,'attempt.'+hand);inc(st,'won.'+hand,+g.win);
+        }
         if(b===1){
           const paired=r.fcards.find(c=>c.id===X.FARK_STARTERS[starter].card);
           for(const mat of new Set(r.dice))inc(st,'hold.'+mat);
@@ -551,13 +584,14 @@ function campaign(i,pol,result){
           r.coins--;if(r.coins>0)X._bossLossReset();continue;
         }
         inc(st,'clear');
-        r._lastWinGold=boss.gold;r.gold+=boss.gold;
+        X._bossPurse?.(r);r._lastWinGold=boss.gold;r.gold+=boss.gold;
+        // The live game settles the night before opening the boss's reward.
+        r.tier++;r.points=0;r.coins=Math.min(3,r.coins+1);
         // Earlier builds still offered a purse and draft after the final match.
         if(ti<X.RUNGS.length-1||!R.markPair){
           if(!pol.noPurse)r.gold+=R.spoilsGold?.()??(500+60*ti);
           draft(s,g,st,pol);
         }
-        r.tier++;r.points=0;r.coins=Math.min(3,r.coins+1);
         break;
       }
       inc(st,'patron');if(seal)inc(st,'seal');
@@ -583,6 +617,8 @@ function campaign(i,pol,result){
 const policies={
   aim:{target:true},wager:{bet:'selective'},fold:{bet:'never'},readTable:{target:true,bet:'selective',push:true},
   pressLater:{threshold:800,left:1},sweeps:{push:true},
+  bone:{house:'bone'},collector:{house:'collector'},rareOffers:{rare:true},
+  generous:{house:'generous'},closing:{house:'closing'},vulture:{house:'vulture'},high:{house:'high'},deep:{house:'deep'},spend:{house:'spend'},
   flexible:{explore:1},roaming:{explore:2},keepDie:{keepDie:true},keepCard:{keepCard:true},
   ...Object.fromEntries(Object.keys(X.FARK_STARTERS).map(prefer=>['buy-'+prefer,{prefer}])),
   steady:{},chooseDie:{chooseDie:true},scout:{scout:true},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},

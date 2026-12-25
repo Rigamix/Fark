@@ -3,10 +3,9 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 const root = path.resolve(process.argv[2] || '.');
 const read = f => fs.readFileSync(path.join(root, f));
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
-const files = ['fark_proto.html','index.html','manifest.json','favicon.png'];
+const files = ['fark_proto.html','Fark_Intro.html','index.html','manifest.json','favicon.png'];
 for (const tree of ['Art','assets']) for (const f of fs.readdirSync(path.join(root,tree),{recursive:true})) {
   const name = tree+'/'+f.split(path.sep).join('/');
-  if (name==='assets/fark/intro.js'||name.startsWith('assets/fark/inn/')) continue; // Standalone camera study
   if (/^assets\/(_archive|audit|_mockups\/props)\//.test(name)) continue;
   if (/\.(webp|png|jpe?g|gif|avif|css|js|json|mp3|wav|ogg|m4a|svg|ttf|otf|woff2?|glb|wasm)$/i.test(name)) files.push(name);
 }
@@ -40,7 +39,7 @@ for(const name of files.sort()) {
   const data=read(name);
   items.push([name,data.length,hash(data)]);
 }
-for (const file of ['assets/fark/offline.js','assets/vendor/three.min.js','assets/Audio/ambiance.mp3',
+for (const file of ['assets/fark/offline.js','assets/fark/intro.js','assets/fark/bone.js','assets/vendor/three.min.js','assets/Audio/ambiance.mp3',
   'Art/Assets/Match/Commoner/optimized/Table_new_opt.webp','assets/models/die_glb.js']) {
   if (!list.has(file)) throw new Error('Missing '+file);
 }

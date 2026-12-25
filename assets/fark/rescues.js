@@ -91,6 +91,7 @@ function consequences(s,actor,lost,api){
     if(!delta)return;
     patch[bank]=start-delta;effects.push({id,amount:-delta,side,hit:true});
   }
+  if(s.houseRule?.id==='vulture'&&lost>0)gain('vulture',Math.floor(lost/2));
   if(p&&n.challengeActive){
     patch.npcCardState.challengeActive=false;lose('challenge',n.challengePenalty);
   }

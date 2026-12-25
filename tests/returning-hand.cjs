@@ -15,7 +15,13 @@ for(const floor of [1,2,3]){
     for(const o of choices){
       const min=Math.min(floor,X.famMaxTier(X.famDef(o.id)));
       assert(o.upgrade||o.tier>=min);
-      if(o.matchTier)assert(o.tier===min&&o.tier>1&&!o.upgrade);
+      if(o.matchTier){
+        // Two manual cards. Only the first new automatic play can match the best rank.
+        const change=choices.find(c=>!c.upgrade&&X.famMaxTier(X.famDef(c.id))>1&&
+          (X.famDef(c.id).kind==='passive'||['last_chance','fools_gold_f'].includes(c.id)));
+        assert.equal(o.tier,o===change?3:min);
+        assert(o.tier>1&&!o.upgrade);
+      }
     }
     assert(choices.every(o=>o.tier<=X.famMaxTier(X.famDef(o.id))));
     if(floor<3)assert(choices[0].upgrade&&choices[0].tier===floor+1);

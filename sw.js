@@ -34,7 +34,7 @@ self.addEventListener('fetch',event=>{
   let path;
   try{path=decodeURIComponent(u.pathname.slice(new URL(base).pathname.length));}catch{return;}
   if(!path||path==='index.html')path='fark_proto.html';
-  if(!/^(?:assets\/|Art\/|fark_proto\.html$|manifest\.json$|favicon\.png$)/.test(path))return;
+  if(!/^(?:assets\/|Art\/|fark_proto\.html$|Fark_Intro\.html$|manifest\.json$|favicon\.png$)/.test(path))return;
   event.respondWith((async()=>{
     let cached;
     try{

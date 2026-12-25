@@ -43,7 +43,12 @@ const live=new Set([
   ...names(html.match(/^\[.*?\.forEach\(function\(id\)\{FAM_LIVE\[id\]=1;/m)[0]),
   ...Array.from(html.matchAll(/FAM_LIVE\.(\w+)=1/g),m=>m[1])
 ]);
-const elsewhere=['anchor_f','bookends_f','for_keeps','double_stakes','the_tab','hair_of_the_dog','marked_table','high_table'];
+const separatePrints=['last_chance','royal_heist','royal_ransom','second_sunrise','divine_grace','last_laugh'];
+for(const id of separatePrints){
+  assert(fs.statSync('assets/fark/faces/'+id+'.webp').size>1000,id);
+  assert(live.has(id));
+}
+const elsewhere=[...separatePrints,'anchor_f','bookends_f','for_keeps','double_stakes','the_tab','hair_of_the_dog','marked_table','high_table'];
 assert.deepEqual([...live].filter(id=>!elsewhere.includes(id)).sort(),Object.keys(M.cards).sort());
 const types=html.match(/const DICE_TYPES=\[[\s\S]*?\n\];/)[0];
 const mats=Array.from(types.matchAll(/\{id:'(\w+)'/g),m=>m[1]);

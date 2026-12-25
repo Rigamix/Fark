@@ -2,11 +2,58 @@
 
 With a full hand, every new tiered card in the reward row comes at least at the rank of the weakest equipped card, up to that card’s cap. Replacing a higher card can still give up a rank. A natural higher draw stands. An upgrade still adds exactly one rank, and a one-off tavern card stays at one. The art, description and replacement all use the offered rank. The rival still plays their own version.
 
-From the second night, one returning patron per room can bring back a card you won from them if it is still in your hand and can improve. Their card count, signature slot, early active limit and dice requirements still apply. The preview and the reward use the same priority. Passing or changing course is free.
+From the second table, one returning patron per room can bring back a card you won from them if it is still in your hand and can improve. Their card count, signature slot, early active limit and dice requirements still apply. The preview and the reward use the same priority. Passing or changing course is free.
 
 The prize label on a patron previews your guaranteed rank. The card itself shows the rival’s actual effect. With a full hand, tap a new reward to fan out the cards you hold and compare their rules directly on the win screen. Keep Hand goes back to all three rewards. Swap commits the selected trade. Dragging onto a specific slot still trades immediately. A cancelled drag changes nothing.
 
-## Comparing all three offers
+## From the fifth table
+
+Once the fourth boss is beaten, a full hand gets one opportunity to switch styles when the eligible pool allows it. With two or three cards you play manually, the alternative triggers automatically. With two or three automatic cards, the alternative is a manual play. Fool’s Gold fires automatically even though it has charges.
+
+The first qualifying new card can match the highest tier in hand. This includes the guaranteed card from a patron, so its seat preview uses the same calculation. If the first two draws lack a qualifying card, the final draw prefers an eligible one. The player still sees three choices. The game respects recent offers, promised upgrades, equipment requirements, existing ownership and card caps. A card requiring a die in storage cannot fill the special role. There is no change to dice probabilities, scoring or the gold option.
+
+## After beating Ambrose
+
+The first victory unlocks the two arrows below the starting dice. Older saves with a recorded clear also qualify. New runs default to Classic. The innkeeper offers three die and card pairs. Picking one locks in a single rule for the whole night, across all eight bosses. The tavern shows the active rule under the table number. Practice and the opening lesson keep their normal rules.
+
+- Generous House doubles the Hot Dice bonus to 600 for either player. The bonus stays at risk until banked.
+- Closing Time allows five turns per side at regular tables and seven at boss tables. The usual final reply and tie rules apply.
+
+- Vulture gives half the points lost in a bust to the other side, rounded down.
+- High Roller counts only the highest single bank on each side. The dealer omits score transfer cards and gives bosses alternatives.
+- Deep Pockets raises your hand limit to four.
+- Bone Dry gives you only Bone dice. You can still enchant them.
+- Spendthrift takes any positive balance on beating a boss, before the boss pays out.
+- The Collector starts you with six different dice including your pick.
+- Enchanted puts a different enchant on each die at the start.
+
+## Returning bosses and rare draws
+
+Each boss draws one of three hands for the night. The deal excludes the previous night’s hand for that boss. Revisiting a table keeps the same deal. Older saves without a deal use the original boss.
+
+One night in four on average schedules a single epic offer. The earliest eligible table is randomly chosen from two through six. A patron reward must have an open choice. A promised card, upgrade or curse takes priority. Each epic burns after one use. The Heist takes one eligible revealed card, Second Sunrise restores one heart, King’s Ransom doubles your gold, Divine Intervention turns six free dice into ones and The Last Laugh gives you a rematch on defeat.
+
+Last Chance is a regular card. It automatically rerolls the final die if it misses. Its three ranks give one, two or three tries per match.
+
+## Earlier comparison with 6e538fd
+
+This comparison predates the new boss hands, epic cards and seven additional house rules.
+
+Each strategy played 300 campaigns on seeds 0–299 per version. Use the current `tools/run-audit.cjs` for both versions, setting `FARK_RULES_ROOT` to the baseline checkout for the earlier game. The simulator now advances the night and restores the heart before dealing boss rewards, matching live settlement. Both versions use that correction. Each offer is counted against the night of the match that earned it.
+
+| Strategy | Late offers with an alternative at the best rank | Swaps | Gold picks | Clears out of 300 |
+|---|---:|---:|---:|---:|
+| Steady | 67.7% → 100% | 115 → 116 | 89.2% → 89.3% | 158 → 158 |
+| Flexible | 64.2% → 100% | 1,947 → 1,939 | 30.8% → 32.0% | 144 → 147 |
+| Push | 69.0% → 100% | 160 → 156 | 89.0% → 89.2% | 205 → 205 |
+
+The alternative appeared in 10,185 of 10,185 sampled full hands on nights five to eight, up from 6,854 of 10,209. The fixed preferences still favour keeping a strong hand. In the baseline, 2,441 of the steady strategy’s 2,815 gold picks came with a fully upgraded hand. These results show a change in available choices. Actual player interest in switching needs a playtest.
+
+On the same seeds the steady strategy cleared 158 Classic runs, 151 with Generous House and 183 with Closing Time. Matches reaching the turn cap rose from 624 of 9,122 in Classic to 2,082 of 9,170 in Closing Time. Treat Closing Time as a shorter variant. The simulation uses fixed decisions and does not measure real play time.
+
+Run `node tools/run-audit.cjs steady 300` and substitute `flexible`, `push`, `generous` or `closing` for the other policies. The optional third argument writes the per-night counters to a JSON file. The two house variants use the steady policy.
+
+## Earlier comparison of all three offers
 
 We tested the new minimum against the [previous strategy audit](ROLL_DECISIONS.md) on a6fa314. Six policies each played 500 campaigns with seeds 0–499, for 3,000 new campaigns and 92,311 matches. Swaps and gold percentages cover nights five to eight. Clears cover all campaigns.
 

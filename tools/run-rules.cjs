@@ -28,6 +28,8 @@ if(/^function _seatUpgrade\(/m.test(html))names.push('_seatUpgrade');
 if(/^function _seatPrize\(/m.test(html))names.push('_seatPrize');
 if(/^function _rematchCard\(/m.test(html))names.push('_rematchCard');
 if(/^function _tradeFloor\(/m.test(html))names.push('_tradeFloor');
+if(/^function _tradeAlternative\(/m.test(html))names.push('_tradeAlternative','_playsOnTap');
+if(/^function _houseRule\(/m.test(html))names.push('_rareDeal','_offerRare','_recordMatch','BOSS_HANDS','_dealBossHands','_bossFor','_handLimit','_openingExtras','_bossPurse','HOUSE_RULES','_houseRule','_houseUnlocked','_houseTurns');
 if(/^function _fitPatronHand\(/m.test(html))names.push('_fitPatronHand');
 if(/^function _restoreCharges\(/m.test(html))names.push(...(`_restoreCharges _quickTarget _dealtEnchant _kindredActive _kindredEffects _seatRule
   _gbEnchantApply _enchDef _iconLive _iconRefused _isIcon _brandSpent _splitIcons _dieIsIcon _faceAltered _iconFaces _enchFaces _wardOwned
