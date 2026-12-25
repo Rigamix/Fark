@@ -1,4 +1,4 @@
-// Reprint live upgradeable cards and boss signatures from the match renderer.
+// Reprint live upgradeable cards, side deals and boss signatures from the match renderer.
 // Run from the project root with Playwright available and a local game server.
 // Example: node tools/print-tiers.cjs http://127.0.0.1:8000/
 'use strict';
@@ -15,18 +15,19 @@ assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname));
     await page.goto(new URL('fark_proto.html',base).href,{waitUntil:'load'});
     const output=await page.evaluate(async()=>{
       const cards=FAM_CARDS.filter(d=>FAM_LIVE[d.id]&&famMaxTier(d)>1);
-      for(const id of Object.keys(FarkMarks.bosses))cards.push({id,maxTier:1});
+      for(const id of [...Object.keys(FarkMarks.bosses),...Object.keys(FarkMarks.deals)])cards.push({id,maxTier:1});
       const images={};
       for(const card of cards){
         const id=card.id;
         for(let tier=1;tier<=famMaxTier(card);tier++){
           await Promise.all(FarkMarks.layers(id,tier).map(img=>img.decode()));
           const cv=document.createElement('canvas');
-          cv.width=420;cv.height=600;
+          const deal=!!FarkMarks.deals[id];
+          cv.width=deal?480:420;cv.height=deal?684:600;
           const ctx=cv.getContext('2d');
           function draw(t){
             if(!FarkMarks.face(ctx,id,t,false,tier))throw Error('Artwork unavailable for '+id);
-            return cv.toDataURL('image/webp',.94);
+            return cv.toDataURL('image/webp',deal ? .95 : .94);
           }
           const url=draw(0);
           if(url!==draw(1)||!url.startsWith('data:image/webp;base64,'))throw Error('Invalid print for '+id);

@@ -18,6 +18,11 @@ const FarkPrints=(()=>{
     royal_seizure:'vagabond',crown_authority:'starstone',the_quiet_decree:'jade',sundays_rest:'starstone',old_roads:'jade',the_royal_purse:'vagabond',
     blessed_confiscation:'starstone',blessed_dice:'jade',the_sermon:'obsidian',judgment_npc:'silver',never_saw_a_robe:'starstone',communion_wine:'vagabond'
   });
+  // Run cards use individual painted grounds and one warm tavern rim.
+  const deals=Object.freeze({
+    the_tab:'amber',hair_of_the_dog:'obsidian',double_stakes:'jade',
+    high_table:'silver',marked_table:'vagabond',for_keeps:'starstone'
+  });
   // Frame treatment belongs to the deck, never to the boss card's rules.
   const abbey=new Set(['blessed_confiscation','blessed_dice','the_sermon','judgment_npc','never_saw_a_robe','communion_wine']);
   const court=new Set(['royal_seizure','crown_authority','the_quiet_decree','sundays_rest','old_roads','the_royal_purse']);
@@ -54,6 +59,7 @@ const FarkPrints=(()=>{
     return sheets[key];
   }
   function layers(kind,tier){
+    if(deals[kind])return ['hair_of_the_dog','double_stakes','high_table'].includes(kind)?[sheet('house')]:[];
     if(bosses[kind]){
       const keys=finish(kind)>1?['rims']:[];
       keys.push(abbey.has(kind)?'abbey':'house');
@@ -238,7 +244,67 @@ const FarkPrints=(()=>{
           gleam(20,-25);gleam(-16,6,.21);break;
       }
     }
+    // The six side deals have one face each, shared by the print and focus view.
+    function dealPicture(c,k,t){
+      const a=sin(PI*t),rise=a*a,sway=sin(t*tau),glint=jump(t,.17,.65);
+      const art=(...args)=>stamp(c,...args);
+      const house=(...args)=>piece(c,'house',...args);
+      const spark=(x,y,r=3)=>star(c,x,y,r+2.3*glint);
+      const shade=(y,w)=>oval(c,0,y,w*(1-.16*rise),3.6,'#21112359',null,-.04);
+      switch(k){
+        case 'the_tab':
+          shade(33,25);
+          at(c,-3,-5-3*a,-.14+.065*sway,1,()=>{
+            // A chalk tally in a pegged, bevelled wooden frame.
+            for(const [inset,col] of [[0,ink],[1.3,'#99512a'],[2.2,'#e89c46'],[4,ink],[5.1,'#303031']]){
+              c.beginPath();c.roundRect(-27+inset,-24+inset,54-2*inset,48-2*inset,2.4);
+              c.fillStyle=col;c.fill();
+            }
+            for(const x of [-24,24])for(const y of [-21,21])oval(c,x,y,1,1,'#673418');
+            for(const y of [-14,1]){
+              for(let i=0;i<(y<0?4:3);i++)line(c,[[-15+6*i,y],[-14.3+6*i,y+10-i%2]],cream,1.85);
+              if(y<0)line(c,[[-18,y+9],[7,y+1]],cream,2.1);
+            }
+          });
+          art(14,14-5*rise,4-9*a,41,-.22+.17*sway);
+          art(8,-10,22-4*rise,22,-.14);
+          art(8,9,26-9*rise,16,.19);spark(-16,14);break;
+        case 'hair_of_the_dog':
+          shade(34,23);
+          house(0,0,1-6*a,62,-.18+.25*sway);
+          for(const d of [-1,1])art(2,d*(21+4*a),-29+4*d-7*a,7+d,-d*.52);
+          spark(21,20,3.5);spark(-20,-18,2.4);break;
+        case 'double_stakes':
+          shade(33,28);
+          art(12,-13,-6-7*a,41,-.3-.1*sway);
+          house(7,11,3-5*rise,43,.2+.12*sway);
+          art(8,-15,20-7*rise,19,-.4);
+          art(8,4,26-11*a,17,.12);
+          spark(22,-23);spark(-21,8,2.3);break;
+        case 'high_table':
+          shade(33,23);
+          for(let i=0;i<3;i++)art(8,1-i,20-i*(6+2*rise),25,.18+.03*i);
+          house(1,0,-13-7*a,42,-.13+.13*sway);
+          spark(-24,9);spark(26,-30,3.5);break;
+        case 'marked_table':
+          shade(34,21);
+          art(24,16,-13-6*a,34,.47+.15*sway);
+          art(16,-6,-5-6*a,71,-2.58+.11*sway,.69);
+          art(10,9,11+2*sway,37,.19-.13*sway);
+          light(c,15,10+2*sway,7,'#fb705a',.63+.37*a);
+          spark(-24,-9,3.3);break;
+        case 'for_keeps':
+          for(const d of [-1,1]){
+            art(34,d*(18.6+.75*sway),24-4*a,22.5,d*(.74+.14*a),-d);
+            spark(d*24,-13-8*d,3.4);
+          }
+          light(c,0,-8-11*a,32,'#ffbe50',.32+.2*a);
+          art(19,0,-8-11*a,38,-.21+.17*sway+tau*step(t,.2,.82));
+          spark(-9,-32-9*a,2.8);break;
+      }
+    }
     function picture(c,k,t,tier){
+      if(deals[k])return dealPicture(c,k,t);
       if(bosses[k])return bossPicture(c,k,t);
       const rich=tier>1,master=tier===3;
       const guild=(i,...args)=>piece(c,'guild',i,...args);
@@ -562,7 +628,22 @@ const FarkPrints=(()=>{
       try{
         c.clearRect(0,0,w,h);c.scale(w/84,h/120);
         c.lineJoin='round';c.lineCap='round';c.imageSmoothingQuality='high';
-        if(tier>1){
+        const field=(pad,cut=0)=>{
+          const sx=[28,394,716][cell%3],sy=[76,74,72,569,575,572][cell];
+          c.drawImage(stage,sx,sy,cell===1?245:272,(cell===1?360:cell===5?363:398)-cut,pad,pad,84-2*pad,120-2*pad);
+        };
+        if(deals[kind]){
+          // Stationary oak edge, brass keyline and small corner pins.
+          for(const [pad,r,fill] of [[0,10,'#25140e'],[1.3,8.9,'#724522'],[2,8.1,'#ad6c32'],[2.85,7.3,'#844c26'],[5.1,5,'#e2a552'],[5.85,4.3,'#371d15']]){
+            c.beginPath();c.roundRect(pad,pad,84-2*pad,120-2*pad,r);
+            c.fillStyle=fill;c.fill();
+          }
+          for(const x of [5.6,78.4])for(const y of [5.6,114.4]){
+            oval(c,x,y,1.7,1.7,'#572d19');oval(c,x,y-.35,1.18,1.18,gold);
+          }
+          c.beginPath();c.roundRect(6.8,6.8,70.4,106.4,3.6);c.clip();
+          field(5,kind==='the_tab'||kind==='for_keeps'?74:0);
+        }else if(tier>1){
           const x=[2,305,606,909,1211,1513][trims.indexOf(family)];
           c.beginPath();c.roundRect(0,0,84,120,6);c.clip();
           c.drawImage(sheet('rims'),x,tier===2?1:402,300,tier===2?398:460,0,0,84,120);
@@ -571,9 +652,8 @@ const FarkPrints=(()=>{
           c.beginPath();c.roundRect(1,1,82,118,6);c.fillStyle=color;c.fill();
           c.strokeStyle='#281711';c.lineWidth=2;c.stroke();
           c.beginPath();c.roundRect(4.5,4.5,75,111,3);c.clip();
-          const sx=[28,394,716][cell%3],sy=[76,74,72,569,575,572][cell];
           // Bleed into the rim. Keep the stone ledge and its dark seam off red cards.
-          c.drawImage(stage,sx,sy,cell===1?245:272,cell===1?360:cell===5?363:398,3,3,78,114);
+          field(3);
           c.strokeStyle='#351d1a8c';c.lineWidth=2;c.stroke();
         }
         c.translate(42,60);
@@ -588,5 +668,5 @@ const FarkPrints=(()=>{
     }
     return {draw,ready,layers};
   }
-  return {create,bosses};
+  return {create,bosses,deals};
 })();

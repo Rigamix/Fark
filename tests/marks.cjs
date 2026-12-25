@@ -48,7 +48,8 @@ for(const id of separatePrints){
   assert(fs.statSync('assets/fark/faces/'+id+'.webp').size>1000,id);
   assert(live.has(id));
 }
-const elsewhere=[...separatePrints,'anchor_f','bookends_f','for_keeps','double_stakes','the_tab','hair_of_the_dog','marked_table','high_table'];
+const deals=['for_keeps','double_stakes','the_tab','hair_of_the_dog','marked_table','high_table'];
+const elsewhere=[...separatePrints,'anchor_f','bookends_f',...deals];
 assert.deepEqual([...live].filter(id=>!elsewhere.includes(id)).sort(),Object.keys(M.cards).sort());
 const types=html.match(/const DICE_TYPES=\[[\s\S]*?\n\];/)[0];
 const mats=Array.from(types.matchAll(/\{id:'(\w+)'/g),m=>m[1]);
@@ -167,6 +168,19 @@ for(const id of Object.keys(M.cards)){
 const defs=runtime.runInNewContext(html.slice(html.indexOf('var FAMILIES={'),html.indexOf('var _FAM_ALIAS='))+';({FAMILIES,FAM_CARDS})');
 sandbox.FAMILIES=defs.FAMILIES;
 sandbox.famDef=id=>defs.FAM_CARDS.find(d=>d.id===id);
+assert.deepEqual(Object.keys(painter.deals).sort(),deals.slice().sort());
+const sidePrints=new Set();
+for(const id of deals){
+  const asset=new sandbox.Image();
+  asset.src='assets/fark/faces/'+id+'.webp';
+  assert.deepEqual([asset.naturalWidth,asset.naturalHeight],[480,684],id);
+  const rest=print(id,0);
+  assert.equal(rest,print(id,1),id);
+  assert.notEqual(rest,print(id,.09),id+' focus movement');
+  assert.equal(rest,print(id,0,3),id+' has one print');
+  sidePrints.add(rest);
+}
+assert.equal(sidePrints.size,deals.length);
 for(const id of Object.keys(M.cards)){
   const faces=new Set(),cap=sandbox.famDef(id).maxTier||3;
   for(let rank=1;rank<=cap;rank++){
@@ -200,13 +214,14 @@ assert.equal(signatures.size,pool.length);
 let downscales=0;
 sandbox.document={createElement(){downscales++;throw Error('Low resolution card source');}};
 try{
-  for(const id of Object.keys(M.cards)){
+  for(const id of [...Object.keys(M.cards),...deals]){
     const sources=(width,height)=>{
       ctx.canvas={width,height};
       return JSON.parse(print(id,0)).filter(p=>String(p[0]).startsWith('assets/fark/'));
     };
     const live=sources(252,360);
     assert.deepEqual(sources(420,600),live,id);
+    if(deals.includes(id))assert.deepEqual(sources(480,684),live,id);
     if(id==='slow_cook')assert(live.filter(p=>p[0].includes('actions.webp')&&p[3]>=150).length>=2);
   }
   assert.equal(downscales,0);

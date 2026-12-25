@@ -73,4 +73,29 @@ for(const regular of Object.keys(favours)){
  }
 }
 assert.equal(found.size,30,JSON.stringify(Object.keys(favours).filter(a=>!found.has(a))));
-console.log({checked,comparisons,unique:unique.size,scenes,favours:found.size});
+// Compare like objects at the two depths and across phone sizes. A tight
+// space should crop the rim or omit a piece rather than miniaturise it.
+const sizes=new Map();
+let pairs=0;
+for(const ratio of [390/844,320/568]){
+  const H=100/ratio,rail=29.5,controls=30;
+  const boxes=[[30,H-72,70,H-24],[33,18,67,58],[2,H-46,21,H-27]];
+  for(const t of templates.filter(t=>t.patronSet))for(let i=0;i<50;i++){
+    const {placed}=layout(templates,aspect,i*412987+27,t.name,'',ratio,null,{boxes,rail,controls});
+    for(const p of placed){
+      const depth=p.y0>H*.5?'near':'far',key=depth+'/'+p.n;
+      assert(p.y0>=rail&&p.y1<=H-controls);
+      if(sizes.has(key))assert.equal(sizes.get(key),p.w);
+      sizes.set(key,p.w);
+      if(/^(bottle|jug)/.test(p.n)){
+        const cup=placed.find(q=>/^mug/.test(q.n)&&q.cluster===p.cluster);
+        assert(cup&&Math.abs(cup.y1-p.y1)<1);
+        pairs++;
+      }
+    }
+  }
+}
+assert(pairs>0);
+assert(sizes.get('near/mug01')>1.6*sizes.get('far/mug01'));
+assert(sizes.get('near/pouch03')>1.6*sizes.get('far/mug01'));
+console.log({checked,comparisons,unique:unique.size,scenes,favours:found.size,pairs});

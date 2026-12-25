@@ -2,12 +2,13 @@
 // Convert to CSS percentages only at the exit. Never displace one half of a pair.
 const FarkProps=(()=>{
   'use strict';
-  // Painted extents at mid-table. A cup is the reference. Compare
-  // cutlery by length, and include the spill on the open coin bag.
-  const widths={bowl_full:30,cheese:31,olives:25,loaf:27,bread:26,spoon:21,knife:11.4,
-    bottle01:13.8,bottle02:13.6,jug:22,mug01:16.5,mug_empty:16.6,pouch:17.8,pouch02:20.2,pouch03:17,
-    bag:29,package:25,coins:9.8,singleCoin_02:5.1,key:9.2,towel:21,towel01:19,towel02:19,
-    candle:18,fork:9.8,grapes:19,plateWood:29,plateMetal:28,cork:4};
+  // A resting die is about nine units across. The rim and handle of a
+  // mug span a little over two dice at mid-table. Compare cutlery by
+  // length and include the spill painted into the open coin bag.
+  const widths={bowl_full:36,cheese:36,olives:30,loaf:31,bread:32,spoon:23,knife:14,
+    bottle01:15.2,bottle02:15,jug:25,mug01:19,mug_empty:19.1,pouch:21,pouch02:23.5,pouch03:18.7,
+    bag:35,package:30,coins:11,singleCoin_02:4.8,key:11,towel:26,towel01:23,towel02:23,
+    candle:21,fork:12,grapes:23,plateWood:35,plateMetal:34,cork:4};
   // Foreground / opposite place setting. Pick a whole arrangement,
   // then try its smaller alternatives in order if the hand is wide.
   const settings={
@@ -48,28 +49,27 @@ const FarkProps=(()=>{
     const scene=pick(settings[tpl.name]||[[null,null]]);
     // One small still life at either end. No independent scatter of filler items.
     const fit=!hands.boxes;
-    const far=fit?Math.max(16,hands.far||0)+4:15,near=fit?Math.max(19,hands.near||0)+4:18;
+    const far=fit?Math.max(16,hands.far||0)+4:15,near=fit?Math.max(19,hands.near||0)+2:18;
     const zones=[
-      {min:H*.17,max:H*.322,gap:far},
-      {min:H*.641,max:H*.796,gap:near}
+      {min:Math.max(H*.145,hands.rail||0),max:H*.322,gap:far},
+      {min:H*.641,max:Math.min(H*.844,H-(hands.controls||29)),gap:near}
     ];
     const mirror=rand()<.5?-1:1;
-    // Preserve relative sizes across the entire table, including short
-    // screens. Never shrink just one piece to squeeze it into a gap.
-    const size=Math.min(1,H/184);
+    // The two place settings sit on opposite sides of the roll. Keep each
+    // group at one depth, independent of the screen height or hand size.
+    // Large pieces can run off the rim. Keep handles and loose change whole.
+    const rim=n=>/^(knife|fork|spoon|key|coins|singleCoin)/.test(n)?.025:
+      n==='pouch03'?.265:n==='pouch'?.34:n==='pouch02'?.385:/^(mug|jug|bottle)/.test(n)?.29:.49;
     function prop(n,x,y,rot,cluster){
       const [W,L]=aspect[n]||[1,1],r=rot*Math.PI/180;
-      const scale=.61+.82*y/H;
-      const w=size*widths[n]*scale,h=w*L/W;
+      const scale=y<H*.5 ? .8 : 1.37;
+      const w=widths[n]*scale,h=w*L/W;
       const rx=(Math.abs(w*Math.cos(r))+Math.abs(h*Math.sin(r)))/2,
             ry=(Math.abs(w*Math.sin(r))+Math.abs(h*Math.cos(r)))/2;
       return {n,x:x-w/2,y:(y-h/2)/H*100,w,rot,cluster,x0:x-rx,x1:x+rx,y0:y-ry,y1:y+ry,depth:y+ry};
     }
     function fits(p,z,side){
-      // Keep complete silhouettes for vessels and purses. Reject the
-      // complete arrangement, never slide one member across the table.
-      const lip=p.n.startsWith('pouch')?.12:/^(mug|jug|bottle)/.test(p.n)?.085:
-        /^(knife|fork|spoon|key|coins|singleCoin)/.test(p.n)?.025:.24;
+      const lip=rim(p.n);
       return p.y0>=z.min&&p.y1<=z.max&&p.x0>=-lip*p.w&&p.x1<=100+lip*p.w&&
         (side===1?p.x1<50-z.gap:p.x0>50+z.gap)&&
         !boxes.some(([x,y,r,b])=>p.x0<r&&p.x1>x&&p.y0<b&&p.y1>y);
@@ -94,7 +94,8 @@ const FarkProps=(()=>{
       for(let i=0;i<44;i++){
         const side=i%4?preferred:-preferred;
         // Rest the dominant object by the rim. Cups and cutlery go inboard.
-        const tilt=side*(rand()-.5)*(spill?10:/^(jug|bottle|mug)/.test(pair[0])?9:23);
+        const angle=pair[0]==='spoon'?82+rand()*15:(rand()-.5)*(spill?6:/^(jug|bottle|mug)/.test(pair[0])?9:23);
+        const tilt=side*(i>=40&&pair[0]!=='spoon'?angle*.1:angle);
         // Choose a feasible centre from the rotated footprint. Sampling
         // first and rejecting made tall pieces almost disappear.
         const mid=(z.min+z.max)*.5;
@@ -102,20 +103,20 @@ const FarkProps=(()=>{
         const slack=z.max-z.min-(edge.y1-edge.y0);
         if(slack<0)continue;
         const y=mid+(rand()-(spill?.66:.5))*slack*.92;
-        const crop=spill?.12:/^(jug|bottle|mug)/.test(pair[0])?.082:.225;
-        const inset=edge.x1-edge.w*crop+rand()*(pair[1]?edge.w*crop+2:edge.w*crop+4);
+        const crop=rim(edge.n);
+        const inset=edge.x1-edge.w*crop*(.28+rand()*.72);
         const x=(side===1?0:100)+side*inset;
         const a=prop(pair[0],x,y,tilt,cluster);
         if(!fits(a,z,side))continue;
         const set=[a];
         if(pair[1]){
           // One loose coin fits alongside a full pouch where a pile cannot.
-          const n=spill&&i%3===0?'singleCoin_02':pair[1];
+          const n=spill&&i%3!==0?'singleCoin_02':pair[1];
           const rot=side*(/^(knife|fork)/.test(n)?2+rand()*7:n==='spoon'?48+rand()*18:(rand()-.5)*18);
           // Put the cup by the foot of the jug, and line up the handles
           // of cutlery rather than floating a tiny knife by the bread.
           const cy=spill?y+a.w*(.17+rand()*.24):/^mug/.test(n)?
-            a.y1-prop(n,0,y,rot,cluster).y1-.35-rand()*.55:y+(rand()-.5)*.19*(z.max-z.min);
+            a.y1-(prop(n,0,y,rot,cluster).y1-y)-.35-rand()*.55:y+(rand()-.5)*.19*(z.max-z.min);
           const b=prop(n,0,cy,rot,cluster);
           let cx=(side===1?a.x1:a.x0)+side*(b.x1+(spill?.35:.65)+rand()*.85);
           // A handful of coins can sit at the mouth instead of beside
@@ -126,7 +127,7 @@ const FarkProps=(()=>{
           if(!fits(piece,z,side))continue;
           set.push(piece);
         }
-        const score=rand()+(side===preferred ? 1.18:0)+(a.x0>0&&a.x1<100 ? .32:0);
+        const score=rand()+(side===preferred ? 1.18:0)-Math.max(0,-a.x0,a.x1-100)/a.w;
         if(score>high){high=score;best=set;}
       }
       return best;

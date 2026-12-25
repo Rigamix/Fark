@@ -13,6 +13,7 @@ const FarkMarks=(()=>{
     sleight:'shuffle',pickpocket:'purse',tamper:'tear',vanguard_f:'pennant'
   });
   const bosses=typeof FarkPrints==='undefined'?{}:FarkPrints.bosses;
+  const deals=typeof FarkPrints==='undefined'?{}:FarkPrints.deals;
   const brands=Object.freeze({tithe:'coin',ward:'shield',snare:'rope',break:'skull',trade:'swap',
     fog:'mist',snuff:'snuff',quicksilver:'mercury'});
   const materials=Object.freeze({iron:'iron',flint:'flint',lead:'lead',obsidian:'glass',jade:'sprout',jade2:'trellis',jade3:'trellis',amber:'honey',
@@ -1094,8 +1095,9 @@ const FarkMarks=(()=>{
     }catch(e){console.warn('Bank exit',e);}
   }
   function face(c,id,t,broken,tier=1){
-    if(bosses[id])return !!(prints?.ready()&&complete()&&ready()&&
-      prints.draw(c,id,bosses[id],FAMILIES[bosses[id]].color,t,broken,1));
+    const family=bosses[id]||deals[id];
+    if(family)return !!(prints?.ready()&&complete()&&ready()&&
+      prints.draw(c,id,family,FAMILIES[family].color,t,broken,1));
     const def=famDef(id);
     return !!(cards[id]&&def&&prints?.ready()&&complete()&&ready()&&
       prints.draw(c,cards[id],def.fam,FAMILIES[def.fam].color,t,broken,tier));
@@ -1939,6 +1941,6 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,bosses,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers:(id,tier)=>prints.layers(bosses[id]?id:cards[id],tier)});
+  return Object.freeze({cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers:(id,tier)=>prints.layers(bosses[id]||deals[id]?id:cards[id],tier)});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;
