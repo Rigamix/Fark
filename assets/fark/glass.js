@@ -12,7 +12,9 @@ const FarkGlass=(()=>{
     const ink=new Float32Array(w*h),clamp=x=>Math.min(1,Math.max(0,x));
     for(let i=0;i<ink.length;i++){
       const j=i*4;
-      ink[i]=clamp((83-Math.max(v[j],v[j+1],v[j+2]))/30)*v[j+3]/255;
+      // The source WebPs encode solid ink as 252–255. Preserve only
+      // intentional antialiasing at the silhouette.
+      ink[i]=clamp((83-Math.max(v[j],v[j+1],v[j+2]))/30)*clamp(v[j+3]/250);
     }
     for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
       const i=x+w*y,j=i*4;
@@ -25,7 +27,7 @@ const FarkGlass=(()=>{
       v[j]=colour*(r*1.17-y0*.09)+lead*39;
       v[j+1]=colour*(g*1.17-y0*.09)+lead*26;
       v[j+2]=colour*(b*1.17-y0*.09)+lead*32;
-      v[j+3]*=lead+colour*(.66+.07*(1-y0/255));
+      v[j+3]=lead*Math.min(255,v[j+3]*255/250)+colour*v[j+3]*(.66+.07*(1-y0/255));
     }
     ctx.putImageData(pixels,0,0);
     cache.set(key,c);
