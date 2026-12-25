@@ -13037,8 +13037,9 @@ function _loadVeilShow(){
 }
 function _loadVeilRelease(scope){
   var tok=++_veilTok;
-  const fromFilm=document.documentElement.classList.contains('from-tavern');
-  if(fromFilm)scope=document.getElementById('famRunDraft')||scope;
+  const draft=document.getElementById('famRunDraft');
+  const fromFilm=draft?.classList.contains('await-counter');
+  if(draft)scope=draft;
   if(!fromFilm&&window.FarkOffline?.local&&scope&&typeof Image.prototype.decode==='function'){
     // With the art on device, don't paint a black frame if the new stage is already ready.
     const imgs=Array.from(scope.querySelectorAll('img')).filter(i=>i.loading!=='lazy'&&i.getAttribute('src')&&!i.complete);
@@ -13102,7 +13103,7 @@ function showScreen(name, data) {
   /* Re-sync ambience volume — it's screen-dependent (louder out of match,
      quieter in match) so a screen change has to nudge it. */
   if(typeof _ambienceSync==='function'){try{_ambienceSync();}catch(e){}}
-  switch(name) {
+  try{switch(name) {
     case 'menu': initMenuScreen();requestAnimationFrame(initButtons);break;
     case 'shop': initShopScreen(); break;
     case 'gauntlet': initGauntletScreen(data); break;
@@ -13110,8 +13111,9 @@ function showScreen(name, data) {
     case 'bossreward': initBossRewardScreen(data); break;
     case 'match': initMatchScreen(data); break;
     case 'gameover': initGameOverScreen(); break;
+  }}finally{
+    if(_veilOn)_loadVeilRelease(document.getElementById('screen-'+name));
   }
-  if(_veilOn)_loadVeilRelease(document.getElementById('screen-'+name));/* P723 */
   window.FarkOffline?.prepare(name);
 }
 
@@ -18591,7 +18593,7 @@ function famRunDraftShow(instant=false){
     +_nrHouseHtml()
     +'<div id="nrFocusPanel"></div>'
     +'</div>';
-  const fromFilm=!instant&&document.documentElement.classList.contains('from-tavern');
+  const fromFilm=!instant&&!!document.querySelector('html.from-tavern,#tavernIntro');
   if(fromFilm)ov.classList.add('film-deal','await-counter');
   document.body.appendChild(ov);
   /* the dice are born small in the palm and float up to meet you —
@@ -21231,7 +21233,7 @@ function _gbBossPeek(){return openBossPeek();}
 /* ── the innkeep's book (flow spec 11): schedule · rules · progress ── */
 /* P690: _gbBook removed - see the patch header. */
 /* ── TITLE (flow spec 1): logo box, CONTINUE, NEW RUN, shelf/settings ── */
-function _hasLiveRun(){return !!(S.run&&!S.run._died&&(S.run.tier||0)<TIERS.length&&(S.run.night||(S.run.tier||0)>0));}
+function _hasLiveRun(){return !!(S.run&&!S.run._died&&(S.run.tier||0)<TIERS.length&&(S.run._famFirstDraft||S.run.night||(S.run.tier||0)>0));}
 function _gbTitle(){
   _getS();_gbSheetInfra();
   var scr=document.getElementById('screen-menu');if(!scr)return;
@@ -21503,27 +21505,46 @@ function _hsBeginRun(){
   film.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;z-index:2147483000';
   const menu=document.getElementById('screen-menu');
   menu.inert=true;
+  let timer,ended=false;
   function finish(){
-    if(!film.isConnected)return;
-    clearTimeout(timeout);
+    if(ended||!film.isConnected)return;
+    ended=true;
+    clearTimeout(timer);
     window.removeEventListener('message',receive);
-    film.remove();
+    document.removeEventListener('visibilitychange',wake);
     menu.inert=false;
-    const root=document.documentElement;
-    root.classList.add('from-tavern');
-    try{startNewRun();showScreen('gauntlet');}
-    finally{root.classList.remove('from-tavern');}
+    try{
+      startNewRun();
+      showScreen('gauntlet');
+    }catch(err){
+      console.error('Could not open the deal',err);
+      document.getElementById('famRunDraft')?.remove();
+      showScreen('menu');
+    }finally{film.remove();}
   }
+  // The game owns the end timer. A frame that stops drawing at black
+  // cannot strand the player, and a voluntary pause never times out.
+  function arm(ms){
+    clearTimeout(timer);
+    if(!document.hidden)timer=setTimeout(finish,ms);
+  }
+  let paused=false;
+  function wake(){if(!paused)arm(6000);}
   function receive(event){
     if(event.source!==film.contentWindow)return;
-    if(event.data==='fark:intro-ready')clearTimeout(timeout);
-    if(event.data==='fark:intro-finished')finish();
+    switch(event.data){
+      case 'fark:intro-paused':paused=true;clearTimeout(timer);break;
+      case 'fark:intro-ready':
+      case 'fark:intro-playing':paused=false;arm(6000);break;
+      case 'fark:intro-fading':arm(920);break;
+      case 'fark:intro-finished':finish();break;
+    }
   }
-  // A missing film or a stalled initial load must never block New Run.
-  const timeout=setTimeout(finish,10000);
+  arm(12000);
+  document.addEventListener('visibilitychange',wake);
   window.addEventListener('message',receive);
   film.onerror=finish;
-  film.src='Fark_Intro.html#in-game';
+  film.src='Fark_Intro.html?v=deal2#in-game';
   document.body.appendChild(film);
   film.focus();
 }
@@ -45270,7 +45291,6 @@ function initTierScreen(data){
   _renderRoomV2(tier,_bossReady);
   /* PROTO: greybox Room — plain data view of the night */
   _gbRenderRoom(tier,_bossReady);
-  if(S.run&&S.run._famFirstDraft)famRunDraftShow();
   /* P1: the roster replaces the old standard/handicap buttons. They stay in
      the DOM (hidden) so legacy canvas wiring keeps its targets. Seats stay
      playable after the boss unlocks — bounded greed, by design. */
@@ -46586,6 +46606,9 @@ function placeBookBet(bossKey,stake,profitMult,oddsLabel){
 /* Legacy bridge — gauntlet screen now calls tier screen */
 function initGauntletScreen(data) {
   _getS();
+  // The offer needs no patrons, boss art or room render. Build the room
+  // only after the player picks, with the chosen house rule in effect.
+  if(S.run?._famFirstDraft&&!S.run._died){famRunDraftShow();return;}
   initTierScreen(data);
   /* Drain pending celebrations now that we're on a stable screen (the loadout).
      Feats first (fullscreen splash), then perk-unlock modals. Deferred slightly

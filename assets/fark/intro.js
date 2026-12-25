@@ -1,7 +1,12 @@
 (function () {
   'use strict';
   const embedded=parent!==window&&location.hash==='#in-game';
-  const enter=()=>embedded?parent.postMessage('fark:intro-finished','*'):location.replace('fark_proto.html#from-tavern');
+  let entered=false;
+  function enter(){
+    if(entered)return;
+    entered=true;
+    embedded?parent.postMessage('fark:intro-finished','*'):location.replace('fark_proto.html#from-tavern');
+  }
   async function play(){
   const $ = s => document.querySelector(s);
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return enter();
@@ -792,7 +797,7 @@
     renderer.render(scene,camera);
   }
 
-  let elapsed=0, last=0, frame=0, paused=false;
+  let elapsed=0, last=0, frame=0, paused=false, pulse=0, fading=false;
   function size(){
     const w=innerWidth,h=innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(2300000/(w*h))));
@@ -802,12 +807,18 @@
   }
   function tick(now){
     elapsed=Math.min(duration,elapsed+(last?Math.min((now-last)/1000,.12):0));
-    last=now;render(elapsed);
+    last=now;
+    if(embedded&&!fading){
+      if(elapsed>=16.12){fading=true;parent.postMessage('fark:intro-fading','*');}
+      else if(now-pulse>1000){pulse=now;parent.postMessage('fark:intro-playing','*');}
+    }
+    try{render(elapsed);}catch(e){console.error(e);enter();return;}
     if(elapsed<duration)frame=requestAnimationFrame(tick);
     else finish();
   }
   function playback(stop){
     cancelAnimationFrame(frame); last=0; paused=stop;
+    if(embedded&&!leaving)parent.postMessage(stop?'fark:intro-paused':'fark:intro-playing','*');
     pause.title=stop?'Resume':'Pause';pause.setAttribute('aria-label',pause.title);
     pause.toggleAttribute('data-paused',stop);
     if(!stop&&elapsed<duration&&!document.hidden)frame=requestAnimationFrame(tick);
@@ -822,7 +833,9 @@
     transport.hidden=true;
     if(skip)stage.style.transition='opacity .22s ease';
     stage.style.opacity=0;
-    setTimeout(enter,skip?310:90);
+    // Notify immediately on a natural ending, before the fully transparent
+    // child frame can be suspended. The host already holds the last fade.
+    if(embedded&&!skip)enter();else setTimeout(enter,skip?230:90);
   }
   $('#skip').onclick=finish;
   pause.onclick=()=>playback(!paused);
