@@ -2,12 +2,47 @@
 // overlaps the edge of each coloured piece. The opaque lead masks all light behind it.
 const FarkGlass=(()=>{
   const cache=new Map();
+  // Uneven hand-rolled glass. Make the height field and its slopes once.
+  // The broad ripples stay fixed to the painting as the window passes over it.
+  let relief;
+  function ripple(){
+    if(relief)return relief;
+    const tile=document.createElement('canvas'),w=tile.width=180,h=tile.height=257;
+    const ctx=tile.getContext('2d'),mask=ctx.createImageData(w,h);
+    const height=new Float32Array(w*h),slope=new Float32Array(w*h);
+    let seed=0x73746169;
+    const smooth=t=>t*t*(3-2*t);
+    for(const [size,amp] of [[33,1],[15,.51],[7,.24],[3,.066]]){
+      const stride=Math.ceil((w+h*.25)/size)+2;
+      const grid=new Float32Array(stride*(Math.ceil(h/size)+2));
+      for(let i=0;i<grid.length;i++){
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        grid[i]=seed/2147483648-1;
+      }
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const u=(x+y*.25)/size,v=y/size;
+        const j=Math.floor(u)+stride*Math.floor(v),fx=smooth(u%1),fy=smooth(v%1);
+        const a=grid[j]*(1-fx)+grid[j+1]*fx,b=grid[j+stride]*(1-fx)+grid[j+stride+1]*fx;
+        height[x+y*w]+=amp*(a+(b-a)*fy);
+      }
+    }
+    for(let i=w+1;i<height.length-w-1;i++){
+      const dx=height[i+1]-height[i-1],dy=height[i+w]-height[i-w];
+      const tilt=slope[i]=Math.tanh(5*dx+2.5*dy);
+      // Narrow facets see the brightest part of the window.
+      const catchLight=Math.max(0,1-Math.abs(tilt-.4)*4);
+      mask.data[i*4+3]=255*(.22+.22*(1+tilt)+.56*catchLight*catchLight);
+    }
+    ctx.putImageData(mask,0,0);
+    return relief={height,slope,w,mask:'url("'+tile.toDataURL()+'")'};
+  }
   function panes(img){
     const key=img.currentSrc||img.src;
     if(cache.has(key))return cache.get(key);
     const c=document.createElement('canvas'),w=c.width=360,h=c.height=513;
     const ctx=c.getContext('2d');
     ctx.drawImage(img,0,0,w,h);
+    const bump=ripple();
     const pixels=ctx.getImageData(0,0,w,h),v=pixels.data;
     const ink=new Float32Array(w*h),clamp=x=>Math.min(1,Math.max(0,x));
     for(let i=0;i<ink.length;i++){
@@ -22,12 +57,17 @@ const FarkGlass=(()=>{
       const north=ink[i-w],west=ink[i-1],south=ink[i+w],east=ink[i+1];
       const lead=Math.max(ink[i],north,west,south,east,.56*ink[i+w+1],.56*ink[i-w-1],.56*ink[i+w-1],.56*ink[i-w+1]);
       const r=v[j],g=v[j+1],b=v[j+2],y0=(r+g*2+b)/4;
-      // Dark, solid came. Bright, thin panes transmit more of the table.
+      const p=(x>>1)+(y>>1)*bump.w,tilt=bump.slope[p],depth=bump.height[p];
       const colour=1-lead;
-      v[j]=colour*(r*1.17-y0*.09)+lead*39;
-      v[j+1]=colour*(g*1.17-y0*.09)+lead*26;
-      v[j+2]=colour*(b*1.17-y0*.09)+lead*32;
-      v[j+3]=lead*Math.min(255,v[j+3]*255/250)+colour*v[j+3]*(.66+.07*(1-y0/255));
+      // More of the wood shows through thin areas. Solid lead gets neither
+      // the surface shading nor the light moving behind the panes.
+      const shade=1.26+.085*tilt-.068*depth;
+      const shine=Math.max(0,tilt-.53)*55;
+      v[j]=colour*(r*shade-y0*.12+shine)+lead*39;
+      v[j+1]=colour*(g*shade-y0*.12+shine)+lead*26;
+      v[j+2]=colour*(b*shade-y0*.12+shine)+lead*32;
+      const opacity=.43+.13*(1-y0/255)+depth*.084+.036*tilt;
+      v[j+3]=lead*Math.min(255,v[j+3]*255/250)+colour*v[j+3]*opacity;
     }
     ctx.putImageData(pixels,0,0);
     cache.set(key,c);
@@ -41,6 +81,7 @@ const FarkGlass=(()=>{
       layer.setAttribute('aria-hidden','true');
       layer.getContext('2d').drawImage(source,0,0);
       img.parentNode.querySelector('.glass-pane')?.remove();
+      img.parentNode.querySelector('.glass-light').style.setProperty('--glass-ripple',relief.mask);
       img.after(layer);
     }catch{} // The painted image stays visible if canvas reads are unavailable.
   }
