@@ -567,6 +567,58 @@ function stake(pat,limit,gold,double){
   if(paid(pat))return 0;
   return Math.min(Math.max(0,gold),Math.min(limit,pat?._visit?.cap||limit)*(double?2:1));
 }
+// A second choice for each regular when two first-night seats draw the
+// same card. These are real cards the patron must be able to play.
+const favourites={
+  Corbin:'preserve double_or_nothing',Dunstan:'slow_cook short_fuse',Eira:'vanguard_f encore',
+  Golgoth:'reprisal preserve',Krox:'slow_cook retort',Mudge:'preserve encore',
+  Nebb:'vanguard_f falling_star',Nell:'honeytrap double_or_nothing',Nix:'retort short_fuse',
+  Osgood:'preserve reprisal',Pell:'falling_star stargazer',Poll:'honeytrap slow_cook',
+  Rask:'retort double_or_nothing',Regis:'encore vanguard_f',Remny:'preserve encore',
+  Rilla:'honeytrap short_fuse',Roan:'short_fuse slow_cook',Sil:'vanguard_f preserve',
+  Sparr:'preserve falling_star',Squib:'encore stargazer',Thorne:'vanguard_f falling_star',
+  Tuck:'slow_cook preserve',Twill:'preserve reprisal',Vess:'encore honeytrap',
+  Odo:'double_or_nothing honeytrap',Ollis:'reprisal retort',Peck:'stargazer falling_star',
+  Ferrand:'retort vanguard_f',Fenn:'stargazer encore',Tam:'slow_cook honeytrap'
+};
+function deal(roster,tier,lesson,playable){
+  const taken=new Set(),seats=[];
+  for(const pat of roster){
+    const hand=pat.fcards,first=lesson(hand,pat._visit?.rematchCard);
+    if(!first)continue;
+    if(first.upgrade){taken.add(first.id);continue;}
+    const ids=[first.id];
+    const pool=tier?hand.map(c=>c.id):(favourites[pat._art]||'').split(' ');
+    for(const id of pool){
+      if(!id||ids.includes(id)||(!tier&&!playable(id,pat)))continue;
+      const pick=lesson([{id}]);
+      if(!pick||pick.upgrade)continue;
+      // Don't displace a card that specifically fits the player's dice.
+      if(lesson([{id},{id:first.id}]).id===id)ids.push(id);
+    }
+    seats.push({hand,ids});
+  }
+  // Try free choices first. If necessary, move an earlier offer to
+  // its next choice. Never reorder a hand or change later opponents.
+  const assigned=new Map();
+  function place(seat,seen){
+    for(const id of seat.ids){
+      if(!taken.has(id)&&!assigned.has(id)){assigned.set(id,seat);return true;}
+    }
+    for(const id of seat.ids){
+      if(taken.has(id)||seen.has(id))continue;
+      seen.add(id);
+      if(place(assigned.get(id),seen)){assigned.set(id,seat);return true;}
+    }
+    return false;
+  }
+  for(const seat of seats)place(seat,new Set());
+  for(const [id,{hand,ids}] of assigned){
+    if(id===ids[0])continue;
+    if(!tier)hand[0].id=id;
+    else hand.find(c=>c.id===id).prize=true;
+  }
+}
 // The house sweetens one close rematch. Only the seat in this saved
 // roster owns the extra gold. The player's buy-in remains unchanged.
 function houseRound(roster){
@@ -1021,7 +1073,7 @@ function pose(kind){
   f.timer=setTimeout(()=>{if(face===f){f.index=-1;paint(f);}},kind==='talk'?2050:1440);
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
-return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,paid,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
+return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,deal,paid,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
   setting,gesture,line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;

@@ -497,6 +497,13 @@ function campaign(i,pol,result){
     X.Math.random=stream(root+'/room');
     X._ensureNight();
     if(r.night.roster.some(p=>p._visit?.rematchCard))inc(st,'returning');
+    // Sample the full deal before a seat is spent, excluding bonus upgrades.
+    const prizes=r.night.roster.map(p=>X._patronTrick(p.fcards,p._visit?.rematchCard)?.id).filter(Boolean);
+    const types=new Set(prizes);
+    inc(st,'prizeSeats',prizes.length);inc(st,'distinctPrizes',types.size);
+    if(types.size<prizes.length)inc(st,'duplicateRooms');
+    if(types.size===r.night.roster.length)inc(st,'fullChoice');
+    if(types.size<=2)inc(st,'thinRooms');
     while(r.coins>0){
       count++;
       const n=r.night,gate=r.points>=need;

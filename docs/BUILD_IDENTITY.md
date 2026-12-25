@@ -35,3 +35,22 @@ A further 1,000 runs with the `loyal` policy, which prioritizes the first card a
 The push policy cleared 242 of 615 runs that reached one heart. Its largest bank was 18,450. Its opening choices cleared between 56% and 67%, with 159–174 samples each. These are simulation results, not estimates of human win rates.
 
 Run `node tests/builds.cjs` to check deals, repeat protection, the six companion cards, shop stock, preview values, and 1,800 reward draws. Headless Edge checks covered opening and resuming a deal, each pick, a scripted win, an upgrade claim and end screens at phone dimensions. Physical iPhone performance and player retention remain unmeasured.
+
+## Choosing a patron
+
+Up to four patrons fit on one screen. For five or six, swipe or tap an arrow to browse the same seated guests. No seat is spent by looking. The panel shows a card the patron actually plays. An upgrade arrow on a portrait points to an upgrade already within reach. A cursed seat may add an upgrade alongside the ordinary prize. For Keeps offers a die instead.
+
+New rooms spread prizes between patrons. The first night can substitute one of a regular's favourite playable cards when two seats would otherwise teach the same trick. Later nights keep the hands and their play order. Existing upgrade promises, rematches and equipment requirements take precedence. The choice is saved on the card and is only a tie-break when the player changes their hand.
+
+Ran 400 campaigns per policy with seeds 0 to 399 against 6d0684e and the new deal. The same seeds appear in each policy. Counts below are simulated clears out of 400.
+
+| Policy | Previous | New |
+| --- | ---: | ---: |
+| Steady | 203 | 204 |
+| Scout | 217 | 204 |
+| Push | 275 | 278 |
+| Flexible | 187 | 181 |
+
+For the steady policy, 250 opening rooms repeated a patron's prize before the change and 12 repeated after. Among 232 final nights reached in each sample, 226 repeated before and 76 after. These are full deals before the first match and exclude extra curse upgrades. Neither human retention nor exact balance follows from these counts.
+
+Run `node tests/table-choices.cjs` for saved hands, rematches and reward integrity, and `node tools/run-audit.cjs steady 400` for the campaign model.

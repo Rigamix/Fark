@@ -524,7 +524,39 @@ body{letter-spacing:.045em}
 #ptFgL{z-index:1;transform-origin:50% 92%;transition:transform .5s cubic-bezier(.4,0,.25,1),filter .45s}
 #ptStage.panel-open #ptFgL{transform:translateY(2.5%) scale(1.04)}
 @keyframes ptFgIn{from{opacity:0}to{opacity:1}}
-#ptCards{position:absolute;inset:0}
+/* Keep the guests in their original order. The row alone pans, so a
+   swipe can't move the HUD, boss, or the shop buttons. */
+#ptCards{position:absolute;left:0;right:0;top:61%;height:30.4%;z-index:3;
+  display:flex;align-items:center;justify-content:center;gap:1cqw;overflow:hidden}
+#ptCards.long{justify-content:flex-start;touch-action:pan-x;overflow-x:auto;
+  overscroll-behavior-x:contain;scroll-snap-type:x mandatory;
+  scrollbar-width:none;cursor:grab}
+#ptCards.long::-webkit-scrollbar{display:none}
+#ptCards .place{position:relative;flex:0 0 min(22.6cqw,11.8cqh);aspect-ratio:443/802}
+#ptCards.long{gap:0}
+#ptCards.long .place{flex-basis:25.5cqw;scroll-snap-align:center;aspect-ratio:auto;
+  height:min(46.1cqw,21.9cqh)}
+#ptCards.long .place:first-of-type{margin-left:11.75cqw}
+#ptCards.long .place:last-of-type{margin-right:11.75cqw}
+#ptCards.long .place .ptcard{width:min(25.5cqw,12.1cqh);left:max(0px,12.75cqw - 6.05cqh)}
+#ptCards.long .ptcard{scale:var(--size);rotate:var(--lean);translate:0 var(--dip);opacity:var(--ink)}
+#ptCards .edge{position:sticky;flex:0 0 0;z-index:4;height:0;left:0}
+#ptCards .edge:last-child{left:auto;right:0}
+#ptStage .browse-seats{position:absolute;top:0;transform:translateY(-50%);
+  display:grid;place-items:center;width:max(44px,12cqw);height:11cqh;
+  border:none;background:none;padding:0;cursor:pointer;transition:opacity .16s}
+#ptStage .browse-seats.prev{left:0}
+#ptStage .browse-seats.next{right:0}
+.browse-seats svg{width:6.6cqw;filter:drop-shadow(0 2px 2px #160900);transition:scale .14s}
+.browse-seats.prev svg{transform:scaleX(-1)}
+.browse-seats:active svg{scale:.84}
+#ptStage.panel-open .browse-seats,#ptStage .browse-seats:disabled{opacity:0;pointer-events:none}
+#ptCards .place .ptcard{width:100%;top:var(--lift);left:0}
+#ptCards .place img{-webkit-user-drag:none}
+#ptCards.dragging{cursor:grabbing;scroll-snap-type:none}
+#ptCards.dragging .ptcard{cursor:grabbing}
+#ptStage.panel-open #ptCards{pointer-events:none}
+#ptCards .ptcard:focus-visible{outline:2px solid #ffda96;outline-offset:1px}
 #ptHearts,#ptGold{transition:filter .45s}
 #ptStage.panel-open #ptBgL,#ptStage.panel-open #ptFgL,
 #ptStage.panel-open #ptChips{filter:blur(6px) brightness(.55)}
@@ -537,10 +569,10 @@ body{letter-spacing:.045em}
   transition:filter .12s,transform .55s cubic-bezier(.3,1.15,.35,1)}
 .ptcard:active{filter:brightness(1.12)}
 .ptcard.gone{cursor:default}
-.ptcard .upgrade-print{position:absolute;bottom:1%;left:1%;width:29%;aspect-ratio:7/10;
-  rotate:-12deg;filter:drop-shadow(0 2px 2px #210e05);pointer-events:none}
-.ptcard .upgrade-print img{display:block;width:100%;border-radius:8%;box-shadow:0 0 0 1px #e7ae58}
-.ptcard .upgrade-print svg{position:absolute;right:-24%;bottom:-8%;width:74%}
+.ptcard .prize-print{position:absolute;bottom:0;left:1%;width:28%;aspect-ratio:7/10;
+  rotate:-9deg;filter:drop-shadow(0 2px 2px #210e05);pointer-events:none}
+.ptcard .prize-print img{display:block;width:100%;border-radius:8%;box-shadow:0 0 0 1px #e7ae58}
+.ptcard .prize-print svg{position:absolute;right:-26%;bottom:-8%;width:74%}
 .ptcard .seat-letter{position:absolute;pointer-events:none;left:0;top:39%;width:37%;z-index:4;filter:drop-shadow(0 2px 1px #281009b0)}
 .seat-letter img{display:block;width:100%;transform:rotate(-12deg)}
 .ptcard .seat-letter.left-behind{left:0;top:9%;width:100%;text-align:center;font:var(--letter-size)/1 'JMH Beda',serif;color:#ffe5af}
@@ -573,7 +605,6 @@ body{letter-spacing:.045em}
 .ptcard .lfront{position:absolute;inset:0;pointer-events:none;will-change:transform}
 .ptcard .lfront .lffg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .ptcard .ctext{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.ptcard .cseal{position:absolute;right:4.3%;top:77.7%;width:32.4%;transform:rotate(6deg)}
 /* sealed seat: sharp OPAQUE smoke blobs wobble around the frame (no
    blur, no alpha — art rule), diamond sparks grow/shrink instead of
    fading. NOTE: never style .cwrap — positioning it collapses the card
@@ -735,10 +766,9 @@ body:has(#gbSheet.house-rule.on) #gbScrim{z-index:9900}
 #ptBtnClose img{width:100%;height:auto;transition:transform .1s}
 #ptBtnClose:active img{transform:scale(.88)}
 #ptStage{container-type:size}
-#ptStage::after{content:'';position:absolute;left:0;right:0;bottom:0;height:20%;z-index:2;
-  background:linear-gradient(to top,rgba(6,4,2,.8),rgba(6,4,2,0));pointer-events:none;
-  transition:filter .45s}
-#ptStage.panel-open::after{filter:brightness(.55)}
+/* One pool of shade behind the host's name, guests and navigation. */
+#ptStage::after{content:'';position:absolute;inset:50% 0 0;z-index:2;pointer-events:none;
+  background:linear-gradient(to top,#100906c2,#10090685 40%,#10090654 76%,#10090600)}
 /* temporary greybox overlays on the painted stage (art pending) */
 .pt-ov{position:absolute;z-index:8;font-family:'JMH Beda',serif;transition:filter .45s}
 #ptChalk{left:50%;top:4.4%;transform:translateX(-50%);padding:2px 10px;
@@ -761,30 +791,21 @@ body:has(#gbSheet.house-rule.on) #gbScrim{z-index:9900}
 .tavern-wins.ready{color:#ffda96}
 #ptBossName{z-index:6;position:absolute;left:50%;top:51%;transform:translateX(-50%);width:98%;height:12.5%;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.85cqh;
-  background:radial-gradient(ellipse closest-side,#1e0e07df,#24110688 65%,transparent 100%);border:none;padding:0;cursor:pointer;
-  font-family:'JMH Beda',serif;text-shadow:0 .3cqh 0 #311905,0 .45cqh 1cqh #180904;line-height:1}
+  background:none;border:none;padding:0;cursor:pointer;
+  font-family:'JMH Beda',serif;text-shadow:0 .2cqh .18cqh #180b05,0 .32cqh .82cqh #130703e8;line-height:1}
 #ptBossName .boss-line,#ptBossName .ws{display:flex;align-items:center;justify-content:center;white-space:nowrap}
 #ptBossName .nm{font-size:min(5.3cqh,9.35cqw);color:#ffd98a;letter-spacing:.03em}
 #ptBossName .ws{gap:1cqw;font-size:min(3.15cqh,5.65cqw);color:#ffeac1;letter-spacing:.012em}
 #ptBossName .ws:before{content:'';width:1px;height:1.14em;background:#e7b87999;box-shadow:1px 0 #2c190d;margin:0 1.5cqw 0 2.5cqw}
 #ptBossName .pt-prize{height:1.38em;width:1.38em}
-#ptBossName .tavern-wins{font-size:min(2.9cqh,5.8cqw)}
+#ptBossName .tavern-wins{font-size:min(2.9cqh,5.8cqw);text-shadow:inherit}
 #ptBossName .bp img{width:.98em}
 #ptBossName .bp .tow{filter:brightness(1.35) saturate(.6) drop-shadow(0 1px 2px #201005)}
 #ptBossName .bp .won{filter:brightness(1.28) drop-shadow(0 1px 2px #201005)}
 #ptBossName:active{scale:.98;transform-origin:left}
 #ptStage #ptFgL[data-boss="AMBROSE"]{top:3.5%}
 
-@keyframes bossNmGlow{
-  0%,100%{text-shadow:0 0 6px rgba(217,106,61,.3),0 2px 0 rgba(16,9,3,.8)}
-  50%{text-shadow:0 0 13px rgba(255,150,90,.85),0 0 26px rgba(217,106,61,.5),0 2px 0 rgba(16,9,3,.8)}
-}
-#ptBossName.rdy .nm{animation:bossNmGlow 1.7s ease-in-out infinite}
-/* boss-ready vignette: eases in on entry, pools the eye toward the boss */
-#ptVign{position:absolute;inset:0;z-index:5;pointer-events:none;
-  background:radial-gradient(ellipse 78% 64% at 50% 24%,rgba(10,6,4,0) 52%,rgba(10,6,4,.5) 100%);
-  opacity:0;animation:ptVignIn 1.4s ease-out .15s forwards}
-@keyframes ptVignIn{from{opacity:0;transform:scale(1.22)}to{opacity:1;transform:scale(1)}}
+#ptBossName.rdy .nm{color:#ffe1a1}
 
 #ptNav button.ptNavIcon{background:none;border:0;padding:0}
 #ptChips .fcv{position:absolute;top:7%;width:58%;pointer-events:none}
@@ -11524,8 +11545,8 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/offline.js"></script>
 <script src="assets/fark/foley.js?v=11"></script>
 <script src="assets/fark/score.js?v=2"></script>
-<script src="assets/fark/rules.js?v=11"></script>
-<script src="assets/fark/regulars.js?v=13"></script>
+<script src="assets/fark/rules.js?v=12"></script>
+<script src="assets/fark/regulars.js?v=14"></script>
 <script src="assets/fark/habits.js?v=1"></script>
 <script src="assets/fark/bank.js?v=4"></script>
 <script src="assets/fark/rescues.js?v=2"></script>
@@ -15332,12 +15353,12 @@ function _famInitOpp(rung){
         list.push({id:pick.id,tier:Math.min(famMaxTier(pick),_bk==='aldric'?1:_bk==='whisper'?2:1+Math.floor(night/3))});
       }
     }else if(Array.isArray(rung.fcards)){
-      list=rung.fcards.map(function(c){return {id:c.id,tier:c.tier};});
+      list=rung.fcards;
     }
     return list.map(function(c){
       var d=famDef(c.id);
       var tier=Math.min(c.tier||1,famMaxTier(d));
-      return {id:c.id,tier,charges:d?.charges?.[tier-1]||0,state:{}};
+      return {id:c.id,tier,charges:d?.charges?.[tier-1]||0,state:{},...(c.prize?{prize:true}:{})};
     });
   }catch(e){return [];}
 }
@@ -17330,6 +17351,14 @@ function _patronTrick(hand,rematch){
     if(earned)return earned;
   }
   return FarkRules.lesson(hand,lookup);
+}
+function _seatPrize(pat,sealed){
+  if(!pat||S.run._fkArmed&&famOwnTier('for_keeps'))return null;
+  const upgrade=_seatUpgrade(pat,sealed);
+  if(upgrade)return upgrade;
+  const pick=_patronTrick(pat.fcards,pat._visit?.rematchCard);
+  if(!pick)return null;
+  return {...pick,tier:Math.min(_tradeFloor(S.run),famMaxTier(famDef(pick.id)))};
 }
 // A cursed seat stakes one upgrade from the player's current hand.
 // Inspecting a seat (or reloading it) can't roll a new prize or advance the dice.
@@ -23208,12 +23237,6 @@ var PATRON_LINES=[
   {p:'boss:ambrose:greet',s:0,g:'v2',c:['boss_wins_gte:2'],t:"Twice bested my table. Sit. Let's make it thrice."},
 ];
 var _ptOpen=false,_ptSeats=[];
-function _ptLayout(n){
-  /* card fan: width + left/top/rot per seat count (mockup tuned for 4) */
-  if(n<=4)return{w:23,pos:[[4.1,66.2,-3.5],[27.1,67.2,-1],[50.8,66.7,1.4],[73.9,67.6,3.6]].slice(0,n)};
-  if(n===5)return{w:19,pos:[[1.8,66.2,-3.5],[21.4,67.4,-1.8],[41,66.5,0],[60.6,67.6,1.8],[80.2,66.8,3.5]]};
-  return{w:16,pos:[[1.2,66.2,-3.5],[17.5,67.4,-2],[33.8,66.4,-0.6],[50.1,67.6,0.8],[66.4,66.6,2.2],[82.7,67.4,3.6]]};
-}
 // Curls hug the inside of the frame. The open centre keeps eyes and mouth clear.
 function _ptVapour(){
   function curl(right){
@@ -23402,7 +23425,6 @@ function _ptRoom(host,tier,bossReady){
         +'</div>'
       +'<div id="ptBtnClose" onclick="_ptClosePanel()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt="close"></div>'
     +'</div></div>'
-    +(bossReady?'<div id="ptVign"></div>':'')
     +'<div id="ptHearts"'+(window._fkDbgOn?' style="cursor:pointer" onclick="_fkFeats()"':'')+'>'+hearts+'</div>'
     +'<div id="ptGold"'+(window._fkDbgOn?' style="cursor:pointer" onclick="_fkGold()"':'')+'><img class="pl" src="'+PT_A+'plate_goldCounter.png" alt="">'
       +'<img class="co" src="Art/Assets/Icons/optimized/coin_opt.webp" alt=""><div class="amt">'+(S.run.gold||0)+'</div></div>'
@@ -23424,12 +23446,18 @@ function _ptRoom(host,tier,bossReady){
 function _ptRenderCards(){
   var hostC=document.getElementById('ptCards');if(!hostC)return;
   hostC.innerHTML='';
-  var lay=_ptLayout(_ptSeats.length);
+  const long=_ptSeats.length>4;
+  hostC.classList.toggle('long',long);
+  hostC.setAttribute('role','group');
+  hostC.setAttribute('aria-label','Patrons');
   _ptSeats.forEach(function(st,i){
-    var P=lay.pos[i]||lay.pos[lay.pos.length-1];
+    const place=document.createElement('div');
+    place.className='place';
+    place.style.setProperty('--lift',(i%2?2:-2)+'%');
     var d=document.createElement('div');
     d.className='ptcard enter'+(st.gone?' gone':'');
-    d.style.cssText='width:'+lay.w+'%;left:'+P[0]+'%;top:'+P[1]+'%;--rot:'+P[2]+'deg;--d:'+(0.05+i*0.11)+'s';
+    const tilt=long?(i%2 ? .9 : -.9):[-3.5,-1,1.4,3.6][i];
+    d.style.cssText='--rot:'+tilt+'deg;--d:'+(0.05+i*0.08)+'s';
     d.innerHTML=
       '<div class="cwrap">'
       +'<img class="ly lbg" src="'+PT_P+'bg_'+st.color+'.png?v=2" alt="">'
@@ -23438,8 +23466,7 @@ function _ptRenderCards(){
       +'<div class="lfront">'
         +'<img class="lffg" src="'+PT_P+'frame_fg_'+st.color+'.png?v=2" alt="">'
         +'<canvas class="ctext"></canvas>'
-        +(st.gone?'':'<img class="cseal" src="'+PT_TRAITDIR+st.trait+'.png" alt="" title="'+st.word+'">')
-        +_ptLetter(st)+_ptUpgradePrint(st)
+        +_ptLetter(st)+_ptPrizePrint(st)
         +(st.gone&&!_ptReferral(st)?'<img class="lgone" src="'+PT_P+'optimized/GoneHome_opt.webp?v=3" alt="">':'')
         +'</div></div>';
     if(st.sealed&&!st.gone){
@@ -23452,12 +23479,91 @@ function _ptRenderCards(){
       crown.className='portrait-crown';crown.setAttribute('aria-hidden','true');
       d.querySelector('.cwrap').appendChild(crown);
     }
-    d.onclick=function(){if(!st.gone)_ptSelect(st,d);};
-    hostC.appendChild(d);
+    if(!st.gone){
+      d.setAttribute('role','button');d.tabIndex=0;
+      d.setAttribute('aria-label',st.name+', '+(FarkRegulars.paid(st.pat)?'free':st.price+' gold'));
+      d.onclick=()=>_ptSelect(st,d);
+      d.onkeydown=e=>{
+        if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click();}
+      };
+    }
+    place.appendChild(d);hostC.appendChild(place);
     d._seat=st;_ptDrawText(d);
     (function(card){setTimeout(function(){card.classList.remove('enter');},1900);})(d);
   });
+  if(long)_ptBrowse(hostC);
   setTimeout(function(){document.querySelectorAll('.ptcard.enter').forEach(function(c){c.classList.remove('enter');});},1500);
+}
+const _ptRowPosition=new WeakMap();
+function _ptBrowse(row){
+  const night=S.run.night;
+  // Let Safari handle touch inertia and snapping. Don't transform the
+  // snap targets when the portraits lean or leave to reveal a panel.
+  const places=[...row.children];
+  const step=()=>Math.max(1,row.clientWidth*.255);
+  const arrow=(dir,label)=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='browse-seats '+(dir<0?'prev':'next');
+    b.setAttribute('aria-label',label);
+    b.innerHTML='<svg viewBox="0 0 28 42" aria-hidden="true"><path fill="#cb833e" stroke="#351c11" stroke-linejoin="round" stroke-width="2.5" d="M3 7 9 2 26 20 26 24 9 41 3 36 4 32 14 21Z"/><path fill="#ffda86" d="M4 7 9 3 25 20 9 36 4 33 15 20Z"/><path fill="#fff4c2" d="M4 7 9 3 23 18 9 7 6 10Z"/></svg>';
+    b.onclick=()=>glide(left(Math.round(row.scrollLeft/step())+dir));
+    // Keep the touch target inside the scroller. A swipe that starts
+    // on the arrow should still pan naturally.
+    const edge=document.createElement('span');
+    edge.className='edge';edge.appendChild(b);
+    if(dir<0)row.prepend(edge);else row.appendChild(edge);
+    return b;
+  };
+  const prev=arrow(-1,'Previous patrons'),next=arrow(1,'More patrons');
+  const left=i=>Math.min(Math.max(0,i*step()),row.scrollWidth-row.clientWidth);
+  const restore=_ptRowPosition.get(night);
+  if(restore!=null)row.scrollLeft=left(restore);
+  function fan(){
+    if(!row.clientWidth)return;
+    const offset=row.scrollLeft/step();
+    _ptRowPosition.set(night,offset);
+    prev.disabled=row.scrollLeft<2;
+    next.disabled=row.scrollLeft>=row.scrollWidth-row.clientWidth-2;
+    places.forEach((p,i)=>{
+      const x=Math.max(-2,Math.min(2,i-1-offset)),edge=Math.abs(x);
+      p.style.setProperty('--size',1.045-edge*.12);
+      p.style.setProperty('--lean',x*3.5+'deg');
+      p.style.setProperty('--dip',edge*3.4-1.5+'%');
+      p.style.setProperty('--ink',1-edge*edge*.15);
+    });
+  }
+  row.onscroll=fan;
+  fan();
+  requestAnimationFrame(fan);
+  const glide=x=>row.scrollTo({left:x,behavior:S.settings?.reducedMotion?'instant':'smooth'});
+  row.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    const dir=e.key==='ArrowLeft'?-1:1;
+    const i=places.indexOf(e.target.closest('.place'));
+    if(i<0)return;
+    for(let j=i+dir;places[j];j+=dir){
+      const card=places[j].querySelector('[role=button]');
+      if(card){e.preventDefault();card.focus({preventScroll:true});glide(left(j-1));break;}
+    }
+  };
+  // Mouse drag also works on desktop. Suppress the release click only
+  // once a drag has actually moved past the tap tolerance.
+  let grab=null,dragged=false;
+  row.onpointerdown=e=>{
+    dragged=false;
+    if(e.pointerType==='mouse'&&e.button===0)grab={x:e.clientX,start:row.scrollLeft};
+  };
+  row.onpointermove=e=>{
+    if(!grab||!(e.buttons&1))return;
+    const dx=e.clientX-grab.x;
+    if(!dragged&&Math.abs(dx)<6)return;
+    if(!dragged){dragged=true;row.setPointerCapture(e.pointerId);row.classList.add('dragging');}
+    row.scrollLeft=grab.start-dx;
+  };
+  row.onpointercancel=row.onpointerup=row.onlostpointercapture=()=>{
+    grab=null;row.classList.remove('dragging');
+  };
+  row.addEventListener('click',e=>{if(dragged&&e.detail)e.stopPropagation();},true);
 }
 function _ptReferral(st){
   if(!st.gone)return '';
@@ -23467,18 +23573,17 @@ function _ptReferral(st){
     return next;
   return '';
 }
-function _ptUpgradePrint(st){
+function _ptPrizePrint(st){
   const pick=!st.gone&&_seatUpgrade(st.pat,st.sealed);
   if(!pick)return '';
   const name=_bsEscape(famDef(pick.id).name);
-  return '<span class="upgrade-print"><img alt="Win to upgrade '+name+'" src="'+_cardArtSrc(pick.id,pick.tier)+'">'
-    +'<svg viewBox="0 0 24 26" aria-hidden="true"><path fill="#ffd369" stroke="#4f260f" stroke-linejoin="round" stroke-width="2" d="M12 1 23 14 16 13 16 24 8 23 8 13 1 14Z"/><path fill="#fff3bc" d="M12 3 5 12 12 9Z"/></svg></span>';
+  const print='<span class="prize-print"><img alt="Win to upgrade '+name+'" src="'+_cardArtSrc(pick.id,pick.tier)+'">';
+  return print+'<svg viewBox="0 0 24 26" aria-hidden="true"><path fill="#ffd369" stroke="#4f260f" stroke-linejoin="round" stroke-width="2" d="M12 1 23 14 16 13 16 24 8 23 8 13 1 14Z"/><path fill="#fff3bc" d="M12 3 5 12 12 9Z"/></svg></span>';
 }
 function _ptLetter(st){
   const find=_ptReferral(st);
   if(!find&&(st.gone||!st.pat._visit?.invite))return '';
-  const size=_ptSeats.length>=6?3.1:_ptSeats.length===5?3.6:4.25;
-  return '<span class="seat-letter'+(find?' left-behind':'')+'" style="--letter-size:'+size+'cqw"><img src="Art/Assets/Icons/optimized/parchment_opt.webp" alt="">'
+  return '<span class="seat-letter'+(find?' left-behind':'')+'" style="--letter-size:4.25cqw"><img src="Art/Assets/Icons/optimized/parchment_opt.webp" alt="">'
     +(find?'Find<br>'+find:'')+'</span>';
 }
 function _ptDrawText(card){
@@ -23662,8 +23767,7 @@ function _ptOpenPanel(st){
   // Centre just the cards this patron actually brings to the table.
   var fan='';
   var cards=_patronPeekCards(st.pat);
-  const upgrade=_seatUpgrade(st.pat,st.sealed);
-  const trick=upgrade||(!wager&&_patronTrick(st.pat.fcards,st.pat._visit?.rematchCard));
+  const trick=_seatPrize(st.pat,st.sealed);
   cards.forEach(function(c,i){
     const angle=(i-(cards.length-1)/2)*(st.sealed?4:8);
     fan+=famCardArt(c.id,c.tier||1,{
@@ -23674,7 +23778,7 @@ function _ptOpenPanel(st){
   if(trick){
     const prize=document.createElement('button');
     prize.type='button';prize.className='pt-prize';
-    const rank=trick.upgrade?trick.tier:Math.min(_tradeFloor(S.run),famMaxTier(famDef(trick.id)));
+    const rank=trick.tier;
     const label=trick.upgrade?'Win to upgrade':rank===3?'Max-tier prize':'Win to choose';
     prize.innerHTML=label+'<b>'+_bsEscape(famDef(trick.id).name)+'</b>';
     if(trick.curse){
@@ -45569,6 +45673,11 @@ function _ensureNight(){
     roster.push(_apP);
   }
   if(S.run.tier>0)roster.some(_rematchCard);
+  FarkRegulars.deal(roster,S.run.tier,_patronTrick,(id,pat)=>{
+    const d=famDef(id);
+    return _famDraftable(d)&&d.fam!=='tavern'&&(d.kind!=='active'||NPC_FAM_READY[id])&&
+      famRecipeStatus(id,pat).status!=='missing';
+  });
   FarkRegulars.houseRound(roster);
   S.run.night={tier:S.run.tier,roster:roster,
     seatsPlayed:roster.map(function(){return false;}),

@@ -156,7 +156,7 @@ function lesson(hand,lookup){
     seen.add(c.id);
     const candidate=lookup(c.id);
     if(!candidate||candidate.missing||candidate.tier>=candidate.cap)continue;
-    const rank=(candidate.equipped?2:0)+(candidate.tier?1:0);
+    const rank=(candidate.equipped?4:0)+(candidate.tier?2:0)+(c.prize?1:0);
     if(rank>best){best=rank;pick={id:c.id,tier:candidate.tier+1,upgrade:!!candidate.tier};}
   }
   return pick;
