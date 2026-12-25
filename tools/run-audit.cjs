@@ -436,7 +436,7 @@ function draft(s,g,st,pol){
       s.passStreak=0;inc(st,'wonDie');inc(st,'gift.'+prize.mat);
       if(r.coins===1)inc(st,'lastDie');
       if(!R.takePrize(r,g.rung,prize))throw Error('claim');
-      P.claim(s,g,prize.mat);return;
+      P.discardDie(r,prize.out);P.claim(s,g,prize.mat);return;
     }
   }
   s.passStreak=skip?(s.passStreak||0)+1:0;

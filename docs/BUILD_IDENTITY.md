@@ -53,4 +53,12 @@ Ran 400 campaigns per policy with seeds 0 to 399 against 6d0684e and the new dea
 
 For the steady policy, 250 opening rooms repeated a patron's prize before the change and 12 repeated after. Among 232 final nights reached in each sample, 226 repeated before and 76 after. These are full deals before the first match and exclude extra curse upgrades. Neither human retention nor exact balance follows from these counts.
 
+## Opening room and returning dice
+
+One eligible regular on the first night carries a working die. Their named lucky die stays in place. The player may take the working die through the usual reward choice. A former owner can recognise the die at a quiet moment after a successful bank in a rematch. Recognition requires an unambiguous material. The last opening party also gets a rest on a fresh run, subject to invitations and available seats.
+
+In 300 seeded Amber starts, the featured die was Iron 133 times, Lead 70 and Flint 97. All 30 regulars appeared in that role. The four campaign policies each ran 400 seeds against the previous build and the new deal. Together they cleared the first night 1,466 times before and 1,455 after. Full clears were 867 before and 848 after. The policies share seeds. Treat this as a check for large shifts, not a measurement of player difficulty.
+
+Run `node tests/patron-dice.cjs` for the die selection, claims, replay and recognition checks.
+
 Run `node tests/table-choices.cjs` for saved hands, rematches and reward integrity, and `node tools/run-audit.cjs steady 400` for the campaign model.

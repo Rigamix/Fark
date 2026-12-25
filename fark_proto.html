@@ -11548,7 +11548,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/foley.js?v=11"></script>
 <script src="assets/fark/score.js?v=2"></script>
 <script src="assets/fark/rules.js?v=12"></script>
-<script src="assets/fark/regulars.js?v=14"></script>
+<script src="assets/fark/regulars.js?v=15"></script>
 <script src="assets/fark/habits.js?v=1"></script>
 <script src="assets/fark/bank.js?v=4"></script>
 <script src="assets/fark/rescues.js?v=2"></script>
@@ -12883,6 +12883,7 @@ featState:{
   _featShatterPend:!!G._featShatterPend,
   _dlgAmbientDone:!!G._dlgAmbientDone,_heardHere:G._heardHere||[],
   _lessonDue:!!G._lessonDue,_lessonSaid:!!G._lessonSaid,
+  _dieDue:!!G._dieDue,_dieSaid:!!G._dieSaid,
   _featJade:(G._featJade===undefined)?null:G._featJade,
   _featSticky:(G._featSticky===undefined)?null:G._featSticky,
   _featBusts:(G._featBusts===undefined)?null:G._featBusts,
@@ -13530,7 +13531,7 @@ function _shopBuyDie(quote,slot){
     return {ok:false,reason:'changed-slot'};
   quote.used=true;S.run.gold-=price;S.run.diceStock[mat]--;
   if(slot===undefined){S.run.diceInv=S.run.diceInv||[];S.run.diceInv.push(mat);}
-  else{S.run.dice[slot]=mat;S.run.dieEnch[slot]=null;}
+  else{FarkRegulars.discardDie(S.run,S.run.dice[slot]);S.run.dice[slot]=mat;S.run.dieEnch[slot]=null;}
   save();return {ok:true,mat:mat,price:price,slot:slot};
 }
 var _stQuote=null,_gbDieQuote=null;
@@ -18152,6 +18153,7 @@ function _openDiePrize(owner,run,current,resolve,first){
     }else if(!FarkRules.takePrize(run,owner.rung,pick))return;
     claim.disabled=true;
     resolve();
+    FarkRegulars.discardDie(run,pick.out);
     FarkRegulars.claim(S,owner,pick.mat);save();
     _foUnfocus();_famEndReady();
     const rc=document.getElementById('resCard');
@@ -23807,7 +23809,8 @@ function _ptOpenPanel(st){
   }
   if(memory)band.push('<span class="w">'+memory+'</span>');
   if(!memory&&prizeMats.length&&!st.sealed&&!wager){
-    const title=prizeMats.length>1?'Win to choose a marked die':'Die prize · '+_dieShortName(prizeMats[0]);
+    const prefix=st.pat._visit?.workDie===prizeMats[0]?st.pat._art+'’s ':'';
+    const title=prizeMats.length>1?'Win to choose a marked die':'Die prize · '+prefix+_dieShortName(prizeMats[0]);
     band.push('<button type="button" class="die-stake" onclick="document.querySelector(\'#ptvDice .prize-mark\')?.click()">'+title+'</button>');
   }
   if(wager){
@@ -36843,6 +36846,7 @@ function _settleBank(actor,base,rolls){
   for(const change of r.changes)Object.assign(change.card.state,change.state);
   const {total,status,flips}=r,credited=status==='banked',held=status==='held';
   if(p){
+    if(credited&&total>0&&!Ferrand.active)FarkRegulars.banked(G,input.keeps);
     G._lastBankAmount=G._pTurnBanked=G._lastBankForDlg=total;
     G._bankHeldNow=held;
     G._chainCount=0;
@@ -39735,6 +39739,7 @@ function _settleEndRoute(route){
     if(route._forKeeps){
       route._lostDie=FarkRules.loseWager(S.run,getDie);
       route._fkLost=route._lostDie?.mat;
+      if(route._fkLost)FarkRegulars.discardDie(S.run,route._fkLost);
     }
     _markSeatResult(route);
     _checkNightFail();
@@ -45686,6 +45691,7 @@ function _ensureNight(){
     results:roster.map(function(){return null;}),
     handicapSeat:Math.floor(Math.random()*n),
     sealTell:_rollSealTell(S.run.tier)};
+  FarkRegulars.bringDie(S.run.night);
   save();
 }
 function _markSeatResult(route){

@@ -374,7 +374,7 @@ function shuffle(list,rng){
 }
 function roster(s,pool,n,rng=Math.random){
   const list=shuffle([...new Set(pool)],rng);
-  const last=s.run.lastRoom||[];
+  const last=s.run.lastRoom||s.regulars?.lastOpening||[];
   function weight(a){
     const p=own(s,a),r=local(s,a);
     if(!p)return 0;
@@ -402,6 +402,7 @@ function seat(s,guests){
   for(const a of Object.keys(here))here[a].metHere=false;
   const next=destination(s);
   s.run.invitedHere=next&&guests.includes(next)?next:null;
+  if(!s.run.lastRoom&&s.run.tier===0)(s.regulars||(s.regulars={})).lastOpening=[...guests];
   s.run.lastRoom=guests;
 }
 function persona(s,a){
@@ -619,6 +620,67 @@ function deal(roster,tier,lesson,playable){
     else hand.find(c=>c.id===id).prize=true;
   }
 }
+// One ordinary working die alongside the named lucky die. The second
+// line is only heard if a return visitor banks with the won material.
+const workDice={
+  Corbin:['lead','Lead from the scales. Weighs as much as my ledger.','Still counting on my old die, I see.'],
+  Dunstan:['iron','Forged that iron die from a bent horseshoe.','I know that sound. Made that die myself!'],
+  Eira:['lead','See that lead die? A printer paid me with it.','My old die writes a fine ending.'],
+  Golgoth:['flint','A gloved hand sets a flint die by the candle.','A gloved finger taps the familiar die.'],
+  Krox:['flint','I scrape hides with flint. This bit’s for rolling.','Still sharp, that little die of mine.'],
+  Mudge:['lead','Cast that die from an old ferry weight.','My old die has changed banks!'],
+  Nebb:['lead','My lead die keeps her letters from blowing away.','I’ll write to her about that die we shared.'],
+  Nell:['iron','Iron. Makes a fine noise when I’m bluffing.','Still falling for you, that die of mine.'],
+  Nix:['iron','My iron die’s older than my helmet.','That die was on my side once.'],
+  Osgood:['iron','Iron. I can still hear it land in a full room.','I’d know my old die by ear.'],
+  Pell:['flint','One flint too blunt for an arrow. Made a die.','My blunt little flint still hits the mark.'],
+  Poll:['iron','I keep that iron die sewn inside my hat.','That die left a little square in my hat.'],
+  Rask:['iron','That iron die’s from a broken wagon rim.','My old die’s travelled well.'],
+  Regis:['lead','A lead die, cast from last year’s town seal!','Hear ye! My die has gone over to the enemy!'],
+  Remny:['iron','I keep my iron die with my keys. Seen my keys?','Oh! That’s where my die went.'],
+  Rilla:['lead','My lead die weighs exactly one good plum.','That’s my plum weight earning its keep.'],
+  Roan:['iron','Dunstan made my die from a barrel hoop.','My iron die’s still pulling its weight.'],
+  Sil:['flint','I light the surgery fire with the other half. This half rolls.','My old flint. Still full of sparks.'],
+  Sparr:['flint','Found that flint on the long road home.','My old flint’s come round again.'],
+  Squib:['iron','Nell lent me her spare iron die. Wish me luck.','Don’t tell Nell how well you roll my die.'],
+  Thorne:['flint','That flint’s from my first hunting trip.','There’s my old flint. Good hunting!'],
+  Tuck:['flint','A flint for the oven and one for the table.','My old flint’s hotter than the oven.'],
+  Twill:['iron','A smith left me that iron die for a tip.','My tip’s doing well for you!'],
+  Vess:['lead','That little lead die holds my patterns flat.','I miss that die every time I cut cloth.'],
+  Odo:['lead','That lead die used to hang off my fishing line.','Caught a good one with my old weight!'],
+  Ollis:['iron','An iron die’s as close as I’ve got to a shield.','My old iron. Should’ve kept it!'],
+  Peck:['flint','Found my flint die in the ashes. A good sign.','I saw my die rolling for you in a dream.'],
+  Ferrand:['iron','Same iron as my sword. Rather less polished.','My own iron against me. A fine stroke.'],
+  Fenn:['flint','First flint die I ever cut. Only took me a week.','Still rolls true. I’m proud of that one.'],
+  Tam:['flint','Traded my last slice of pie for that flint die.','I gave up a fine pie for that die!']
+};
+function bringDie(night){
+  if(night.tier!==0)return;
+  // Keep the curse and the invitation separate from this introduction.
+  const seats=night.roster.filter((p,i)=>i!==night.handicapSeat&&workDice[p._art]&&
+    !p._visit.invite&&!p._visit.round&&!p._visit.stake&&!p._visit.claim&&p.dice.includes('bone'));
+  const p=seats.find(p=>!p.dice.includes('iron'))||seats[0];
+  if(!p)return;
+  const mat=workDice[p._art][0];
+  const slot=p.dice.indexOf('iron');
+  p.dice[slot<0?p.dice.lastIndexOf('bone'):slot]=mat;
+  p._visit.workDie=mat;
+}
+function discardDie(run,mat){
+  for(const r of Object.values(run.regulars||{}))if(r.claim===mat)delete r.claim;
+}
+function banked(g,keeps){
+  const a=identity(g),claim=g?.rung?._visit?.claim;
+  if(!a||!claim||g._dieSaid||g._dieDue||g._lessonDue||g._lessonSaid)return;
+  if(claim==='bone'||g.matchDice?.filter(m=>m===claim).length!==1)return;
+  if(keeps.some(k=>k.pts>0&&(k.memory?.dice||k.dice)?.some(d=>d.mat===claim)))g._dieDue=true;
+}
+function oldDie(g){
+  const a=identity(g),claim=g.rung._visit?.claim;
+  if(workDice[a]?.[0]===claim)return workDice[a][2];
+  if(a==='Golgoth')return 'A gloved finger taps the familiar die.';
+  return ['You never rolled like that for me!','I recognise that die. Better luck at your end.','I see my old die’s found a good home.'][Object.keys(voices).indexOf(a)%3];
+}
 // The house sweetens one close rematch. Only the seat in this saved
 // roster owns the extra gold. The player's buy-in remains unchanged.
 function houseRound(roster){
@@ -760,7 +822,7 @@ function line(s,g,cat){
   const text=chooseLine(s,g,cat);
   if(text&&quiet.includes(cat)){
     if(!proposals.has(g))proposals.set(g,new Map());
-    proposals.get(g).set(text,g._lessonDue?'lesson':'room');
+    proposals.get(g).set(text,g._lessonDue?'lesson':g._dieDue?'die':'room');
   }
   return text;
 }
@@ -778,6 +840,7 @@ function chooseLine(s,g,cat){
     if(v?.invite){
       return welcomes[a][v.invite.hosted?2:1];
     }
+    if(v?.workDie&&fresh(workDice[a][1]))return workDice[a][1];
     const welcome=gesture(g);
     if(fresh(welcome))return welcome;
     if(a==='Golgoth')return v?.stake?"A gloved finger nudges your coins back into play.":
@@ -824,6 +887,7 @@ function chooseLine(s,g,cat){
   }
   if((cat==='PLAYER_HOT_DICE'||cat==='BIG_BANK'||cat==='PLAYER_SIX_KIND')&&fresh(voice[6]))return voice[6];
   if(!quiet.includes(cat))return null;
+  if(g._dieDue&&!g._lessonDue)return oldDie(g);
   if(a==='Golgoth'&&!g._lessonDue&&(!v?.invite||v.invite.hosted))return null;
   if(g._lessonDue){
     return recognition(a,i,fresh);
@@ -942,14 +1006,17 @@ function outcome(a,won,g,s){
     const p=s?.regulars?.people?.[a];
     return recognition(a,p?.games||0,t=>!p?.heard?.includes(t)&&!g._heardHere?.includes(t));
   }
+  if(won&&g?._dieDue&&!g._fled&&a===identity(g))return oldDie(g);
   return voices[a][won?7:8];
 }
 function heard(s,g,t){
   const a=identity(g);
   if(!a||!t)return;
   const pending=proposals.get(g),kind=pending?.get(t);
-  if(kind==='lesson'){
-    g._lessonDue=false;g._lessonSaid=true;
+  if(kind==='die'){
+    g._dieDue=false;g._dieSaid=true;g._dlgAmbientDone=true;
+  }else if(kind==='lesson'){
+    g._lessonDue=false;g._lessonSaid=true;g._dieDue=false;
   }else if(kind==='room'&&!g._dlgAmbientDone){
     g._dlgAmbientDone=true;
     const book=s.regulars||(s.regulars={}),cursor=book.room||0;
@@ -965,7 +1032,7 @@ function heard(s,g,t){
   g._heardHere=[...(g._heardHere||[]),t].slice(-16);
 }
 function canSpeak(g,cat){
-  return identity(g)&&quiet.includes(cat)&&(g._lessonDue||!g._dlgAmbientDone&&
+  return identity(g)&&quiet.includes(cat)&&(g._lessonDue||g._dieDue||!g._dlgAmbientDone&&
     (identity(g)!=='Golgoth'||g.rung._visit?.invite&&!g.rung._visit.invite.hosted));
 }
 
@@ -1073,7 +1140,7 @@ function pose(kind){
   f.timer=setTimeout(()=>{if(face===f){f.index=-1;paint(f);}},kind==='talk'?2050:1440);
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
-return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,deal,paid,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
+return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,deal,bringDie,banked,discardDie,paid,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
   setting,gesture,line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;

@@ -1,0 +1,58 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {X,start,stream}=require('../tools/run-audit.cjs');
+const P=X.FarkRegulars,R=X.FarkRules;
+const greetings=new Set(),replies=new Set(),counts={};
+for(let i=0;i<300;i++){
+  const s=start(i,'amber'),r=s.run;
+  X.Math.random=stream('run/'+i+'/0/room');
+  X._ensureNight();
+  const n=r.night, party=n.roster.filter(p=>p._visit.workDie);
+  assert.equal(party.length,1);
+  const [p]=party,j=n.roster.indexOf(p),mat=p._visit.workDie;
+  assert.notEqual(j,n.handicapSeat);
+  assert.equal(p.dice.length,6);
+  assert.equal(p.dice.filter(d=>d===mat).length,1);
+  const g={rung:p,pPts:3200,oPts:2000};
+  const opener=P.line(s,g,'MATCH_START');
+  assert(opener);greetings.add(opener);
+  const pick=R.prizeSwaps(r,p).find(d=>d.mat===mat);
+  assert(pick);
+  counts[mat]=(counts[mat]||0)+1;
+  n.seatsPlayed[j]=true;
+  P.finish(s,g,{win:true,seatIdx:j},10,10);
+  assert(R.takePrize(r,p,pick));
+  assert(!R.takePrize(r,p,pick));
+  P.claim(s,g,mat);
+  const rival={_art:p._art,agg:.4,dice:[...p.dice]};
+  P.dress(s,rival);
+  const rematch={rung:rival,matchDice:r.dice},keep=[{pts:50,dice:[{mat}]}];
+  P.banked(rematch,[{pts:0,dice:[{mat}]},{pts:100,dice:[{mat:'bone'}]}]);
+  assert(!rematch._dieDue);
+  for(const flags of [{_practice:true},{_isBoss:true},{_lessonDue:true},{matchDice:[mat,mat]}]){
+    const silent={...rematch,...flags};
+    P.banked(silent,keep);
+    assert(!silent._dieDue);
+  }
+  P.banked(rematch,[{...keep[0],memory:{dice:[{mat}]}}]);
+  assert(rematch._dieDue);
+  assert(P.canSpeak(rematch,'PLAYER_IDLE'));
+  const reply=P.line(s,rematch,'PLAYER_IDLE');
+  assert(reply);replies.add(reply);
+  P.heard(s,rematch,reply);
+  P.banked(rematch,keep);
+  assert(!rematch._dieDue);
+  P.discardDie(r,mat);
+  assert(!r.regulars[p._art].claim);
+}
+assert.deepEqual(Object.keys(counts).sort(),['flint','iron','lead']);
+assert.equal(replies.size,greetings.size);
+assert.equal(greetings.size,30);
+const replay=start(12,'amber');
+const pool=['Odo','Osgood','Ferrand','Pell','Twill','Sil','Nebb','Regis','Rilla','Dunstan'];
+const first=P.roster(replay,pool,4,stream('chairs'));
+P.seat(replay,first);
+replay.run=X._freshRun();
+const second=P.roster(replay,pool,4,stream('chairs'));
+assert(!second.some(a=>first.includes(a)));
+console.log('Personal dice',counts,'voices',replies.size);
