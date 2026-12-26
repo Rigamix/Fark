@@ -33,12 +33,13 @@ const FarkRewards=(()=>{
   }
   function show(rc,offer,message=''){
     const game=G,run=S.run;
+    const titleText=message?'Choose a bonus':'Choose a reward';
     const choices=game._isBoss||game._practice||game._isGauntlet||game._forKeeps?[]:FarkRules.prizeSwaps(run,game.rung);
     const mats=[...new Set(choices.map(p=>p.mat))],gold=_famDeclineGold();
     const fan=offer.map((o,i)=>famCardArt(o.id,o.tier,{style:'--n:'+(i-(offer.length-1)/2)})).join('');
     rc.innerHTML='<div class="fo-wrap rewards" data-step="prizes">'+
       (message?'<div class="prize-note">'+_bsEscape(message)+'</div>':'')+
-      '<div class="prize-title">Choose a reward</div>'+
+      '<div class="prize-title">'+titleText+'</div>'+
       '<div class="reward-row">'+
         (offer.length?'<button class="prize-fan" type="button"><span class="reward-fan">'+fan+'</span>Card</button>':'')+
         (mats.length?'<button class="reward-dice" type="button"><span>'+_prizeCanvas(0)+'</span>'+_dieShortName(mats[0])+' die</button>':'')+
@@ -58,7 +59,7 @@ const FarkRewards=(()=>{
       const from=(was==='cards'?spread():fanCards()).map(el=>el.getBoundingClientRect());
       root.dataset.step=next;
       root.querySelector('.reward-gold').disabled=next==='gold';
-      title.textContent=next==='cards'?'Pick a card':next==='gold'?'Take gold instead?':'Choose a reward';
+      title.textContent=next==='cards'?'Pick a card':next==='gold'?(message?'Take bonus gold?':'Take gold instead?'):titleText;
       if(was==='cards'||next==='cards'){
         (next==='cards'?spread():fanCards()).forEach((el,i)=>_tradeFlight(from[i],el,300+30*i));
         SFX.cardFlip();

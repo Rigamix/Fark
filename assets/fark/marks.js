@@ -477,12 +477,18 @@ const FarkMarks=(()=>{
   // Three painted sheets, sampled by silhouette. Keep the line drawings as
   // fallbacks if the connection is slow. Lock the choice for a whole cue.
   const brush=typeof Image==='undefined'?null:new Image();
-  if(brush)brush.src='assets/fark/brush.webp?v=2';
   const detail=typeof Image==='undefined'?null:new Image();
-  if(detail)detail.src='assets/fark/bristles.webp?v=2';
   const props=typeof Image==='undefined'?null:new Image();
-  if(props)props.src='assets/fark/actions.webp?v=1';
-  const ready=()=>[brush,detail].every(img=>img?.naturalWidth===1024&&img.naturalHeight===1024);
+  function prepare(){
+    if(!brush||brush.src)return;
+    brush.src='assets/fark/brush.webp?v=2';
+    detail.src='assets/fark/bristles.webp?v=2';
+    props.src='assets/fark/actions.webp?v=1';
+  }
+  function ready(){
+    prepare();
+    return [brush,detail].every(img=>img?.naturalWidth===1024&&img.naturalHeight===1024);
+  }
   const cells=[
     [26,18,212,231],[16,20,225,218],[41,21,167,222],[18,19,216,222],
     [45,17,151,226],[30,21,192,218],[25,19,201,220],[28,33,194,209],
@@ -960,7 +966,7 @@ const FarkMarks=(()=>{
   }
   const gestures=typeof FarkGestures==='undefined'||typeof FarkInk==='undefined'||!FarkInk.fire?null:
     FarkGestures.create({stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path,hash});
-  const complete=()=>!!gestures&&props?.naturalWidth===1024&&props.naturalHeight===1024;
+  function complete(){prepare();return !!gestures&&props?.naturalWidth===1024&&props.naturalHeight===1024;}
   function paint(c,kind,t,still,palette,seed=0,painted=ready(),card=false,info,full=complete()){
     c.lineJoin='round';c.lineCap='round';
     if(!still)c.globalAlpha*=cl(t*11)*cl((1-t)*4.6);
@@ -1941,6 +1947,11 @@ const FarkMarks=(()=>{
       FarkScoreInk.commit(ev,seen);
     }catch(e){console.warn('Keep effects',e);}
   }
-  return Object.freeze({cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers:(id,tier)=>prints.layers(bosses[id]||deals[id]?id:cards[id],tier)});
+  // The offline printer awaits every sheet before drawing the first frame.
+  function layers(id,tier){
+    prepare();
+    return [...prints.layers(bosses[id]||deals[id]?id:cards[id],tier),brush,detail,props].filter(Boolean);
+  }
+  return Object.freeze({prepare,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

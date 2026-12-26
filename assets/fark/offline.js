@@ -89,16 +89,19 @@ window.FarkOffline=(()=>{
   function prepare(name){
     const token=++sequence;
     if(name==='match'){pool.clear();pixels=0;return;}
-    if(!supported||(!standalone&&!navigator.serviceWorker.controller))return;
+    // While the outcome or first deal is on screen, only warm the two
+    // paintings the player will actually return to, including in a web tab.
+    const roomNext=name==='result'||(name==='gauntlet'&&S?.run?._famFirstDraft);
+    if(!roomNext&&(!supported||(!standalone&&!navigator.serviceWorker.controller)))return;
     const paths=[];
     function add(dir,...names){for(const n of names)paths.push('Art/Assets/'+dir+'/optimized/'+n+'_opt.webp');}
-    if(name==='menu'||name==='shop'){
+    if(roomNext||name==='menu'||name==='shop'){
       if(name==='menu'&&!S?.pendingMatch)add('NewRun','bg','hand','shadow');
       const tier=TIERS[S?.run?.tier||0]||TIERS[0];
       const scene=_bossScene(tier,S?.run?.points||0);
       paths.push(scene.bg,scene.fg);
     }
-    if(name==='gauntlet'||name==='menu'){
+    if(!roomNext&&(name==='gauntlet'||name==='menu')){
       paths.push('Art/Assets/Match/Commoner/optimized/Table_new_opt.webp?v=1');
       add('Panels','SitDown_panel_bg');
       if(name==='gauntlet')add('Store','Store_back','Store_char','Store_mid','Store_front','Store_tab_left','Store_tab_right');

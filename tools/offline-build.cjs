@@ -20,12 +20,15 @@ const retired=[
   /^assets\/models\/die_uv_guide(_over_art)?\.png$/,
   /^assets\/(Characters_ART\/[^/]+|Environment_ART\/(gameover|gauntlet|levelUp|loadout|main_04|match)|Menu_Art\/(Gauntlet|Settings)|Night_Art\/plate_room2?|_mockups\/new_main\/bg)\.png$/,
   /^Art\/Assets\/(panel_main|Logo|FX\/Enchants\/FOG\/Fog_sprite)\.png$/,
-  /^Art\/Assets\/(Win\/Standard\/optimized\/win_standard_|Loss\/optimized\/loss_standard_|Match\/Commoner\/optimized\/TableLit_opt\.webp)/,
+  /^Art\/Assets\/(Win\/Standard\/optimized\/win_standard_|Loss\/optimized\/loss_standard_|Match\/Commoner\/optimized\/Table(?:Lit)?_opt\.webp)/,
 ];
-if(/\bvar HS_DEPTH\s*=\s*false;/.test(html))
-  retired.push(/^Art\/Assets\/Homescreen\/(hs_home_data\.js|zdepth\.png|optimized\/(zdepth|hs_layer_[^/]+|logo)_opt\.webp)$/);
+const flatTitle=/\bvar HS_DEPTH\s*=\s*false;/.test(html);
+if(flatTitle)
+  retired.push(/^Art\/Assets\/Homescreen\/(zdepth\.png|optimized\/(zdepth|hs_layer_[^/]+|logo)_opt\.webp)$/);
 const live=[html,read('manifest.json'),...files.filter(p=>/^assets\/fark\/.+\.(js|css)$/.test(p)).map(read)].join('\n');
 for(const name of files.sort()) {
+  // The optional depth renderer still contains its loader URL even when disabled.
+  if(flatTitle&&name==='Art/Assets/Homescreen/hs_home_data.js')continue;
   if(retired.some(re=>re.test(name))&&!live.includes(name))continue;
   // Art has pre-rendered optimized twins. Preserve raw source URLs
   // for sprites / texture maps whose exact pixel geometry matters.
@@ -41,7 +44,7 @@ for(const name of files.sort()) {
 }
 for (const file of ['assets/fark/offline.js','assets/fark/intro.js','assets/fark/bone.js','assets/vendor/three.min.js','assets/Audio/ambiance.mp3',
   'Art/Assets/Match/Commoner/optimized/Table_new_opt.webp','assets/models/die_glb.js']) {
-  if (!list.has(file)) throw new Error('Missing '+file);
+  if (!items.some(([p])=>p===file)) throw new Error('Missing from offline pack '+file);
 }
 const worker=read('sw.js');
 const id=hash(worker+JSON.stringify([items,aliases])).slice(0,20);

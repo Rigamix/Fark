@@ -180,6 +180,28 @@ function teach(offer,pick){
 const breakPoints=600;
 // Take the toll up front, including on a bust. Playing with an empty purse stays possible.
 function rollToll(gold,fee){return Math.min(Math.max(0,gold),fee);}
+// Resolve both seats from the same snapshot before touching lane-bound marks,
+// forecasts or preserved dice. Equal grades always break from the left.
+function dieTransfer(mode,from,to,rank,floor=1){
+  if(!from?.length||!to?.length)return null;
+  const seat=(row,high)=>row.reduce((best,m,i)=>
+    (high?rank(m)>rank(row[best]):rank(m)<rank(row[best]))?i:best,0);
+  const best=seat(from,true),mat=from[best];
+  if(mode==='downgrade_best'){
+    const next=from.slice(),slots=[];
+    for(let i=0;i<2;i++){
+      const index=seat(next,true);
+      if(rank(next[index])<=rank('bone'))break;
+      slots.push(index);next[index]='bone';
+    }
+    return slots.length?{slots,replace:'bone'}:null;
+  }
+  const worst=seat(to,false);
+  if(mode==='best_for_worst')return {slots:[best],replace:to[worst],receive:worst};
+  if(!['take_best','take_and_use'].includes(mode)||from.length<=floor)return null;
+  const receive=mode==='take_and_use'&&rank(mat)>rank(to[worst])?worst:null;
+  return {slots:[best],receive};
+}
 // Each option describes one legal exchange. The first is the old quick pick.
 // Use the same list for the table, the reward and final validation.
 function prizeSwaps(run,pat,keeps=false){
@@ -320,6 +342,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({opening,restockCost,newStock,rollToll,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

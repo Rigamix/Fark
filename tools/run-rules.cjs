@@ -20,7 +20,7 @@ NPC_CARDS NPC_CARDS_MAP getCard _archCountIn _useCap getNpcCard
 DICE_TYPES DICE_MAP getDie dieRank PERSONAS _PERSONA_KEYS _BOSS_PERSONAS _npcPersona _npcPersonaKey FAMILIES FAM_CARDS _FAM_ALIAS famDef
 famMaxTier famUpgradeLabel _isJadeMaterial FAM_RECIPE_REQUIREMENTS famRecipeStatus _bossKey _famInitOpp _famInit
 NPC_FAM_READY famOwnedAll famOwnTier _patronTrick famOffer _MAT_FAMS _matFam famOwnedFams famApplyPick _famDeclineGold FARK_STARTERS NPC_MAX_GIVE
-_npcDecide _npcChooseKeep FAM_PLAYER_RETIRED _famDraftable PT_ART_POOL _habitChoice
+_npcDecide _npcChooseKeep _npcEvTable FAM_PLAYER_RETIRED _famDraftable PT_ART_POOL _habitChoice
 _stillWaters _famHushed _dieEffect _starstonePay _rollTable _seedText _newRandomStream _randomFloat _hotReward
 oppShouldBank NPC_CARD_CAP NPC_SYN_WEIGHTING generateOppCards TITLE_BANDS _NPC_NAMES _titleFor _nightSeats _ensureNight _checkNightFail _heartLossReset _bossLossReset`).split(/\s+/);
 if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestock','famRuleText','famUseLabel','_rivalFamilyRule');
@@ -44,6 +44,7 @@ const load=new Function(...modules.map(k=>'Fark'+k),'Math',[
  ...names.map(n=>block(n).replace('FarkRegulars.roster(S,PT_ART_POOL,n)','FarkRegulars.roster(S,PT_ART_POOL,n,Math.random)')),...Object.entries(ends).map(([n,end])=>block(n,end)),activation,
  'NPC_CARDS.forEach(c=>NPC_CARDS_MAP[c.id]=c);DICE_TYPES.forEach(d=>DICE_MAP[d.id]=d);',
  'const score=FarkScore.create({getDie,_archCountIn,_stillWaters,_matFam});',
+ 'let _npcEvCache=null,_npcEvKey=null;const scoreRoll=score.scoreRoll;',
  'return {set(s,g){S=s;G=g},score,'+names.join(',')+',FAM_LIVE,FarkRescues,FarkTurns,FarkBank,FarkRolls,FarkRules,FarkRegulars,FarkHabits,Math};'
 ].join('\n'));
 module.exports=()=>load(...modules.map(k=>require(path.join(root,'assets/fark',k.toLowerCase()+'.js'))),Object.create(Math));

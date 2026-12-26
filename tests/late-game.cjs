@@ -59,6 +59,16 @@ for(const boosted of [false,true]){
 }
 {
   const {s,g,buy}=setup(true);
+  buy('tithe',0);
+  assert.equal(X._kindredActive(),true);
+  g._enchArr=g._enchArr.slice(1); // Whisper takes the marked die, but only for this match.
+  assert.equal(X._kindredActive(),false);
+  assert.match(X._seatRule(g._tell),/Play as usual/);
+  X.set(s,null);
+  assert.match(X._seatRule(g._tell),/Gold pays 40g/);
+}
+{
+  const {s,g,buy}=setup(true);
   buy('quicksilver',2);buy('quicksilver',1);
   assert.equal(X._kindredActive(),false);
   buy('tithe',0);buy('tithe',3);

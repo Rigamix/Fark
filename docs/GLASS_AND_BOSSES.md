@@ -2,9 +2,34 @@
 
 The five epic prints use the same artwork in the offer, focus view and hand. Glass is generated once per source from the painted dark lines. A low-contrast window reflection sits behind the tinted panes, below opaque seams and the outside rim. Shards use the same layering. The original image remains the fallback for unavailable canvas reads.
 
-## Reproducing the balance check
+## Boss reactions
 
-Run `node tools/boss-hands.cjs 450` from the repository root. For each first encounter, the audit clones the same run for each of the three hands. Each receives the same seed. Only the originally dealt encounter advances the campaign. Wins are player wins. The number reaching each boss can change when an earlier hand changes.
+All eight bosses have three matching paintings. The tavern and inspection panel use the same pose. A boss is busy until the player has earned at least half the wins required for a challenge, looks up at that threshold (rounded up), and faces the player when the seat opens. A two-win cursed table can skip the middle pose. A rematch keeps the open seat. The 14 new transparent foregrounds take 1.96 MB combined. Grog's three original poses set the pattern.
+
+Run `node tests/boss-scenes.cjs` to check the assets and progression. With the game served locally, Playwright installed and `BROWSER_CHANNEL` set to an installed browser such as `msedge`, run these checks.
+
+- `node tools/boss-scenes-smoke.cjs http://127.0.0.1:8080/fark_proto.html` sets up each stage directly to inspect both views at three phone sizes, including a lost challenge.
+- `node tools/playthrough-smoke.cjs http://127.0.0.1:8080/fark_proto.html` plays from the title through Grog in a fresh browser. Set `TAKE_TROPHY=1` to test the card reward route.
+
+## Five boss hands
+
+Each edit changes one die in one hand. Grog's third hand swaps Amber for Bone because a doubled triple could compound Slow Cook so early in a run. Four bosses had a noticeably easier second hand. Mabel's Preserve and Finnick's Sleight gain Amber, Brutus gains a wild six with Jade, and Whisper gains Starstone. All other hands and the odds on each die stay the same.
+
+Run `node tools/boss-balance.cjs 500 107600` for the comparison. Each strategy plays the same 500 seeds (107600–108099) before and after. At the first visit to each boss in the baseline run, replay the same starting position against the original hand, the revised hand and both unchanged hands using the same random stream. Only the originally dealt encounter advances that run. Separate full runs measure the combined changes. The first five columns of results count player wins in those paired encounters.
+
+| Strategy | Grog 3 | Mabel 2 | Finnick 2 | Brutus 2 | Whisper 2 | Clears out of 500 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Steady | 219 → 274 of 499 | 346 → 291 of 432 | 338 → 304 of 405 | 273 → 244 of 346 | 219 → 199 of 249 | 196 → 188 |
+| Cautious | 220 → 275 of 499 | 336 → 287 of 434 | 327 → 288 of 402 | 260 → 231 of 331 | 206 → 184 of 234 | 184 → 181 |
+| Push | 283 → 343 of 500 | 404 → 355 of 469 | 405 → 373 of 458 | 392 → 367 of 431 | 302 → 288 of 330 | 275 → 280 |
+
+For comparison, steady play won 284 and 274 of 499 against Grog's other hands. Across the three strategies, 655 of 1,500 attempts cleared the original gauntlet and 649 cleared the revision. Comebacks after falling 1,000 points behind were 7,598 of 14,737 matches (51.6%) before and 7,742 of 14,953 (51.8%) after. The revised runs included 22,259 banks of 3,000 or more in 213,065 player turns.
+
+Both versions use the live NPC forecast, keep boss specials through retries and follow the same shopping policy. The simulated player takes the boss purse, buys no enchants and has limited card tactics. Treat the results as comparisons between hands. Human difficulty and the strength of late enchanted builds still need playtesting.
+
+## Earlier balance check (historical model)
+
+The earlier build used `node tools/boss-hands.cjs 450`. The same command now tests current hands and updated simulation rules, so counts will differ. For each first encounter, the audit clones the same run for each of the three hands. Each receives the same seed. Only the originally dealt encounter advances the campaign. Wins are player wins. The number reaching each boss can change when an earlier hand changes.
 
 | Boss | First attempts per hand after changes | Hand 1 | Hand 2 | Hand 3 |
 | --- | ---: | ---: | ---: | ---: |

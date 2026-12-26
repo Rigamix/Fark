@@ -85,6 +85,21 @@ assert.deepEqual(restored._readyTurn,{pot:300,penalty:1});
 assert.equal(restored._ovDie.lane,2);
 assert.equal(T.restore({},null),undefined);
 const capped={pTurns:8,oTurns:8,pPts:100,oPts:200,target:5000};
+for(const turnCap of [6,8,10]){
+  for(let i=1;i<=turnCap;i++){
+    const state={phase:'choosing',turnNum:i,pTurns:i-1,oTurns:i-1,turnCap};
+    assert.equal(T.counter(state),i+'/'+turnCap);
+    Object.assign(state,{phase:'opp',turnNum:i+1,pTurns:i});
+    assert.equal(T.counter(state,{actor:'p',finished:true}),i+'/'+turnCap);
+    assert.equal(T.counter(state,{actor:'o'}),i+'/'+turnCap);
+    state.oTurns++;
+    assert.equal(T.counter(state,{actor:'o',finished:true}),i+'/'+turnCap);
+  }
+}
+const answer={...capped,turnNum:9,turnCap:8,phase:'idle'};
+assert.equal(T.counter(answer),'OVERTIME');
+assert.equal(T.counter({...answer,_finalAnswerUsed:true}),'FINAL TURN');
+assert.equal(T.counter({...answer,_finalAnswerUsed:true,phase:'opp'}),'OVERTIME');
 assert(T.handback(capped,8).changes._finalAnswerUsed);
 assert.equal(T.handback({...capped,_finalAnswerUsed:true},8).win,false);
 assert.equal(T.handback({...capped,pPts:200},8).changes._otRounds,1);

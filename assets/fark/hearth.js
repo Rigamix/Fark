@@ -4,7 +4,7 @@ const FarkHearth=(()=>{
   'use strict';
   const {sin,cos,PI}=Math,cl=x=>Math.max(0,Math.min(1,x));
   const sprite=new Image();
-  sprite.src='assets/fark/hot-ink.png?v=1';
+  function prepare(){if(!sprite.src)sprite.src='assets/fark/hot-ink.png?v=1';}
   function sheet(w,h){
     const el=document.createElement('canvas');
     el.width=w;el.height=h;return el;
@@ -121,6 +121,7 @@ const FarkHearth=(()=>{
     }
   }
   function start(game,word,duration){
+    prepare();
     const table=document.getElementById('matchDark'),host=word.parentElement;
     const root=document.getElementById('screen-match');
     // If the art isn't ready, keep the existing accessible word for this cue.
@@ -173,5 +174,5 @@ const FarkHearth=(()=>{
     _cues.play({key:'hearth',duration,paint,valid:()=>game===G&&host.classList.contains('flash'),
       cleanup(){layer.remove();air.remove();word.style.opacity='';root.classList.remove('hot-table');root.style.removeProperty('--hot-mute');root.style.removeProperty('--hot-props');if(window.D3X)D3X.hearth=0;}});
   }
-  return Object.freeze({start});
+  return Object.freeze({prepare,start});
 })();

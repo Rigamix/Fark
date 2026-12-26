@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {X,run,start,stream,steadyTarget,betNow}=require('../tools/run-audit.cjs');
+const {X,run,start,stream,steadyTarget,betNow,match,palmTarget}=require('../tools/run-audit.cjs');
 const R=X.FarkRules,P=X.FarkRegulars;
 assert.equal(P.stake({},10,-20,false),0);
 assert.equal(P.stake({},10,8,true),8);
@@ -84,6 +84,42 @@ assert.equal(betNow(chase,800,false,'selective'),false);
 assert.equal(betNow(chase,800,true,'selective'),false);
 assert.equal(betNow(chase,500,true,'selective'),true);
 assert.equal(betNow(chase,500,true,'never'),false);
+// A palmed die must leave a valid score, with only one random selection.
+const plan=X.FarkRules.dieTransfer;
+const materials=['iron','silver','jade','jade','silver','amber'],before=materials.slice();
+const pure=()=>plan('downgrade_best',materials,['bone'],X.dieRank);
+assert.deepEqual(pure().slots,[2,3]);assert.deepEqual(materials,before);
+assert.equal(plan('downgrade_best',['bone','bone'],materials,X.dieRank),null);
+assert.deepEqual(plan('downgrade_best',['bone','amber'],materials,X.dieRank).slots,[1]);
+assert.equal(plan('take_best',['jade'],materials,X.dieRank),null);
+assert.equal(plan('take_and_use',['iron','iron','bone'],materials,X.dieRank,3),null);
+assert.equal(plan('take_and_use',['iron','bone'],materials,X.dieRank).receive,null);
+assert.equal(plan('take_and_use',['lead','bone'],materials,X.dieRank).receive,0);
+assert.equal(plan('best_for_worst',materials,['amber','bone','bone'],X.dieRank).receive,1);
+const fox=start(1024,'silver');
+const row=values=>values.map(val=>({mat:'bone',val}));
+let draws=0;
+const draw=()=>{draws++;return .9};
+assert.equal(palmTarget(row([2,2,2]),draw),null);
+assert.equal(draws,0);
+const few=row([1,3,4]);
+assert.equal(palmTarget(few,draw),few[2]);
+assert.equal(draws,1);
+// Same opponent and specials on a retry, independent dice and card state.
+fox.run.tier=2;fox.run.bossHands={finnick:1};
+const boss=X._bossFor(X.TIERS[2],fox.run);
+const policy={threshold:500,left:2,act:true};
+let sleights=0;
+for(let i=0;i<6;i++){
+  const stats={};
+  const game=match(fox,boss,null,policy,'finnick/'+i,stats);
+  assert.deepEqual(game.oCards,fox.run.bossSpecials[boss.key]);
+  assert.notEqual(game.oCards,fox.run.bossSpecials[boss.key]);
+  assert.equal(game.oF[0].id,'sleight');
+  assert((stats.sleights||0)<=2);
+  sleights+=stats.sleights||0;
+}
+assert(sleights>0);
 const a=run(6,'steady');assert.deepEqual(a,run(6,'steady'));
 assert.equal(a.nights[0].enter,6);assert(a.lengths.every(n=>n>=3));
 console.log({patrons,lessons,rounds,reproducible:true});

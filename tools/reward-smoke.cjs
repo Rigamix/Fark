@@ -42,7 +42,13 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       },mode!=='loss');
       await p.waitForTimeout(2550);
       assert.equal(await p.locator('#resDlg').count(),0);
-      if(mode==='boss')await tap('[data-pick=card]');
+      if(mode==='boss'){
+        await tap('[data-pick=card]');
+        assert.equal(await p.locator('.fo-deck .fo-slot').count(),3);
+        await tap('.fo-deck .fo-trophy');
+        assert.match(await p.locator('#inspectCard .inspect-name').innerText(),/Grog.s Flask/i);
+        await tap('#foFBack');
+      }
       const before=await p.evaluate(()=>({gold:S.run.gold,bonus:_famDeclineGold(),cards:S.run.fcards}));
       if(mode==='loss')await tap('#btnContinue');
       else if(mode==='gold'){

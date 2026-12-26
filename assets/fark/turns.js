@@ -91,6 +91,18 @@ function _resolveHandback(state,cap){
   return Object.freeze({next:next,win:win,delay:delay,message:message,changes:Object.freeze(changes)});
 }
 
+// The player's internal counter advances before the rival starts. Read the
+// active side's completed turns instead so both halves of round 8 show 8/8.
+// A bank animation can refresh the HUD after its turn was marked finished.
+function counter(g,scope){
+  const rival=g.phase==='opp'||g._oppTurnActive;
+  const cap=g.turnCap||0;
+  const turn=rival?Math.max(1,(g.oTurns||0)+(scope?.actor==='o'&&scope.finished?0:1)):g.turnNum||1;
+  if(!rival&&cap&&g._finalAnswerUsed&&g.pTurns>=cap&&g.oTurns>=cap)return 'FINAL TURN';
+  if(cap&&turn>cap)return 'OVERTIME';
+  return turn+(cap?'/'+cap:'');
+}
+
 // Save game data only. Never persist a live gesture, renderer, timer or DOM reference.
 const fields=`_otRounds _finalAnswerUsed _pLastRolls _lastBankAmount _prevBankAmt oppTurnCount
 _lastCallDrop _npcDeferredStartBonuses _oTarPit _npcHexArmed _stakesRisingNext _ovDie
@@ -134,6 +146,6 @@ function restore(g,b){
   if(b.next==='ready')g._readyTurn={pot:Number.isFinite(b.pot)?b.pot:0,penalty:Number.isInteger(b.penalty)?Math.max(0,b.penalty):0};
   return b.next;
 }
-return Object.freeze({create,snapshot,restore,handback:_resolveHandback});
+return Object.freeze({create,snapshot,restore,counter,handback:_resolveHandback});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkTurns;
