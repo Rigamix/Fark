@@ -75,7 +75,7 @@ console.log('Cue clock, pauses, serial playback, handoff, cancellations, failure
   const cut=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i);return html.slice(i,j);};
   const turn={roll:1},lines=[];
   const ctx={_cues:c,G:{},_activeTurn:()=>turn,_currentScreen:'match',_bankScene:null,
-    _cardFocusEl:null,_famDrag:null,_sacrificePick:null,
+    _cardFocusEl:null,_famDrag:null,_dieChoice:null,
     document:{getElementById:()=>null,querySelector:()=>null}};
   const dlg=require('node:vm').runInNewContext('({'+cut('const DLG={quietUntil:','    lastTime:').split('DLG={')[1]+
     cut("    show(text,cat='',remember=false){",'    say(text){')+'})',ctx);

@@ -74,6 +74,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       await tap('.stPickDie[data-i="'+i+'"]');
       await tap('#stEnchBuy');
       await p.waitForFunction(()=>document.getElementById('stEnchPickPrice').textContent.startsWith('Die '));
+      assert.equal(await p.locator('#famToast.on').count(),0,'A toast obscures the enchanted tray');
       const state=await snapshot();
       assert.equal(state[1][i].t,id);
       assert.equal(await p.locator('.stPickDie:disabled').count(),6);

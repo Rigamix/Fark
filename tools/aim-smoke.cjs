@@ -1,0 +1,237 @@
+// Exercise the table with real pointer input in a new, disposable profile per layout.
+// Only the starting hand and match seed are specified. Everything after Roll goes through the UI.
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
+async function exercise(p,mode){
+  const wait=t=>p.waitForTimeout(t),tap=async s=>{await p.locator(s).tap({timeout:6000});await wait(520)};
+  const pic=tag=>process.env.SCREEN_DIR&&p.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,tag+'.png')});
+  await p.goto(url,{waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>typeof launchBossMatch==='function'&&typeof S!=='undefined'&&!!S);
+  await wait(950);
+  await p.evaluate(mode=>{
+   _getS();S.run=_freshRun();if(mode==='tall')S.run.houseRule='deep';
+   const cards=mode==='pairs'?['honeytrap','preserve','steady_hand']:mode==='tall'?['steady_hand','transmute','honeytrap','sacrifice']:['steady_hand','transmute','sacrifice'];
+   S.run.fcards=cards.map(id=>({id,tier:2}));
+   S.run._p12CardsConverted=true;S.run.cards[0]=mode==='pairs'?'gamblers_eye':'frozen_die';S.run.inGauntlet=true;S.run.points=2;S.pendingMatch=null;
+   S.settings.music=false;
+   _randomSeed=()=>107735;launchBossMatch()
+  },mode);
+  p.setDefaultTimeout(18000);
+  await p.waitForFunction(()=>G?.phase==='idle'&&_playerCanAct('roll'));
+  await wait(990);
+  await tap('#btnRoll');
+  await p.waitForFunction(()=>G?.phase==='choosing'&&_playerCanAct('die'));
+  await wait(520);
+  const mid=(r)=>[r.x+r.width/2,r.y+r.height/2];
+  const pos=async id=>mid(await p.locator('#famRowP [data-cid="'+id+'"]').boundingBox());
+  const die=async i=>p.evaluate(i=>{const r=_effectBounds(G.pool[i].el);return [r.left+r.width/2,r.top+r.height/2]},i);
+  const client=await p.context().newCDPSession(p);
+  const event=(type,x,y)=>client.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints:Number.isFinite(x)?[{x,y,id:1}]:[]});
+  async function pick(i){
+    await p.touchscreen.tap(...await die(i));
+    await wait(350);
+  }
+  async function drag(id,i){
+    const [x,y]=await pos(id),[u,v]=await die(i);
+    await event('Start',x,y);
+    await wait(60);
+    await event('Move',(x+u)/2,(v+y)/2);
+    await wait(80);
+    await event('Move',u,v);
+    await wait(300);
+  }
+  const charges=id=>p.evaluate(id=>famInst(id)?.charges??G.activeCardState.usedCards[id],id);
+  const aimed=()=>p.locator('svg[data-card-aim] [data-lane]').evaluateAll(gs=>gs.map(g=>[+g.dataset.lane,g.dataset.blocked==='true']));
+  const target=async(i)=>assert.deepEqual(await aimed(),[[i,false]]);
+  const clear=async()=>assert.deepEqual(await aimed(),[]);
+  const onHand=async id=>{await tap('#famRowP [data-cid="'+id+'"]')};
+  const select=async id=>{
+    await onHand(id);
+    await tap('#cardActions .cft-play');
+  };
+  const ready=async()=>{
+    await p.waitForFunction(()=>G.phase==='choosing'&&_playerCanAct('die'));
+    await wait(280);
+  };
+  if(mode==='tall'){
+    const five=await p.locator('#famRowP .fcv').count();
+    assert.equal(five,5);
+    await pick(3);
+    const loc=await pos('sacrifice'),height=await p.locator('#famRowP .fcv[data-cid="sacrifice"]').boundingBox().then(r=>r.height);
+    await event('Start',loc[0],loc[1]+.30*height);
+    const [bx,by]=await die(1);
+    await event('Move',loc[0],loc[1]-46);
+    await event('Move',bx,by+38);
+    await wait(200);
+    await target(1);
+    await pic('aim-tall');
+    await event('Move',bx,by-119);
+    await wait(120);
+    await clear();
+    await event('End');
+    await wait(490);
+    assert.equal(await p.evaluate(()=>G.matchDice.length),6);
+    assert.equal(await charges('sacrifice'),1);
+    assert.equal(await p.evaluate(()=>G.pool[3].sel),true);
+    const [x,y]=await pos('transmute'),line=await p.evaluate(()=>_famThresholdY());
+    await event('Start',x,y);
+    await event('Move',x,line-10);
+    await wait(220);
+    await target(3);
+    await pic('aim-lift');
+    await event('End');
+    await wait(350);
+    await clear();
+    assert.equal(await p.evaluate(()=>window._transDie?.lane),3);
+    await tap('.fk-faces [data-step="1"]');
+    await tap('.fk-actions button:last-child');
+    await wait(420);
+    assert.equal(await p.evaluate(()=>G.pool[3].val),2);
+    assert.equal(await charges('transmute'),1);
+    await drag('steady_hand',5);
+    await event('Cancel');
+    await wait(280);
+    await clear();
+    assert.equal(await charges('steady_hand'),3);
+    await select('frozen_die');
+    assert.equal(await charges('frozen_die'),2);
+    await pick(4);
+    await wait(240);
+    assert.equal(await charges('frozen_die'),1);
+    assert.equal(await p.evaluate(()=>G.pool[4]._frozen),true);
+    const [mx,my]=await pos('steady_hand');
+    await p.mouse.move(mx,my);
+    await p.mouse.down();
+    await p.mouse.move(...await die(2),{steps:7});
+    await wait(350);
+    await target(2);
+    await pic('aim-mouse');
+    await p.mouse.up();
+    await ready();
+    await clear();
+    assert.equal(await charges('steady_hand'),2);
+    assert.equal(await p.evaluate(()=>G.pool[4]._frozen),true);
+  }else if(mode==='pairs'){
+    await pick(3);
+    await pick(4);
+    await onHand('honeytrap');
+    await pic('aim-pair');
+    assert.deepEqual(await aimed(),[[3,false],[4,false]]);
+    await tap('#cardActions .cft-back');
+    await clear();
+    await drag('honeytrap',3);
+    assert.deepEqual(await aimed(),[[3,false],[4,false]]);
+    await pic('aim-pair-drag');
+    await event('End');
+    await wait(470);
+    await clear();
+    assert.equal(await p.evaluate(()=>G._famHoneyVal),1);
+    await drag('preserve',0);
+    await pic('aim-bad-save');
+    await event('End');
+    await wait(320);
+    await clear();
+    assert.equal(await charges('preserve'),2);
+    await drag('preserve',4);
+    await target(4);
+    await event('End');
+    await wait(520);
+    assert.equal(await charges('preserve'),1);
+    assert.equal(await p.evaluate(()=>G._famPreserve?.lane),4);
+    await wait(380);
+    await select('gamblers_eye');
+    await wait(400);
+    await pic('aim-eye');
+    assert.deepEqual(await p.evaluate(()=>G.pool.filter(d=>d.sel).map(d=>d.lane)),[3,4]);
+    assert.equal(await p.locator('#selTotal').count(),0);
+    await tap('#btnRoll');
+    await ready();
+    await pic('aim-eye-roll');
+    assert.deepEqual(await p.evaluate(()=>G.pool.filter(d=>d._frozen).map(d=>d.lane)),[3,4]);
+  }else if(mode==='small'){
+    await drag('steady_hand',4);
+    await target(4);
+    await pic('aim-compact-drag');
+    await event('Cancel');
+    await wait(490);
+    await pick(2);
+    await onHand('transmute');
+    await pic('aim-compact-tapped');
+    await target(2);
+    await drag('transmute',0);
+    await target(0);
+    await pic('aim-compact-drag2');
+    await event('End');
+    await wait(480);
+    assert.equal(await p.evaluate(()=>window._transDie?.lane),0);
+    await pic('aim-compact-faces');
+  }else{
+    await pick(0);
+    await drag('transmute',3);
+    await target(3);
+    await pic('aim-over');
+    await event('Move',...await die(5));
+    await wait(130);
+    await target(5);
+    await event('End');
+    await wait(520);
+    await clear();
+    assert.equal(await p.evaluate(()=>window._transDie?.lane),5);
+    await tap('.fk-actions button:first-child');
+    assert.equal(await charges('transmute'),2);
+    await wait(200);
+    await drag('frozen_die',3);
+    await target(3);
+    await event('End');
+    await wait(820);
+    await pic('aim-hold');
+    assert.equal(await charges('frozen_die'),1);
+    assert.equal(await p.evaluate(()=>G.pool[3]._frozen),true);
+    await drag('sacrifice',3);
+    await pic('aim-invalid');
+    assert.deepEqual(await aimed(),[[3,true]]);
+    await event('End');
+    await wait(420);
+    assert.equal(await charges('sacrifice'),1);
+    assert.equal(await p.evaluate(()=>G.matchDice.length),6);
+    await clear();
+    await onHand('steady_hand');
+    await target(0);
+    await tap('#cardActions .cft-play');
+    await ready();
+    await clear();
+    assert.equal(await charges('steady_hand'),2);
+    await pic('aim-after-keep');
+    await pick(4);
+    await pick(5);
+    await select('transmute');
+    assert.equal(await p.evaluate(()=>_dieChoice?.card?.id),'transmute');
+    await pick(4);
+    await wait(350);
+    assert.equal(await p.evaluate(()=>window._transDie?.lane),4);
+    await tap('.fk-actions button:first-child');
+    await wait(320);
+    await pick(4);
+    await onHand('sacrifice');
+    await target(5);
+    await pic('aim-sac');
+    await tap('#cardActions .cft-play');
+    await wait(1100);
+    await clear();
+    assert.equal(await charges('sacrifice'),0);
+    assert.equal(await p.evaluate(()=>G.matchDice.length),5);
+  }
+}
+(async()=>{
+  const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio','--autoplay-policy=no-user-gesture-required']});
+  try{
+    for(const [mode,width,height] of [['cross',390,844],['pairs',390,844],['small',320,480],['tall',430,932]]){
+      const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:mode==='small'?'reduce':'no-preference'});
+      const errors=[];p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)});
+      await exercise(p,mode);
+      assert.deepEqual(errors,[]);
+      console.log(mode,'passed');
+      await p.close();
+    }
+  }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

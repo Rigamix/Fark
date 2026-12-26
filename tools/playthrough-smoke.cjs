@@ -153,6 +153,77 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     await tap('.reward-gold');await tap('.rewards .trade-choices button:last-child');
     await room();
     assert.equal(await p.evaluate(()=>S.run.tier),1);
+    if(takeCard){
+      // Use the earned trophy beside a purchased mark on the following table.
+      // Both fixtures show a coin on die 3, three ordinary ones and two blanks.
+      assert.equal(purse.card,'grogs_flask');
+      const start=await gold();
+      await tap('#ptNav [title=shop]',1250);
+      const tab=await p.locator('.stTabLbl.R').boundingBox();
+      await p.touchscreen.tap(tab.x+tab.width/2,tab.y+tab.height/2);await wait(760);
+      await tap('.stEnch[data-enchant="tithe"]');
+      await tap('.stPickDie[data-i="2"]');
+      await tap('#stEnchBuy');
+      await p.waitForFunction(()=>document.getElementById('stEnchPickPrice').textContent.startsWith('Die 3'));
+      assert.equal(await gold(),start-100);
+      const face=await p.evaluate(()=>S.run.dieEnch[2].face);
+      assert([1,5].includes(face));
+      await tap('#stEnchPickCancel');await tap('.stNavBtn[aria-label="Close shop"]');
+      await room();
+      const seat=await p.evaluate(face=>{
+        _randomSeed=()=>face===1?16636:85;
+        return _ptSeats.findIndex(s=>!s.gone&&!s.sealed);
+      },face);
+      assert(seat>=0);
+      await tap(p.locator('#ptCards .ptcard').nth(seat),600);
+      await tap('#ptBtnSit');
+      await p.waitForFunction(()=>G?.phase==='idle'&&_playerCanAct('roll'));
+      await wait(920);await tap('#btnRoll');
+      await choosing();
+      await p.waitForFunction(()=>_famCanPlay('grogs_flask'));await wait(380);
+      const inspect=()=>p.evaluate(()=>({
+        vals:G.pool.map(d=>d.val),icons:G.pool.map(d=>_dieIsIcon(d)),
+        targets:_flaskTargets().map(d=>d.lane),uses:G.activeCardState.usedCards.grogs_flask,
+        plays:G._featTrophy||0,rolls:G.turnRollCount,gold:S.run.gold
+      }));
+      const pre=await inspect();console.log('trophy',pre);
+      assert.equal(pre.icons[2],true);
+      assert.equal(pre.uses,1);
+      assert.deepEqual(pre.targets,[4,5]);
+      await shot('flask');
+      await tap('#famRowP [data-cid="grogs_flask"]',560);
+      await shot('flask-focus');
+      await tap('#cardActions .cft-play');
+      await p.waitForFunction(()=>G?.activeCardState.usedCards.grogs_flask===0&&G.phase==='choosing'&&_playerCanAct('die'));
+      await wait(510);
+      const post=await inspect();console.log('after trophy',post);
+      assert.deepEqual(post.vals.slice(0,4),pre.vals.slice(0,4));
+      for(const index of pre.targets)assert.notEqual(post.vals[index],pre.vals[index]);
+      assert.equal(post.icons[2],true);
+      assert.equal(post.uses,0);assert.equal(post.rolls,pre.rolls);
+      assert.equal(post.plays,1);
+      await shot('flask-used');
+      assert.match(await p.locator('#cardNotice:visible').innerText(),/Rerolled 2\s+dice/i);
+      async function select(lane){
+        const pos=await p.evaluate(i=>{
+          const d=G.pool.find(d=>d.lane===i);if(d.sel)return null;
+          const b=d.el.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];
+        },lane);
+        if(pos){await p.touchscreen.tap(...pos);await wait(160)}
+      }
+      for(const i of [0,1,3,2])await select(i);
+      await wait(480);await shot('flask-selected');
+      console.log('selected',await hand());
+      await tap('#btnBank');
+      await p.waitForFunction(()=>G._oppTurnActive||G.pPts>0||G._endMatchFired,null,{timeout:23000});
+      await wait(700);
+      const settled=await p.evaluate(()=>[S.run.gold,G.pPts,G.activeCardState.usedCards.grogs_flask]);
+      console.log('banked',settled);
+      assert.equal(settled[0],pre.gold+20);
+      assert(settled[1]>=1000);
+      assert.equal(settled[2],0);
+      await shot('flask-scored');
+    }
     assert.deepEqual(errors,[]);
     console.log('First boss cleared.');
   }catch(e){

@@ -146,6 +146,14 @@ module.exports=async function checkCards(page){
         _npcAfterThrow(G.pool.slice(1));eq(d.val,1,c.id);eq(G.turnPts,100,c.id+' new total');eq(G.oPts,2600,c.id+' hit');
       }
     }
+    const trophyReads=[];
+    _cardRead=(side,id,copy)=>{if(_isTrophy(id))trophyReads.push([id,copy]);};
+    reset();G.pCards=['grogs_flask'];G.activeCardState.usedCards.grogs_flask=1;
+    G.pool[1].sel=true;G.pool[3]._frozen=true;
+    activateCard('grogs_flask');
+    eq(trophyReads.at(-1)?.[1],'Rerolled 1 die.','single Flask target');
+    eq(G.pool[1].val,3,'selected stays');eq(G.pool[3].val,4,'frozen stays');
+    eq(_stitchRoll(['bone','bone']).vals.join(''),'111','rescue roll of 3');
     for(const c of CARDS.filter(c=>_isTrophy(c.id))){
       reset();G.pCards=[c.id];G.activeCardState.usedCards[c.id]=c.maxUses;
       if(c.id==='loan')G.phase='idle';
@@ -153,7 +161,7 @@ module.exports=async function checkCards(page){
       if(c.id==='alchemists_chisel'){
         G.pool[1].sel=G.pool[3].sel=true;G.pool[1].lane=4;G.pool[3].mat='silver';
       }
-      if(c.id==='double_down')G.kept=[{vals:[5],pts:50,dice:[{val:5,mat:'bone'}]}];
+      if(c.id==='double_down'){G._turnBonusPot=300;G.kept=[{vals:[5],pts:50,dice:[{val:5,mat:'bone'}]}];}
       if(c.id==='the_pyre')G.pF=[inst('slow_cook')];
       if(c.id==='grogs_flask'){
         G.pool[1].val=4;eq(_flaskTargets().length,0,'keep scoring triples');G.pool[1].val=3;
@@ -162,12 +170,12 @@ module.exports=async function checkCards(page){
       switch(c.id){
         case 'the_pyre':document.querySelector('.pyre-card').click();eq(G.activeCardState.pyreBonus,500,c.id);eq(G.pF[0].broken,true,'burnt');_countThrow('p',4);eq(G.pF[0].state.acc,undefined,'burnt passive');break;
         case 'frozen_die':eq(G.pool[2]._frozen,true,c.id);break;
-        case 'grogs_flask':eq(G.pool[1].val!==3&&G.pool[3].val!==4,true,c.id);break;
+        case 'grogs_flask':eq(trophyReads.at(-1)?.[1],'Rerolled 2 dice.',c.id);eq(G.pool[1].val!==3&&G.pool[3].val!==4,true,c.id);break;
         case 'second_wind':eq(G.activeCardState.secondWindActive,true,c.id);break;
         case 'loan':eq(G.pPts,4500,c.id);eq(G._loanRemaining,5,'note');break;
         case 'gamblers_eye':eq(G.phase,'gamblers_eye',c.id);break;
         case 'alchemists_chisel':eq(G.matchDice[4],'silver',c.id);break;
-        case 'double_down':eq(G.turnPts,100,c.id);break;
+        case 'double_down':eq(G.turnPts,400,c.id);eq(trophyReads.at(-1)?.[1],'Kept 50 → 100. Rerolling all dice.',c.id);break;
         default:throw Error('untested '+c.id);
       }
     }
@@ -229,8 +237,8 @@ module.exports=async function checkCards(page){
     G.pool[5].mat='jade';
     eq(hint([3,3,2,4,1,6],2),'Add a wild die','wild can complete a scoring group');
     G.pool[5].mat='bone';
-    G._steadyArmed=true;
-    eq(hint(triple,2),'','card targeting takes priority');
+    _dieChoice={hooks:[]};
+    eq(hint(triple,2),'','card targeting takes priority');_cancelDieChoice();
     // Exercise both charges on the SAME die with the real match stream.
     // A legitimate repeat must survive, and Silver keeps its weighted table.
     _matchRandom=draw;_rollD=roll;

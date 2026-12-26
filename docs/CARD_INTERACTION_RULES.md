@@ -1,5 +1,27 @@
 # CARD INTERACTION RULES
 
+## Choosing a die
+
+Steady Hand, Transmute, Brutus’s Grip and Sacrifice use a single eligible
+selection on tap or straight lift. When several choices remain, ask the
+player to tap a die. Sacrifice also asks if several dice are selected
+and one is protected. Transmute still needs a face confirmation.
+
+Sliding onto a specific die overrides the selection. Show the pointer
+and ink edge on that die. Show a cross over an illegal die. After
+aiming, leaving the row or landing on an unseen target cancels the
+gesture without spending a charge. Preserve marks the chosen 1 or 5.
+Honeytrap marks every member of the matching group.
+
+Use `_cardTargets` at preview and again at release. `_dieChoice` owns
+the temporary tap handlers, and `_cancelDieChoice` restores them on exit.
+This replaces the separate card flags in the earlier audit below.
+
+Run `node tests/aim.cjs` for hit tests and `node tools/aim-smoke.cjs <url>`
+for touch and mouse checks on three phone sizes with disposable saves.
+
+## Historical interaction audit
+
 *What happens when a card is played after another card. Written P844,
 revised P845/P845b (2026-08-21) after Denis's skeptical pass — which
 was right on all four counts and found one shipped reachability bug
