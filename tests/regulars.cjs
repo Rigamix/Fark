@@ -109,6 +109,39 @@ for(const id of rules){
 assert.equal(api.tell({id:'first_strike',perRoll:7}).replace(/\s/g,' '),'Each roll costs you 7 gold.');
 assert.match(api.tell({id:'first_strike'},true),/empty you roll for free/);
 assert.match(api.tell({id:'last_call',minBank:650}),/650/);
+// When a friend is absent, leave their name at the original seat until
+// they can actually be chosen. A marked present friend needs no directions.
+{
+  const s=state(),nix=guest(s,'Nix');
+  settle(s,nix,true);
+  const spent={name:'Nix',gone:true,pat:nix.rung};
+  const rask={name:'Rask',gone:false,pat:guest(s,'Rask').rung};
+  const seats=[spent];
+  const render=Function('S','_ptSeats','FarkRegulars','TIERS','_bsEscape',
+    html.slice(html.indexOf('function _ptReferral('),html.indexOf('function _ptDrawText('))+
+    'return seat=>_ptLetter(seat,_ptReferral(seat))')(s,seats,api,Array(8),String);
+  assert.match(render(spent),/Next table.*Rask/);
+  s.run.tier=7;
+  assert.match(render(spent),/Next visit.*Rask/);
+  seats.push(rask);
+  assert.equal(render(spent),'');
+  assert.match(render(rask),/seat-letter/);
+}
+// Check every possible pattern of departures in the two scrolling rooms.
+{
+  const start=Function(html.slice(html.indexOf('function _ptRowStart('),html.indexOf('const _browseArrow='))+
+    'return _ptRowStart')();
+  for(const size of [5,6])for(let mask=0;mask<1<<size;mask++){
+    const seats=Array.from({length:size},(_,i)=>({gone:!!(mask&(1<<i))}));
+    const remaining=i=>seats.slice(i,i+3).filter(p=>!p.gone).length;
+    const counts=seats.slice(2).map((_,i)=>remaining(i));
+    for(let offset=0;offset<counts.length;offset++){
+      const first=start(seats,offset);
+      assert.equal(remaining(first),Math.max(...counts));
+      if(!mask||mask===(1<<size)-1)assert.equal(first,offset);
+    }
+  }
+}
 // All introductions work in either direction, including already-seated friends.
 const visits=new Set();
 for(const a of pool){

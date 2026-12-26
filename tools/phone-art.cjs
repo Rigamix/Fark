@@ -1,9 +1,6 @@
 // Build from the unquantized painting. Never re-encode a lossy WebP or
 // touch the checkout. Preserve paths, alpha, crop and layer registration.
-const fs=require('node:fs'),path=require('node:path'),sharp=require('sharp');
-const root=path.resolve(process.argv[2]||'');
-if(path.basename(root)!=='_site'||!fs.existsSync(path.join(root,'fark_proto.html')))
-  throw Error('Expected a staged _site');
+const fs=require('node:fs'),path=require('node:path');
 function budget(name){
   if(/^Backgrounds\/MAIN\/|^(Store|NewRun)\/optimized\/(?!dice_row)/.test(name))return [810,1440,86];
   if(/^Match\/Commoner\/Props\//.test(name))return [304,320,86];
@@ -16,7 +13,32 @@ function budget(name){
   // Keep score masks, portraits, cards, pixel-addressed effect sheets
   // and texture maps at authored resolution.
 }
+// A localized change to a painted icon can vanish into the average of a
+// whole canvas. Compare small overlapping regions as well as the full frame.
+// The samples are 64 x 64 RGB, flattened on the same warm background.
+function samePainting(a,b){
+  const side=64,tile=8;
+  if(a.length!==side*side*3||b.length!==a.length)return false;
+  const diff=new Uint16Array(side*side);
+  let total=0;
+  for(let i=0;i<a.length;i++){
+    const d=Math.abs(a[i]-b[i]);
+    diff[Math.floor(i/3)]+=d;
+    total+=d;
+  }
+  if(total>4*a.length)return false;
+  for(let y=0;y<=side-tile;y+=4)for(let x=0;x<=side-tile;x+=4){
+    let area=0;
+    for(let row=y;row<y+tile;row++)for(let col=x;col<x+tile;col++)area+=diff[row*side+col];
+    if(area>20*tile*tile*3)return false;
+  }
+  return true;
+}
 async function run(){
+  const root=path.resolve(process.argv[2]||'');
+  if(path.basename(root)!=='_site'||!fs.existsSync(path.join(root,'fark_proto.html')))
+    throw Error('Expected a staged _site');
+  const sharp=require('sharp');
   let before=0,after=0,bBytes=0,aBytes=0,count=0;
   const tree=path.join(root,'Art/Assets');
   for(const rel of fs.readdirSync(tree,{recursive:true})){
@@ -36,7 +58,7 @@ async function run(){
     // export. Compare premultiplied thumbnails before trusting the source.
     const sample=f=>sharp(f).resize(64,64,{fit:'fill'}).flatten({background:'#765840'}).removeAlpha().raw().toBuffer();
     const [a,b]=await Promise.all([sample(original),sample(master)]);
-    if(a.length!==b.length||a.reduce((s,x,i)=>s+Math.abs(x-b[i]),0)/a.length>4){console.log('Preserving distinct export',name);continue;}
+    if(!samePainting(a,b)){console.log('Preserving distinct export',name);continue;}
     const data=await sharp(master).resize(width,height,{fit:'fill'}).webp({quality,alphaQuality:94,effort:5,smartSubsample:true}).toBuffer();
     const n=fs.statSync(file).size;
     if(data.length>n*1.08)continue;
@@ -48,4 +70,5 @@ async function run(){
   console.log('Resized images',count,'pixels',before,'->',after,'bytes',bBytes,'->',aBytes);
   if(!count||before<=after)throw Error('No phone art generated');
 }
-run().catch(e=>{console.error(e);process.exitCode=1});
+module.exports={samePainting};
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1});
