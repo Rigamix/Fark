@@ -90,19 +90,28 @@ const FarkFocus=(()=>{
       (reason?'<div class="inspect-note">'+_bsEscape(reason)+'</div>':'')+'</div>';
   }
 
+  function shopBalance(price){
+    const gold=S.run.gold,remaining=gold-price;
+    return '<span class="shop-balance" aria-label="'+gold+' gold, '+remaining+' left after purchase">'+
+      '<img class="pcoin" src="Art/Assets/Icons/optimized/coin_opt.webp" alt="">'+
+      gold.toLocaleString()+' <span aria-hidden="true">→</span> '+remaining.toLocaleString()+'</span>';
+  }
   // Tapping a bay and dragging to it only change the selection. Only
   // confirming the quoted price can spend gold or discard an enchant.
   function trade(gb,stand,quote){
     const {mat,price,dice,ench}=quote;
+    gb.querySelector('#stFocusPanel .fname').insertAdjacentHTML('beforeend',shopBalance(price));
     const tray=document.createElement('div');
     tray.id='stTradeRow';
     const labels=dice.map((mt,i)=>{
       const name=_dieShortName(mt);
       if(mt===mat)return 'Already equipped';
       const losses=[];
-      if(ench[i])losses.push('Lose '+(_enchDef(ench[i].t)?.name||'its')+' enchant');
-      if(/^jade/.test(mt)&&!/^jade/.test(mat)&&!dice.some((m,j)=>j!==i&&/^jade/.test(m))&&
-         quote.run.fcards?.some(c=>famDef(c.id)?.needs?.includes('jade')))losses.push('Cards need Jade');
+      if(ench[i])losses.push('Lose '+(_enchDef(ench[i].t)?.name||'enchant'));
+      if(/^jade/.test(mt)&&!/^jade/.test(mat)&&!dice.some((m,j)=>j!==i&&/^jade/.test(m))){
+        const needs=quote.run.fcards?.filter(c=>famDef(c.id)?.needs?.includes('jade'));
+        if(needs?.length)losses.push((needs.length===1?famDef(needs[0].id).name+' needs':'Cards need')+' Jade');
+      }
       return 'Replace '+name+' · '+(losses.length?losses.join(' · '):'Die '+(i+1));
     });
     tray.innerHTML='<div class="cap" role="status"></div><div class="tray">'+
@@ -113,7 +122,7 @@ const FarkFocus=(()=>{
         return '<button type="button" class="stTSlot'+(mt===mat?' same':'')+'" data-i="'+i+'" style="left:'+x+'%"'+
           ' aria-label="Die '+(i+1)+', '+_bsEscape(labels[i])+'" aria-pressed="false"'+(mt===mat?' disabled':'')+'>'+
           '<span class="d3chip" data-iso="1" data-mat="'+mt+'" data-slot="'+i+'"></span></button>'+
-          '<span class="trayLbl'+(ench[i]?' marked':'')+'" data-i="'+i+'" style="left:'+x+'%">'+_bsEscape(label)+'</span>';
+          '<span class="trayLbl'+(ench[i]?' marked':'')+(label.length>=8?' wide':'')+'" data-i="'+i+'" style="left:'+x+'%">'+_bsEscape(label)+'</span>';
       }).join('')+'</div>';
     const actions=document.createElement('div');
     actions.id='stDieActions';
@@ -154,7 +163,8 @@ const FarkFocus=(()=>{
       selected.classList.add('landed');
       const label=selected.nextElementSibling;
       label.textContent=_dieShortName(mat);label.classList.remove('marked');
-      cap.textContent=label.textContent+' added · −'+price+'g';
+      label.classList.toggle('wide',label.textContent.length>=8);
+      cap.textContent=label.textContent+' added · '+quote.run.gold.toLocaleString()+'g left';
       SFX.bank();
       setTimeout(()=>{
         if(tray.isConnected&&_currentScreen==='shop'&&S.run===quote.run&&S.run._shopRoll===quote.roll)_gbShop();
@@ -190,7 +200,7 @@ const FarkFocus=(()=>{
       if(!drag||drag.id!==e.pointerId)return;
       const slot=drag.moved&&e.type==='pointerup'&&hit(e);
       drag=null;
-      stand.style.transition='transform .26s ease-out';
+      stand.style.transition=_quietMotion()?'none':'transform .26s ease-out';
       stand.style.transform=home;
       choose(slot);
     }
@@ -219,5 +229,5 @@ const FarkFocus=(()=>{
       last.style.transition='';
     }
   }
-  return {settle,card,menuCard,menuDie,close,die,trade};
+  return {settle,card,menuCard,menuDie,close,die,trade,shopBalance};
 })();

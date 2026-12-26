@@ -2,7 +2,7 @@
 // Never reads a personal browser profile or runs shoot.js's global cleanup sweeps.
 const fs = require('fs'), path = require('path'), os = require('os');
 const http = require('http'), {spawn} = require('child_process');
-const root=process.cwd();let failUpdate=false;
+const root=process.cwd();let update='',fileRequests=0;
 const budgetMs=180000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'fark-baseline-'));
@@ -21,10 +21,16 @@ async function main() {
     if(!file.startsWith(root+path.sep)) {res.writeHead(403);res.end();return;}
     if(req.method !== 'GET') {res.writeHead(405);res.end();return;}
     const rel=path.relative(root,file);
-    if(failUpdate && rel==='fark-pack.json'){const pack=JSON.parse(fs.readFileSync(file));pack.id='0'.repeat(20);pack.items[0][2]='0'.repeat(64);res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(pack));return;}
+    if(update&&(rel==='fark-pack.json'||rel==='fark-version.json')){
+      const pack=JSON.parse(fs.readFileSync(file));
+      pack.id='0'.repeat(20);
+      if(update==='bad'&&pack.items)pack.items[0][2]='0'.repeat(64);
+      res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(pack));return;
+    }
+    if(update&&file.endsWith('.webp'))fileRequests++;
 
     if(!fs.existsSync(file)||!fs.statSync(file).isFile()){requests.push(req.url);res.writeHead(404);res.end();return;}
-    const mime={'.html':'text/html','.js':'application/javascript','.json':'application/json','.css':'text/css','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.mp3':'audio/mpeg','.ogg':'audio/ogg'};
+    const mime={'.html':'text/html','.js':'application/javascript','.json':'application/json','.css':'text/css','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.flac':'audio/flac','.mp3':'audio/mpeg','.ogg':'audio/ogg'};
     res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});
     fs.createReadStream(file).pipe(res);
   });
@@ -66,12 +72,26 @@ async function main() {
   await waitFor("window.FarkOffline?.local&&document.querySelector('#fkOffline')?.textContent==='Ready offline'",120000);
   console.log('installed',await evaluate('caches.keys()'),requests.slice(-4),errors.slice(-1));
   if(process.env.FAIL_UPDATE){
-    failUpdate=true;
+    update='bad';
+    // A saved game can still play after an interrupted update. Leave another
+    // project and a similarly named non-game cache untouched in the same origin.
+    const names=await evaluate("(async()=>{await caches.open('fark:/Other/:v1:game:00000000000000000000');await caches.open('fark:/Fark/:v1:game:notes');return caches.keys()})()");
+    const game=names.find(v=>/^fark:\/Fark\/:v1:game:[a-f0-9]{20}$/.test(v));
+    if(!game)throw Error('No Fark game cache');
     await evaluate('document.querySelector("#fkOffline").click();true');
     await waitFor('document.querySelector("#fkOffline")?.textContent==="Download update"');
     await evaluate('document.querySelector("#fkOffline").click();true');
-    await waitFor('document.querySelector("#fkOffline")?.textContent==="Retry download"');
+    await waitFor('document.querySelector("#fkOffline")?.textContent==="Retry download"',60000);
+    const untouched=await evaluate('(async()=>[await caches.keys(),await (await caches.open("fark:/Fark/:v1:game:00000000000000000000")).keys().then(keys=>keys.length)])()');
+    if(untouched[1]!==0||!names.every(n=>untouched[0].includes(n)))throw Error('Broken pack displaced a working file');
     console.log('failed update kept playable copy');
+    update='good';fileRequests=0;
+    await evaluate('document.querySelector("#fkOffline").click();true');
+    await waitFor('window.FarkOffline?.local&&document.querySelector("#fkOffline")?.textContent==="Ready offline"',120000);
+    const keys=await evaluate('caches.keys()');
+    if(keys.includes(game)||!keys.includes('fark:/Fark/:v1:game:00000000000000000000')||!names.every(n=>n===game||keys.includes(n)))throw Error('Unexpected caches '+keys);
+    if(fileRequests)throw Error('Unchanged art downloaded again');
+    console.log('retry reused all artwork and removed only the previous Fark copy');
   }
   await send('Page.navigate',{url:'about:blank'});await sleep(400);
   await send('ServiceWorker.stopAllWorkers');await send('Network.clearBrowserCache');

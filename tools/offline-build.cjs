@@ -62,5 +62,7 @@ const id=hash(worker+JSON.stringify([items,aliases])).slice(0,20);
 const bytes=items.reduce((s,i)=>s+i[1],0);
 const write=(name,data)=>fs.writeFileSync(path.join(root,name),data);
 write('fark-pack.json',JSON.stringify({id,bytes,items,aliases}));
+// The title only needs the version, not the full artwork manifest.
+write('fark-version.json',JSON.stringify({id}));
 
 console.log(id,items.length,'files,',Object.keys(aliases).length,'aliases,',Math.ceil(bytes/1e6),'MB');

@@ -3,6 +3,7 @@ window.FarkOffline=(()=>{
   const supported=location.protocol!=='file:'&&'serviceWorker' in navigator&&window.isSecureContext;
   const standalone=!!navigator.standalone||matchMedia('(display-mode: standalone)').matches;
   let installed=false,busy=false,worker=null,label='',action=null,loaded=false;
+  let version=null,checking=false,lastProbe=0;
   const button=()=>document.getElementById('fkOffline');
   function paint(){
     const el=button();
@@ -15,7 +16,7 @@ window.FarkOffline=(()=>{
     for(const child of stage.children)if(child!==el&&child.inert!==busy)child.inert=busy;
   }
   function set(text,fn){label=text;action=fn;paint();}
-  function ready(){set('Ready offline',check);}
+  function ready(){set('Ready offline',()=>check(false));}
   function retry(e){
     busy=false;
     set(e?.reason==='space'?'Storage full · retry':'Retry download',install);
@@ -38,18 +39,29 @@ window.FarkOffline=(()=>{
     const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
     worker=reg.active||(await navigator.serviceWorker.ready).active;
   }
-  async function check(){
-    if(busy)return;
-    set('Checking for updates…');
+  // Installed copies can lag behind the site. Keep playing immediately,
+  // only offer a new build on the title, and never install it on resume.
+  async function check(quiet){
+    if(busy||!installed||!version||!document.querySelector('#screen-menu.active #fkOffline'))return;
+    if(checking){if(!quiet)set('Checking for updates…');return;}
+    if(quiet&&(!navigator.onLine||lastProbe&&Date.now()-lastProbe<90000))return;
+    checking=true;lastProbe=Date.now();
+    if(!quiet)set('Checking for updates…');
     try{
-      const r=await fetch('fark-pack.json',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+      const r=await fetch('fark-version.json',{cache:'no-store',signal:AbortSignal.timeout(6000)});
       if(!r.ok)throw Error('unavailable');
       const {id}=await r.json();
-      message('status',p=>{
-        if(p.id===id){set('Up to date');setTimeout(ready,1800);}
-        else set('Download update',install);
-      });
-    }catch{ready();}
+      if(!/^[a-f0-9]{20}$/.test(id))throw Error('version');
+      if(id!==version)set('Download update',install);
+      else if(!quiet||label==='Checking for updates…'){
+        set('Up to date');
+        setTimeout(()=>{if(label==='Up to date')ready();},1800);
+      }else ready();
+    }catch{if(!quiet||label==='Checking for updates…')ready();}
+    finally{checking=false;}
+  }
+  function checkOnReturn(){
+    if(!document.hidden&&label==='Ready offline')check(true);
   }
   async function install(){
     if(busy||!document.querySelector('#screen-menu.active #fkOffline'))return;
@@ -60,7 +72,7 @@ window.FarkOffline=(()=>{
       message('install',p=>{
         if(p.error)return retry(p);
         if(p.pct!=null)return set('Saving offline · '+p.pct+'%');
-        busy=false;installed=true;
+        busy=false;installed=true;version=p.id;
         if(p.changed&&document.querySelector('#screen-menu.active #fkOffline')){
           set('Opening game…');
           // Only an explicitly requested install can reload, never a game in progress.
@@ -76,8 +88,11 @@ window.FarkOffline=(()=>{
     try{
       await connect();
       message('status',p=>{
-        installed=!!p.id;
-        if(installed){ready();if(window.D3X?.ready)setTimeout(()=>D3X._warmTitle(),0);}
+        version=p.id;installed=!!version;
+        if(installed){
+          ready();if(window.D3X?.ready)setTimeout(()=>D3X._warmTitle(),0);
+          setTimeout(checkOnReturn,1000);
+        }
         else if(standalone&&!p.error&&document.querySelector('#screen-menu.active #fkOffline'))install();
         else set('Save offline',install);
       });
@@ -125,5 +140,7 @@ window.FarkOffline=(()=>{
     if(window.requestIdleCallback)requestIdleCallback(next,{timeout:450});else setTimeout(next,100);
   }
   window.addEventListener('load',init,{once:true});
-  return {paint,prepare,get local(){return installed;},get busy(){return busy;}};
+  window.addEventListener('online',()=>{lastProbe=0;checkOnReturn();});
+  document.addEventListener('visibilitychange',checkOnReturn);
+  return {paint,prepare,checkOnReturn,get local(){return installed;},get busy(){return busy;}};
 })();

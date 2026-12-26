@@ -114,6 +114,68 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     await p.touchscreen.tap(left.x+left.width/2,left.y+left.height/2);await wait(550);
     assert.equal(await p.locator('.stPrice.dim').count(),4);
     assert.equal(await p.locator('#stChange').count(),0);
+    // Use the same open purchase while the viewport changes. A safe area
+    // can change separately, without dispatching another window resize.
+    const client=await p.context().newCDPSession(p);
+    const shelfState=await p.evaluate(()=>{
+      S.run=_freshRun();
+      S.run.dice=['lead','jade','silver','amber','obsidian','vagabond'];
+      S.run.dieEnch=[{t:'snuff',face:1},{t:'ward',face:5},null,null,null,null];
+      S.run.fcards=[{id:'bloom',tier:1}];
+      S.run._p12CardsConverted=true;
+      S.run.gold=1537;
+      S.run._shopRoll={tier:S.run.tier,version:1,order:['starstone','silver','iron','flint'],sold:{}};
+      _gbShop(false);
+      return [S.run.gold,S.run.dice,S.run.dieEnch];
+    });
+    await wait(550);
+    const star='.stStand[data-mat=starstone]';
+    await tap(star);
+    await tap('#stTradeRow .stTSlot[data-i="1"]');
+    const cap=p.locator('#stTradeRow .cap');
+    assert.match(await cap.textContent(),/Lose Ward.*Bloom needs Jade/);
+    assert.match(await p.locator('#stFocusPanel .shop-balance').textContent(),/→ 637/);
+    for(const [width,height,top,bottom] of [[320,480,20,0],[390,844,47,34],[375,724,47,34],[430,932,59,34],[768,1024,24,20],[390,844,0,0]]){
+      await p.setViewportSize({width,height});
+      await wait(200);
+      await client.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,bottom}});
+      await wait(200);
+      const layout=await p.evaluate(()=>{
+        const rect=s=>document.querySelector(s).getBoundingClientRect();
+        const a=rect('#stFocusPanel .shop-balance'),b=rect('.stStand.zoom'),c=rect('#stFocusPanel .ffaces');
+        const desc=document.querySelector('#stFocusPanel .fdesc');
+        const texts=Array.from(document.querySelectorAll('#stTradeRow .trayLbl'),el=>{
+          const range=document.createRange();range.selectNodeContents(el);return range.getBoundingClientRect();
+        });
+        return [Math.abs(b.left+b.right-innerWidth),Math.abs(b.top+b.bottom-a.bottom-c.top),
+          b.top-a.bottom,c.top-b.bottom,rect('#stTradeRow .cap').top-rect('#stFocusPanel .fdesc').bottom,
+          desc.clientHeight-desc.scrollHeight,Math.min(...texts.slice(1).map((box,j)=>box.left-texts[j].right))];
+      });
+      assert(layout[0]<3&&layout[1]<6&&layout.slice(2,5).every(v=>v>=3)&&layout[5]>=-1&&layout[6]>=2,[width,height,...layout].join(' '));
+    }
+    const center=async s=>{const r=await p.locator(s).boundingBox();return [r.x+r.width/2,r.y+r.height/2]};
+    await p.mouse.move(...await center(star));await p.mouse.down();
+    const other='#stTradeRow .stTSlot[data-i="4"]';
+    await p.mouse.move(...await center(other),{steps:7});await p.mouse.up();
+    await wait(400);
+    assert.equal(await p.locator(other).getAttribute('aria-pressed'),'true');
+    assert.match(await cap.textContent(),/Replace Obsidian/);
+    assert(Math.abs((await center(star))[0]-195)<2);
+    await tap('#stDieActions button:first-child');
+    assert.deepEqual(await p.evaluate(()=>[S.run.gold,S.run.dice,S.run.dieEnch]),shelfState);
+    await p.evaluate(()=>{S.run.gold=187;_gbShop(false)});
+    await wait(500);
+    await tap('#stChange');
+    assert.match(await p.locator('#stChange').textContent(),/37g left.*Too little/);
+    assert.equal((await snapshot())[0],187);
+    await tap(star);
+    await tap('#stBackBtn');
+    assert.equal(await p.locator('#stChange.confirm').count(),0);
+    assert.equal((await snapshot())[0],187);
+    await tap('#stChange');await tap('#stChange');
+    assert.equal((await snapshot())[0],37);
+    assert.equal(await p.locator('#stChange').count(),0);
+    console.log('Die focus, late safe area updates, replacement, cancel and restock passed.');
     await tap('.stNavBtn[aria-label="Close shop"]');
     await p.waitForFunction(()=>_currentScreen==='gauntlet');
     assert.deepEqual(errors,[]);

@@ -11353,7 +11353,7 @@ body.reduced-motion .sheenTxt{display:none}
   </div>
 </div>
 
-<script src="assets/fark/offline.js?v=3"></script>
+<script src="assets/fark/offline.js?v=4"></script>
 <script src="assets/fark/glass.js?v=4"></script>
 <script src="assets/fark/foley.js?v=16"></script>
 <script src="assets/fark/score.js?v=2"></script>
@@ -11390,14 +11390,14 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=12"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
-<link rel="stylesheet" href="assets/fark/shop-shelves.css?v=3">
+<link rel="stylesheet" href="assets/fark/shop-shelves.css?v=4">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
 <link rel="stylesheet" href="assets/fark/table.css?v=7">
 <link rel="stylesheet" href="assets/fark/rewards.css?v=7">
 <script src="assets/fark/reward-heads.js"></script>
 <script src="assets/fark/rewards.js?v=6"></script>
-<link rel="stylesheet" href="assets/fark/focus.css?v=1">
-<script src="assets/fark/focus.js?v=3"></script>
+<link rel="stylesheet" href="assets/fark/focus.css?v=2">
+<script src="assets/fark/focus.js?v=4"></script>
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/fark/props.js?v=5"></script>
@@ -20823,6 +20823,7 @@ function _gbTitle(){
     if(e.key==='Escape'&&e.currentTarget.classList.contains('confirming')){e.preventDefault();_hsKeepDrinking();}
   };
   window.FarkOffline?.paint();
+  window.FarkOffline?.checkOnReturn?.();
   if(HS_DEPTH){
     /* the GL canvas survives re-renders: same node, same context/textures */
     (function(){
@@ -42632,23 +42633,31 @@ var _gbShopTab='dice';
 var _stFresh=false;
 function _wireShopChange(host){
   const run=S.run,roll=run._shopRoll,cost=FarkRules.restockCost;
-  const count=Math.min(4,_shopReserve().length);
+  const reserve=_shopReserve(),count=Math.min(4,reserve.length);
   if(!count||run.gold<cost)return;
   const button=document.createElement('button');
-  button.type='button';button.id='stChange';
-  let until=0,resetTimer;
+  button.type='button';button.id='stChange';button.setAttribute('aria-live','polite');
+  let until=0,resetTimer,quotedGold=null;
   function reset(){
-    clearTimeout(resetTimer);until=0;button.classList.remove('confirm');
+    clearTimeout(resetTimer);until=0;quotedGold=null;button.classList.remove('confirm');
     button.textContent='Restock '+count+(count===1?' die':' dice')+' · '+cost+'g';
   }
   button.onclick=function(){
     if(!button.isConnected||host.matches('.st-focus,.tab-ench,.st-epick'))return;
     const now=performance.now();
-    if(now>=until){
-      until=now+3000;button.classList.add('confirm');
-      button.textContent='Spend '+cost+'g?';resetTimer=setTimeout(reset,3000);SFX.nav();return;
+    if(now>=until||run.gold!==quotedGold){
+      reset();quotedGold=run.gold;
+      if(quotedGold<cost||run!==S.run||run._shopRoll!==roll)return;
+      // Preview the spend without drawing new stock or using a gameplay roll.
+      const left=quotedGold-cost,cheapest=Math.min(...reserve.map(_dicePrice));
+      until=now+4500;button.classList.add('confirm');
+      button.textContent='Spend '+cost+'g?';
+      const balance=document.createElement('small');
+      balance.textContent=left.toLocaleString()+'g left'+(left<cheapest?' · Too little for a new die':'');
+      button.appendChild(balance);
+      resetTimer=setTimeout(reset,4500);SFX.nav();return;
     }
-    if(now<until-2680)return;
+    if(now<until-4180)return;
     reset();
     if(_shopRestock(roll)){SFX.nav();_gbShop(false);}
   };
@@ -42664,7 +42673,6 @@ function _gbShop(fresh){
   if(fresh)_stFresh=true;
   if(!S.run.diceStock)S.run.diceStock=_initDiceStock();
   var ST=FK_ART.store;
-  var owned=(S.run.dice||[]).concat(S.run.diceInv||[]);
   var stock=_shopOfferMats();
   /* measured on Store_front: stand centres + tag ink anchors (canvas %) */
   var STANDS=[[11.8,62.9],[31.3,63.1],[50.5,63.4],[69.4,63.7]];
@@ -42673,7 +42681,7 @@ function _gbShop(fresh){
   for(var i=0;i<4;i++){
     var mat=stock[i];
     if(!mat)continue;
-    var price=_dicePrice(mat),afford=(S.run.gold||0)>=price,has=owned.indexOf(mat)>=0;
+    var price=_dicePrice(mat),afford=(S.run.gold||0)>=price;
     /* The left offset is always HALF the stand width, so the box stays
        centred on the painted spot as the size changes: 17% wide -> -8.5.
        Height was bracketed rather than guessed: -6.4 read as hovering,
@@ -42812,17 +42820,45 @@ function _gbShop(fresh){
 }
 /* store die focus — the first-night offer treatment (P49) on the
    counter: spring-zoom to centre, scrim, sparks, focus panel */
-/* Fit the reading space to the tray's real height. Layout offsets ignore
-   the entering focus transforms, so the clamp does not chase the animation. */
+/* Position the die between the title and the faces, including while resizing
+   a focused shop. The stand itself is transformed, so measure its unscaled bay. */
 function _stFitFocus(){
-  var gb=document.getElementById('gbShop');if(!gb||!gb.classList.contains('st-focus'))return;
-  var desc=gb.querySelector('#stFocusPanel .fdesc'),tray=document.getElementById('stTradeRow');
-  if(!desc||!tray)return;
-  function topInShop(el){var y=0;while(el&&el!==gb){y+=el.offsetTop;el=el.offsetParent;}return el===gb?y:NaN;}
-  var space=topInShop(tray.querySelector('.cap'))-topInShop(desc)-Math.max(6,gb.clientHeight*.01);
+  const gb=document.getElementById('gbShop');
+  if(!gb?.classList.contains('st-focus'))return;
+  const stand=gb.querySelector('.stStand.zoom'),panel=gb.querySelector('#stFocusPanel');
+  if(!stand||!panel||!stand.offsetWidth||!stand.offsetHeight)return;
+  function topInShop(el){
+    let y=0;while(el&&el!==gb){y+=el.offsetTop;el=el.offsetParent;}
+    return el===gb?y:NaN;
+  }
+  const title=panel.querySelector('.fname'),faces=panel.querySelector('.ffaces');
+  const top=topInShop(title)+title.offsetHeight,end=topInShop(faces);
+  const gr=gb.getBoundingClientRect(),rack=stand.offsetParent.getBoundingClientRect();
+  const dx=gr.left+gr.width/2-rack.left-stand.offsetLeft-stand.offsetWidth/2;
+  // The rack is anchored 2cqh above the safe area. Keep that last offset
+  // live in CSS. WebKit can change it without sending a window resize.
+  const dy=(top+end)/2-(gr.height*.98-rack.height)-stand.offsetTop-stand.offsetHeight/2;
+  const size=Math.min(gr.height*.17,gr.width*.36,Math.max(1,(end-top)*.76));
+  const scale=Math.min(2.3,size/Math.max(stand.offsetHeight,stand.offsetWidth));
+  const home='translate('+dx+'px,calc('+dy+'px + var(--fk-bottom))) scale('+scale+')';
+  if(stand.style.getPropertyValue('--st-home')!==home)stand.style.setProperty('--st-home',home);
+  const desc=panel.querySelector('.fdesc'),cap=gb.querySelector('#stTradeRow .cap');
+  if(!desc||!cap)return;
+  const space=topInShop(cap)-topInShop(desc)-Math.max(6,gb.clientHeight*.01);
   if(Number.isFinite(space))desc.style.maxHeight=Math.max(0,Math.min(gb.clientHeight*.16,space))+'px';
 }
-window.addEventListener('resize',_stFitFocus);
+// Standalone Safari finishes updating the safe area after a viewport event.
+let _shopFitFrame=0;
+function _scheduleShopFit(){
+  if(_shopFitFrame||!document.querySelector('#gbShop.st-focus'))return;
+  _shopFitFrame=requestAnimationFrame(()=>{
+    _shopFitFrame=0;
+    _stFitFocus();
+  });
+}
+window.addEventListener('resize',_scheduleShopFit);
+window.addEventListener('pageshow',_scheduleShopFit);
+window.visualViewport?.addEventListener('resize',_scheduleShopFit);
 function _stFocus(i){
   document.getElementById('stChange')?.cancelRestock();
   _getS();
@@ -42863,15 +42899,8 @@ function _stFocus(i){
   const reason=canTrade?'':!afford?price+' gold · Need '+(price-(S.run.gold||0))+' more':'Already equipped on all six dice';
   pan.innerHTML=FarkFocus.die(mat,{reason});
   back.hidden=canTrade;
-  var gr=gb.getBoundingClientRect(),nr2=stand.getBoundingClientRect();
-  var K=Math.min(2.3,gr.height*.17/Math.max(1,nr2.height),gr.width*.36/Math.max(1,nr2.width));
-  var ncx=nr2.left+nr2.width/2,ncy=nr2.top+nr2.height/2;
-  var dx=(gr.left+gr.width/2)-ncx;
-  /* 0.40: high enough to clear the description, low enough that the die and
-     the tray are not a whole screen apart - the panel below it sits at 50%. */
-  var dy=(gr.top+gr.height*(innerHeight<=700?0.31:(innerHeight<=850?0.34:0.38)))-ncy;
   stand.style.transition=_quietMotion()?'none':'transform .55s cubic-bezier(.3,1.35,.35,1)';
-  stand.style.transform='translate('+dx+'px,'+dy+'px) scale('+K+')';
+  stand.style.transform='var(--st-home)';
   stand.classList.add('zoom');
   gb.classList.add('st-focus');
   var chip=stand.querySelector('.die');
@@ -42918,7 +42947,7 @@ function _stUnfocus(){
     }
     stand.onpointerdown=stand.onpointermove=stand.onpointerup=stand.onpointercancel=stand.onlostpointercapture=null;
     var _tr=document.getElementById('stTradeRow');if(_tr)_tr.remove();
-    stand.style.transition='transform .45s cubic-bezier(.3,1.2,.4,1)';
+    stand.style.transition=_quietMotion()?'none':'transform .45s cubic-bezier(.3,1.2,.4,1)';
     stand.style.transform='';
     stand._returnTimer=setTimeout(function(){stand.classList.remove('zoom');stand.style.transition='';},_quietMotion()?0:455);
   }
@@ -43130,8 +43159,8 @@ function _stEnchTap(k){
   document.getElementById('stEnchPickTitle').textContent=e.name;
   /* a coin and a number, the way the plaques out on the shelf price things -
      'g' was a third way of saying the same thing */
-  document.getElementById('stEnchPickPrice').innerHTML=
-    '<img class="pcoin" src="Art/Assets/Icons/optimized/coin_opt.webp" alt="gold">'+e.price;
+  document.getElementById('stEnchPickPrice').innerHTML=reason?
+    '<img class="pcoin" src="Art/Assets/Icons/optimized/coin_opt.webp" alt="gold">'+e.price:FarkFocus.shopBalance(e.price);
   /* What the brand DOES is the thing worth the big type. How to buy it is
      an instruction, and instructions belong in small print. */
   document.getElementById('stEnchPickSub').textContent=e.desc||'';
@@ -43156,7 +43185,7 @@ function _stEnchTap(k){
         +' aria-label="Die '+(i+1)+', '+label+'" aria-pressed="false"'
         +(eligible[i]?' onclick="_stEnchChoose('+i+')"':' disabled')+'>'
         +'<span class="d3chip" data-mat="'+mt+'" data-iso="1" data-slot="'+i+'"></span></button>'
-        +'<span class="trayLbl'+(eligible[i]?'':' taken')+'" data-i="'+i+'" style="left:'+(SLX[i]||50)+'%">'
+        +'<span class="trayLbl'+(eligible[i]?'':' taken')+(label.length>=8?' wide':'')+'" data-i="'+i+'" style="left:'+(SLX[i]||50)+'%">'
         +label+'</span>';
     });
     row.innerHTML=h;
@@ -43288,7 +43317,7 @@ function _stEnchBuy(){
     el.classList.add('branded');
     el.setAttribute('aria-label','Die '+(i+1)+', '+_enchDef(k).name);
     var lbl=document.querySelector('#stEnchPickTray .trayLbl[data-i="'+i+'"]');
-    if(lbl){lbl.classList.add('taken');lbl.textContent=_enchDef(k).name;}
+    if(lbl){lbl.classList.add('taken');lbl.classList.remove('wide');lbl.textContent=_enchDef(k).name;}
     if(!quiet){
       const host=document.getElementById('stEnchPick');
       const die=el.getBoundingClientRect(),bounds=host.getBoundingClientRect();
