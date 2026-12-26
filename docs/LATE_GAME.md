@@ -1,6 +1,6 @@
 # Fark · Enchantments and the last two nights
 
-One enchant per die, from the opening night through Ambrose. You can mix effects across the six dice. Ward is limited to one in the whole collection. Two Reroll dice each get one free reroll per turn. The wing button names the first available die from the left when there are several.
+One enchant per die, from the opening night through Ambrose. You can mix effects across the six dice. Ward is limited to one in the whole collection. Two Reroll dice each get one free reroll per turn. When several Reroll dice are available, the button shows the number of the first one from the left.
 
 ## What an enchant costs
 

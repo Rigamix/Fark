@@ -24,6 +24,7 @@ _npcDecide _npcChooseKeep _npcEvTable FAM_PLAYER_RETIRED _famDraftable PT_ART_PO
 _stillWaters _famHushed _dieEffect _starstonePay _rollTable _seedText _newRandomStream _randomFloat _hotReward
 oppShouldBank NPC_CARD_CAP NPC_SYN_WEIGHTING generateOppCards TITLE_BANDS _NPC_NAMES _titleFor _nightSeats _ensureNight _checkNightFail _heartLossReset _bossLossReset`).split(/\s+/);
 if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestock','famRuleText','famUseLabel','_rivalFamilyRule');
+if(/^function _enchantOffer\(/m.test(html))names.push('_enchantOffer');
 if(/^function _seatUpgrade\(/m.test(html))names.push('_seatUpgrade');
 if(/^function _seatPrize\(/m.test(html))names.push('_seatPrize');
 if(/^function _rematchCard\(/m.test(html))names.push('_rematchCard');

@@ -1,37 +1,56 @@
 # The shop and patron dice
 
-The first night puts a choice within reach of the starting 100 gold. Buy Iron for another 5, Flint to chase 4s, or save up. Your starting die still matters. The roll tables, bust checks, scoring and one-enchant limit are unchanged.
+The first table puts a choice within reach of the starting 100 gold. Buy Iron for another 5, Flint to chase 4s, or save up. Your starting die still matters. The roll tables, bust checks, scoring and one-enchant limit are unchanged.
 
 ## What the player sees
 
 - A new first shelf offers Iron and Flint plus two special materials. Later shelves rotate the basic slot. Stock limits and existing saved shelves still apply.
-- A gold diamond under a patron’s die means you can choose it if you win. No minimum bank. Take one prize from the draft. Opening the preview spends nothing.
-- You may take one die per night. The preview names the outgoing die and slot. This swap protects enchanted and rare dice. It costs no gold. The ordinary match winnings stay yours.
-- The shop shows the cost of a swap while dragging. A named enchant loss takes priority over a combination hint. Dropping a die on the same material does nothing.
+- A gold diamond above a patron’s die means you can choose it if you win. No minimum bank. Take one prize from the draft. Opening the preview spends nothing.
+- You may take one die per table. The preview names the outgoing die and slot. This swap protects enchanted and rare dice. It costs no gold. The ordinary match winnings stay yours.
+- The shop shows the cost of a swap. A tap or drag selects the die to replace. Confirm to buy. A named enchant loss takes priority over a combination hint. Dropping a die on the same material does nothing.
 - A die description gives the core ability. The scoring sheet lists bonuses for your actual dice. Match cards, reward cards and the loadout use the same wording. Uses are shown separately. Keep risks visible where the decision happens.
+
+On the enchant shelf, tap any item to see its effect. If you cannot buy it, the offer explains why. A full tray or an existing Ward takes priority over a gold shortfall. After buying, the tray shows which die received the enchant and which face changed. Reroll keeps every face.
 
 ## Economy
 
 | Die | Gold before discount |
 |---|---:|
 | Iron | 60 |
-| Flint | 80 |
+| Flint | 100 |
 | Silver | 150 |
-| Amber | 180 |
+| Vagabond | 150 |
 | Lead | 200 |
 | Obsidian | 300 |
-| Vagabond | 350 |
-| Jade | 750 |
+| Amber | 450 |
+| Jade | 650 |
 | Starstone | 900 |
-| Jade II | 2,000 |
 
-The shop can change its offers once per night for 150 gold. The button appears when affordable and at least one different material is available. It shows how many change and asks for a second tap. The purchase does not replenish stock. Unchanged dice may remain when fewer than four alternatives exist. Shop prices are independent of the values used for theft during a match.
+The shop can change its offers once per table for 150 gold. The button appears when affordable and at least one different material is available. It shows how many change and asks for a second tap. The purchase does not replenish stock. Unchanged dice may remain when fewer than four alternatives exist. Shop prices are independent of the values used for theft during a match.
 
-The prize comes from the rival’s actual dice. Exclude owned materials, personal Lucky dice and relics. Offer a swap for an unenchanted Bone, Iron, Flint or Lead, in that order. Basic prizes only replace a lower grade. Accepting the die consumes that night's allowance. A failed room or boss retry does not reset it. For Keeps has its own wager and payout. Bosses retain their existing reward choices.
+The prize comes from the rival’s actual dice. Exclude owned materials, personal Lucky dice and relics. Offer a swap for an unenchanted Bone, Iron, Flint or Lead, in that order. Basic prizes only replace a lower grade. Accepting the die consumes that table’s allowance. A failed room or boss retry does not reset it. For Keeps has its own wager and payout. Bosses retain their existing reward choices.
 
 Brutus, Aldric and Whisper each pay 400 gold before optional spoils. The extra payout for passing on the draft caps at 75. Corvus takes up to 5 gold per roll, including a bust, and cannot create new debt. A regular seat already accepts an empty purse. The shop's test grant is available in debug mode via `?hsdebug`.
 
-## Reproducible checks
+## Spending check after the boss changes
+
+Run `node tools/run-audit.cjs steady 400 results.json 228102`, substituting each policy below. The policies use the same 400 seeds, 228102 through 228501. Gold is the middle purse on entry to the eighth table, among runs that got that far.
+
+| Policy | Completed runs | Gold at Ambrose |
+|---|---:|---:|
+| steady | 168 | 4,119 |
+| restock | 165 | 3,691 |
+| chooseDie | 167 | 4,119 |
+| noPrize | 162 | 4,035 |
+| spend (Spendthrift) | 157 | 875 |
+| noPurse | 134 | 1,420 |
+| noShop | 52 | 6,703 |
+
+The model buys dice and leaves enchants alone. It normally takes the optional 400 gold at each of the first seven bosses. The noPurse check skips that gold without using a trophy card in its place. It still receives normal winnings. These checks measure how much the bot relies on cash. They leave the value of trophy cards and enchants open, so the late surplus alone offers little justification for reducing payouts.
+
+Run `node tools/shop-smoke.cjs http://127.0.0.1:8080/fark_proto.html` with the game served at that address and Playwright installed. Set `BROWSER_CHANNEL=msedge` to choose Edge. The script checks inspection, cancellation, long labels, purchases, Ward limits and a full tray in a fresh profile.
+
+## Earlier baseline
 
 Run `node tools/run-audit.cjs steady 1000 results.json` from the project root. Substitute a policy from the table below. Seeds 0–999, with separate streams for throws, stock and decisions. The model is described in [the campaign audit](RUN_AUDIT.md). It starts visiting the shop after playing one match, buys at most one upgrade per visit, and assumes the optional boss purse except in the noPurse run. It does not budget for enchants or model every possible card, drag or human decision.
 
