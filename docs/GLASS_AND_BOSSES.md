@@ -2,6 +2,17 @@
 
 The five epic prints use the same artwork in the offer, focus view and hand. Glass is generated once per source from the painted dark lines. A low-contrast window reflection sits behind the tinted panes, below opaque seams and the outside rim. Shards use the same layering. The original image remains the fallback for unavailable canvas reads.
 
+## Playing the five epics
+
+Serve the game locally and run `node tools/epic-smoke.cjs http://127.0.0.1:8080/fark_proto.html` with Playwright. Set `BROWSER_CHANNEL=msedge` for installed Edge and `SCREEN_DIR` for optional screenshots. The check uses a disposable mobile browser profile. It schedules the rare rewards and seeds the rolls, then uses the game controls. Reward and match setups are independent so each can be reproduced. `EPIC_PART=offers` or `EPIC_PART=effects` runs just that part.
+
+- The Heist takes the highest eligible revealed card, in the same slot and at its existing tier.
+- King’s Ransom doubles a positive purse. Second Sunrise restores one missing heart. Neither spends a card when it cannot help.
+- Divine Intervention shows and scores six natural ones. A symbol on the one face returns on that die’s next roll. The test checks the rendered die as well as the score.
+- The Last Laugh restarts the same match without another stake or heart loss, even across a reload during the glass break. Fleeing still costs a heart and leaves the card in hand.
+
+Last Chance is an ordinary card with charges. Its separate check rolls a single miss and verifies exactly one automatic retry.
+
 ## Boss reactions
 
 All eight bosses have three matching paintings. The tavern and inspection panel use the same pose. A boss is busy until the player has earned at least half the wins required for a challenge, looks up at that threshold (rounded up), and faces the player when the seat opens. A two-win cursed table can skip the middle pose. A rematch keeps the open seat. The 14 new transparent foregrounds take 1.96 MB combined. Grog's three original poses set the pattern.

@@ -12739,7 +12739,7 @@ function resumeMatch(){
     pStake:snap.pStake,oStake:snap.oStake,
     buyIn:snap.buyIn||0,effectiveWager:snap.effectiveWager||false,
     seatIdx:(snap.seatIdx!=null)?snap.seatIdx:null,
-    _resumeData:snap
+    ...(snap.freeRematch?{freeRematch:true}:{_resumeData:snap})
   });},80);
 }
 function abandonMatch(){
@@ -15658,7 +15658,10 @@ function _consumeRare(inst,replacement){
     const i=hand.findIndex(c=>c.id===remove.id);
     if(i!==-1)hand.splice(i,1,...JSON.parse(JSON.stringify(add)));
   }
-  save();
+  // A prior app switch may have saved a hand from BEFORE this play.
+  // Replace it atomically with the effect, even if the dice are still turning.
+  if(S.pendingMatch?.hand)delete S.pendingMatch.hand;
+  if(!_saveSettledHand('epic'))save();
   window.DLG?.action(850);
   try{FarkGlass.release(_liveCard('p',inst.id),inst.id,_quietMotion());}
   catch(e){console.warn('Glass animation unavailable',e);}
@@ -15682,8 +15685,9 @@ function _playRare(inst){
   if(id==='divine_grace'){
     _clearRollForces();
     for(const d of G.pool){
-      if(d.ench?.face===1)d.ench=null;
-      d.sel=false;d.el?.classList.remove('selected','sel');_setDieVal(d,1,{tableReroll:true,fromRest:true});}
+      d.sel=false;d.el?.classList.remove('selected','sel');
+      _setDieVal(d,1,{tableReroll:true,fromRest:true,naturalOne:true});
+    }
     refreshSelUI();copy='Six ones. Choose what to keep.';
   }
   _consumeRare(inst,victim);
@@ -15693,13 +15697,17 @@ function _playRare(inst){
 function _lastLaugh(){
   const card=G.pF?.find(c=>c.id==='last_laugh'&&!c.broken);
   if(!card||!LO||G._fled||_rareBlocked(card.id))return false;
-  const match=G,again={...LO,rung:JSON.parse(JSON.stringify(G.rung)),_resumeData:null};
+  const match=G;
+  // The stake has already been paid. Persist the seat and opening loadout
+  // in the same save as the spent card, before the glass or the next deal.
+  const again={...LO,rung:JSON.parse(JSON.stringify(G.rung)),freeRematch:true};
+  delete again._resumeData;
   G._endMatchFired=true;
-  delete S.pendingMatch;
+  S.pendingMatch=again;
   _consumeRare(card);
   setBtns(false,false);
   setStatusMsg('THE LAST LAUGH · FREE REMATCH','gold');
-  setTimeout(()=>{if(G===match&&_currentScreen==='match')showScreen('match',again);},1500);
+  setTimeout(()=>{if(G===match&&S.pendingMatch===again&&_currentScreen==='match')showScreen('match',again);},1500);
   return true;
 }
 
@@ -19316,8 +19324,31 @@ function _famRefloatGhosts(){
     if(Number.isFinite(line))for(const g of shown)g.style.top=line+'px';
   }catch(e){console.warn('Forecast position',e);}
 }
+// Divine Intervention grants a natural one for this result only. Keep the
+// lane's actual enchant intact and repaint the already-mounted die in place.
+function _divineFace(d,plain){
+  if(plain){
+    if(d.ench?.face!==1)return;
+    d._divineOne=true;
+    d.ench=null;
+  }else{
+    if(!d._divineOne)return;
+    delete d._divineOne;
+    d.ench=_dealtEnchant(d.lane);
+  }
+  const el=d.el;
+  if(!el)return;
+  el._ench=d.ench;
+  el.classList.toggle('die-branded',!!d.ench?.face);
+  if(el._d3){
+    el._d3.ench=d.ench;
+    D3._paint(el._d3);
+  }
+  if(window.D3X?.ready)D3X._rebrand(D3X._dieOfChip(el));
+}
 function _setDieVal(d,v,rollOptions){
   if(!d)return;
+  if(d._divineOne||rollOptions?.naturalOne)_divineFace(d,rollOptions?.naturalOne);
   d.val=v;
   try{reDrawDieFace(d,rollOptions);}catch(e){}
   // A single face edit leaves next throw's lane forecasts intact.
@@ -27272,6 +27303,11 @@ var D3X={
       m.map=this._quicksilverMap(m.map);
       m.needsUpdate=true;
     }
+    if(!ench?.face&&m.emissiveMap){
+      m.emissiveMap=null;
+      if(m.emissive)m.emissive.setRGB(0,0,0);
+      m.needsUpdate=true;
+    }
     if(ench&&ench.face&&m.map){
       m.map=this._brandedMap(m.map,ench,(col!==undefined&&col!==null)?col:this.MATCOL[mat]);
       var gm=this._brandGlowMap(m.map,ench);
@@ -35159,6 +35195,7 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
        is a presentation rule. A spurred die under Gambler's Eye may
        legitimately repeat its face - do not "fix" this by reordering
        the ternary. */
+    if(d._divineOne)_divineFace(d,false);
     const val=useSpur?rollFaceSpur(d.mat)
       :((G._geExclude&&G._geExclude[d.lane]!==undefined)?rollFaceExclude(d.mat,G._geExclude[d.lane],d):_rollD(d));
     d.val=val;d.sel=false;
@@ -39168,24 +39205,27 @@ function _handField(k,v){
   if(!/^[_a-zA-Z]\w*$/.test(k)||/timer|timeout|interval|^__|^constructor$|^prototype$|^_endMatchFired$/i.test(k))return false;
   return v===null||['boolean','string','number'].includes(typeof v);
 }
-function _saveSettledHand(){
+function _saveSettledHand(reason){
   const pending=S?.pendingMatch,scope=G&&_activeTurn(G);
   if(!pending||!G||G._endMatchFired||G._practice||G._rollLocked||_currentScreen!=='match'||
      pending.boundary?.next!=='ready'||scope?.actor!=='p'||scope.settled||scope.busting||scope.dead||scope.finished||
-     G.phase!=='choosing'||!G.pool.length||!_playerCanAct('die')||G._breakArmed||G._pyrePickerOpen||
+     G.phase!=='choosing'||!G.pool.length||(reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
      window._transDie||_famDrag||G.pool.some(d=>!d.el?.isConnected||d._shattered))return;
   try{
     const data=Object.fromEntries(Object.entries(G).filter(([k,v])=>_handField(k,v)));
     const hosts=G.kept.map(k=>(k.dice||[]).map(d=>G.pool.indexOf(_keptHosts.get(d))));
     const poses=G.pool.map(d=>{
       const p=window.D3X?.dice?.find(m=>m.chip===d.el)?.phys||window.D3X?._matchRecovery?.get(d.el)?.phys;
-      return p?[p.x,p.y,p.z,p.q.x,p.q.y,p.q.z,p.q.w]:null;
+      if(!p)return null;
+      // Preserve the lane and toss angle when an epic has just changed the top face.
+      const q=p.v&&p.v!==d.val?p.q.clone().multiply(D3X._relabel(p.v,d.val)):p.q;
+      return [p.x,p.y,p.z,q.x,q.y,q.z,q.w];
     });
     // JSON discards shared object identity. Remember charges by current lane.
     const usedLanes=list=>(G._enchArr||[]).flatMap((e,i)=>e&&list?.includes(e)?[i]:[]);
     const hand={v:1,data,marks:usedLanes(G._castEnch),wings:usedLanes(G._qsUsed),jade:scope.jadeTries||0,hosts,poses,gold:S.run.gold,hotd:S.run._hotdNext,history:_bsHistorySnapshot(),log:FarkTable.snapshot(G)};
     pending.hand=JSON.parse(JSON.stringify(hand,(k,v)=>k==='el'||v instanceof Node?undefined:v));
-    save();
+    save();return true;
   }catch(err){console.warn('Hand save skipped',err);}
 }
 function _settledHand(rd){
@@ -41273,7 +41313,7 @@ function initMatchScreen(data){
      ended on. */
   try{_dlgResetGroups();}catch(e){}
   if(typeof _setDeadAir==='function')_setDeadAir(false);
-  if(S&&S.pendingMatch&&!(data&&data._resumeData)){
+  if(S?.pendingMatch&&!data?._resumeData&&!(data?.freeRematch&&S.pendingMatch.freeRematch)){
     /* Starting a NEW match while an unfinished BOSS match is pending = walking
        away from the boss table. Charge the heart the abandon would cost —
        otherwise "force-close mid-boss-loss, then start a patron match" dodged
@@ -41309,7 +41349,7 @@ function initMatchScreen(data){
      what saveMatchState/resumeMatch already round-trip, so nothing new has
      to be plumbed - the hand died on this one line. */
   const pCards=(params.pCards||[]).filter(Boolean);
-  if(!params._resumeData){
+  if(!params._resumeData&&!params.freeRematch){
   if(pCards.includes('plague_wind'))rung.agg=Math.max(0.1,rung.agg-0.25);
   if(pCards.includes('jesters_mask'))rung.chaotic=true;
   if(pCards.includes('serpents_whisper'))rung.minBank=rung.minBank+300;
