@@ -81,7 +81,10 @@ const FarkGlass=(()=>{
       layer.setAttribute('aria-hidden','true');
       layer.getContext('2d').drawImage(source,0,0);
       img.parentNode.querySelector('.glass-pane')?.remove();
-      img.parentNode.querySelector('.glass-light').style.setProperty('--glass-ripple',relief.mask);
+      // Keep the ripple on the fixed mask. Inheriting a large data URI
+      // through the moving glint forced a style rebuild on every tick.
+      const light=img.parentNode.querySelector('.glass-light');
+      light.style.webkitMaskImage=light.style.maskImage=relief.mask;
       img.after(layer);
     }catch{} // The painted image stays visible if canvas reads are unavailable.
   }

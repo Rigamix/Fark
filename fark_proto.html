@@ -49,7 +49,7 @@ if(location.hash==='#from-tavern')document.documentElement.classList.add('from-t
      actually use are in assets/Fonts as woff2 (172KB total, OFL). Jacquard 12
      and Macondo Swash Caps were in that request with ZERO uses; they are gone
      rather than self-hosted. -->
-<title>Fark! — CORE PROTO</title>
+<title>Fark!</title>
 <style>
 /* ════════════════════════════════════
    LAYOUT ZONE SYSTEM (rule: NO element may overlap another zone)
@@ -616,23 +616,21 @@ body{letter-spacing:.045em}
 .ptcard .lfront{position:absolute;inset:0;pointer-events:none;will-change:transform}
 .ptcard .lfront .lffg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .ptcard .ctext{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-/* sealed seat: sharp OPAQUE smoke blobs wobble around the frame (no
-   blur, no alpha — art rule), diamond sparks grow/shrink instead of
-   fading. NOTE: never style .cwrap — positioning it collapses the card
-   layers (they anchor to .ptcard); smoke lives at z:-1 in the card's
-   stacking context. */
+/* The wisp drawings stay still inside their own layers. Animating paths
+   within a shared SVG used to relayout the tavern throughout the deal. */
 .ptcard .csout{display:none}
 .ptcard.sealedFx .lffg{filter:drop-shadow(0 -1px 5px #552e75b3)}
-.curseVapour{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.curseVapour .coil{transform-box:fill-box;transform-origin:50% 90%;animation:curseLift 5.3s ease-in-out infinite}
+.curseVapour,.curseVapour :is(.curl,.coil,.ash,svg){display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.curseVapour .curl:last-child{transform:translateY(9%) scale(-1,.92);transform-origin:top}
+.curseVapour .coil{transform-origin:12% 96%;animation:curseLift 5.3s ease-in-out infinite}
 .curseVapour .drift{animation-delay:-2.2s;animation-duration:6.4s}
 .curseVapour .ash{animation:curseAsh 4s ease-out infinite}
 .curseVapour .late{animation-delay:-1.9s}
 @keyframes curseLift{
-  0%,100%{transform:translate(1px,5px) scale(.93,.91) rotate(3deg);opacity:.63}
-  46%{transform:translate(-1px,-2px) scale(1.04,1.08) rotate(-4deg);opacity:.98}
-  72%{transform:translate(1px,1px) scale(.97,1.02) rotate(1deg);opacity:.89}}
-@keyframes curseAsh{0%,100%{opacity:0}18%{opacity:.85}90%{opacity:0;transform:translate(-4px,-27px)}}
+  0%,100%{transform:translate(1%,5%) scale(.93,.91) rotate(3deg);opacity:.63}
+  46%{transform:translate(-1%,-2%) scale(1.04,1.08) rotate(-4deg);opacity:.98}
+  72%{transform:translate(1%,1%) scale(.97,1.02) rotate(1deg);opacity:.89}}
+@keyframes curseAsh{0%,100%{opacity:0}18%{opacity:.85}90%{opacity:0;transform:translate(-4%,-27%)}}
 @media(prefers-reduced-motion:reduce){.curseVapour :is(.coil,.ash){animation:none}}
 @media (prefers-reduced-motion:reduce){.ptcard.enter{animation:none}}
 #ptHearts{position:absolute;left:3.6%;top:1.8%;z-index:8;display:flex;gap:3.5%;width:27%}
@@ -1607,6 +1605,11 @@ body.reduced-motion .cgw .breathe,body.reduced-motion .cgw .bloom{animation:none
   0%,100%{transform:translateY(0) rotate(0deg)}
   50%{transform:translateY(-0.85cqw) rotate(.45deg)}}
 #famRowP .fcv .fcvIn{animation:famBob 4.6s ease-in-out infinite;will-change:transform}
+/* Three pixels of drift in 2.3 seconds. Leave the gesture and play
+   animations on the display clock, including on 120 Hz screens. */
+#famRowP .fcv .glass-in{animation-timing-function:steps(36,end)}
+body.reduced-motion #famRowP .fcv .fcvIn{animation:none}
+@media(prefers-reduced-motion:reduce){#famRowP .fcv .fcvIn{animation:none}}
 /* P713: a SPENT card sits still - the bob read as "still usable" (Denis:
    "it should also stop hovering when greyed out") - and takes no tap-scale */
 #famRowP .fcv.spent .fcvIn{animation:none}
@@ -1980,8 +1983,7 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
 /* Window light shines through translucent colour only. Lead and rim stay matte. */
 .glass-pane{z-index:2;image-rendering:auto}
 .glass-light{overflow:hidden;z-index:1;display:none;
-  -webkit-mask:var(--glass-ripple) 0 0/100% 100%;
-  mask:var(--glass-ripple) 0 0/100% 100%;
+  -webkit-mask-size:100% 100%;mask-size:100% 100%;
   background:linear-gradient(145deg,#fffbe265,transparent 30% 72%,#86ccff35)}
 .glass-in:has(.glass-pane)>.glass-light{display:block}
 .glass-light::before{content:"";position:absolute;top:-21%;left:-6%;width:88%;height:150%;
@@ -1994,6 +1996,13 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
 #famRowP .fcv.fcv-drag:has(.glass-in):not(.fcv-cant){filter:none}
 body.reduced-motion .glass-light::before{animation:none;translate:-28% 0}
 @media(prefers-reduced-motion:reduce){.glass-light::before{animation:none;translate:-28% 0}}
+/* Freeze only the covered table. The inspected print and the hand in a
+   reward choice have separate elements and keep their own animation. */
+body:has(:is(#matchMenuPanel.on,#bank-summary-ov.show,#quit-ov.show,#end-ov.show)) :is(#famRowP,#famRowO) .fcvIn,
+body:has(:is(#matchMenuPanel.on,#bank-summary-ov.show,#quit-ov.show,#end-ov.show)) :is(#famRowP,#famRowO) .glass-light::before,
+body:has(:is(#matchMenuPanel.on,#bank-summary-ov.show,#quit-ov.show,#end-ov.show)) #tellBadge .curseVapour :is(.coil,.ash),
+body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(.coil,.ash){
+  animation-play-state:paused!important}
 .glass-release>div,.glass-release img,.glass-release i{position:absolute;inset:0;width:100%;height:100%;background-size:100% 100%;border-radius:9% / 6.3%}
 .glass-release i{z-index:1;background:linear-gradient(110deg,#fff9e9c4,#ccecff59 45%,#fffdf0bc)}
 /* P670: the art-less card's face - CARD_BG colour plus the card's icon,
@@ -3347,7 +3356,7 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
 .trade-slots button[aria-pressed=true] .fcv{translate:0 -12%;scale:1.1}
 .trade-slots:has([aria-pressed=true]) [aria-pressed=false] .fcv{filter:brightness(.66) drop-shadow(0 2px 2px #12080380)}
 .trade-slots button[aria-pressed=true]{color:#ffd27e}
-.trade-slots button[aria-pressed=true] .fcv::after{content:"";position:absolute;bottom:-10%;left:39%;width:22%;aspect-ratio:1;
+.trade-slots button:is([aria-pressed=true],.upgrading) .fcv::after{content:"";position:absolute;bottom:-10%;left:39%;width:22%;aspect-ratio:1;
   background:url('Art/Assets/Panels/optimized/SitDown_diamond_opt.webp') center/contain no-repeat}
 .trade-compare{display:grid;text-align:center;min-height:7.25em;align-content:center;text-wrap:balance}
 .trade-compare .trade-entry{justify-content:center}
@@ -11345,13 +11354,13 @@ body.reduced-motion .sheenTxt{display:none}
 </div>
 
 <script src="assets/fark/offline.js?v=3"></script>
-<script src="assets/fark/glass.js?v=3"></script>
-<script src="assets/fark/foley.js?v=14"></script>
+<script src="assets/fark/glass.js?v=4"></script>
+<script src="assets/fark/foley.js?v=16"></script>
 <script src="assets/fark/score.js?v=2"></script>
 <script src="assets/fark/rules.js?v=14"></script>
 <script src="assets/fark/regulars.js?v=17"></script>
 <script src="assets/fark/habits.js?v=1"></script>
-<script src="assets/fark/bank.js?v=5"></script>
+<script src="assets/fark/bank.js?v=6"></script>
 <script src="assets/fark/rescues.js?v=3"></script>
 <script src="assets/fark/turns.js?v=9"></script>
 <script src="assets/fark/aim.js?v=1"></script>
@@ -11384,9 +11393,9 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=3">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
 <link rel="stylesheet" href="assets/fark/table.css?v=7">
-<link rel="stylesheet" href="assets/fark/rewards.css?v=6">
+<link rel="stylesheet" href="assets/fark/rewards.css?v=7">
 <script src="assets/fark/reward-heads.js"></script>
-<script src="assets/fark/rewards.js?v=5"></script>
+<script src="assets/fark/rewards.js?v=6"></script>
 <link rel="stylesheet" href="assets/fark/focus.css?v=1">
 <script src="assets/fark/focus.js?v=3"></script>
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
@@ -17735,10 +17744,11 @@ function famDraftPick(i,origin){
 function _tradeEntry(c,side,aside=''){
   const d=famDef(c.id);
   const uses=famUseLabel(d,c.tier).toLowerCase();
+  const title='<strong>'+_bsEscape(d.name)+'</strong>';
+  const label=uses[0].toUpperCase()+uses.slice(1);
   return '<section class="trade-entry '+side+'">'+(side==='take'?'<div class="prize-printing">'+famCardArt(c.id,c.tier)+aside+'</div>':'')+
-    '<div><small>'+(side==='take'?((c.upgrade?'Upgrade · ':'')+uses[0].toUpperCase()+uses.slice(1)):(side==='keep'?'In hand · ':'Give up · ')+uses)+'</small>'+
-    '<strong>'+_bsEscape(d.name)+'</strong><div>'+_cardRuleInk(famRuleText(d,c.tier))+
-    famRecipeNote(c.id,S.run)+'</div></div></section>';
+    '<div>'+(side==='take'?title+'<small>'+label+'</small>':'<small>Give up · '+uses+'</small>'+title)+
+    '<div>'+_cardRuleInk(famRuleText(d,c.tier))+famRecipeNote(c.id,S.run)+'</div></div></section>';
 }
 function _tradeFlight(from,to,ms){
   if(!from?.width||!to?.isConnected||!to.animate||_quietMotion())return;
@@ -23207,17 +23217,19 @@ var PATRON_LINES=[
 var _ptOpen=false,_ptSeats=[];
 // Curls hug the inside of the frame. The open centre keeps eyes and mouth clear.
 function _ptVapour(){
+  function layer(cls,paths){
+    return '<span class="'+cls+'"><svg viewBox="0 0 100 100" preserveAspectRatio="none">'+paths+'</svg></span>';
+  }
   function curl(right){
-    return '<g'+(right?' transform="translate(100 9) scale(-1 .92)"':'')+'>'
-      +'<g class="coil'+(right?' drift':'')+'">'
-      +'<path fill="#402456" opacity=".76" d="M-5 98 Q29 86 12 70 C-2 58 21 53 15 40 Q20 45 14 52 C-1 70 35 64 29 86 L20 105H-6Z"/>'
+    return '<span class="curl">'+layer(right?'coil drift':'coil',
+      '<path fill="#402456" opacity=".76" d="M-5 98 Q29 86 12 70 C-2 58 21 53 15 40 Q20 45 14 52 C-1 70 35 64 29 86 L20 105H-6Z"/>'
       +'<path fill="#a678c4" opacity=".8" d="M-6 91 C26 86 -3 72 6 55 C12 45 -3 41 3 27 Q5 22 11 20 C-1 36 17 37 11 52 C1 70 35 78 13 92Z"/>'
       +'<path fill="#dfb8ec" opacity=".82" d="M2 89 Q19 83 10 70 C3 59 10 55 11 50 Q6 61 16 70 C23 78 18 88 2 89M6 40 Q-2 28 10 22 Q1 29 6 40"/>'
-      +'<path fill="#74498f" d="M-3 96 Q34 91 21 73 Q38 89 13 98Z"/></g>'
-      +'<path class="ash" fill="#f2d5ff" d="M15 63l1.2 3 2 1-2 1-1.2 3-1-3-2-1 2-1z"/>'
-      +'<path class="ash late" fill="#cea2f8" d="M6 46q5-5 2-8-5 4-2 8M22 80l2-4-3 1z"/></g>';
+      +'<path fill="#74498f" d="M-3 96 Q34 91 21 73 Q38 89 13 98Z"/>')
+      +layer('ash','<path fill="#f2d5ff" d="M15 63l1.2 3 2 1-2 1-1.2 3-1-3-2-1 2-1z"/>')
+      +layer('ash late','<path fill="#cea2f8" d="M6 46q5-5 2-8-5 4-2 8M22 80l2-4-3 1z"/>')+'</span>';
   }
-  return '<svg class="curseVapour" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+curl(false)+curl(true)+'</svg>';
+  return '<span class="curseVapour" aria-hidden="true">'+curl(false)+curl(true)+'</span>';
 }
 function _ptHeader(title){
   return '<header>'+title+'<button aria-label="Close" onclick="_gbSheetClose()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt=""></button></header>';
@@ -32841,8 +32853,11 @@ function _bankQuote(wager){
   if(!G||!(G.turnPts>0))return empty;
   if(_mendGate().blocked)return {...empty,blocked:true,note:'Roll again before banking'};
   const split=_splitIcons(G.pool.filter(d=>d.sel&&!d.committed));
-  if(split.icons.some(d=>!['ward','tithe'].includes(d.ench.t))||G._breakThenBank)
-    return {...empty,exact:false,min:null,max:null,note:'After the cast'};
+  // Opponent marks only touch the next rival turn. They cannot change
+  // this bank, so its fees, refusals and finish line are knowable already.
+  // Trade changes materials and Break may still need the player's target.
+  if(split.icons.some(d=>!['ward','tithe','snare','snuff','fog'].includes(d.ench.t))||G._breakThenBank)
+    return {...empty,exact:false,min:null,max:null,note:'After the enchant'};
   const input=_bankInput('p',G.turnPts,G.turnRollCount,split);
   if(wager)return FarkBank.wager(G,input,_bankAPI(),wager);
   const q=FarkBank.quote(G,input,_bankAPI());
@@ -32862,7 +32877,7 @@ function showBankPreview(){
   panel.classList.remove('side-o');panel.classList.add('side-p');
   list.innerHTML='<header class="bs-mast"><button class="bs-close" onclick="hideBankSummary()" aria-label="Close bank preview">×</button><h2>This bank</h2><div class="bs-tally">'+_bsEscape(_bankQuoteAmount(q))+'</div></header>'
     +q.parts.map(function(p){return '<div class="bs-line"><span>'+_bsEscape(p.name)+'</span><strong>'+_bsSigned(p.amount)+'</strong></div>';}).join('')
-    +(q.note?'<p class="bs-note">'+_bsEscape(q.note)+'</p>':'');
+    +(q.note&&(q.exact||q.min!=null)?'<p class="bs-note">'+_bsEscape(q.note)+'</p>':'');
   document.getElementById('bank-summary-ov').classList.add('show');
 }
 
@@ -32913,16 +32928,21 @@ function _refreshTurnEffects(preview,enabled){
   if(v.quote&&receipt&&receipt.turn===G.turnNum&&G._pTurnBanked>0)parts.push(receipt.total===0?'Even':number(receipt.total)+(receipt.total<0?' lost':' banked'));
   const wager=enabled&&!parts.length&&_wagerAmounts(v.quote);
   if(wager)parts.push(wager);
-  if(v.extra>0&&v.quote&&v.quote.exact&&!v.quote.blocked&&!v.quote.refused)parts.push(number(v.extra)+(v.quote.held?' held':' on bank'));
-  // A hint never displaces a real receipt or triggers another speech cooldown.
-  const hint=!parts.length&&pending?.hint;
+  if(v.extra>0&&v.quote?.exact&&!v.quote.blocked&&!v.quote.refused&&!v.quote.held)parts.push(number(v.extra)+' on bank');
+  // The button shows the payment, the tally explains why it would vanish.
+  // Never forecast a theft during a cast, a payout or the rival's turn.
+  const warning=enabled&&v.quote?.exact&&G.phase==='choosing'&&!turn?.settled&&!turn?.closing&&!G._rollLocked&&
+    (v.quote.status==='stolen'?(G.houseRule?.id==='high'?'Bank blocked':_tableRival()+' takes it'):
+     v.quote.held?'Paid next turn':
+     v.quote.status==='banked'&&G.houseRule?.id==='high'&&!v.bank?'Best unchanged':'');
+  const hint=warning||(!parts.length&&pending?.hint);
   var text=hint||parts.join(' · ');
   el.classList.toggle('near-bank',!!hint||!!wager);
   if(el.textContent!==text){
     el._inkStop?.();el.textContent=text;
     if(text&&!hint&&!wager)FarkScoreInk.accent(el,v.paid<0?'loss':'gold',v.paid||v.extra);
   }
-  el.classList.toggle('loss',v.paid<0);el.hidden=!text;
+  el.classList.toggle('loss',v.paid<0||!!(hint&&v.quote?.status==='stolen'));el.hidden=!text;
 }
 // Warn before a guaranteed refusal. An involuntary cash-out, a brand or a
 // roll cap must still be able to resolve even when the minimum is out of reach.
@@ -32936,15 +32956,12 @@ function _refreshBankLabel(){
   var b=!bankBtn.classList.contains('disabled');
   try{
     var _verb=document.getElementById('bankVerb'),_cap=document.getElementById('bankCap');
-    var _quote=_bankQuote(),_bpts=_quote.amount;
+    const _quote=_bankQuote();
     /* P819: an escrowed bank (rival's tab) is held a turn and cannot win
        NOW - the caption may promise the amount, the win state may not. */
     var _wins=!!(G&&b&&_quote.wouldWin);
     if(G&&G._bankedToWin)_wins=true;/* P728: latched at the winning press */
-    /* Nothing to bank and only branded faces picked: the one thing this
-       button does is fire them, so it says so. Guarded on _bpts, because
-       with points already on the line it really is a bank - that just also
-       happens to cast. */
+    // With no points, a pure enchant selection casts without banking.
     var _selNow=(G&&G.pool)?G.pool.filter(function(d){return d.sel&&!d.committed;}):[];
     var _castOnly=!!(b&&(G.turnPts||0)<=0&&_selNow.length&&_selNow.every(_dieIsIcon));
     bankBtn.classList.toggle('bank-to-win',_wins);
@@ -32961,9 +32978,16 @@ function _refreshBankLabel(){
     if(_verb)_verb.textContent=_castOnly?'CAST':(_wins?'BANK TO WIN':'BANK');
     /* One bank amount. Flip outcomes and already-paid receipts belong in the tally. */
     if(_cap){
-      var _amount=_quote.exact?_quote.amount:(_quote.bankTotal||(G&&G.turnPts)||0);
-      _cap.classList.remove('has-safe');
-      _cap.textContent=min?'Min '+Number(min).toLocaleString():_quote.blocked?'Roll again':betting?'Coin flip':(b&&!_castOnly&&_amount!==0)?((_amount<0?'−':'+')+Math.abs(_amount).toLocaleString()):'';
+      let label='';
+      if(min)label='Min '+Number(min).toLocaleString();
+      else if(_quote.blocked)label='Roll again';
+      else if(betting)label='Coin flip';
+      else if(b&&!_castOnly&&G.turnPts>0){
+        if(!_quote.exact)label='After effect';
+        else if(_quote.held)label=_quote.heldAmount.toLocaleString()+' held';
+        else label=_quote.refused?'+0':_bankQuoteAmount(_quote);
+      }
+      if(_cap.textContent!==label)_cap.textContent=label;
     }
     _refreshTurnEffects(_quote,b&&!_castOnly&&!min);
   }catch(e){}

@@ -90,23 +90,28 @@ const FarkRewards=(()=>{
     const slots=_foLayout(held.length).map(i=>{
       if(i===null)return '<div class="empty-place"></div>';
       const c=held[i];
-      return '<button type="button" data-index="'+i+'" aria-pressed="'+(o.upgrade&&target===i)+'" onclick="_tradeSelect('+i+')">'+
+      // Only a full hand lets the player select a replacement. Other cards
+      // open the same read-only preview as the fan and the shelf.
+      const action=swap?'aria-pressed="false"':(o.upgrade&&target===i?'class="upgrading" ':'')+'aria-haspopup="dialog"';
+      return '<button type="button" data-index="'+i+'" '+action+' onclick="_tradeSelect('+i+')">'+
         famCardArt(c.id,c.tier)+'<span>'+_bsEscape(famDef(c.id).name)+'</span></button>';
     }).join('');
     const ov=document.getElementById('end-ov'),start=_tradePrints(ctx).map(el=>el?.getBoundingClientRect());
     if(origin?.width)start[0]=origin;
     const stage=ctx.stage=document.createElement('div'),d=famDef(o.id);
-    stage.className='trade-in reward-read';
+    stage.className='trade-in reward-read'+(swap?' swapping':'');
+    stage.style.setProperty('--ink',FAMILIES[d.fam]?.color||'#ffcc70');
     stage.setAttribute('role','group');stage.setAttribute('aria-label',d.name);
     const change=o.upgrade?famUpgradeLabel(d,o.tier):'',note=!o.upgrade&&FarkRules.rewardNote(d,o.tier,G);
     const aside=head(o,true);
-    ctx.caption=change?'<strong>'+_bsEscape(change)+'</strong>':note?_bsEscape(note):swap?'Tap a card to compare.':'';
-    stage.innerHTML=_tradeEntry(o,'take',aside)+
+    const detail=change||note;
+    const compare=swap?'<div class="trade-compare" aria-live="polite">'+held.map((c,i)=>
+      '<div aria-hidden="true" data-for="'+i+'">'+_tradeEntry(c,'give')+'</div>').join('')+'</div>':'';
+    stage.innerHTML='<div class="trade-prize">'+_tradeEntry(o,'take',aside)+
+      (detail?'<div class="trade-note'+(change?' upgrade':'')+'">'+_bsEscape(detail)+'</div>':'')+'</div>'+
       '<div class="reward-hand">'+(swap?'Choose a card to replace':'Your hand')+'</div>'+
-      '<div class="trade-slots">'+slots+'</div>'+
-      '<div class="trade-compare" aria-live="polite">'+
-        ctx.caption+
-      '</div><div class="trade-choices"><button type="button" onclick="_famReplaceCancel()">Back</button>'+
+      '<div class="trade-slots">'+slots+'</div>'+compare+
+      '<div class="trade-choices"><button type="button" onclick="_famReplaceCancel()">Back</button>'+
       '<button type="button" '+(swap?'disabled ':'')+'onclick="_famReplaceDo()">'+(swap?'Swap':o.upgrade?'Upgrade':'Take card')+'</button></div>';
     ov.appendChild(stage);ov.classList.add('trading');
     if(aside){
@@ -121,13 +126,15 @@ const FarkRewards=(()=>{
   }
   function inspect(ctx,index){
     const sheet=ctx.stage;
-    const reset=!ctx.swap&&ctx.index===index;
-    ctx.index=reset?null:index;
-    const selected=reset?ctx.target:index;
-    sheet.querySelectorAll('.trade-slots button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.index===selected)));
-    const text=sheet.querySelector('.trade-compare');
-    text.innerHTML=reset?ctx.caption:_tradeEntry(ctx.run.fcards[index],ctx.swap?'give':'keep');
-    if(ctx.swap)sheet.querySelector('.trade-choices button:last-child').disabled=false;
+    if(!ctx.swap){
+      const held=ctx.run.fcards[index];
+      FarkFocus.card(sheet.querySelector('[data-index="'+index+'"]'),held.id,held.tier,{held:true});
+      return;
+    }
+    ctx.index=index;
+    sheet.querySelectorAll('.trade-slots button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.index===index)));
+    sheet.querySelectorAll('.trade-compare [data-for]').forEach(el=>el.setAttribute('aria-hidden',String(+el.dataset.for!==index)));
+    sheet.querySelector('.trade-choices button:last-child').disabled=false;
   }
   function finish(delay=480){
     const game=G,run=S.run,ov=document.getElementById('end-ov');

@@ -7,7 +7,7 @@ const files = ['fark_proto.html','Fark_Intro.html','index.html','manifest.json',
 for (const tree of ['Art','assets']) for (const f of fs.readdirSync(path.join(root,tree),{recursive:true})) {
   const name = tree+'/'+f.split(path.sep).join('/');
   if (/^assets\/(_archive|audit|_mockups\/props)\//.test(name)) continue;
-  if (/\.(webp|png|jpe?g|gif|avif|css|js|json|mp3|wav|ogg|m4a|svg|ttf|otf|woff2?|glb|wasm)$/i.test(name)) files.push(name);
+  if (/\.(webp|png|jpe?g|gif|avif|css|js|json|mp3|wav|flac|ogg|m4a|svg|ttf|otf|woff2?|glb|wasm)$/i.test(name)) files.push(name);
 }
 const items = [], aliases = {};
 const list = new Set(files);
@@ -25,8 +25,18 @@ const retired=[
 const flatTitle=/\bvar HS_DEPTH\s*=\s*false;/.test(html);
 if(flatTitle)
   retired.push(/^Art\/Assets\/Homescreen\/(zdepth\.png|optimized\/(zdepth|hs_layer_[^/]+|logo)_opt\.webp)$/);
-const live=[html,read('manifest.json'),...files.filter(p=>/^assets\/fark\/.+\.(js|css)$/.test(p)).map(read)].join('\n');
+const live=[html,read('Fark_Intro.html'),read('index.html'),read('manifest.json'),...files.filter(p=>/^assets\/fark\/.+\.(js|css)$/.test(p)).map(read)].join('\n');
+// All game typefaces use literal URLs in @font-face, including the intro.
+// Keep fonts in the published library, only install the ones the game declares.
+const fonts = new Set(Array.from(live.matchAll(/url\(\s*['"]?([^'"()]+\.(?:[ot]tf|woff2?))(?:[?#][^'"()]*)?['"]?\s*\)/gi),
+  m=>decodeURIComponent(m[1]).replace(/^\.\//,'')));
+for (const name of fonts) if (!list.has(name)) throw Error('Unresolved offline font '+name);
+if (!fonts.has('Art/Assets/Fonts/JMH Beda.ttf')) throw Error('Missing title typeface');
 for(const name of files.sort()) {
+  if(/\.(?:[ot]tf|woff2?)$/i.test(name)&&!fonts.has(name))continue;
+  // One lossless copy per reel. WAV masters remain available to the online
+  // fallback, with the legacy MP3 still packed for older decoders.
+  if(/^assets\/Audio\/(soft-touch|turns)\.wav$/.test(name)&&list.has(name.replace(/\.wav$/,'.flac')))continue;
   // The optional depth renderer still contains its loader URL even when disabled.
   if(flatTitle&&name==='Art/Assets/Homescreen/hs_home_data.js')continue;
   if(retired.some(re=>re.test(name))&&!live.includes(name))continue;
@@ -43,6 +53,7 @@ for(const name of files.sort()) {
   items.push([name,data.length,hash(data)]);
 }
 for (const file of ['assets/fark/offline.js','assets/fark/intro.js','assets/fark/bone.js','assets/vendor/three.min.js','assets/Audio/ambiance.mp3',
+  'assets/Audio/soft-touch.flac','assets/Audio/turns.flac','assets/Audio/tavern-foley.mp3',
   'Art/Assets/Match/Commoner/optimized/Table_new_opt.webp','assets/models/die_glb.js']) {
   if (!items.some(([p])=>p===file)) throw new Error('Missing from offline pack '+file);
 }

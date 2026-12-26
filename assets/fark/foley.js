@@ -3,33 +3,40 @@
 // A short gap between slices keeps MP3 padding away from the next attack.
 const SFX=(()=>{
   const clips={"oak1": [0, 181], "oak2": [255, 133], "oak3": [462, 108], "oak4": [644, 116], "oak5": [834, 215], "hide1": [1123, 100], "hide2": [1297, 101], "hide3": [1472, 54], "hide4": [1600, 57], "hide5": [1731, 65], "one": [1870, 93], "body": [2037, 69], "suede": [2180, 425], "suede2": [2679, 379], "suede3": [3132, 379], "press": [3585, 118], "touch": [3777, 91], "drop": [3942, 343], "paper": [4359, 225], "slide": [4658, 262], "flip": [4994, 477], "sap": [5545, 288], "brew": [5907, 534], "leaf": [6515, 367], "coins": [6956, 923], "ping": [7953, 864], "purse": [8891, 514], "clink": [9479, 261], "stone": [9814, 1223], "spark": [11111, 829], "boom": [12014, 475], "wind": [12563, 603], "ding": [13240, 884], "fire": [14198, 969], "spill": [15241, 596], "few": [15911, 382], "tock": [16367, 117], "charm": [16558, 852], "lute": [17484, 1800]};
-  // WAV-only cuts [start ms, length ms, fallback key]. Offsets past the shared reel
+  // Lossless-only cuts [start ms, length ms, fallback key]. Offsets past the shared reel
   // must never be read from the MP3 (its row chime starts there).
   const takes={"pearl": [17544, 330, "body"], "deposit": [17934, 822, "ping"], "flare": [18816, 1495, "ding"], "sigh": [20371, 1258, "wind"], "dust": [21689, 1445, "spark"], "fracture": [23194, 575, "stone"], "toss1": [23829, 78, "body"], "toss2": [23967, 83, "one"], "page": [24110, 409, "paper"]};
   const legacyURL='assets/Audio/tavern-foley.mp3?v=4';
   const mix=.38;
-  const url='assets/Audio/soft-touch.wav?v=3';
   const playing=new Set(),last=Object.create(null);
   let ctx,bus,seed=(Date.now()^0x536f6674)>>>0;
   const on=()=>S?.settings?.sfx!==false;
   // Do not consume any roll RNG for variation.
   const drift=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return .947+.106*seed/4294967296;};
   // Fetch without requesting audio output, so unlocking audio remains a user gesture.
-  const effects={url},legacy={url:legacyURL},outcomes={url:'assets/Audio/turns.wav'};
+  const effects={url:'assets/Audio/soft-touch.flac?v=1',fallback:'assets/Audio/soft-touch.wav?v=3'};
+  const outcomes={url:'assets/Audio/turns.flac?v=1',fallback:'assets/Audio/turns.wav'};
+  const legacy={url:legacyURL};
   // Isolated performances. Never fall through to the impact reel.
   const turns={kindle:[0,1500],out:[1500,1500],heart:[3230,870]};
+  const fetchReel=url=>fetch(url).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+  async function decode(bytes){
+    try{
+      const data=await bytes;
+      return data&&await ctx.decodeAudioData(data);
+    }catch{return null;}
+  }
   function load(b){
     if(b.audio||b.busy||performance.now()<b.retry||location.protocol==='file:')return;
-    if(!b.bytes)b.bytes=fetch(b.url).then(r=>{
-      if(!r.ok)throw Error('foley');
-      return r.arrayBuffer();
-    }).catch(()=>null);
+    if(!b.bytes)b.bytes=fetchReel(b.url);
     if(!ctx)return;
     b.busy=true;
-    b.bytes.then(bytes=>bytes&&ctx.decodeAudioData(bytes)).then(audio=>{
-      if(!audio)throw Error('decode');
-      b.audio=audio;
-    }).catch(()=>{b.retry=performance.now()+15000;}).finally(()=>{b.bytes=null;b.busy=false;});
+    // The compact reel and WAV master have identical PCM and cue offsets.
+    // Test the actual decoder. A positive media-element check alone isn't enough.
+    decode(b.bytes)
+      .then(audio=>audio||(b.fallback?decode(fetchReel(b.fallback)):null))
+      .then(audio=>{if(audio)b.audio=audio;else b.retry=performance.now()+15000;})
+      .finally(()=>{b.bytes=null;b.busy=false;});
   }
   window.addEventListener('load',()=>{if(on())load(effects);},{once:true});
   function get(){

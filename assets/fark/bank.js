@@ -378,7 +378,7 @@ function quote(s,input,api){
   const projection=exact&&lo.status==='banked'&&lo.net>0?
     {player:lo.patch.pPts,rival:lo.patch.oPts,extraTurn:!!(lo.patch._fExtraTurn||s._fExtraTurn||s._extraTurn>0)}:null;
   return {projection,amount:held?lo.total:exact?lo.net:bankTotal,net:exact?lo.net:null,min,max,held,heldAmount:held?lo.total:0,
-    bankTotal,exact,blocked:false,refused:lo.status==='refused',note:exact?lo.note:'Double or Nothing',
+    bankTotal,exact,status:exact?lo.status:null,blocked:false,refused:lo.status==='refused',note:exact?lo.note:'Double or Nothing',
     wouldWin:lo.status==='banked'&&s.pPts+min-(s._sacPot||0)>=s.target,
     parts:exact?lo.parts:lo.parts.slice(0,lo.parts.findIndex(x=>x.source==='double_or_nothing'))};
 }

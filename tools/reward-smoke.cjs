@@ -77,8 +77,25 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         assert(face.x<art.x&&face.x+face.width>art.x&&face.y<art.y&&face.y+face.height>art.y);
 
         const confirm=stage.locator('.trade-choices button:last-child');
+        const slots=stage.locator('.trade-slots');
+        const slotY=async()=>Math.round((await slots.boundingBox()).y);
+        const initialY=await slotY();
+        assert(await stage.evaluate(el=>el.scrollHeight<=el.clientHeight+1));
         if(mode==='swap'){
-          assert(await confirm.isDisabled());await tap('.trade-slots button:last-child');
+          assert(await confirm.isDisabled());
+          await tap('.trade-slots button:first-child');
+          assert.equal(await slotY(),initialY);
+          assert.match(await stage.locator('[data-for][aria-hidden=false]').innerText(),/Transmute/i);
+          await tap('.trade-slots button:last-child');
+          assert.equal(await slotY(),initialY);
+          assert.match(await stage.locator('[data-for][aria-hidden=false]').innerText(),/Double or Nothing/i);
+        }else{
+          assert.equal(await stage.locator('.trade-compare').count(),0);
+          if(mode==='upgrade')assert.match(await stage.locator('.trade-prize .upgrade').innerText(),/400.*700/);
+          await tap('.trade-slots button');
+          assert.match(await p.locator('#inspectCard .inspect-name').innerText(),mode==='upgrade'?/Retort/i:/Transmute/i);
+          await tap('#foFBack');
+          assert.equal(await slotY(),initialY);
         }
         assert(await confirm.isEnabled());
         assert(await confirm.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));

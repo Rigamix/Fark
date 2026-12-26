@@ -53,6 +53,13 @@ assert.equal(held.consumedDog,false);
 const stolen=pay(state({pF:[lift,flip],oCards:['trap'],_tabArmedVsPlayer:true}),500);
 assert.equal(stolen.status,'stolen');assert.equal(stolen.patch.oPts,2100);assert.equal(stolen.patch.npcCardState.usedOnce.trap,1);
 assert.equal(stolen.changes.length,0);assert.equal(stolen.patch._tabHeldPlayer,undefined);
+const trapState=state({oCards:['trap']});
+assert.equal(quoted(trapState,599).status,'stolen');
+assert.equal(quoted(trapState,599).amount,0);
+assert.equal(quoted(trapState,600).status,'banked');
+assert.equal(quoted({...trapState,npcCardState:{usedOnce:{trap:1}}},599).status,'banked');
+assert.equal(quoted(state({_tabArmedVsPlayer:true}),500).status,'held');
+assert.equal(quoted(state({pF:[flip]}),500).status,null);
 const intercepted=pay(state({pCards:['first','the_ledger','fortunes_wheel'],oCards:['trap']}),100);
 assert.equal(intercepted.status,'stolen');
 assert.equal(intercepted.patch._ledgerStack,undefined);
@@ -171,6 +178,7 @@ for(const attack of ['levy','writ','trap','seal','drain',null])for(const flag of
     assert.equal(r.net,r.patch.pPts-s.pPts);
     assert.equal(b+r.parts.filter(x=>!x.saved).reduce((n,x)=>n+x.amount,0),r.total);
     assert.equal((r.status==='banked'?r.total:0)+r.parts.filter(x=>x.saved).reduce((n,x)=>n+x.amount,0),r.net);
+    assert.equal(q.status,q.exact?r.status:null);
     if(q.exact&&!q.held)assert.equal(q.amount,r.net);
     if(q.exact&&r.status==='banked'&&r.net>0){
       assert.equal(q.projection.player,r.patch.pPts);

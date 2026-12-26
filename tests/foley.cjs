@@ -6,7 +6,8 @@ const wav=fs.readFileSync(require.resolve('../assets/Audio/soft-touch.wav'));
 assert.equal(wav.toString('ascii',0,4),'RIFF');
 assert.equal(wav.readUInt32LE(24),48000);
 const duration=wav.readUInt32LE(40)/wav.readUInt32LE(28);
-async function check(fallback){
+async function check(mode){
+  const fallback=mode==='legacy',urls=[];
   let time=0;
   const hits=[],settings={sfx:true};
   class Node{
@@ -25,18 +26,26 @@ async function check(fallback){
     createBiquadFilter(){return new Node()}
     createDynamicsCompressor(){return new Node()}
     createBufferSource(){return new Node()}
-    decodeAudioData(bytes){return bytes}
+    decodeAudioData(bytes){
+      if(mode==='decode'&&bytes.flac)return Promise.reject(new Error('codec'));
+      return bytes;
+    }
   }
   const api=vm.runInNewContext(src+';SFX',{
     window:{AudioContext,addEventListener(){}},document:{addEventListener(){}},
     location:{protocol:'https:'},S:{settings},performance:{now:()=>time},
     fetch:async url=>{
-      const legacy=url.includes('.mp3');
-      return {ok:legacy||!fallback,arrayBuffer:()=>({legacy,duration:legacy?19.284:duration})};
+      urls.push(url);
+      const legacy=url.includes('.mp3'),flac=url.includes('.flac');
+      return {ok:legacy||(!fallback&&!(flac&&mode==='fetch')),arrayBuffer:()=>({legacy,flac,duration:legacy?19.284:duration})};
     }
   });
   api.sync();await new Promise(r=>setImmediate(r));
   assert.ok(api.ready);
+  for(const file of ['soft-touch','turns']){
+    assert.equal(urls.filter(u=>u.includes(file+'.flac')).length,1);
+    assert.equal(urls.filter(u=>u.includes(file+'.wav')).length,mode==='flac'?0:1);
+  }
   for(let i=1;i<=6;i++)api.commitAt(i);
   assert.equal(hits.length,6);
   assert.ok(hits.every((h,i)=>h.legacy===fallback&&(!i||h.rate>hits[i-1].rate)));
@@ -122,4 +131,4 @@ async function check(fallback){
   settings.sfx=false;api.sync();api.select(2);api.win();api.cardFire('encore');api.accent('coin');
   assert.equal(hits.length,0);
 }
-Promise.all([check(false),check(true)]).then(()=>console.log('Foley reel, fallback, timing and mute passed'));
+Promise.all(['flac','fetch','decode','legacy'].map(check)).then(()=>console.log('Foley reel, fallback, timing and mute passed'));
