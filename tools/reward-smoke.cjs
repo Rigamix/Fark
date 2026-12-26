@@ -42,6 +42,12 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       },mode!=='loss');
       await p.waitForTimeout(2550);
       assert.equal(await p.locator('#resDlg').count(),0);
+      if(mode!=='loss'){
+        const earned=await p.evaluate(()=>G._endRoute.pointsEarned);
+        assert.equal(await p.locator('#wbDmds img.won').count(),mode==='boss'?0:earned);
+        if(mode==='boss')assert.equal(await p.locator('#wbDmds .boss-total').textContent(),'1/8');
+        else assert.equal(await p.locator('#wbDmds').getAttribute('aria-label'),earned+(earned===1?' win':' wins'));
+      }
       if(mode==='boss'){
         await tap('[data-pick=card]');
         assert.equal(await p.locator('.fo-deck .fo-slot').count(),3);
