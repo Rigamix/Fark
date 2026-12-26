@@ -197,11 +197,11 @@ const FarkFocus=(()=>{
     stand.onpointerup=stand.onpointercancel=stand.onlostpointercapture=done;
   }
   // Keep the match renderer on its original table, even mid-throw.
-  function menuDie(source,slot,mark){
+  function menuDie(source,slot,mark,reason){
     close(false);
     const root=dialog(getDie(slot.mat).name);
     root.innerHTML='<div class="inspect-content"><div class="inspect-die"><canvas width="448" height="448" data-slot="0"></canvas></div>'+
-      die(slot.mat,{mark})+'</div>';
+      die(slot.mat,{mark,reason})+'</div>';
     mount(root,source,false);
     const art=root.querySelector('.inspect-die');
     _paintMenuDice(art,[slot],[mark]);

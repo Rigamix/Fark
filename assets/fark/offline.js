@@ -95,10 +95,8 @@ window.FarkOffline=(()=>{
     if(name==='menu'||name==='shop'){
       if(name==='menu'&&!S?.pendingMatch)add('NewRun','bg','hand','shadow');
       const tier=TIERS[S?.run?.tier||0]||TIERS[0];
-      const boss=tier.boss.name.toUpperCase(),nice=boss[0]+boss.slice(1).toLowerCase();
-      const pts=S?.run?.points||0;
-      const stage=boss==='GROG'&&pts<tier.pointsNeeded?(pts>=Math.ceil(tier.pointsNeeded/2)?'curious':'idle'):'ready';
-      add('Backgrounds/MAIN/'+boss,nice+'_env_BG',nice+'_env_Foreground_'+stage);
+      const scene=_bossScene(tier,S?.run?.points||0);
+      paths.push(scene.bg,scene.fg);
     }
     if(name==='gauntlet'||name==='menu'){
       paths.push('Art/Assets/Match/Commoner/optimized/Table_new_opt.webp?v=1');

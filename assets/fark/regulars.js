@@ -431,8 +431,8 @@ function tell(t,full=false,shared=false){
   const rule={
     first_strike:['Each roll costs you '+cost+'\u00a0gold.',
       'Even busts cost gold. When your purse is empty you roll for free.'],
-    last_call:['Bank at least '+floor+' points or score zero.',
-      'Below that, keep rolling. Banking too soon ends your turn.'],
+    last_call:['Banks under '+floor+' score nothing.',
+      'Keep rolling until you reach '+floor+' points this turn.'],
     mending:[(t.minRolls??2)===2?'Roll twice before you can bank.':'Roll at least '+t.minRolls+' times before you bank.',
       'The Bank button unlocks after roll '+(t.minRolls??2)+'. If you can’t roll again, you can bank early.'],
     zero_hour:['Using an enchant ends your turn.',

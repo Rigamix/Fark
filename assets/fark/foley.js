@@ -314,6 +314,13 @@ const SFX=(()=>{
   });
   return {
     get _ctx(){return ctx;},get ready(){return !!(effects.audio||legacy.audio);},_get:get,_sfxOn:on,sync,nav,roll,cup,land,cardFlip,cardFire,complete,accent,bank,bust,win,coins,
+    // Air as the banner opens, then the metal of the chalice as it seats.
+    champion(){
+      if(!allow('champion',2500))return;
+      hit('wind',.15,.84);
+      hit('charm',.24,.91,.18);
+      hit('ding',.15,1.08,.4);
+    },
     rescue,
     transfer(id){
       const kind=({swap_die:'swap',steal_die:'stride',downgrade_die:'tarnish',

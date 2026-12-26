@@ -198,6 +198,26 @@ module.exports=async function checkCards(page){
     render();eq(hidden(),6,'old roads conceals both kinds of card');
     _revealOpponentCard('sleight');_revealOpponentCard('royal_seizure');render();
     eq(hidden(),4,'old roads reveals only played cards');
+    // Invalid selections should offer a real way out, without counting
+    // already-kept dice or prompting over a card's targeting mode.
+    reset();
+    const hint=(faces,n)=>{
+      G.pool.forEach((d,i)=>{d.val=faces[i];d.sel=i<n;});
+      return _keepHint(G.pool.filter(d=>d.sel));
+    };
+    const triple=[3,3,3,4,1,6];
+    eq(hint(triple,1),'Tap two more 3s','start a set');
+    eq(hint(triple,2),'Tap one more 3','finish a set');
+    eq(hint(triple,4),'Deselect the 4','remove a non-scorer');
+    G.pool[2].committed=true;
+    eq(hint(triple,2),'These dice don’t score together','ignore a kept match');
+    G.pool[2].committed=false;
+    eq(hint([2,3,4,1,6,5],2),'Select all six to score','complete a straight');
+    G.pool[5].mat='jade';
+    eq(hint([3,3,2,4,1,6],2),'Add a wild die','wild can complete a scoring group');
+    G.pool[5].mat='bone';
+    G._steadyArmed=true;
+    eq(hint(triple,2),'','card targeting takes priority');
     // Exercise both charges on the SAME die with the real match stream.
     // A legitimate repeat must survive, and Silver keeps its weighted table.
     _matchRandom=draw;_rollD=roll;

@@ -42,11 +42,11 @@ const FarkRewards=(()=>{
       '<div class="reward-row">'+
         (offer.length?'<button class="prize-fan" type="button"><span class="reward-fan">'+fan+'</span>Card</button>':'')+
         (mats.length?'<button class="reward-dice" type="button"><span>'+_prizeCanvas(0)+'</span>'+_dieShortName(mats[0])+' die</button>':'')+
-        '<button class="reward-gold" type="button"><span><img src="Art/Assets/Match/Commoner/Props/optimized/pouch02_opt.webp" alt=""></span>'+gold+' gold</button>'+
+        '<button class="reward-gold" type="button"><span><img src="Art/Assets/Match/Commoner/Props/optimized/pouch02_opt.webp" alt=""></span>+'+gold+' gold</button>'+
       '</div><div class="fo-offer">'+offer.map(offered).join('')+'</div>'+
       '<div class="reward-hand">Your hand</div>'+_foDeckHtml(null)+
       '<button type="button" class="reward-back" aria-label="Back to rewards"><img alt="" src="Art/Assets/Icons/optimized/close_opt.webp"></button>'+
-      '<div class="trade-choices"><button type="button">Back</button><button type="button">Take gold</button></div></div>';
+      '<div class="trade-choices"><button type="button">Back</button><button type="button">Take '+gold+'g</button></div></div>';
     rc.classList.add('show');
     const root=rc.firstChild,title=root.querySelector('.prize-title'),die=root.querySelector('.reward-dice');
     const current=()=>game===G&&S.run===run&&_famOffer===offer&&_famOfferPending()&&!_famReplaceContext&&root.isConnected&&!rc.closest('.fo-focus');

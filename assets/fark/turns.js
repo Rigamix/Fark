@@ -75,10 +75,10 @@ function _resolveHandback(state,cap){
       changes._endReason='cap';message='higher';next='end';win=true;delay=900;
     }else if(state.pPts<state.oPts){
       if(!state._finalAnswerUsed){changes._finalAnswerUsed=true;message='lastWord';}
-      else{message='tableTurns';next='end';win=false;delay=900;}
+      else{changes._endReason='cap';message='tableTurns';next='end';win=false;delay=900;}
     }else{
       changes._otRounds=(state._otRounds||0)+1;
-      if(changes._otRounds>3){message='decided';next='end';win=true;delay=900;}
+      if(changes._otRounds>3){changes._endReason='cap';message='decided';next='end';win=true;delay=900;}
       else message='overtime';
     }
     // Cap wins and the trailing player's answer precede a rival bonus turn.
