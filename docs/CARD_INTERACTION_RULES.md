@@ -5,10 +5,27 @@
 Steady Hand, Transmute, Brutus’s Grip and Sacrifice use a single eligible
 selection on tap or straight lift. When several choices remain, ask the
 player to tap a die. Sacrifice also asks if several dice are selected
-and one is protected. Transmute shows two different random faces from
-that die, excluding its current face. Tap a face or turn the die toward
-it, then confirm. Cancelling preserves the charge and its shuffled
-order, including after a reload. Only a confirmed change spends a use.
+and one is protected. Steady Hand spends a charge on the flick or tap
+and always changes the face. Transmute starts a Collision. Choose two
+loose dice showing different numbers. Only then spend a charge and
+draw once to decide which number wins. Both dice keep their own material
+and enchant. No random result is available before commitment.
+
+## Lanes
+
+A die keeps its lane through the throw. Use lane numbers rather than
+positions in a filtered array. The first physical gap or unavailable die
+stops Newton’s Cradle and Domino Effect. Cradle travels either way.
+Domino travels right and requires a scoring result at each step.
+
+Sleight springs on the first attempt to score the marked die. Tar Pit
+leaves that lane empty for one rival turn. They share the lane with
+Snare, Fog and Snuff. Only one outgoing mark fits per lane. A bust
+clears newly placed marks. Trade previews the opposite material and
+changes it immediately. An enchant without a target keeps its charge
+and the printed number plays normally.
+
+## Targeting gestures
 
 Sliding onto a specific die overrides the selection. Show the pointer
 and ink edge on that die. Show a cross over an illegal die. After

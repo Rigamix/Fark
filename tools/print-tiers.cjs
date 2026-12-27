@@ -13,12 +13,20 @@ assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname));
   try{
     const page=await browser.newPage({serviceWorkers:'block'});
     await page.goto(new URL('fark_proto.html',base).href,{waitUntil:'load'});
-    const output=await page.evaluate(async()=>{
+    const output=await page.evaluate(async(ids)=>{
       const cards=FAM_CARDS.filter(d=>FAM_LIVE[d.id]&&famMaxTier(d)>1);
       for(const id of [...Object.keys(FarkMarks.bosses),...Object.keys(FarkMarks.deals)])cards.push({id,maxTier:1});
       const images={};
+      if(!ids.length||ids.includes('tar_pit')){
+        await Promise.all(FarkMarks.layers('tar_pit',1).map(img=>img.decode()));
+        const cv=document.createElement('canvas');cv.width=cv.height=288;
+        const ctx=cv.getContext('2d');ctx.translate(144,137);ctx.scale(4,4);
+        FarkMarks.paint(ctx,'pitch',0,true);
+        images.tar_marker=cv.toDataURL('image/webp',.97).split(',')[1];
+      }
       for(const card of cards){
         const id=card.id;
+        if(ids.length&&!ids.includes(id))continue;
         for(let tier=1;tier<=famMaxTier(card);tier++){
           await Promise.all(FarkMarks.layers(id,tier).map(img=>img.decode()));
           const cv=document.createElement('canvas');
@@ -35,10 +43,10 @@ assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname));
         }
       }
       return images;
-    });
+    },process.argv.slice(3));
     for(const [name,data] of Object.entries(output)){
       assert(/^[a-z_]+(-[23])?$/.test(name));
-      fs.writeFileSync('assets/fark/faces/'+name+'.webp',Buffer.from(data,'base64'));
+      fs.writeFileSync((name==='tar_marker'?'assets/fark/':'assets/fark/faces/')+name+'.webp',Buffer.from(data,'base64'));
     }
     console.log(Object.keys(output).length,'card faces printed');
   }finally{await browser.close();}

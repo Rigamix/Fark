@@ -128,6 +128,7 @@ function match(s,rung,seal,pol,key,stat){
         spend();g.pPts+=1500;g._loanRemaining=5;
       }
     }
+    if(!p)g.sleight=0;
     const mats=p?g.matchDice:g.matchOppDice;
     const rd=d=>{const f=X._rollTable(d.mat,d);return f[Math.floor(die()*f.length)]};
     const counter=who=>{const c=card(g[who+'F'],'retort'),k=who==='p'?'oPts':'pPts';if(c)g[k]=Math.max(0,g[k]-api.power(c))};
@@ -138,7 +139,7 @@ function match(s,rung,seal,pol,key,stat){
       const flip=play('double_or_nothing');
       if(flip&&g.pPts-g.oPts>=1000){flip.state.armed=true;flip.charges--}
       const sleight=play('sleight');
-      if(sleight&&g.pPts-g.oPts>=800&&!g.sleight){g.sleight=true;sleight.charges--}
+      if(sleight&&g.pPts-g.oPts>=800&&!g.sleight){g.sleight=1+Math.floor(ai()*g.matchDice.length);sleight.charges--}
       if(play('ill_omen')&&g._pLastRolls>=3){const c=play('ill_omen');g.omen=api.power(c);c.charges--}
     }
     if(p){
@@ -222,11 +223,6 @@ function match(s,rung,seal,pol,key,stat){
         g._tellState.bonus=100*(roll-1);
       }
       if(cook&&roll>=3)cook.state.acc+=api.power(cook);
-      if(p&&roll===1&&g.sleight){
-        // Consume the discarded first set before revealing the redraw.
-        g.sleight=false;for(const d of free)rd(d);
-        counter('p');inc(stat,'sleights');
-      }
       if(!p&&!reroll&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1)free.pop();
       let broken=0;
       for(const d of free){
@@ -273,6 +269,10 @@ function match(s,rung,seal,pol,key,stat){
         counter('p');
       }
       let options=price();
+      if(p&&g.sleight){
+        const marked=options[0]?.sel.find(d=>d.lane===g.sleight-1&&!X._dieIsIcon(d));
+        if(marked){marked.val=rd(marked);counter('p');inc(stat,'sleights');options=price();g.sleight=0}
+      }
       if(!reroll&&p&&t>=2&&options.length)for(const e of g.special){
         if(e.mechanic!=='swap_best_to_3'||(book.usedOnce[e.id]||0)>=e.cap)continue;
         const victims=free.filter(d=>[1,5].includes(d.val)&&!d._frozen&&!X._dieIsIcon(d)).sort((a,b)=>a.val-b.val).slice(0,e.swapN);
@@ -358,25 +358,18 @@ function match(s,rung,seal,pol,key,stat){
         }
         const trans=play('transmute');
         if(trans&&free.length>=3){
-          const hasPair=d=>free.some(o=>o!==d&&o.val===d.val);
-          const d=free.find(d=>!d._frozen&&!hasPair(d)&&!options[0].sel.includes(d));
-          if(d&&free.some(hasPair)){
-            // Choose a loose target before revealing the charge's two faces.
-            // Cancelling keeps the same draw, even on another turn.
-            const v=d.val;
-            let best=value(options[0]),pick;
-            for(const face of X._transOptions(d,trans)){
-              d.val=face;const found=price()[0];
-              if(found&&value(found)>best){pick=face;best=value(found)}
-            }
-            d.val=pick??v;
-            if(pick){trans.charges--;inc(stat,'transmuted');options=price()}
-            else inc(stat,'passedTransmute');
+          // Don't risk the sole scoring keep. Try to complete an unused pair.
+          const loose=free.filter(d=>!d._frozen&&!options[0].sel.includes(d));
+          const pair=loose.find(d=>loose.some(o=>o!==d&&o.val===d.val));
+          const single=pair&&loose.find(d=>d.val!==pair.val);
+          if(single){
+            const hit=R.collision(single,pair,fx);
+            hit.receiver.val=hit.val;trans.charges--;inc(stat,'transmuted');options=price();
           }
         }
         if(play('steady_hand')){
           const d=steadyTarget(free,options[0],pol.target);
-          if(d&&!d._frozen){inc(stat,'rerolls');d.val=rd(d);play('steady_hand').charges--;options=price()}
+          if(d&&!d._frozen){inc(stat,'rerolls');d.val=redraw(d);play('steady_hand').charges--;options=price()}
         }
         if(options[0].pts<=100&&free.length>=4&&play('encore')){
           play('encore').charges--;fromCard=true;continue;

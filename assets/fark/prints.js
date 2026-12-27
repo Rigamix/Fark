@@ -303,6 +303,7 @@ const FarkPrints=(()=>{
           spark(-9,-32-9*a,2.8);break;
       }
     }
+    const pitchPaths=new Map();
     function picture(c,k,t,tier){
       if(deals[k])return dealPicture(c,k,t);
       if(bosses[k])return bossPicture(c,k,t);
@@ -324,6 +325,118 @@ const FarkPrints=(()=>{
       }
       function fire(x,y,h,j){FarkInk.fire(c,x,y,h,7,j,tau*t*2/7);}
       switch(k){
+        case 'cradle':{
+          shade(0,28,26);
+          for(const [w,col] of [[5,ink],[3,gold],[1,cream]])stroke(c,[[-27,-25],[26,-25]],col,w);
+          for(let i=-1;i<=1;i++){
+            const x=i*16,tip=i<0?-.44*cos(PI*r)**4:i>0?.44*s**3:0;
+            const dx=x+31*sin(tip),y=31*cos(tip)-18;
+            for(const h of [-5,5])stroke(c,[[x+h,-23],[dx,y]],rich?gold:ink,1.2);
+            stamp(c,19,dx,y,18,tip*.8);
+          }
+          if(master)sky();if(rich)shine(0,-25,.7+.3*s);break;
+        }
+        case 'magnet':{
+          shade(-3,32,21);
+          c.save();c.rotate(.58-.2*s);
+          const horseshoe=[[-16,-10],...seq(25,u=>[-16*cos(PI*u),10+16*sin(PI*u)]),[16,-10]];
+          for(const [w,col] of [[15,ink],[12,'#98281c'],[8,'#db4728'],[2,'#ff9158']])stroke(c,horseshoe,col,w);
+          for(const j of [-1,1]){
+            path(c,[[-7+j*16,-16],[7+j*16,-16],[7+j*16,-4],[-7+j*16,-4]],rich?gold:'#d8e1e2',ink,1.4);
+            star(c,j*16,-21,master?5:3,cream);
+          }
+          stamp(c,19,-2,-30+13*s,21,-.28+tau*r);c.restore();if(master)sky();break;
+        }
+        case 'dip':case 'juggle':{
+          const jug=k==='juggle';
+          shade(0,32,23);
+          if(jug||master)sky();
+          if(jug){
+            for(let j=0;j<3;j++){
+              const theta=j*tau/3+tau*r;
+              const arc=seq(14,u=>[20*sin(theta-.29-u*.92),-24*cos(theta-.29-u*.92)]);
+              stroke(c,arc,rich?gold:cream,master?2.5:1.2);
+              stamp(c,19,20*sin(theta),-24*cos(theta),rich?24:21,theta+.15);
+            }
+            star(c,0,0,4+2*tier+2*s,gold);
+          }else{
+            stamp(c,42,0,14+3*s,46,.06-.2*s);
+            for(const j of [-1,1])stamp(c,19,j*(11+4*s),-15+6*j-15*s,24,.35*j+tau*r);
+            if(rich)stamp(c,8,0,12,19,.15);
+          }
+          break;
+        }
+        case 'domino':{
+          shade(0,26,29);
+          for(let i=2;i>=0;i--){
+            const fall=jump(t,.06+.17*i,.57+.17*i);
+            c.save();c.translate(15*i-18,11*i-3);c.rotate(.23+i*.14+.65*fall);
+            path(c,[[-10,0],[-10,-34],[8,-34],[8,0]],cream,ink,1.6);
+            stroke(c,[[-9,-17],[7,-17]],'#ab7041',1);
+            for(const j of [-1,1]){
+              oval(c,-1+j*4,-25+j*4,2,2,ink);
+              if(i>0)oval(c,-1-j*4,-25+j*4,2,2,ink);
+              if(i>1)oval(c,-1+j*4,-8+j*4,2,2,ink);
+            }
+            oval(c,-1,-8,2,2,ink);c.restore();
+          }
+          if(rich)shine(17,-25,.8);if(master)sky();break;
+        }
+        case 'copy':{
+          shade(0,36,19);
+          for(const j of [-1,1]){
+            const y=j*(18+7*s);
+            if(j===1)c.globalAlpha=.72;
+            stamp(c,19,0,y,32,j*(.19+tau*r),j);
+            c.globalAlpha=1;
+            if(rich)star(c,22*j,y,4,gold);
+          }
+          stroke(c,[[-27,3],[27,-3]],cream,1.3);shine(1,0,.7+.3*s);if(master)sky();break;
+        }
+        case 'death':{
+          shade(0,32,21);
+          if(master)sky();
+          const y=-12-6*s;
+          oval(c,0,y,19,17,cream,ink);
+          path(c,[[-10,y+10],[-10,y+21],[10,y+21],[10,y+10]],cream,ink,1.5,false);
+          for(const j of [-1,1]){
+            oval(c,j*8,y+1,5,6,ink,null,-.24*j);
+            stroke(c,[[j*4,y+16],[j*4,y+21]],ink,1.5);
+            if(rich)star(c,j*8,y+1,3+1.3*s,gold);
+          }
+          path(c,[[0,y+6],[-2,y+11],[2,y+11]],ink);
+          stamp(c,19,0,22-6*s,25,.3+tau*r);break;
+        }
+        case 'pitch':{
+          // The die sinks behind the curled front lip of the pool.
+          const edge='#160e17',tar='#181822',cool='#484653',glint='#b8b3ac';
+          const inked=(d,fill,w=0,col=edge)=>{
+            if(!pitchPaths.has(d))pitchPaths.set(d,new Path2D(d));
+            const form=pitchPaths.get(d);
+            c.fillStyle=fill;c.fill(form);
+            if(w){c.lineWidth=w;c.strokeStyle=col;c.stroke(form);}
+          };
+          c.save();c.lineJoin='round';c.lineCap='round';
+          if(master)sky();
+          c.translate(0,-2);
+          const pool='M-32 17 Q-34 13 -26 10 C-16 7 -24 5 -14 4 Q-3 2 13 4 C31 3 21 9 30 12 C37 14 35 19 27 21 C18 23 31 27 12 28 Q5 28 3 31 C-4 34 -23 31 -22 27 C-19 23 -29 24 -32 20 Z';
+          inked(pool,tar,rich?3:2,rich?'#ebb25b':edge);
+          if(rich)inked(pool,tar,1.3);
+          inked('M-31 17 Q-30 12 -21 11 Q-26 14 -23 16 Q-20 20 -15 21 Q-29 21 -31 17 M22 11 Q33 14 31 17 Q29 19 23 19 Q30 15 22 11',cool);
+          stamp(c,19,0,-3+8*s,48,-.29+.21*s);
+          inked('M-31 18 Q-28 21 -20 21 Q-28 23 -31 18 M-17 28 Q-10 30 -4 28 Q-8 32 -17 28 M25 17 Q32 16 27 13 Q35 17 25 17',cool);
+          inked('M-26 15 C-20 14 -20 0 -15 2 C-11 5 -15 11 -10 11 C-5 12 -4 19 3 14 Q9 10 14 10 C21 9 14 -5 20 -6 C25 -7 20 5 24 10 Q29 16 21 20 Q0 31 -23 20Z',tar,1.25);
+          inked('M-24 16 Q-20 15 -18 7 C-16 0 -15 6 -16 10 C-15 13 -10 11 -7 16 Q-16 14 -12 19 Q-19 18 -18 13Z M-10 21 Q5 19 10 14 Q13 12 17 12 Q21 11 19 4 Q23 14 19 14 Q15 14 10 18 Q4 22 -10 21 M-17 25 Q-2 28 8 24 Q1 29 -17 25',cool);
+          inked('M-28 15 Q-26 12 -23 12 L-27 15Z M-17 8 Q-16 2 -15 6L-16 9Z M-9 20 Q-2 20 3 18 Q-1 21 -9 20 M11 14 Q12 12 17 12 Q16 14 11 14 M20 -4 Q21 -6 21 -2 Q19 1 20 -4',glint);
+          for(const [x,y,h] of [[-29,0,2.7],[27,-13,2.5],[-23,-16,1.6],[13,24,2.1],[24,29,1.6]]){
+            const b=y<0?y-5*s:y;
+            oval(c,x,b,h,h*1.27,tar,edge,x*.015);
+            oval(c,x-h*.3,b-h*.4,h*.48,h*.26,glint,null,-.48);
+          }
+          if(rich){shine(-16,-21,.74+.26*s);shine(17,10,.55+.4*s);}
+          if(master)shine(17,-13,.78-.28*s);
+          c.restore();break;
+        }
         case 'steam':{
           const lift=4*jump(t,.06,.2)+7*jump(t,.2,.34)+23*jump(t,.34,.72)+3*jump(t,.72,.84);
           const kick=jump(t,.71,.83);
@@ -555,8 +668,9 @@ const FarkPrints=(()=>{
             stroke(c,stream,master?'#c5ff92':'#d6ef67',4*flow);
             if(master)for(const d of [-1,1])star(c,5+d*23*cos(tau*r),16+13*sin(tau*r*d),4,'#daff86');
           }
-          shade(4,34,17);
-          stamp(c,19,6,17-7*snap,38,-.12+tau*step(t,.4,.86));
+          shade(0,33,24);
+          for(const j of [-1,1])stamp(c,19,j*(16-5*snap),16+j*4-7*snap,29,.28*j+tau*step(t,.4,.86));
+          star(c,0,6,4+5*snap,gold);
           shine(6,10,snap);break;
         }
         case 'coin':case 'fool':{
@@ -679,7 +793,7 @@ const FarkPrints=(()=>{
         return true;
       }finally{c.restore();}
     }
-    return {draw,ready,layers};
+    return {draw,ready,layers,picture};
   }
   return {create,bosses,deals};
 })();

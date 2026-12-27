@@ -15,6 +15,8 @@ module.exports=async function checkCards(page){
       _markSeatResult=_checkNightFail=_refreshBankLabel=_renderSelTags=_placeTurnText=_famRefloatGhosts=_honeyMarks=noop;
     _afterRowSettle=(row,ms,f)=>f();_savedThrow=(side,id,free,f)=>f();_diceRowInMotion=()=>false;
     const draw=_matchRandom,roll=_rollD;
+    _quietMotion=()=>true;_turnLater=(scope,f)=>f();
+    const confirm=()=>document.querySelector('.fk-actions button:last-child').click();
     _matchRandom=()=>0;_rollD=()=>1;
     let dead=0;
     _tryBustSave=()=>false;doBust=()=>{dead++;};_resolveDeadRoll=()=>{dead++;};
@@ -23,7 +25,7 @@ module.exports=async function checkCards(page){
       G=newG({...RUNGS[0]},[],[],0,0);
       G.pF=[];G.oF=[];G[actor+'F']=ids.map(id=>inst(id,tier));
       G.phase=actor==='p'?'choosing':'opp';G.pPts=G.oPts=3000;G.target=10000;
-      G.turnNum=4;G.turnRollCount=2;G.matchDice=Array(6).fill('bone');
+      G.turnNum=4;G.turnRollCount=2;G.matchDice=Array(6).fill('bone');G.matchOppDice=G.matchDice.slice();
       G.pool=[5,3,5,4,4,1].map((val,lane)=>({val,lane,mat:'bone',committed:false,sel:false}));
       G.oppDice=G.pool.map(d=>({...d}));
       _beginTurn(G,actor);
@@ -52,9 +54,11 @@ module.exports=async function checkCards(page){
           G.pool[0].sel=true;G.kept=[{dice:[{mat:'bone',val:5,lane:2}],vals:[5],pts:50}];G.pool[2].committed=true;
           G.oppDice[0].kept=G.oppDice[2].kept=true;
           const before=item.charges;
-          famUse(0,side);famUse(0,side);
+          famUse(0,side);
+          if(p&&id==='sleight')document.querySelector('.fp-traps button').click();
+          famUse(0,side);
           eq(item.charges,before-1,id+' spend once '+side);
-          const result={double_or_nothing:item.state.armed,sleight:p?G._famSleight:G._oSleight,
+          const result={double_or_nothing:item.state.armed,sleight:p?!!_lmLive('_sleight').length:!!G._oSleight,
             preserve:(p?G._famPreserve:G._ovDie)?.val,honeytrap:p?G._famHoneyVal:G._oHoneyVal,
             stargazer:(p?G._famPeekVals:G._oPeekVals)?.length}[id];
           eq(result,({double_or_nothing:true,sleight:true,preserve:5,honeytrap:5,stargazer:p?5:4})[id],id+' '+side);
@@ -75,44 +79,24 @@ module.exports=async function checkCards(page){
         eq(G.turnPts,id==='powder_keg'?250:300,id+' pot');
       }
       let card=reset(['fools_gold_f'],t);G.pool[1]._frozen=true;
-      eq(on('deadRoll','p',{free:G.pool})._claimed,true,'rescue');eq(card.charges,t-1,'fools');
+      eq(on('deadRoll','p',{free:G.pool})._claimed,true,'rescue');confirm();eq(card.charges,t-1,'fools');
       eq(G.pool[1].val,3,'frozen protected');eq(G.phase,'choosing','rescue success');
       card=reset(['fools_gold_f'],t);_rollD=()=>2;G.pool=G.pool.slice(0,2);
-      on('deadRoll','p',{free:G.pool});eq(card.state.burn,true,'debt armed');
+      on('deadRoll','p',{free:G.pool});confirm();eq(card.state.burn,true,'debt armed');
       on('bust','p',{lost:350});on('bust','p',{lost:350});eq(G.pPts,2650,'debt once');
       _rollD=()=>1;
       card=reset(['steady_hand'],t);G.pool[1].el=document.createElement('div');
-      famUse(0);eq(card.charges,t+1,'steady target');G.pool[1].el.onclick();eq(G.pool[1].val,1,'steady face');eq(card.charges,t,'steady cost');
+      famUse(0);eq(card.charges,t+1,'steady target');G.pool[1].el.onclick();
+      document.querySelector('.fk-die').click();eq(G.pool[1].val!==3,true,'steady face');eq(card.charges,t,'steady cost');
       card=reset(['transmute'],t);
-      const open=()=>{
-        window._transDie=G.pool[1];window._transInst=card;window._transScope=_activeTurn(G);
-        FarkTable.picker(G.pool[1]);
-        return document.querySelector('#gbModalHost .fk-faces');
+      const collide=()=>{
+        for(const d of G.pool){d.el=document.createElement('div');d.el.style.cssText='width:44px;height:44px';document.body.append(d.el)}
+        famUse(0,'p',G.pool[1]);
       };
-      const picker=open(),die=picker.querySelector('.fk-die');
-      eq(die.getAttribute('aria-valuenow'),'3','picker starts on rolled value');
-      eq(picker.querySelector('.fk-actions button:last-child').disabled,true,'no charge for unchanged face');
-      const offers=_transOptions(G.pool[1],card),random=JSON.stringify(G._random);
-      eq(new Set(offers).size,2,'two choices');
-      eq(offers.includes(3),false,'exclude rolled face');
-      for(const [i,dir] of [[0,-1],[1,1]]){
-        const b=picker.querySelector('[data-step="'+dir+'"]');
-        eq(+b.dataset.face,offers[i],'direction matches offer');
-        b.click();eq(+die.getAttribute('aria-valuenow'),offers[i],'preview chosen face');
-        eq(G.pool[1].val,3,'preview leaves die alone');
-      }
-      picker.querySelector('.fk-actions button').click();
-      eq(card.charges,t,'cancel free');eq(G.pool[1].val,3,'cancel restores original');
-      eq(!!window._transDie,false,'picker released');
-      const pick=v=>{window._transDie=G.pool[1];window._transInst=card;window._transScope=_activeTurn(G);_transPick(v);};
-      pick(3);eq(card.charges,t,'same face');
-      pick([1,2,4,5,6].find(v=>!offers.includes(v)));eq(card.charges,t,'cannot force an unoffered face');
-      const reopened=open(),left=reopened.querySelector('[data-step="-1"]');
-      eq(+left.dataset.face,offers[0],'same left after cancel');
-      eq(+reopened.querySelector('[data-step="1"]').dataset.face,offers[1],'same right after cancel');
-      eq(JSON.stringify(G._random),random,'no die or effect draws');
-      left.click();reopened.querySelector('.fk-actions button:last-child').click();
-      eq(G.pool[1].val,offers[0],'transmute');eq(card.charges,t-1,'transmute cost');
+      collide();document.querySelector('.fp-seat[data-picked=yes]').click();eq(card.charges,t,'cancel free');
+      famUse(0,'p',G.pool[1]);document.querySelector('.fp-seat').click();
+      eq(G.pool[1].val,5,'transmute');eq(card.charges,t-1,'transmute cost');
+      for(const d of G.pool)d.el.remove();
       card=reset(['sacrifice'],t);famUse(0,'p',G.pool[1]);
       eq(G.matchDice.length,5,'sacrifice');eq(G._sacPot,[800,1200,2000][t-1],'sacrifice bonus');
     }
@@ -190,13 +174,33 @@ module.exports=async function checkCards(page){
     }
     reset(['transmute']);
     const last=G.pool[0];G.pool=[last,{val:3,mat:'bone',lane:1}];
-    window._transDie=last;window._transInst=G.pF[0];window._transScope=_activeTurn(G);
-    _transPick(_transOptions(last,G.pF[0]).find(f=>f!==1));
+    for(const d of G.pool){d.el=document.createElement('div');d.el.style.cssText='width:44px;height:44px';document.body.append(d.el)}
+    famUse(0,'p',last);document.querySelector('.fp-seat:nth-child(2)').click();
+    for(const d of G.pool)d.el.remove();
     eq(dead,4,'changing the last scoring die');
+    const bonusRandom=_diceRandom;
+    for(const face of [1,4,6]){
+      const wager=reset(['dead_mans_wager']);G.turnPts=500;
+      _diceRandom=()=>(face-.5)/6;
+      famUse(0);confirm();
+      eq(wager.charges,0,'wager spends once');
+      eq(!!G._deathDouble,face===1,'only a one doubles');
+    }
+    _diceRandom=bonusRandom;eq(dead,5,'bonus six busts');
+    reset();G._oSleight=3;
+    eq(FarkPlay.spring([G.pool[0]]),false,'sleight ignores other lanes');
+    eq(FarkPlay.spring([G.pool[2]]),true,'sleight springs on target');
+    eq(FarkPlay.spring([G.pool[2]]),false,'sleight spent');
+    reset();_lmArm('_sleight',2,1);
+    const marked={lane:2,ench:{t:'fog'}};
+    eq(_iconRefused(marked),true,'no double booking');
+    _lmBustDisarm();eq(_iconRefused(marked),false,'bust clears the trap');
+    G.matchOppDice.length=2;
+    for(const t of ['trade','fog','snare','snuff'])eq(_iconRefused({lane:2,ench:{t}}),true,'no absent targets '+t);
     reset(['honeytrap','stargazer','steady_hand'],2);
     G.pool[0].sel=G.pool[2].sel=true;
     famUse(0);famUse(1);G.pool[3].el=document.createElement('div');
-    famUse(2);G.pool[3].el.onclick();
+    famUse(2);G.pool[3].el.onclick();document.querySelector('.fk-die').click();
     eq(G._famHoneyVal,5,'honey survives single edit');
     eq(G._famPeekVals?.length,6,'forecast survives single edit');
     reset();G.oCards=['royal_seizure'];G.matchDice=['silver'];_npcTurnCards();eq(G.matchDice.length,1,'last die safe');
@@ -261,8 +265,8 @@ module.exports=async function checkCards(page){
         const expected=_newMatchRandom(seed).streams.playerDice,faces=_enchFaces(mat,null);
         let first;
         for(let i=0;i<2;i++){
-          const next=faces[Math.floor(_randomFloat(expected)*faces.length)];
-          famUse(0);die.el.onclick();
+          const choices=faces.filter(f=>f!==die.val),next=choices[Math.floor(_randomFloat(expected)*choices.length)];
+          famUse(0);die.el.onclick();document.querySelector('.fk-die').click();
           eq(hand.charges,1-i,'Steady Hand charges');
           eq(G._random.streams.playerDice.draws,i+1,'one fresh draw per reroll');
           eq(die.val,next,'Steady Hand result');
@@ -270,7 +274,7 @@ module.exports=async function checkCards(page){
           if(i===0)first=next;else if(first===next)repeats++;
         }
       }
-      eq(repeats>0&&repeats<64,true,'both repeats and changes');
+      eq(repeats,0,'Steady Hand always changes the face');
     }
     eq(errors.length,0,errors.join('; '));
     return count;
@@ -282,7 +286,7 @@ if(require.main===module){
   (async()=>{
     const url=new URL('/fark_proto.html',process.argv[2]);
     if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Use a local checkout');
-    const browser=await require('playwright').chromium.launch({headless:true});
+    const browser=await require('playwright').chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined});
     try{
       const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
       const errors=[];page.on('pageerror',e=>errors.push(e.message));

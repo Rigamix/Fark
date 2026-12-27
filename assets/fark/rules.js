@@ -2,18 +2,18 @@
 // No timers, UI, charge mutation or game globals. Drafts take an explicit random source.
 const FarkRules=(()=>{
 'use strict';
-// One shuffle per use. Previewing another die filters the same order, so
-// cancelling, retargeting or reopening cannot reroll a Transmute charge.
-function transmuteDraw(rng=Math.random){
-  const order=[1,2,3,4,5,6];
-  for(let n=order.length;n>1;n--){
-    const i=Math.floor(rng()*n);
-    [order[n-1],order[i]]=[order[i],order[n-1]];
-  }
-  return order;
+// Read the actual numbered lanes. Empty, banked and frozen seats stop a chain.
+function trail(pool,start,step=1){
+  if(!start||!Number.isInteger(start.lane)||Math.abs(step)!==1)return [];
+  const at=new Map(pool.filter(d=>!d.committed&&!d._shattered&&!d._frozen).map(d=>[d.lane,d]));
+  const row=[];
+  for(let n=start.lane;at.has(n);n+=step)row.push(at.get(n));
+  return row;
 }
-function transmuteFaces(draw,current,faces){
-  return draw.filter(v=>v!==current&&(!faces||faces.includes(v))).slice(0,2);
+function collision(a,b,draw){
+  if(!a||!b||a===b||a.val===b.val)return null;
+  const [receiver,source]=draw()<.5?[a,b]:[b,a];
+  return {receiver,source,from:receiver.val,val:source.val};
 }
 function bonus(fact,amount,reason){
   return {rules:[{when:[{fact,is:true}],op:'add',amount,reason}]};
@@ -366,6 +366,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({transmuteDraw,transmuteFaces,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({trail,collision,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

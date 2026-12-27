@@ -17,7 +17,7 @@ Use the game checkout that matches the audit tool. Run `node tools/run-audit.cjs
 | dash | Favour Starstone, longer turns, aggressive banking and Hot Dice |
 | guard | Favour Silver, interference, short turns and insurance |
 
-All strategies can receive marked dice through normal rewards and marked shop stock. Enchant buyers use the live price and drawn face. The simulation records gold staked, stakes lost, mark purchases, marked prizes and activations separately. Cards, trophies and target selection are scripted strategies. A player may make different choices about protecting marks, changing builds and passing on an offer. The model excludes manual Trade and Break purchases, timing and input mistakes, and progression across runs. It simulates the new two-face Transmute offer from the live rule, with a loose die targeted before the draw. None of these simulations measures how enjoyable a run feels.
+All strategies can receive marked dice through normal rewards and marked shop stock. Enchant buyers use the live price and drawn face. The simulation records gold staked, stakes lost, mark purchases, marked prizes and activations separately. Cards, trophies and target selection are scripted strategies. A player may make different choices about protecting marks, changing builds and passing on an offer. The model excludes manual Trade and Break purchases, timing and input mistakes, and progression across runs. The figures below predate Collision. The current simulator chooses a pair for Transmute and excludes the starting face on Steady Hand. It approximates rival Sleight and does not play every new active card. None of these simulations measures how enjoyable a run feels.
 
 ## Current balance check
 

@@ -103,7 +103,9 @@ for(const kind of styles){
 
 // The browser runs the same painter with and without its WebP sheets.
 // Also check that the animated pose moves and the stack balances throughout.
-const sandbox={Image:class{
+const sandbox={Path2D:class{
+  constructor(path){assert.match(path,/^M[-\d]/);this.path=path;}
+},Image:class{
   set src(url){
     this._src=url;
     const bytes=fs.readFileSync(url.split('?')[0]);

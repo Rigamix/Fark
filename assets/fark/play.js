@@ -1,0 +1,634 @@
+// One choice owns the table at a time. Only the last deliberate input spends
+// the card. All random draws are part of the match, never part of painting.
+const FarkPlay=(()=>{
+'use strict';
+const prompts={
+  steady_hand:'PICK A DIE TO FLICK',transmute:'PICK THE FIRST DIE',
+  magnet:'PICK A NUMBER',newtons_cradle:'PICK A DIE TO FLICK',
+  lucky_dip:'PICK TWO DICE',domino:'PICK THE FIRST DIE',
+  juggler:'PICK THREE DICE',counterfeit:'PICK THE DIE TO CHANGE'
+};
+const aimed=new Set(Object.keys(prompts));
+const trapType={sleight:'_sleight',tar_pit:'_tar'};
+const rollable=()=>G.pool.filter(_freeForCard);
+const distinct=(a,b)=>a!==b&&a.val!==b.val;
+function targets(id){
+  const free=rollable();
+  if(id==='transmute')return free.filter(d=>free.some(o=>distinct(d,o)));
+  if(id==='counterfeit')return free.filter(d=>free.some(o=>distinct(d,o)||o.mat!==d.mat));
+  return free;
+}
+function lanes(){
+  return (G.matchOppDice||[]).map((mat,lane)=>({mat,lane,val:_d3MatFace(mat),
+    blocked:_lmOccupied(lane)||G._ovDie?.lane===lane}));
+}
+function reason(c){
+  const id=c.id;
+  if(trapType[id]){
+    if(!['choosing','idle'].includes(G.phase))return 'WAIT FOR YOUR TURN';
+    if(_lmLive(trapType[id]).length)return 'ALREADY SET';
+    const open=lanes().filter(x=>!x.blocked);
+    if(!open.length||id==='tar_pit'&&open.length+_lmLive('_snare').length+_lmLive('_fog').length<2)return 'NO OPEN LANE';
+    return '';
+  }
+  if(G.phase!=='choosing')return 'ROLL FIRST';
+  if(id==='dead_mans_wager')return G._deathDouble?'ALREADY DOUBLED':!G.turnPts?'SELECT A SCORE FIRST':'';
+  const n=targets(id).length;
+  if(id==='transmute'&&!n)return 'NEED TWO DIFFERENT NUMBERS';
+  if(id==='juggler'&&n<3)return 'NEED THREE LOOSE DICE';
+  if(['counterfeit','lucky_dip'].includes(id)&&n<2)return 'NEED TWO LOOSE DICE';
+  return n?'':'NO LOOSE DICE';
+}
+function install(fx,hints){
+  Object.assign(hints,prompts);
+  for(const id of [...aimed,'dead_mans_wager',...Object.keys(trapType)]){
+    fx[id]={reason,canUse(c,actor){
+      if(actor==='o')return id==='sleight'&&!G._oSleight&&!!G.matchDice?.length;
+      return !!G&&!reason(c);
+    },use(c,actor,d){
+      if(actor==='o'){
+        if(id!=='sleight')return false;
+        const choices=G.matchDice.map((m,i)=>i).filter(i=>G.matchDice[i]!=='bone');
+        // Store one-based to keep zero the unarmed sentinel.
+        G._oSleight=1+(choices.length?choices[Math.floor(_matchRandom('ai')*choices.length)]:Math.floor(_matchRandom('ai')*G.matchDice.length));
+        return true;
+      }
+      if(trapType[id])trap(c);
+      else if(id==='dead_mans_wager')wager(c);
+      else if(targets(id).includes(d)){
+        if(id==='steady_hand')flick(c,d);
+        else if(id==='magnet')toss(c,rollable().filter(o=>o.val===d.val));
+        else if(id==='domino')chain(c,d);
+        else pick(c,d);
+      }
+      return false;
+    }};
+  }
+}
+function pay(c){
+  const i=G.pF.indexOf(c);
+  if(i<0||!_famCanPlay(i)||!_turns.accepts('p')||reason(c))return false;
+  c.charges--;
+  famRenderRow();_familyCue('p',c.id,i);
+  return true;
+}
+function lock(){
+  G.phase='rolling';setBtns(false,false);
+  _renderSelTags([],0,true);
+}
+function edit(d,v,spin=true,one=false){
+  d.sel=false;d.el?.classList.remove('selected','sel');
+  _setDieVal(d,v,{tableReroll:spin,fromRest:true,naturalOne:one});
+}
+function settle(done){
+  const scope=_activeTurn(G);
+  _afterRowSettle('#playerDiceRow',85,()=>{
+    if(!_turnCurrent(scope,false)||scope.busting||scope.settled)return;
+    const free=G.pool.filter(d=>!d.committed&&!d._shattered);
+    if(!anyScoring(null,effectiveCards(),null,free)&&!_anchorRescues(effectiveCards()))return _resolveDeadRoll(free);
+    G.phase='choosing';refreshSelUI();famRenderRow();done?.();
+    _saveSettledHand();
+  });
+}
+function bump(d,keys){
+  if(_quietMotion()||!d?.el)return;
+  const body=window.D3X?._dieOfChip(d.el);
+  if(body)return D3X.nudge(body,keys);
+  d.el.animate?.(keys.map(k=>({transform:'translate('+(k.dx||0)+'px,'+(k.dy||0)+'px) scale('+(k.sc||1)+') rotate('+(k.rt||0)+'deg)',offset:k.o})),{duration:keys.at(-1).t});
+}
+function center(el){
+  const r=_effectBounds(el);
+  return r&&{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height};
+}
+function between(a,b,style){
+  const l=center(a),r=center(b);if(!l||!r)return;
+  const el=document.createElement('i'),dx=r.x-l.x,dy=r.y-l.y;
+  el.className='fp-thread '+style;
+  el.style.cssText='left:'+l.x+'px;top:'+l.y+'px;width:'+Math.hypot(dx,dy)+'px;rotate:'+Math.atan2(dy,dx)+'rad';
+  document.body.append(el);
+  _cues.play({duration:540,valid:_tableValid(),cleanup:()=>el.remove()});
+}
+// Two dice can be far apart. Move up out of the line of play before
+// converging, make contact at the midpoint and return to each original lane.
+function collide(c,a,b){
+  if(!distinct(a,b)||!pay(c))return;
+  const hit=FarkRules.collision(a,b,()=>_matchRandom('effects'));
+  const {receiver:d,from,val}=hit,src=FarkTable.source(c.id);
+  lock();
+  const u=center(a.el),v=center(b.el),delay=_quietMotion()?0:248;
+  if(u&&v){
+    const reach=Math.max(0,Math.abs(u.x-v.x)-(u.w+v.w)*.48)/2;
+    for(const [die,p,q] of [[a,u,v],[b,v,u]]){
+      const dx=Math.sign(q.x-p.x)*reach,dy=(q.y-p.y)/2-Math.min(72,reach*.58+12);
+      bump(die,[{o:0},{o:.15,dx:-Math.sign(q.x-p.x)*5,dy:-8,sc:1.08,e:'ease-in'},
+        {o:.43,dx,dy,sc:1.12},{o:.61,dx:dx*.7,dy:dy-7},{o:1,t:570}]);
+    }
+  }
+  _turnLater(_activeTurn(G),()=>{
+    Haptic.tap();SFX.pop?.();
+    JADE_MAGIC.turnDice([a.el,b.el],'transmute');
+    between(a.el,b.el,'jade');
+    const orig=_transLabel(d,from);
+    edit(d,val,false);
+    _cardRead('p',c.id,orig+' → '+_transLabel(d,val));
+    settle(()=>FarkTable.transmute(G,d,from,src,c.charges));
+  },delay,false);
+}
+function toss(c,dice,custom){
+  if(!dice.length||!pay(c))return;
+  lock();
+  dice.forEach((d,i)=>{
+    const val=custom?custom(d,i):_rollD(d);
+    _dieReroll(d.el,D3X.BEAT_INK.reroll);
+    edit(d,val,true,c.id==='lucky_dip'&&val===1&&i===0);
+  });
+  settle();
+}
+function chain(c,d){
+  const row=FarkRules.trail(G.pool,d);
+  if(!pay(c))return;
+  lock();
+  const scope=_activeTurn(G);
+  function next(i){
+    const die=row[i];
+    edit(die,_rollD(die));
+    FarkMarks.play('steady',die.el,{silent:true,duration:410});
+    const scores=_dieIsIcon(die)||_legalKeeps(rollable(),'p',G.turnPts).some(k=>k.sel?.includes(die));
+    if(!scores||!row[i+1])return settle();
+    between(die.el,row[i+1].el,'gold');
+    _turnLater(scope,()=>next(i+1),_quietMotion()?0:185,false);
+  }
+  next(0);
+}
+function material(d,mat){
+  const el=d.el,prev=d.mat;
+  d.mat=mat;
+  if(!el)return;
+  el._trueMat=mat;
+  el.classList.replace('dtype-'+prev,'dtype-'+mat);
+  if(el._d3){el._d3.mat=mat;D3._paint(el._d3);}
+  if(window.D3X?.ready){
+    const m=D3X._dieOfChip(el);
+    if(m){m.mat=mat;D3X._rebrand(m);}
+  }
+}
+function clearCopy(d){
+  if(!d._originalMat)return;
+  const old=d._originalMat;delete d._originalMat;
+  material(d,old);
+}
+function copy(c,d,other){
+  if(!pay(c))return;
+  lock();between(other.el,d.el,'jade');
+  const mat=d._originalMat||d.mat;
+  d._originalMat=mat;
+  d.sel=false;d.el?.classList.remove('selected');
+  material(d,other.mat);edit(d,other.val,false);
+  settle();
+}
+function button(label,fn){
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;
+}
+function panel(title,help,back,accept){
+  const scope=_activeTurn(G),token={scope};
+  _gbModalOpen('<div class="fk-faces fp-choice" role="dialog" aria-modal="true"><div class="fk-prompt"></div><div class="fp-body"></div><div class="fp-help"></div><div class="fk-actions"></div></div>');
+  const modal=document.getElementById('gbModalHost'),box=modal.querySelector('.fp-choice'),body=box.querySelector('.fp-body');
+  window._transDie=token;
+  box.querySelector('.fk-prompt').textContent=title;
+  const helpEl=box.querySelector('.fp-help');helpEl.textContent=help;
+  const actions=box.querySelector('.fk-actions'),clean=[];
+  const valid=()=>window._transDie===token&&_turnCurrent(scope,false);
+  function close(fn){
+    if(!valid())return;
+    _gbModalClose(true);fn?.();
+  }
+  const escape=e=>{if(e.key==='Escape'&&back){e.preventDefault();e.stopPropagation();close(back[1]);}};
+  document.addEventListener('keydown',escape,true);
+  modal._disposePicker=()=>{
+    if(window._transDie===token)window._transDie=null;
+    for(const dispose of clean)dispose();
+    document.removeEventListener('keydown',escape,true);
+  };
+  if(back)actions.append(button(back[0],()=>close(back[1])));
+  if(accept)actions.append(button(accept[0],()=>close(accept[1])));
+  return {box,body,helpEl,actions,close,valid,clean};
+}
+function face(parent,d){
+  const span=document.createElement('span');span.className='fp-face';
+  span.setAttribute('aria-label',d.mat+' '+d.val);
+  parent.append(span);
+  try{
+    const img=new Image();
+    const icon=d.ench?.face===d.val&&_dieIsIcon(d)&&window.FK_ENCH_ICONS?.[d.ench.t];
+    img.src=icon||FarkBone.cssFaces(d.mat,getDie(d.mat)?.faces,D3X.PIP,D3X.MATCOL[d.mat])[d.val-1];
+    img.alt='';span.append(img);
+  }catch{span.innerHTML=_bsMiniDie(d.val,d.mat);}
+  return span;
+}
+function gesture(el,fn,move){
+  let p;
+  el.style.touchAction='none';
+  el.onpointerdown=e=>{
+    if(p||e.button!==0)return;
+    p={id:e.pointerId,x:e.clientX,y:e.clientY};
+    el.setPointerCapture(e.pointerId);
+  };
+  el.onpointermove=e=>{if(p?.id===e.pointerId)move?.(e,e.clientX-p.x,e.clientY-p.y);};
+  el.onpointercancel=el.onlostpointercapture=()=>{p=null;move?.(null,0,0);};
+  el.onpointerup=e=>{
+    if(p?.id!==e.pointerId)return;
+    const {x,y}=p;p=null;e.preventDefault();
+    // A touch also synthesizes a click. Keep it on the control that owns
+    // the touch, even if committing removes the control above a live die.
+    if(e.pointerType==='touch'){
+      const swallow=event=>{
+        if(Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY)>12)return;
+        event.preventDefault();event.stopImmediatePropagation();clear();
+      };
+      const clear=()=>window.removeEventListener('click',swallow,true);
+      window.addEventListener('click',swallow,true);
+      setTimeout(clear,340);
+    }
+    fn(e.clientX-x,e.clientY-y,e);
+  };
+  el.onclick=e=>{if(!e.detail)fn(0,0,e);};
+}
+function flick(c,d){
+  const p=panel('Steady Hand','Flick or tap for a new face',['Cancel']);
+  const slot=button('');slot.className='fk-die';slot.setAttribute('aria-label','Flick die');
+  p.body.append(slot);
+  let view;
+  try{
+    view=FarkTable.turnModel(d,slot,d.ench);
+    if(view){p.clean.push(view.dispose);view.land(d.val);}
+  }catch{view=null;}
+  if(!view)face(slot,d);
+  gesture(slot,(x,y)=>{
+    if(!p.valid()||slot.disabled)return;
+    const angle=Math.atan2(y||-1,x),reach=Math.min(85,28+Math.hypot(x,y)*.42);
+    slot.disabled=true;
+    const launch=()=>p.close(()=>{
+      if(!targets(c.id).includes(d)||!pay(c))return;
+      lock();
+      edit(d,rollFaceExclude(d._originalMat||d.mat,d.val,d));
+      bump(d,[{o:0},{o:.48,dx:Math.cos(angle)*reach*.4,dy:-reach*.48,rt:180,sc:1.34},{o:1,rt:360,t:550}]);
+      settle();
+    });
+    if(_quietMotion())return launch();
+    slot.animate([{},{transform:'translate('+Math.cos(angle)*reach+'px,-36px) rotate('+(x<0?-32:32)+'deg) scale(1.08)'},{transform:'translateY(-55px) scale(.65)',opacity:0}],{duration:225,fill:'forwards'}).onfinish=launch;
+  },(e,x,y)=>{
+    slot.style.translate=e?Math.max(-34,Math.min(34,x*.45))+'px '+Math.max(-30,Math.min(30,y*.45))+'px':'';
+    view?.tilt(d.val%6+1,Math.min(.78,Math.hypot(x,y)/105));
+  });
+}
+// Seat targets use the physical row. A release in a gap or off the row
+// cancels a drag, and a tap can make exactly the same choice.
+function pick(c,first){
+  const name=c.id,scope=_activeTurn(G),picked=[first],n=name==='juggler'?3:2;
+  const cradle=name==='newtons_cradle',free=targets(name),controller=new AbortController();
+  const tips={transmute:'Flick into or tap a different number',lucky_dip:'Pick a second die',counterfeit:'Pick a die to copy',juggler:'Pick two more dice'};
+  const btns=[],tray=document.createElement('div');
+  tray.className='fp-guides';document.body.append(tray);
+  const choice=_dieChoice={card:c,hooks:[],dispose(){controller.abort();tray.remove();}};
+  function live(){return _dieChoice===choice&&_turnCurrent(scope,false)&&_playerCanAct('die')&&G.pF.includes(c);}
+  function use(d){
+    if(!live()||!targets(name).includes(d))return;
+    if(picked.includes(d)){
+      if(d===first)_cancelDieChoice();
+      else{picked.splice(picked.indexOf(d),1);show();}
+      return;
+    }
+    if(!accepts(d))return;
+    if(cradle)return send(d.lane<first.lane?-1:1);
+    picked.push(d);
+    if(picked.length<n){Haptic.tap();show();return;}
+    _cancelDieChoice();
+    if(!picked.every(o=>targets(name).includes(o)))return;
+    if(name==='transmute')collide(c,first,d);
+    if(name==='counterfeit')copy(c,first,d);
+    if(name==='lucky_dip'){
+      if(!pay(c))return;
+      lock();
+      if(_matchRandom('effects')<.5)picked.reverse();
+      between(first.el,d.el,'gold');
+      edit(picked[0],1,true,true);edit(picked[1],_rollD(picked[1]));
+      settle();
+    }
+    if(name==='juggler')juggle(c,picked);
+  }
+  function accepts(d){
+    if(cradle)return pathFrom(Math.sign(d.lane-first.lane)).includes(d);
+    if(name==='transmute')return distinct(first,d);
+    if(name==='counterfeit')return distinct(first,d)||d.mat!==first.mat;
+    return true;
+  }
+  function pathFrom(dir){
+    return FarkRules.trail(G.pool,first,dir);
+  }
+  function send(dir){
+    if(!live())return;
+    _cancelDieChoice();
+    const path=pathFrom(dir);
+    for(let i=0;i<path.length;i++)bump(path[i],[{o:0},{o:.3+i*.06,dx:14*dir,dy:-6,rt:12*dir},{o:1,t:520}]);
+    toss(c,path);
+  }
+  function show(){
+    const text=cradle?'Flick left or right':picked.length===2?'Pick one more die':tips[name];
+    setStatusMsg(text,'gold');
+    for(const {b,d} of btns){
+      b.dataset.picked=picked.includes(d)?'yes':'no';
+      b.disabled=!picked.includes(d)&&!accepts(d);
+      if(cradle)b.classList.toggle('downstream',Math.abs(d.lane-first.lane)>1);
+      b.setAttribute('aria-pressed',picked.includes(d));
+    }
+  }
+  for(const d of free){
+    const r=center(d.el);if(!r)continue;
+    const b=button('');b.className='fp-seat';
+    b.dataset.lane=d.lane;
+    b.setAttribute('aria-label','Die '+(d.lane+1)+', '+_transLabel(d,d.val));
+    b.style.cssText='left:'+r.x+'px;top:'+r.y+'px;width:'+Math.max(40,r.w)+'px;height:'+Math.max(44,r.h)+'px';
+    btns.push({b,d,r});tray.append(b);
+    function hover(e){
+      if(!e)return;
+      return btns.find(x=>!x.b.disabled&&Math.abs(e.clientX-x.r.x)<=x.b.offsetWidth/2+2&&Math.abs(e.clientY-x.r.y)<=x.b.offsetHeight*.7);
+    }
+    gesture(b,(x,y,e)=>{
+      if(Math.hypot(x,y)<10)return use(d);
+      if(cradle&&d===first&&Math.abs(x)>16)return send(Math.sign(x));
+      const to=hover(e);
+      if (to&&d===first&&to.d!==first)use(to.d);
+    },(e,x)=>{
+      const to=hover(e),path=cradle&&e&&Math.abs(x)>12?pathFrom(Math.sign(x)):[];
+      for(const k of btns)k.b.classList.toggle('over',path.length?path.includes(k.d):to===k);
+    });
+    if(cradle&&d===first){
+      for(const dir of [-1,1]){
+        const path=pathFrom(dir);
+        if(path.length<2&&pathFrom(-dir).length>1)continue;
+        const a=button(dir===-1?'‹':'›',()=>send(dir));a.className='fp-arrow';
+        a.style.left=Math.max(22,Math.min(innerWidth-22,r.x+dir*28))+'px';
+        a.style.top=(r.y-r.h*.65-25)+'px';a.setAttribute('aria-label',dir<0?'Flick left':'Flick right');tray.append(a);
+      }
+    }
+  }
+  show();_pickMark(first);
+  window.addEventListener('resize',()=>{if(_dieChoice===choice)_cancelDieChoice();},{signal:controller.signal});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&_dieChoice===choice)_cancelDieChoice();},{signal:controller.signal});
+}
+function juggle(c,picked){
+  if(!pay(c))return;
+  const draw=picked.map(d=>_rollD(d));
+  // Save the spend and the advanced roll stream before showing either outcome.
+  _saveSettledHand('epic');
+  const p=panel('The Juggler','Keep the whole row you prefer.',['Keep old'],['Take new',()=>{
+    lock();picked.forEach((d,i)=>edit(d,draw[i]));settle();
+  }]);
+  for(const fresh of [false,true]){
+    const line=document.createElement('div');line.className='fp-trio';line.textContent=fresh?'New':'Old';
+    picked.forEach((d,i)=>face(line,{...d,mat:fresh?(d._originalMat||d.mat):d.mat,val:fresh?draw[i]:d.val}));
+    p.body.append(line);
+  }
+}
+function trap(c){
+  const tar=c.id==='tar_pit',seats=lanes();
+  const p=panel(famDef(c.id).name,tar?'Block a rival die next turn. Bank to set the trap.':'Pick a rival die. It rerolls when they try to score it. Bank to set the trap.',['Cancel']);
+  const row=document.createElement('div');row.className='fp-traps';p.body.append(row);
+  for(const d of seats){
+    const b=button('',()=>p.close(()=>{
+      if(lanes()[d.lane]?.blocked!==false||!pay(c))return;
+      _lmArm(trapType[c.id],d.lane,1);
+      _cardRead('p',c.id,(getDie(d.mat)?.name||d.mat)+' · Lane '+(d.lane+1)+(tar?' sits out next turn.':' rerolls if scored.'));
+      paint();_saveSettledHand();
+    }));
+    b.disabled=d.blocked;b.dataset.lane=d.lane;
+    b.setAttribute('aria-label','Lane '+(d.lane+1)+' · '+d.mat+(d.blocked?' taken':''));
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=144;canvas.dataset.slot=d.lane;
+    b.append(canvas);
+    const tag=document.createElement('small');tag.textContent=d.blocked?'Taken':_dieShortName(d.mat);b.append(tag);
+    row.append(b);
+  }
+  _paintMenuDice(row,seats,G._oEnchArr||[]);
+  const drop=button('');drop.className='fp-glob';drop.dataset.kind=c.id;
+  drop.setAttribute('aria-label','Drag onto a die or tap a die');p.body.append(drop);
+  function follow(e,x,y){
+    drop.style.translate=e?x+'px '+y+'px':'';
+    drop.style.pointerEvents='none'; // Pick the lane underneath.
+    const target=e&&document.elementFromPoint(e.clientX,e.clientY)?.closest('.fp-traps button:enabled');
+    drop.style.pointerEvents='';
+    for(const b of row.children)b.classList.toggle('over',target===b);
+    return target;
+  }
+  gesture(drop,(x,y,e)=>{const dest=follow(e,x,y);follow(null);dest?.click();},follow);
+}
+function wager(c){
+  const p=panel('Dead Man’s Hand','1 doubles your bank. 6 busts you.',['Cancel'],['Roll',roll]);
+  const die=button('');die.className='fp-bonus';die.setAttribute('aria-label','Roll the bonus die');
+  face(die,{mat:'obsidian',val:6});p.body.append(die);
+  gesture(die,()=>p.close(roll));
+  function roll(){
+    if(!pay(c))return;
+    const v=1+Math.floor(_diceRandom()*6);
+    lock();
+    const el=document.createElement('div');el.className='fp-result';
+    face(el,{val:v,mat:'obsidian'});document.getElementById('screen-match').append(el);
+    _cardRead('p',c.id,v===1?'1 · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.');
+    _cues.play({duration:880,valid:_tableValid(),cleanup:()=>el.remove()});
+    _turnLater(_activeTurn(G),()=>{
+      if(v===6)return doBust();
+      if(v===1)G._deathDouble=true;
+      settle();
+    },_quietMotion()?240:820,false);
+  }
+}
+function pull(eligible,slot,c){
+  const ctl=new AbortController(),signal=ctl.signal,card=_liveCard('p',c.id,slot);
+  if(card)card.classList.add('fp-hungry');
+  let start;
+  for(const d of eligible){
+    if(!d.el)continue;
+    d.el.addEventListener('pointerdown',e=>{
+      if(e.button===0)start={d,x:e.clientX,y:e.clientY,id:e.pointerId};
+    },{signal});
+  }
+  const move=e=>{
+    if(!start||start.id!==e.pointerId)return;
+    const dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(dy<9&&!start.drag)return;
+    if(!start.drag){
+      start.drag=document.createElement('i');start.drag.className='fp-pull';face(start.drag,start.d);
+      document.body.append(start.drag);
+    }
+    start.drag.style.left=e.clientX+'px';start.drag.style.top=e.clientY+'px';
+  };
+  document.addEventListener('pointermove',move,{signal});
+  document.addEventListener('pointerup',e=>{
+    if(!start||e.pointerId!==start.id)return;
+    const {drag,d}=start;start=null;
+    if(!drag)return;
+    drag.remove();
+    const at=center(card);_cancelDieChoice();
+    if(at&&Math.abs(e.clientX-at.x)<at.w*.68&&Math.abs(e.clientY-at.y)<at.h*.65)famUse(slot,'p',d);
+  },{signal});
+  document.addEventListener('pointercancel',()=>{start?.drag?.remove();start=null;},{signal});
+  return ()=>{start?.drag?.remove();ctl.abort();card?.classList.remove('fp-hungry');};
+}
+function offerGold(amount,onAccept,onDecline){
+  const risk=Math.min(G.pPts,Math.max(0,amount));
+  const p=panel("Fool’s Gold",risk?'Bust again and lose '+risk.toLocaleString()+' banked points too.':'No banked points at risk.',['Bust',onDecline],['Reroll',onAccept]);
+  const gold=button('');gold.className='fp-bonus';gold.setAttribute('aria-label','Risk a reroll');
+  face(gold,{mat:'amber',val:1});p.body.append(gold);
+  gesture(gold,()=>p.close(onAccept));
+}
+function coin(){
+  const p=panel('Double or Nothing','Flick or tap the coin to bank.',['Back']);
+  const b=button('');b.className='fp-coin';b.setAttribute('aria-label','Flip coin');
+  b.innerHTML='<img src="Art/Assets/Icons/optimized/coin_opt.webp" alt="">';p.body.append(b);
+  gesture(b,()=>p.close(()=>handleBank(true)),(e,x,y)=>{b.style.translate=e?'0 '+Math.max(-52,Math.min(20,y/2))+'px':'';});
+}
+// The rival marks a numbered seat, not a physical die. A Vagabond swap can
+// move a good die out of danger. Revalidate the whole keep after the surprise.
+function spring(selection){
+  if(!Number.isInteger(G._oSleight)||!G._oSleight)return false;
+  const d=selection.find(x=>x.lane===G._oSleight-1&&!_dieIsIcon(x));
+  if(!d)return false;
+  G._oSleight=0;lock();edit(d,_rollD(d));
+  famFire('cardHit',{actor:'p',src:'sleight'});
+  FarkMarks.card('o','sleight');_cardRead('o','sleight','Your die in lane '+(d.lane+1)+' rolled again.');
+  settle();return true;
+}
+function rival(free,used,again){
+  const mark=_lmDueList('_sleight')[0],d=mark&&free.find((x,i)=>used[i]&&x.lane===mark.lane);
+  if(!d)return false;
+  _lmHit(mark.lane);_lmSpend('_sleight');
+  d.val=rollFace(d.mat);reDrawDieFace(d,{tableReroll:true,fromRest:true});
+  famFire('cardHit',{actor:'o',src:'sleight'});
+  FarkRegulars.used(G,'p','sleight');FarkMarks.card('p','sleight');
+  _cardRead('p','sleight','Lane '+(d.lane+1)+' sprung. Their die rolls again.');
+  _afterRowSettle('#oppDiceRow',80,again);return true;
+}
+// One finger holds the gaze. Reopening a paid forecast does not draw again.
+let flash;
+function gaze(show){
+  document.body.classList.toggle('fp-gaze',!!show);
+  if(show)_famRefloatGhosts();
+}
+function peekAgain(i){
+  if(G?.pF?.[i]?.id!=='stargazer'||!G._famPeekVals||G.phase!=='choosing')return false;
+  gaze(true);clearTimeout(flash);flash=setTimeout(()=>gaze(false),1800);return true;
+}
+function hold(i,el,e){
+  if(G?.pF?.[i]?.id!=='stargazer'||G.phase!=='choosing'||e.button>0||e.touches?.length>1)return false;
+  const paid=!!G._famPeekVals,scope=_activeTurn(G),t=e.touches?.[0]||e;
+  if(!paid&&(!_famCanPlay(i)||_whyPlay(i)))return false;
+  let active=false;
+  const ctrl=new AbortController(),signal=ctrl.signal;
+  const timer=setTimeout(()=>{
+    if(!_turnCurrent(scope,false)||_famDrag?.live||!el.isConnected)return;
+    if(!paid){_famDrag?.cancel();famUse(i,'p');}
+    if(!G._famPeekVals)return;
+    clearTimeout(flash);active=true;el._ignoreClickUntil=performance.now()+1200;
+    gaze(true);
+  },270);
+  function end(){
+    clearTimeout(timer);ctrl.abort();
+    if(active){gaze(false);el._ignoreClickUntil=performance.now()+500;}
+  }
+  for(const type of ['mouseup','touchend','touchcancel','blur','pagehide'])window.addEventListener(type,end,{signal});
+  for(const type of ['mousemove','touchmove'])window.addEventListener(type,event=>{
+    if(active)return;
+    const v=event.touches?.[0]||event;
+    if(Math.hypot(v.clientX-t.clientX,v.clientY-t.clientY)>9)end();
+  },{signal,passive:true});
+  return paid;
+}
+function sweep(dice,blast){
+  for(const d of dice){
+    const offset=(d.lane-2.5)*(blast?6:-6);
+    bump(d,[{o:0},{o:.28,dx:offset,dy:blast?-23:5,sc:blast?1.15:.88,rt:offset*1.2},{o:1,t:390}]);
+  }
+}
+function linkPair(v){
+  const pair=G.pool.filter(d=>(d.sel||d.committed)&&d.val===v&&!_dieIsIcon(d));
+  if(pair.length>1)between(pair[0].el,pair[1].el,'gold');
+}
+let frame;
+function paint(){
+  if(frame)return;
+  frame=requestAnimationFrame(()=>{
+    frame=0;
+    if(!G||G._endMatchFired||_currentScreen!=='match'){
+      document.querySelector('.fp-rail')?.replaceChildren();return;
+    }
+    const screen=document.getElementById('screen-match'),row=document.getElementById('throwLine');
+    if(!row)return;
+    const turn=G.phase==='choosing',live=turn||G.phase==='idle',roll=G.turnRollCount||0;
+    const spot=screen.querySelector('.tokO');
+    if(spot){
+      const old=spot.querySelector('.fp-omen');
+      if(!G._famIllOmen)old?.remove();
+      else if(!old){
+        const token=document.createElement('i');token.className='fp-omen';token.title='Ill Omen';spot.append(token);
+        between(_liveCard('p','ill_omen'),token,'violet');
+      }
+    }
+    // Printed card cues are part of the card and disappear on a row rebuild.
+    for(const [id,level] of [['slow_cook',Math.min(4,roll)],['short_fuse',Math.min(3,roll)],
+        ['falling_star',Math.min(1,(G.turnPts||0)/(famDef('falling_star').p[(famInst('falling_star')?.tier||1)-1]))]]){
+      const card=_liveCard('p',id);
+      if(!card||card.classList.contains('broken'))continue;
+      let sign=card.querySelector('.fp-level');
+      if(!live||!level||_quietMotion()){sign?.remove();continue;}
+      if(!sign){sign=document.createElement('i');sign.className='fp-level '+id;card.append(sign);}
+      sign.style.setProperty('--progress',id==='falling_star'?level:Math.min(1,level/3));
+      sign.classList.toggle('hot',level>=3);
+    }
+    let rail=screen.querySelector('.fp-rail');
+    if(!rail){rail=document.createElement('div');rail.className='fp-rail';screen.append(rail);}
+    const pins=[];
+    const rect=screen.getBoundingClientRect(),r=row.getBoundingClientRect();
+    if(!rect.width||!r.width)return;
+    const rivalRow=G.phase==='opp'?document.getElementById('oppDiceRow')?.getBoundingClientRect():null;
+    const line=rivalRow?.width?rivalRow:r;
+    const pin=(lane,type,label,n=G.matchOppDice.length,el=null)=>{
+      const target=el&&center(el);
+      const x=(target?.x??(line.left+line.width*(lane+.5)/n))-rect.left;
+      const y=(target?target.y-target.h*.68:line.top-Math.min(46,r.width*.11))-rect.top-11;
+      const node=document.createElement('i');node.className='fp-pin '+type;
+      node.title=label;node.setAttribute('aria-label',label);
+      node.style.left=x+'px';node.style.top=y+'px';pins.push(node);
+    };
+    if(live||G.phase==='opp'){
+      if(G.phase==='opp'&&G._tarSeat!=null){
+        const seat=G._tarSeat;
+        pin(seat,'_tar vacant','Tar Pit · lane '+(seat+1));
+        pins.at(-1).style.top=line.top-rect.top+line.height/2+'px';
+      }
+      for(const m of _lmLive()){
+        pin(m.lane,m.t,'Lane '+(m.lane+1)+' '+m.t.slice(1));
+      }
+      if(live&&Number.isInteger(G._oSleight)&&G._oSleight>0){
+        const lane=G._oSleight-1;
+        pin(lane,'_sleight hostile','Rival trick',G.matchDice.length,G.pool?.find(d=>d.lane===lane)?.el);
+      }
+      if(turn)for(const d of G.pool){
+        if(!d.el||!_freeForCard(d)||_lmOccupied(d.lane)||G._oSleight===d.lane+1)continue;
+        if(d.sel&&_dieIsIcon(d)&&(_LM_OCCUPYING[d.ench.t]||d.ench.t==='trade')&&G.matchOppDice[d.lane]){
+          const name=_dieShortName(G.matchOppDice[d.lane]);
+          pin(d.lane,'_'+d.ench.t+' preview','Targets '+name,G.matchOppDice.length,d.el);
+          pins.at(-1).dataset.mat=name;continue;
+        }
+        if(d===G.pool[0]&&famInst('vanguard_f')&&!famInst('vanguard_f').broken)pin(0,'flag','Vanguard',6,d.el);
+        else if(G._cultArr?.[d.lane]&&_isJadeMaterial(d.mat)){
+          pin(d.lane,'seed preview','Cultivate +'+G._cultArr[d.lane],6,d.el);
+          pins.at(-1).dataset.mat='+'+G._cultArr[d.lane];
+        }
+      }
+    }
+    rail.replaceChildren(...pins);
+  });
+}
+window.addEventListener('resize',paint);
+return {install,targets,aimed,paint,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,pull,sweep,clearCopy};
+})();

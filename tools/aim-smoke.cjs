@@ -82,19 +82,18 @@ async function exercise(p,mode){
     await event('End');
     await wait(350);
     await clear();
-    assert.equal(await p.evaluate(()=>window._transDie?.lane),3);
-    const right=Number(await p.locator('.fk-faces [data-step="1"]').getAttribute('data-face'));
-    assert.notEqual(right,await p.evaluate(()=>G.pool[3].val));
-    await tap('.fk-faces [data-step="1"]');
-    await tap('.fk-actions button:last-child');
-    await wait(420);
-    assert.equal(await p.evaluate(()=>G.pool[3].val),right);
+    assert.equal(await p.locator('.fp-seat[data-picked=yes]').count(),1);
+    const other=await p.evaluate(()=>G.pool.findIndex((d,i)=>i!==4&&d.val!==G.pool[3].val));
+    await tap('.fp-seat:nth-child('+(other+1)+')');
+    await ready();
+    assert.equal(await p.evaluate(i=>G.pool[3].val===G.pool[i].val,other),true);
     assert.equal(await charges('transmute'),1);
     await drag('steady_hand',5);
     await event('Cancel');
     await wait(280);
     await clear();
     assert.equal(await charges('steady_hand'),3);
+    if(await p.evaluate(()=>G.pool[3].sel))await pick(3);
     await select('frozen_die');
     assert.equal(await charges('frozen_die'),2);
     await pick(4);
@@ -109,6 +108,7 @@ async function exercise(p,mode){
     await target(2);
     await pic('aim-mouse');
     await p.mouse.up();
+    await tap('.fk-die');
     await ready();
     await clear();
     assert.equal(await charges('steady_hand'),2);
@@ -165,7 +165,7 @@ async function exercise(p,mode){
     await pic('aim-compact-drag2');
     await event('End');
     await wait(480);
-    assert.equal(await p.evaluate(()=>window._transDie?.lane),0);
+    assert.equal(await p.locator('.fp-seat[data-picked=yes]').count(),1);
     await pic('aim-compact-faces');
   }else{
     await pick(0);
@@ -178,8 +178,7 @@ async function exercise(p,mode){
     await event('End');
     await wait(520);
     await clear();
-    assert.equal(await p.evaluate(()=>window._transDie?.lane),5);
-    await tap('.fk-actions button:first-child');
+    await tap('.fp-seat[data-picked=yes]');
     assert.equal(await charges('transmute'),2);
     await wait(200);
     await drag('frozen_die',3);
@@ -200,6 +199,7 @@ async function exercise(p,mode){
     await onHand('steady_hand');
     await target(0);
     await tap('#cardActions .cft-play');
+    await tap('.fk-die');
     await ready();
     await clear();
     assert.equal(await charges('steady_hand'),2);
@@ -210,8 +210,7 @@ async function exercise(p,mode){
     assert.equal(await p.evaluate(()=>_dieChoice?.card?.id),'transmute');
     await pick(4);
     await wait(350);
-    assert.equal(await p.evaluate(()=>window._transDie?.lane),4);
-    await tap('.fk-actions button:first-child');
+    await tap('.fp-seat[data-picked=yes]');
     await wait(320);
     await pick(4);
     await onHand('sacrifice');

@@ -321,6 +321,7 @@ function plan(s,input,api,draw){
     add(c.id,c.state.acc);changes.push({card:c,state:{acc:0}});
   }
   if(p){
+    if(s._deathDouble)add('dead_mans_wager',total);
     if(materials.includes('ambrose_weight')&&s._prevBankAmt>0&&total>s._prevBankAmt)add('ambrose_weight',500);
     patch._famBankCount=read('_famBankCount')+1;
     if(patch._famBankCount===1&&api.dog){add('hair_of_the_dog',total);consumedDog=true;}

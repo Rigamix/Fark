@@ -16,7 +16,7 @@ for(const d of live){
     if(d.charges)assert(c.charges>0);
   }
 }
-assert.equal(ranks,76);
+assert.equal(ranks,100);
 const dealt=new Set();
 for(const [tier,{boss}] of X.TIERS.entries()){
   run.tier=tier;

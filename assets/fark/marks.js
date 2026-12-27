@@ -6,6 +6,8 @@ const FarkMarks=(()=>{
   const ink='#3a2016',cream='#fff1b0',butter='#ffca50',iron='#303039';
   const hash=n=>{const v=sin(3.11+n*91.31)*3791.33;return v-Math.floor(v);};
   const cards=Object.freeze({
+    newtons_cradle:'cradle',magnet:'magnet',lucky_dip:'dip',domino:'domino',
+    juggler:'juggle',counterfeit:'copy',dead_mans_wager:'death',tar_pit:'pitch',
     steady_hand:'steady',transmute:'change',fools_gold_f:'fool',cultivate:'sprout',bloom:'bloom',
     preserve:'honey',honeytrap:'honeycomb',slow_cook:'steam',retort:'riposte',reprisal:'reclaim',
     powder_keg:'blast',short_fuse:'fuse',sacrifice:'sacrifice',double_or_nothing:'coin',
@@ -974,6 +976,13 @@ const FarkMarks=(()=>{
     if(painted&&(patina(c,t,kind,seed)||illuminated(c,kind,t,seed,card)))return;
     switch(kind){
       case 'iron':case 'lead':case 'flint':return weight(c,kind,t);
+      case 'cradle':case 'magnet':case 'dip':case 'juggle':case 'domino':case 'copy':case 'pitch':case 'death':{
+        if(painted&&prints?.picture)return prints.picture(c,kind,t,1);
+        if(kind==='death')return crest(c,t,'skull');
+        if(kind==='pitch')return fluid(c,t,'honey');
+        if(kind==='copy')return exchange(c,t);
+        return brace(c,t);
+      }
       case 'change':return change(c,t);
       case 'trellis':return grow(c,t,true);
       case 'luck':return shine(c,t,'orbit');

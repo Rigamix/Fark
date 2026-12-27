@@ -34,106 +34,6 @@ const FarkTable=(()=>{
     const resolved=_resolveDiceSelection(live,'p',effectiveCards(),game.kept.reduce((n,k)=>n+k.pts,0));
     record(game,'transmute','p',{from,die:die(d),charges,groups:groups(resolved,resolved.dice)}, {origin,el:d.el});
   }
-  // Rotate a separate copy. The live die stays on its rolled value until confirmation.
-  function picker(d){
-    setStatusMsg('','');
-    const start=d.val,scope=window._transScope,offers=_transOptions(d,window._transInst);
-    const label=f=>_transLabel(d,f);
-    const brand=d.ench?.face&&_dieIsIcon({...d,val:d.ench.face})?d.ench:null;
-    const textures=typeof FarkBone!=='undefined'&&window.D3X&&
-      FarkBone.cssFaces(d.mat,getDie(d.mat)?.faces,D3X.PIP,D3X.MATCOL[d.mat]);
-    function faceArt(face){
-      const icon=brand?.face===face&&window.FK_ENCH_ICONS?.[brand.t];
-      return icon?'<img src="'+icon+'" alt="">':textures?'<img src="'+textures[face-1]+'" alt="">':_bsMiniDie(face,d.mat);
-    }
-    const option=(face,step)=>`<button type="button" data-step="${step}" data-face="${face}"
-      aria-label="Choose ${label(face)}" aria-pressed="false"><span>${faceArt(face)}</span></button>`;
-    _gbModalOpen(`<div class="fk-faces" role="dialog" aria-modal="true" aria-label="Transmute">
-      <div class="fk-prompt">Choose a face</div>
-      <div class="fk-turn">
-        ${option(offers[0],-1)}
-        <div class="fk-die" role="slider" tabindex="0" aria-label="Die face" aria-valuemin="1" aria-valuemax="6"></div>
-        ${option(offers[1],1)}
-      </div>
-      <div class="fk-actions"><button type="button">Cancel</button><button type="button" disabled>Confirm</button></div>
-    </div>`);
-    const modal=document.getElementById('gbModalHost'),slot=modal.querySelector('.fk-die');
-    const [back,apply]=modal.querySelectorAll('.fk-actions button');
-    const buttons=modal.querySelectorAll('[data-step]'),still=_quietMotion();
-    let view,drag,selected=start,closed=false;
-    try{view=turnModel(d,slot,d.ench?.face?brand:d.ench);}catch(e){console.warn('Die preview unavailable',e);}
-    function choose(face){
-      if(closed)return;
-      if(view){
-        try{view.land(face);}
-        catch(e){view.dispose();view=null;}
-      }
-      if(!view)slot.innerHTML='<span>'+faceArt(face)+'</span>';
-      if(selected!==face){
-        Haptic.tap();SFX.pop?.();
-        if(!still)slot.animate?.([{scale:1},{scale:1.07,offset:.58},{scale:1}],{duration:305});
-      }
-      selected=face;
-      buttons.forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.face===face)));
-      slot.setAttribute('aria-valuenow',face);
-      slot.setAttribute('aria-valuetext',label(face));
-      apply.disabled=face===start;
-      apply.textContent=apply.disabled?'Confirm':(label(face).length>1?'Choose ':'Change to ')+label(face);
-    }
-    function step(by){
-      if(!drag)choose(offers[by>0?1:0]);
-    }
-    function finish(face){
-      if(closed)return;
-      // The existing pick handler validates turn, card, die and remaining uses.
-      const commit=!!face&&_turnCurrent(scope,false)&&d.val===start&&window._transDie===d;
-      _gbModalClose(commit);
-      if(commit)_transPick(face);
-    }
-    modal._disposePicker=confirmed=>{
-      closed=true;view?.dispose();document.removeEventListener('keydown',key,true);
-      if(!confirmed&&window._transDie===d)window._transDie=window._transScope=window._transInst=null;
-    };
-    const key=e=>{
-      if(e.key==='Escape')finish(0);
-      else if(['ArrowRight','ArrowUp'].includes(e.key))step(1);
-      else if(['ArrowLeft','ArrowDown'].includes(e.key))step(-1);
-      else if(e.key==='Enter'&&e.target===slot&&!apply.disabled)finish(selected);
-      else return;
-      e.preventDefault();e.stopPropagation();
-    };
-    document.addEventListener('keydown',key,true);
-    buttons.forEach(b=>b.onclick=()=>step(+b.dataset.step));
-    back.onclick=()=>finish(0);
-    apply.onclick=()=>{if(!drag&&!apply.disabled)finish(selected);};
-    slot.onpointerdown=e=>{
-      if(drag||e.button!==0)return;
-      slot.setPointerCapture(e.pointerId);
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY};
-      view?.grab();
-    };
-    function move(e){
-      const x=e.clientX-drag.x,y=e.clientY-drag.y;
-      if(!drag.axis&&Math.max(Math.abs(x),Math.abs(y))>6)drag.axis=Math.abs(x)>=Math.abs(y)?'x':'y';
-      if(!drag.axis)return 0;
-      const amount=Math.max(-1,Math.min(1,(drag.axis==='x'?x:-y)/Math.max(54,slot.clientWidth*.4)));
-      if(!still)view?.tilt(offers[amount>0?1:0],Math.abs(amount));
-      return amount;
-    }
-    slot.onpointermove=e=>{if(drag?.id===e.pointerId)move(e);};
-    slot.onpointerup=e=>{
-      if(drag?.id!==e.pointerId)return;
-      const amount=move(e);drag=null;
-      if(Math.abs(amount)<.28)choose(selected);
-      else step(amount);
-    };
-    slot.onlostpointercapture=slot.onpointercancel=e=>{
-      if(drag?.id===e.pointerId){drag=null;choose(selected);}
-    };
-    choose(start);
-    if(document.activeElement?.matches(':focus-visible'))slot.focus({preventScroll:true});
-  }
-
   // Keep the same renderer, light rig, material and painted pips as the table.
   // Only draw while moving. The two small render targets are released on close.
   function turnModel(d,slot,brand){
@@ -405,5 +305,5 @@ const FarkTable=(()=>{
       }
     });
   }
-  return Object.freeze({start,snapshot,record,die,groups,source,transmute,picker,clear,unpin,outcome});
+  return Object.freeze({start,snapshot,record,die,groups,source,transmute,turnModel,clear,unpin,outcome});
 })();
