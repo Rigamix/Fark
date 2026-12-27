@@ -299,13 +299,10 @@ const FarkInlays=(()=>{
       c.drawImage(atlas,u*256,v*256,256,256,-px,-py,256,256);c.restore();
     }
     function veil(c,s,t){
-      // The contact puffs settle into the resting layer owned by the lane.
-      const p=step(t,0,.62),f=step(t,.01,.13)*(1-step(t,.4,.89));
-      const [x,y]=s.o;
-      for(const side of [-1,1]){
-        const dx=side*(23-18*p);
-        dab(c,side<0?'drift':'haze',x+dx,y+10-11*p+side*3,31+21*p,.89*f,-side*(1-p)*.42,side);
-      }
+      // The lane already owns the rolling bank. A single thin curl is the
+      // last bit of motion from the landing, never a second cloud.
+      const p=step(t,0,.45),[x,y]=s.o;
+      dab(c,'haze',x-9+13*p,y+16-12*p,32+17*p,.31*sin(PI*p),-.16+.14*p,-1);
     }
     function rope(c,t,s){
       const tighten=step(t,.07,.46),release=step(t,.72,1);
@@ -417,14 +414,15 @@ const FarkInlays=(()=>{
       flecks(c,11,y-12,(t-.405)*2.46,'#f3d29a',12,5,16);
     }
     function smoke(c,t,s){
-      const riseBy=step(t,.08,.86),spread=step(t,0,.46);
-      const x=s.o[0],y=s.o[1],f=step(t,0,.24)*(1-step(t,.65,1));
-      dab(c,'drift',x-5*spread,y+4-5*riseBy,54*spread,.98*f,-.09);
-      dab(c,'haze',x+8*spread,y+11-13*riseBy,44*spread,.85*f,.07,-1);
-      dab(c,'wisp',x-8*riseBy,y-9*riseBy,36*riseBy,.7*f,-.42*riseBy);
-      c.save();c.globalAlpha*=1-step(t,.54,.98);
-      rise(c,s,t,'mist',x+5*sin(PI*riseBy),y-14-23*riseBy,.13-.26*riseBy,1.1);
-      c.restore();
+      // The printed swirl stays on the face. The mist spills down both
+      // shoulders, then trails off across the wood below the die.
+      const [x,y]=s.o;
+      const roll=step(t,.02,.73),curl=step(t,.12,.95);
+      const body=step(t,0,.2)*(1-step(t,.43,.94));
+      const lip=step(t,.09,.32)*(1-step(t,.61,1));
+      dab(c,'drift',x+3-9*roll,y-3+10*roll,25+35*roll,.81*body,-.18+.27*roll);
+      dab(c,'haze',x-5+14*curl,y+3+15*curl,18+39*curl,.77*lip,.19-.32*curl,-1);
+      dab(c,'drift',x+12-22*curl,y+16+7*curl,30+23*curl,.49*lip,.14*curl,-1);
     }
     function snuff(c,t,s){
       // Coordinates in the atlas track the tip of the wick, the flame's
@@ -674,7 +672,9 @@ const FarkInlays=(()=>{
       else if(k==='sky'||k==='prism')sky(c,t,s,k==='prism');
       else if(k==='polish')polish(c,t,s);
       else if(k==='rope'&&item.info?.caught)catchDie(c,s,t);
-      else if(k==='mist'&&item.info?.caught)veil(c,s,t);
+      else if(k==='mist'&&item.info?.caught){
+        if(!item.host?.classList||item.host.classList.contains('fp-fogged'))veil(c,s,t);
+      }
       else if(k==='rope')rope(c,t,s);
       else if(k==='mercury')metal(c,t,s);
       else if(item.enchant&&k==='skull')breakSeal(c,t,s);

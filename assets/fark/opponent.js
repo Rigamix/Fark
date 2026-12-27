@@ -106,6 +106,17 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
     },delay,false);
     return true;
   }
+  // Encore and Powder Keg can immediately reroll a blocked die.
+  // Let the catch read once before lighting the next throw.
+  if(hidden.length&&(plan.card.id==='powder_keg'||plan.card.id==='encore')){
+    const lead=FarkMarks.trapTime();
+    if(lead>0){
+      _turnLater(_activeTurn(G),()=>{
+        if(!resolve(plan,free,bank,context,done))done({id:'pass'});
+      },lead,false);
+      return true;
+    }
+  }
   return resolve(plan,free,bank,context,done);
 }
 function resolve(plan,free,bank,context,done){
@@ -121,6 +132,9 @@ function resolve(plan,free,bank,context,done){
     _dsDirty();
   }
   const legal=row=>_legalKeeps(row,'o',bank,G.oCards,row,{...context});
+  // A fresh throw releases the previous mark on take-off, even when
+  // the card rerolls the whole row before the score is reconsidered.
+  if(c.id==='powder_keg'||c.id==='encore')clearFog(dice,true);
   const outcome=FarkRivals.execute(plan,{
     roll:_rollD,other:d=>rollFaceExclude(d._originalMat||d.mat,d.val,d),draw:()=>_matchRandom('effects'),face:_diceRandom,
     collision:FarkRules.collision,write:(d,v,opts)=>set(d,v,opts,chain),scores:d=>_dieIsIcon(d)||legal(free).some(k=>k.sel.includes(d)),
@@ -197,6 +211,7 @@ function save(free,ticket,bank,done,hidden=[]){
   }
   cue(c);
   _savedThrow('o',c.id,dice,()=>{
+    if(!last)clearFog(hidden,true);
     for(const d of dice)set(d,_rollD(d));
     _afterRowSettle('#oppDiceRow',165,()=>done(c));
   });
@@ -216,21 +231,62 @@ function align(){
     if(gaps)wrap.dataset.seat=d.lane;else delete wrap.dataset.seat;
   }
 }
-function dim(d,on){
-  d._fogged=on;d.el?.classList.toggle('fp-fogged',on);
-  const model=d.el&&window.D3X?._dieOfChip?.(d.el);
+function mask(el,on){
+  el?.classList.toggle('fp-fogged',on);
+  const model=el&&window.D3X?._dieOfChip?.(el);
   if(model){model._fogDim=on;D3X._settleDim(model);}
 }
-function clearFog(pool=G.pool){
+function dim(d,on){
+  if(d.el)delete d.el._mistDrop;
+  d._fogged=on;mask(d.el,on);
+}
+// Hide only the art during flight. The final roll still decides eligibility
+// after shatters, cuts and returning Preserves, just as it does on a restore.
+function mistTargets(row,marks){
+  if(!marks?.length)return [];
+  const lanes=row.filter(d=>!d.kept&&!d.committed&&!d._shattered&&!d._preserved).map(d=>d.lane);
+  return FarkRolls.cuts(lanes,marks);
+}
+function approach(row,marks){
+  const lanes=mistTargets(row,marks);
+  if(!lanes.length)return;
+  for(const d of row)if(d.el&&lanes.includes(d.lane)){
+    d.el._mistDrop={landed:false};mask(d.el,true);
+  }
+  FarkPlay.paint();
+}
+function landed(el){
+  if(!el?._mistDrop||el._mistDrop.landed)return;
+  el._mistDrop.landed=true;
+  FarkPlay.paint();
+}
+function settleMist(row,marks){
+  const lanes=mistTargets(row,marks);
+  for(const d of row)if(d.el?._mistDrop&&!lanes.includes(d.lane)){
+    delete d.el._mistDrop;mask(d.el,false);
+  }
+  return lanes;
+}
+// There is a short wind-up before a reused die actually moves. Release
+// the rule immediately, but keep its old ink hidden until the new flight.
+function lift(el){
+  if(!el?._mistLift)return;
+  delete el._mistLift;mask(el,false);
+}
+function clearFog(pool=G.pool,reroll=false){
+  let changed=false;
   for(const d of pool)if(d._fogged){
-    dim(d,false);
+    changed=true;
+    if(reroll&&d.el?._d3&&!d._frozen){
+      d._fogged=false;d.el._mistLift=true;
+    }else dim(d,false);
     if(d.el&&G.pool?.includes(d)&&!d.committed&&!d._shattered)d.el.onclick=()=>toggleDie(d);
   }
+  if(changed)FarkPlay.paint();
 }
 function fog(restore=false){
   if(!restore&&!G._pMist?.length)return;
-  const lanes=G.pool.filter(d=>!d.committed&&!d._shattered&&!d._preserved).map(d=>d.lane);
-  const hits=restore?G.pool.filter(d=>d._fogged).map(d=>d.lane):FarkRolls.cuts(lanes,G._pMist);
+  const hits=restore?G.pool.filter(d=>d._fogged).map(d=>d.lane):settleMist(G.pool,G._pMist);
   G._pMist=[];
   for(const lane of hits){
     const d=G.pool.find(d=>d.lane===lane);
@@ -238,7 +294,7 @@ function fog(restore=false){
     dim(d,true);d.sel=false;d.el.onclick=null;
     if(!restore)FarkMarks.catchLane('mist',d.el);
   }
-  if(hits.length)FarkPlay.paint();
+  FarkPlay.paint();
 }
-return {set,move,play,save,clearSpent,wagerText,remove,align,dim,fog,clearFog};
+return {set,move,play,save,clearSpent,wagerText,remove,align,dim,approach,landed,settleMist,lift,fog,clearFog};
 })();

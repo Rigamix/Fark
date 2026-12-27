@@ -3,16 +3,18 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
+const fallback=process.env.NO_GL==='1';
 const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
-const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,'rival-'+(process.env.WEBKIT?'wk-':'')+name+'.png')});
+const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,'rival-'+(fallback?'css-':process.env.WEBKIT?'wk-':'')+name+'.png')});
 (async()=>{
   const browser=process.env.WEBKIT?await webkit.launch({headless:true}):await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true,
-    args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
+    args:[fallback?'--disable-webgl':'--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
   const errors=[];
   try{
     const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
-    p.on('console',e=>{if(e.type()==='error'){console.log(e.text());errors.push(e.text().slice(0,160))}});
+    p.on('console',e=>{if(fallback&&e.text()==='THREE.WebGLRenderer: Error creating WebGL context.')return;
+      if(e.type()==='error'){console.log(e.text());errors.push(e.text().slice(0,160))}});
     p.setDefaultTimeout(20000);
     await p.goto(url,{waitUntil:'domcontentloaded'});
     await p.waitForFunction(()=>typeof launchBossMatch==='function'&&typeof S!=='undefined'&&!!S);
@@ -23,6 +25,18 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     });
     await p.waitForFunction(()=>G?.phase==='idle'&&_playerCanAct('roll'));
     await p.waitForTimeout(600);
+    // Simulate three marks on a shortened hand. Leave a playable die,
+    // then release the other two if one breaks and one is held in honey.
+    const spare=await p.evaluate(()=>{
+      const row=Array.from({length:3},(_,lane)=>({lane,el:document.createElement('div')}));
+      const marks=row.map(d=>({lane:d.lane}));
+      const masked=()=>row.filter(d=>d.el.classList.contains('fp-fogged')).map(d=>d.lane);
+      FarkOpponent.approach(row,marks);
+      const during=masked();
+      row[0]._preserved=true;row[1]._shattered=true;
+      return [during,FarkOpponent.settleMist(row,marks),masked()];
+    });
+    assert.deepEqual(spare,[[0,1],[],[]]);
     await p.evaluate(()=>{
       window.probe={};
       const hand=_handBackOrCap,show=_familyCue,draw=_diceRandom,mark=_iconFire,bank=_settleBank,commit=_bsTakeCommit;
@@ -48,7 +62,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       _habitReact=(a,b,c,go)=>_turnLater(_activeTurn(G),go,probe.pass?450:30,false);
     });
     async function play(id,opts={}){
-      await p.evaluate(({id,faces=[1,2,2,3,4,6],more=[],marks=[],saved,pass=false,force=true,mat,prize,extra=[],pPts=1100,oPts=0,cap,tell,fog=-1})=>{
+      await p.evaluate(({id,faces=[1,2,2,3,4,6],more=[],marks=[],saved,pass=false,force=true,mat,prize,extra=[],pPts=1100,oPts=0,cap,tell,fog=-1,snare=-1})=>{
         const dice=mat||faces.map(()=> 'bone');
         const rung={...RUNGS[0],id:-1,key:'probe',name:'Nell',_art:'Nell',tell:tell||null,target:12000,
           dice,dieEnch:marks,_visit:{prizeMark:prize},bossHand:null,fcards:[id,...extra].filter(Boolean).map(id=>({id,tier:1}))};
@@ -58,6 +72,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         G._random=_newMatchRandom(1204);G.pPts=pPts;G.oPts=oPts;G.phase='opp';G.turnCap=cap||8;
         G._pLastRolls=4;G._tell=tell||null;G._ovDie=saved;G.turnNum=2;G.pTurns=1;
         if(fog>=0)_lmArm('_fog',fog,1);
+        if(snare>=0)_lmArm('_snare',snare,1);
         if(G.oF.length!==rung.fcards.length)throw Error('Rival hand not dealt');
         FarkTable.start(G);famRenderRow();setTurnMode(true);updHUD();
         window.probe={cues:[],marks:[],keeps:[],faces:faces.concat(more),pass,force};
@@ -112,22 +127,48 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(fuse.rolls,3);assert.equal(fuse.oPts,550);
     const star=await play(null,{extra:['falling_star'],faces:[1,1,1,1,2,3]});
     assert(star.extra);
+    // A snared five would cut 150 to 75. Keep the clean 100 instead.
+    const avoid=await play(null,{faces:[1,5,2,2,3,6],snare:1});
+    assert.equal(avoid.bank,100);assert.deepEqual(avoid.keeps[0].dice,[1]);
+    // The very same trap is worth springing when it completes three sixes.
+    const accept=await play(null,{faces:[1,6,6,6,3,4],snare:1});
+    assert.equal(accept.bank,350);assert.deepEqual(accept.keeps[0].dice.slice().sort(),[1,6,6,6]);
     // The rival may be playing at full speed. Record the lane as soon
     // as the mist appears, before Encore deals the second roll.
     await p.evaluate(()=>{
       window.cloudCheck=null;
+      // Check after the card launches but before the score callback
+      // removes the old roll's traps. The second result must be visible.
+      const after=_afterRowSettle;
+      _afterRowSettle=(sel,ms,cb)=>after(sel,ms,(...args)=>{
+        if(window.cloudCheck&&probe.cues.some(c=>c.id==='encore')){
+          const d=G.oppDice.find(d=>d.lane===2);
+          window.revealCheck=[!!d,!!d?._fogged,!!d?.el?.classList.contains('fp-fogged'),
+            !!document.querySelector('.fp-pin._fog.veiled')];
+          _afterRowSettle=after;
+        }
+        return cb(...args);
+      });
+      let first;
       const observer=new MutationObserver(()=>{
-        const pin=document.querySelector('.fp-pin._fog.veiled:not(.hostile)');
+        const pin=document.querySelector('.fp-pin._fog:not(.hostile,.preview)');
         if(!pin)return;
         const die=G.oppDice.find(d=>d.lane===+pin.dataset.lane);
-        window.cloudCheck=[die?.lane,!!die?._fogged,!!pin.firstChild,die?.el?.classList.contains('fp-fogged')];
+        if(!die?.el)return;
+        if(pin.classList.contains('incoming')||pin.classList.contains('gathering')){
+          if(die.el.classList.contains('fp-fogged')&&!die._fogged)first??=pin;
+          return;
+        }
+        if(!pin.classList.contains('veiled'))return;
+        window.cloudCheck=[die.lane,!!die._fogged,!!pin.firstChild,die.el.classList.contains('fp-fogged'),pin===first];
         observer.disconnect();
       });
-      observer.observe(document.getElementById('screen-match'),{childList:true,subtree:true});
+      observer.observe(document.getElementById('screen-match'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
     });
     const mist=await play('encore',{faces:[1,2,3,4,2,3],fog:2,more:[1,1,1,3,4,6]});
     assert.equal(mist.bank,1000);assert.equal(mist.rolls,2);
-    assert.deepEqual(await p.evaluate(()=>window.cloudCheck),[2,true,true,true],'Rival Fog did not cover the actual target');
+    assert.deepEqual(await p.evaluate(()=>window.revealCheck),[true,false,false,false],'Encore kept a spent Fog over the new throw');
+    assert.deepEqual(await p.evaluate(()=>window.cloudCheck),[2,true,true,true,true],'Rival Fog did not follow the same die from the throw to rest');
     await p.waitForFunction(()=>!document.querySelector('.fp-pin._fog.veiled'));
     }
     if(!process.env.FOCUS){
@@ -178,8 +219,35 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.deepEqual(hit.marks.sort(),['fog','snare','snuff']);
     await p.waitForFunction(()=>G.phase==='idle'&&_playerCanAct('roll'));
     assert.deepEqual(await p.evaluate(()=>G._pCuts),[0,1]);
-    await p.evaluate(()=>{probe.faces=[2,1,1,3];handleRoll()});
+    await p.waitForSelector('.fp-pin._fog.hostile[data-lane="3"]');
+    await p.evaluate(()=>{
+      // Check the actual drawn face during flight. A late mask can
+      // disclose the value for several frames even if the final pose passes.
+      const cloud=document.querySelector('.fp-pin._fog.hostile');
+      window.mistCheck={frames:0,visible:0,replaced:false,contact:false};
+      probe.faces=[2,1,1,3];handleRoll();
+      const inspect=()=>{
+        const d=G.pool.find(d=>d.lane===3);
+        const el=d?.el,die=el&&D3X._dieOfChip(el);
+        if(!el||G.phase!=='rolling')return;
+        if(document.querySelector('.fp-pin._fog.hostile')!==cloud)mistCheck.replaced=true;
+        if(cloud.classList.contains('gathering'))mistCheck.contact=true;
+        if(die?.roll&&die.obj.visible){
+          die.obj.traverse(o=>{
+            const fog=o.material?.userData?.fkFaceShade?.fog;
+            if(fog){mistCheck.frames++;if(fog.value!==1)mistCheck.visible++}
+          });
+        }else if(!die&&el._d3?.phase==='roll'){
+          mistCheck.frames++;
+          if(!el.classList.contains('fp-fogged'))mistCheck.visible++;
+        }
+        requestAnimationFrame(inspect);
+      };
+      requestAnimationFrame(inspect);
+    });
     await p.waitForFunction(()=>G.phase==='choosing'&&_playerCanAct('die'));
+    const trace=await p.evaluate(()=>mistCheck);
+    assert(trace.frames>0&&!trace.visible&&!trace.replaced&&trace.contact,'Fog reveal or jump during flight '+JSON.stringify(trace));
     const check=await p.evaluate(()=>{
       const d=G.pool.find(d=>d.lane===4);
       toggleDie(d);toggleDie(G.pool.find(d=>d.lane===3));
@@ -215,6 +283,9 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     // painted bank without shifting its centre or uncovering its result.
     const squeezed=await p.evaluate(async()=>{
       const tick=()=>new Promise(r=>requestAnimationFrame(r));
+      const resized=async()=>{FarkPlay.paint();await tick();void cloud.offsetWidth;
+        for(const animation of cloud.getAnimations())if(animation.transitionProperty)animation.finish();
+      };
       const bounds=_effectBounds;
       const chips=G.pool.filter(d=>[2,3].includes(d.lane)).map(d=>d.el);
       const cloud=document.querySelector('.fp-pin._fog.veiled');
@@ -224,11 +295,11 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
           const i=chips.indexOf(el);
           return i<0?bounds(el):{left:178+(i-1)*distance,top:337,width:40,height:45};
         };
-        FarkPlay.paint();await tick();
+        await resized();
         const before=cloud.offsetWidth;
-        distance=42;FarkPlay.paint();await tick();
+        distance=42;await resized();
         return [before,cloud.offsetWidth,cloud.offsetHeight];
-      }finally{_effectBounds=bounds;FarkPlay.paint();await tick()}
+      }finally{_effectBounds=bounds;await resized()}
     });
     assert(squeezed[1]<squeezed[0]&&squeezed[1]>=34&&squeezed[2]>=45,'Fog footprint '+squeezed);
     await p.emulateMedia({reducedMotion:'reduce'});
@@ -253,7 +324,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       return [d.sel,!!d._fogged,G.turnPts,G._pSnares.length,G._pMist.length,G._pCuts.slice()];
     });
     assert.deepEqual(recovered,[true,false,150,0,0,[0,1]]);
-    assert.equal(await p.locator('.fp-pin._fog,.fp-pin._snare').count(),0);
+    assert.equal(await p.locator('.fp-pin._fog,.fp-pin._snare,.fog-lift,.fp-fogged').count(),0);
     console.log('The exposed die is selectable on the next roll. Snare paid once.');
     }
     assert.deepEqual(errors,[]);

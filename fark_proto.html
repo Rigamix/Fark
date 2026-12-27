@@ -4736,11 +4736,6 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 .mcard-active[data-cid="old_bones"]{--card-accent:rgba(168,152,130,.8);--card-dither:rgba(168,152,130,.08)}
 /* — Gambler's Eye: mystic teal — */
 .mcard-active[data-cid="gamblers_eye"]{--card-accent:rgba(80,200,180,.8);--card-dither:rgba(80,200,180,.09)}
-/* P823: the fog cloud - floats in the top layer over the blinded die
-   (chip-level overlays are invisible under the 3D canvas). */
-.fog-float{position:fixed;transform:translate(-50%,-55%);font-size:30px;color:#cdd5dc;
-  text-shadow:0 2px 6px #000c,0 0 14px #a8b0b880;pointer-events:none;z-index:60;
-  animation:fogFloatDrift 2.4s ease-in-out infinite}
 /* P827: die-anchored floats - stargazer's ghost faces, honeytrap's
    honey marks, vanguard's end-spot hints. Same body-level fixed
    pattern; left/top are the anchor center. */
@@ -4761,8 +4756,6 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 .vang-float{position:fixed;transform:translate(-50%,-135%);pointer-events:none;z-index:60;
   font-size:13px;color:#ffd870;font-family:monospace;letter-spacing:1px;
   text-shadow:0 1px 3px #000c,0 0 8px #ffd87080;opacity:.95}
-@keyframes fogFloatDrift{0%,100%{transform:translate(-58%,-55%);opacity:.92}
-  50%{transform:translate(-42%,-58%);opacity:1}}
 /* — Grog's Flask: warm amber — */
 .mcard-active[data-cid="grogs_flask"]{--card-accent:rgba(200,150,60,.8);--card-dither:rgba(200,150,60,.08)}
 /* — Mabel's Stitch: rose — */
@@ -11366,7 +11359,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=13"></script>
-<script src="assets/fark/inlays.js?v=10"></script>
+<script src="assets/fark/inlays.js?v=11"></script>
 <script src="assets/fark/marks.js?v=31"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
@@ -11384,9 +11377,9 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=15"></script>
 <script src="assets/fark/rivals.js?v=1"></script>
-<script src="assets/fark/play.js?v=6"></script>
-<script src="assets/fark/opponent.js?v=2"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=6">
+<script src="assets/fark/play.js?v=7"></script>
+<script src="assets/fark/opponent.js?v=3"></script>
+<link rel="stylesheet" href="assets/fark/play.css?v=7">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
@@ -19360,7 +19353,7 @@ function _setDieVal(d,v,rollOptions){
 }
 // Resolve next-roll cards before starting any reroll animations.
 function _cardThrow(dice){
-  FarkOpponent.clearFog();G._pSnares=[];FarkPlay.paint();
+  FarkOpponent.clearFog(G.pool,true);G._pSnares=[];FarkPlay.paint();
   dice.forEach(FarkPlay.clearCopy);
   const forecast=G._famPeekVals||[],honey=G._famHoneyVal;
   const byLane=new Map(forecast.map((v,i)=>typeof v==='number'?[dice[i]?.lane,v]:[v.lane,v.val]));
@@ -24077,6 +24070,7 @@ D3.draw=function(d){
 D3.roll=function(d,val,opts){
   opts=opts||{};
   var now=performance.now(),cfg=D3.cfg,s=d.s;
+  if(d.slot.parentNode?._mistLift&&(!d._d3xOwned||D3X.fail))FarkOpponent.lift(d.slot.parentNode);
   var r=function(a){return (Math.random()*2-1)*a;};
   d.result=val||1+Math.floor(Math.random()*6);
   var br=D3.FACE_ROT[d.result],bx=br[0]+(d.restTop?90:0),by=br[1];
@@ -24155,6 +24149,7 @@ D3.start=function(){
           ['pitch','yaw'].forEach(function(pp){d[pp]=d.from[pp]+(d.to[pp]-d.from[pp])*er;});
           ['spin','x','y'].forEach(function(pp){d[pp]=d.from[pp]+(d.to[pp]-d.from[pp])*e;});
           d.h=D3.heightAt(d,k);
+          if(k>=d.kc&&d.slot.parentNode?._mistDrop)FarkOpponent.landed(d.slot.parentNode);
           if(k>=1){d.phase=d.hover?'hover':'rest';d.h=0;d.hoverT0=now;}
         }
       }else if(d.hover&&d.phase!=='roll'){
@@ -25213,12 +25208,12 @@ var ENCH_ICONS={
      than assuming threat-assessment it does not have. (Whisper, an earlier
      concept, was cut for needing an opponent smart enough to be fooled.) */
   fog:{name:'Fog',price:175,glyph:'\u2601',ink:'#a8b0b8',
-    desc:'Hide the die opposite on your rival’s next roll.',
-    boost:'Fog lasts two turns.',
+    desc:'Your rival can’t use the die opposite on their next roll.',
+    boost:'Blocks that die on the first roll of their next two turns.',
     fire:function(c){
       /* KINDRED (#32): two opponent turns, same reading as Snuff */
       _lmArm('_fog',c.lane,((c&&c.mult===2)?2:1));
-      try{famLog('FOG — THEY WILL NOT SEE THAT SEAT');}catch(e){}
+      try{famLog('FOG — DIE BLOCKED NEXT ROLL');}catch(e){}
     }}
 };
 /* ═══ P860: ONE ID, ONE THING ═══
@@ -25512,7 +25507,7 @@ function _rivalIcon(d,remove=(victim,id)=>FarkOpponent.remove(victim,id,d)){
     FarkMarks.chime?.(FarkMarks.brands[t],t);
   }
   if(typeof setStatusMsg==='function'){
-    const aim={snare:(boost?'Quarter':'Half')+' score if you keep lane ',fog:'Mist hides your die in lane ',snuff:'You sit out lane '};
+    const aim={snare:(boost?'Quarter':'Half')+' score if you keep lane ',fog:'Next roll, Fog blocks lane ',snuff:'You sit out lane '};
     const line=aim[t]?aim[t]+(lane+1):t==='ward'?'Their points are warded':t==='trade'?'Dice exchanged in lane '+(lane+1):bonus?'Break +'+bonus:'';
     if(line)setStatusMsg(line,'red');
   }
@@ -27423,6 +27418,8 @@ var D3X={
       d.w0=c0.w;/* the die's box with no tap animation running */
     }
     d.tx=sx-d.hx;d.ty=sy-d.hy;
+    // Follow the projected bounce without measuring the die again.
+    if(d.chip?._mistDrop?.landed)FarkPlay.followMist(d.chip._mistDrop,sx,sy);
     /* `translate`, NOT `transform`: the game animates transform on this very
        element (die-tap-pop fires on every tap, die-sel-pop, die-pos-pulse,
        die-shatter) and a running animation outranks inline style, which
@@ -29435,13 +29432,24 @@ var D3X={
             shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkFog;\nuniform float fkHearth;\nuniform vec3 fkBounce;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.83,0.73,0.66),vec3(1.145,1.135,1.105),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);\ndiffuseColor.rgb *= vec3(1.0) + fkBounce * (1.0-0.67*fkFacing);');
             // A printed symbol has an emissive layer. Resolve the mist after
             // that layer and the glass wash, so neither can disclose a face.
+            // Shade right across the silhouette. Face seams are faint in
+            // the steam, with a warm rim on the side nearest the fire.
+            const cloud=data.fkBrand?`
+              vec2 driftP=fkPaper.xy;
+              float fold=driftP.y+.08*sin(6.*driftP.x+fkLampTime*1.4)+.05*sin(10.*driftP.x-1.);
+              float low=1.-smoothstep(-.39,.34,fold);
+              float light=smoothstep(.07,.57,driftP.y-.33*driftP.x);
+              vec3 shade=mix(vec3(.067,.058,.06),vec3(.156,.193,.223),fkFacing);
+              shade+=vec3(.087,.112,.128)*low+vec3(.195,.154,.103)*light;
+              shade+=vec3(.055,.06,.069)*(1.-smoothstep(.012,.13,abs(fold+.1)));
+            `:'vec3 shade=mix(vec3(.09,.085,.085),vec3(.22,.255,.28),fkFacing);';
             shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-              '#include <emissivemap_fragment>\nif(fkFog>.5){diffuseColor=vec4(mix(vec3(.047,.036,.031),vec3(.145,.152,.173),fkFacing),1.);totalEmissiveRadiance=vec3(0.);}');
+              '#include <emissivemap_fragment>\nif(fkFog>.5){'+cloud+'diffuseColor=vec4(shade,1.);totalEmissiveRadiance=vec3(0.);}');
           };
-          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v6';};m.needsUpdate=true;
+          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v7';};m.needsUpdate=true;
         }
         data.fkFaceShade.up.value.copy(up);data.fkFaceShade.strength.value=strength;
-        data.fkFaceShade.fog.value=d._fogDim?1:0;
+        data.fkFaceShade.fog.value=(d._fogDim||d.chip?._mistDrop)?1:0;
         data.fkFaceShade.heat.value=D3X.hearth||0;
         if(bounce)data.fkFaceShade.bounce.value.fromArray(bounce);
         else data.fkFaceShade.bounce.value.set(0,0,0);
@@ -29904,7 +29912,7 @@ var D3X={
          window reads are sound. */
       var p=(typeof G!=='undefined'&&G&&G.pool)||[],g=null;
       for(var i=0;i<p.length;i++){if(p[i].el===d.chip){g=p[i];break;}}
-      if(!g||!_dieIsIcon(g))return false;
+      if(!g||g.el?.classList.contains('fp-fogged')||!_dieIsIcon(g))return false;
       var k=(window.ENCH_ICONS&&g.ench&&ENCH_ICONS[g.ench.t])||null;
       return FKFX.landed(d.chip,k&&k.ink);
     }catch(e){return false;}
@@ -29971,6 +29979,7 @@ var D3X={
 
   _physPose:function(d){
     var R=d.roll;if(!R)return null;
+    if(d.chip?._mistLift)FarkOpponent.lift(d.chip);
     var last=R.sol.frames.length-1;
     const now=performance.now(),idx=this._rollFrame(R,now);
     const i=R.i,a=R.sol.frames[idx][i];
@@ -29989,6 +29998,7 @@ var D3X={
       if(at-hit.at<=4)impact=Math.max(impact,hit.force);
     }
     if(impact)SFX.land(i,R.sol.rest.length,R.sol.side<0,R.sol.onTable,R._playClock,impact,R.nextTap);
+    if(d.chip?._mistDrop&&!d.chip._mistDrop.landed&&(R.nextTap||at>=R.sol.contact?.[i]||idx===last))FarkOpponent.landed(d.chip);
     /* The relabel is a cube symmetry, so it can ride along from the FIRST
        frame: the silhouette is identical either way and only the painted
        faces move, which is invisible mid-tumble. Applying it at the end
@@ -31338,6 +31348,7 @@ function mkDie(val,mat,sizeClass,still,ench){
 }
 /* reDrawDieFace defined below (near active card effects) */
 function settleDie(el){
+  if(el?._mistLift)FarkOpponent.lift(el);
   if(el&&el._d3){
     el.classList.remove('rolling');
     if(el._d3.phase!=='roll')D3.setFace(el._d3,el._trueVal);
@@ -34995,8 +35006,9 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
     G.numDice=Math.min(G.matchDice.length-(G._pCuts?.length||0),G.numDice+1);
   }
   G.pool=[...G.pool,...newEntries];
-  FarkOpponent.clearFog();FarkPlay.paint();
+  FarkOpponent.clearFog(G.pool,true);FarkPlay.paint();
   famApplyRollForces(true);/* Resolve promised faces before either animation queue. */
+  FarkOpponent.approach(G.pool,G._pMist);
   /* Roll animation duration — uniform 480ms. Earlier experiments at
      700ms / 1200ms for first roll didn't fix the dice-invisible bug
      (root cause was overlay-hiding, fixed in handleRoll's overlay
@@ -37777,6 +37789,7 @@ function runOppTurn(){
       ticket.sleight=true;
     }
     G.oppDice.filter(function(d){return !d.kept;}).forEach(_famStampRollFace);
+    FarkOpponent.approach(G.oppDice,_lmDueList('_fog'));
     /* was setTimeout(..., _oppDelay(1100)) - a fixed guess at the throw's
        length that the physics tape routinely outlived, so the rival selected
        and scored over dice that were still tumbling. See _afterOppSettle. */
@@ -37842,7 +37855,7 @@ function runOppTurn(){
       }catch(e){}
       if(_lmDue('_fog')){
         const eligible=G.oppDice.filter(d=>!d.kept&&!d._preserved);
-        const hidden=FarkRolls.cuts(eligible.map(d=>d.lane),_lmDueList('_fog'));
+        const hidden=FarkOpponent.settleMist(G.oppDice,_lmDueList('_fog'));
         for(const d of eligible){
           if(!hidden.includes(d.lane))continue;
           _lmHit(d.lane);_hiddenThisRoll.add(d);
