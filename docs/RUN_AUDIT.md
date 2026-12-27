@@ -2,7 +2,46 @@
 
 **Question.** Can a player shape a run through the shop, opponent choice and the decision to push, while a spectacular throw or a bust can still turn the table?
 
-## Results
+## Running the current model
+
+Use the game checkout that matches the audit tool. Run `node tools/run-audit.cjs steady 320 steady.json 873425` and repeat with the same seed offset for other strategies. The output groups the eight tables under `nights`. Separate streams keep the starting conditions comparable, although different decisions change which dice are rolled later.
+
+| Strategy | Behaviour |
+|---|---|
+| steady | Bank at 500 points or with at most two dice left |
+| sweeps | Same thresholds, with another roll after clearing all dice below 2,000 points |
+| push | Bank at 800 or with one die left, with the same Hot Dice exception |
+| enchanted | Steady banking, buy Quicksilver, Ward, Snuff, Fog and Snare for preferred materials |
+| trophies | Steady banking, take and use each of the seven boss rewards available before the finale |
+| builder | Favour Amber, pairs and face changes, shop for marks and keep selected boss cards |
+| dash | Favour Starstone, longer turns, aggressive banking and Hot Dice |
+| guard | Favour Silver, interference, short turns and insurance |
+
+All strategies can receive marked dice through normal rewards and marked shop stock. Enchant buyers use the live price and drawn face. The simulation records gold staked, stakes lost, mark purchases, marked prizes and activations separately. Cards, trophies and target selection are scripted strategies. A player may make different choices about protecting marks, changing builds and passing on an offer. The model excludes manual Trade and Break purchases, timing and input mistakes, and progression across runs. It simulates the new two-face Transmute offer from the live rule, with a loose die targeted before the draw. None of these simulations measures how enjoyable a run feels.
+
+## Current balance check
+
+240 runs per strategy with seed offset 873425. The mixed builder prioritises Jade after two Amber dice and caps enchant purchases at two. The noShop player can take prizes but skips the shop.
+
+| Strategy | Gauntlets won out of 240 | Median gold entering table 8 among survivors |
+|---|---:|---:|
+| push | 138 | 1,997 |
+| sweeps | 111 | 2,066 |
+| dash | 108 | 868 |
+| steady | 73 | 2,040 |
+| trophies | 72 | 822 |
+| pairBuilder | 54 | 887 |
+| guard | 50 | 1,107 |
+| enchanted | 37 | 1,133 |
+| builder | 23 | 637 |
+| noShop | 21 | 4,228 |
+
+Changing just the Hot Dice decision from steady to sweeps improved clears by 38. The mixed builder won 31 more runs than the Amber specialist, though the two strategies differ in shopping as well as dice choices. Aggressive play still leads. Compare players' actual banking decisions and losses before making another change to the opening curve.
+
+## Historical results
+
+The following comparison and reproduction instructions document the earlier rules and model. Run those commands from the corresponding historical checkout.
+
 
 I compared the previous game (`4b54242`) and this build over **16,000 simulated campaigns, 433,738 matches**. Eight policies each ran seeds 0–999 on each build. A campaign ends on the last heart or the eighth boss. These are strategy comparisons. They do not estimate the fraction of real players who will finish Fark.
 

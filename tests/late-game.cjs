@@ -115,7 +115,7 @@ for(const id of ['the_quiet_decree','the_oath_npc']){
   const state={pPts:0,oPts:0,target:5000,turnNum:1,oppTurnCount:1,pCards:[],oCards:[id],pF:[],oF:[],npcCardState:{}};
   const api={card:X.getCard,npc:X.getNpcCard,cap:X._useCap,regular:[],name:id=>id,rule:()=>false,power:c=>0,floor:500};
   const input={base:800,actor:'p',rolls:2,first:1,keeps:[{vals:[1,5,5]}],free:3};
-  for(const amount of id==='the_quiet_decree'?[600,600,800]:[520,520,520]){
+  for(const amount of id==='the_quiet_decree'?[600,600,800]:[640,640,640]){
     const before=JSON.stringify(state);
     B.quote(state,input,api);
     const v=B.plan(state,input,api,()=>1);

@@ -155,16 +155,28 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     }
     const center=async s=>{const r=await p.locator(s).boundingBox();return [r.x+r.width/2,r.y+r.height/2]};
     await p.mouse.move(...await center(star));await p.mouse.down();
-    const other='#stTradeRow .stTSlot[data-i="4"]';
+    const other='#stTradeRow .stTSlot[data-i="0"]';
     await p.mouse.move(...await center(other),{steps:7});await p.mouse.up();
     await wait(400);
     assert.equal(await p.locator(other).getAttribute('aria-pressed'),'true');
-    assert.match(await cap.textContent(),/Replace Obsidian/);
+    assert.match(await cap.textContent(),/Lose Snuff/);
     assert(Math.abs((await center(star))[0]-195)<2);
     await tap('#stDieActions button:first-child');
     assert.deepEqual(await p.evaluate(()=>[S.run.gold,S.run.dice,S.run.dieEnch]),shelfState);
-    await p.evaluate(()=>{S.run.gold=187;_gbShop(false)});
-    await wait(500);
+    await tap(star);
+    const from=await center(star),to=await center('#stTradeRow .stTSlot[data-i="4"]');
+    const move=(type,x,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y}]});
+    for(const end of ['outside','touchEnd']){
+      await move('touchStart',...from);
+      for(let i=1;i<=8;i++)await move('touchMove',...from.map((n,j)=>n+(to[j]-n)*i/8));
+      if(end==='outside')await move('touchMove',from[0],from[1]+50);
+      await wait(180);await move('touchEnd');await wait(430);
+      if(end==='outside')assert.deepEqual(await p.evaluate(()=>[S.run.gold,S.run.dice,S.run.dieEnch]),shelfState);
+    }
+    assert.deepEqual(await p.evaluate(()=>[S.run.gold,S.run.dice[4]]),[637,'starstone']);
+    await p.waitForSelector("#stTradeRow",{state:"detached"});
+    await p.evaluate(()=>{S.run.gold=187;S.run.diceStock.starstone=1;_gbShop(false)});
+    await wait(800);
     await tap('#stChange');
     assert.match(await p.locator('#stChange').textContent(),/37g left.*Too little/);
     assert.equal((await snapshot())[0],187);

@@ -83,10 +83,12 @@ async function exercise(p,mode){
     await wait(350);
     await clear();
     assert.equal(await p.evaluate(()=>window._transDie?.lane),3);
+    const right=Number(await p.locator('.fk-faces [data-step="1"]').getAttribute('data-face'));
+    assert.notEqual(right,await p.evaluate(()=>G.pool[3].val));
     await tap('.fk-faces [data-step="1"]');
     await tap('.fk-actions button:last-child');
     await wait(420);
-    assert.equal(await p.evaluate(()=>G.pool[3].val),2);
+    assert.equal(await p.evaluate(()=>G.pool[3].val),right);
     assert.equal(await charges('transmute'),1);
     await drag('steady_hand',5);
     await event('Cancel');

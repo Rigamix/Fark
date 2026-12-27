@@ -137,6 +137,12 @@ const FarkBone=(()=>{
     body+=transmit*fkDye*(.043+1.72*pool+.46*band+.80*fleck)*tooth;
     vec3 reflectedInk=vec3(1.,.94,.76)*tooth;
     body+=cover*fkBrush*reflectedInk*(glint*1.34+.78*dab((b-vec2(.035,.015))*vec2(1.,1.65),.092));
+    #ifdef FK_TRANSMUTE
+      float rim=smoothstep(.23,.63,length(paper));
+      float warmth=smoothstep(-.48,.46,paper.y-.38*paper.x);
+      vec3 bounce=mix(vec3(.039,.106,.085),vec3(.21,.136,.048),warmth);
+      body+=inkFree*(body*.29+bounce*(rim*.92+.21));
+    #endif
     diffuseColor.rgb=body;
     diffuseColor.a*=1.-transmit*thin;
   `;

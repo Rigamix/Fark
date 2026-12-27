@@ -6,7 +6,7 @@ assert.equal(P.stake({},10,-20,false),0);
 assert.equal(P.stake({},10,8,true),8);
 assert.deepEqual([0,1,2,3,50].map(n=>R.hotReward(n)),[300,300,300,300,300]);
 assert.equal(R.hotReward(0,true),300);
-assert.equal(R.spoilsGold(),400);
+assert.deepEqual([0,3,6].map(R.spoilsGold),[200,250,300]);
 assert.deepEqual(R.partners(['amber','amber','jade2']),['transmute','steady_hand','cultivate','bloom']);
 const staples=new Set();
 let patrons=0,lessons=0,rounds=0;
@@ -46,7 +46,7 @@ for(let seed=0;seed<500;seed++){
     }
     assert(offer.every(o=>X.famRecipeStatus(o.id,r).status!=='missing'));
   }
-  r._lastWinGold=1000;assert.equal(X._famDeclineGold(),75);
+  r._lastWinGold=1000;assert.equal(X._famDeclineGold(),15+5*Math.min(5,r.tier));
   const candidates=[{_visit:{close:true,claim:'lead'}},{_visit:{close:true,invite:{hosted:true}}},
     {_visit:{close:true}},{_visit:{close:true}}];
   P.houseRound(candidates);
@@ -58,6 +58,10 @@ for(let seed=0;seed<500;seed++){
   assert.equal(X._rollTable('silver',{mat:'silver'}).length,6);
   assert.equal(X._rollTable('iron',{mat:'iron'}).filter(v=>v===5).length,2);
   g._tell=X.RUNGS[0].tell;
+  assert(X._ruleActive('mending','p'));assert(!X._ruleActive('mending','o'));
+  assert.equal(g._tell.minRolls,2);
+  g._tell=X.RUNGS[1].tell;
+  assert.equal(g._tell.minBank,500);
   assert(X._ruleActive('last_call','p'));assert(!X._ruleActive('last_call','o'));
   g._sealRule='still_waters';assert(X._stillWaters('o'));
   r.tier=5;
@@ -122,4 +126,34 @@ for(let i=0;i<6;i++){
 assert(sleights>0);
 const a=run(6,'steady');assert.deepEqual(a,run(6,'steady'));
 assert.equal(a.nights[0].enter,6);assert(a.lengths.every(n=>n>=3));
+// Each obtainable boss prize plays from the trophy slot. The simulation can
+// never spend extra charges by replacing or upgrading a family card.
+const rewards=X.TROPHIES.filter(c=>c.npc!=='ambrose');
+assert.equal(rewards.length,7);
+for(const c of rewards){
+  let used=0;
+  for(let i=0;i<4;i++){
+    const trial=start(i,'amber'),stats={};
+    trial.run.cards[0]=c.id;
+    match(trial,X.RUNGS[1],null,{act:true,threshold:800,left:1},'trophy/'+i,stats);
+    const n=stats['used.'+c.id]||0;
+    assert(n<=c.maxUses,c.id);
+    used+=n;
+    if(c.id==='alchemists_chisel'&&n){
+      assert(trial.run._chiselUsed);
+      match(trial,X.RUNGS[1],null,policy,'spent/'+i,stats);
+      assert.equal(stats['used.'+c.id],1);
+    }
+  }
+  assert(used>0,c.id);
+}
+const stamped=run(3,'enchanted',873425);
+assert.deepEqual(stamped,run(3,'enchanted',873425));
+assert(stamped.nights.some(n=>n.markSpend>0&&n['cast.quicksilver']>0));
+for(const n of stamped.nights){
+  assert((n.stakesLost||0)<=(n.stakes||0));
+  assert((n.wonMarkedDie||0)<=(n.offeredMarkedDie||0));
+  assert((n.markSpend||0)<=(n.spent||0));
+  assert(!n.inDebt);
+}
 console.log({patrons,lessons,rounds,reproducible:true});

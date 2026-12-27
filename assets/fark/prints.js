@@ -458,9 +458,43 @@ const FarkPrints=(()=>{
           }else stamp(c,42,-2,10+4*jump(t,.65,.8),54,-.08+s*.13,1+.08*s);
           shine(15,-18,h);break;
         }
-        case 'fuse':case 'blast':case 'sacrifice':{
-          const offering=k==='sacrifice',wick=k==='fuse',h=jump(t,.32,.8),bang=jump(t,.46,.69);
-          shade(1,35,wick?26:23);
+        case 'fuse':{
+          // Follow the actual bend in each painted wick. A small flash hides
+          // the reset, so the resting print never shrinks or jumps at loop end.
+          const burn=step(t,.06,.58),pop=jump(t,.51,.7),kick=jump(t,.56,.77);
+          const h=rich?64:70, tip=master?10:15, root=master?-1:0;
+          const x=root+(tip-root)*(1-burn)*(1-burn);
+          const y=-h/2+4+(rich?12:13)*burn*burn;
+          shade(1,35,26-4*kick);
+          at(c,rich?0:-2,(rich?8:1)-5*kick,-.13+.08*burn*(1-step(t,.61,.94))-.07*kick,1,()=>{
+            c.save();
+            // Only clip the free end of the rope, leaving the hoops intact.
+            if(t<.612){
+              const rim=-h/2+(rich?13:14);
+              c.beginPath();c.rect(-33,rim,66,h);
+              c.rect(-12,Math.min(rim,y-3),x+15,Math.max(0,rim-y+3));c.clip();
+            }
+            if(rich)night(master?1:0,0,0,h);
+            else stamp(c,13,0,0,h);
+            c.restore();
+            const flame=1-step(t,.57,.66)+step(t,.91,1);
+            const px=t<.612?x:tip,py=t<.612?y:-h/2+4;
+            light(c,px,py,13,'#ffc461',flame*(.46+.21*a));
+            FarkInk.fire(c,px,py+2,(9+3*a*sin(25*t))*flame,4*flame,1,tau*t*2/7);
+            star(c,px,py,flame*(2+2*a));
+            if(pop>0){
+              light(c,0,-17,27,'#ffaf35',pop*.8);
+              star(c,0,-17,14*pop);
+            }
+            sparks(0,-17,(t-.54)/.41);
+            const puff=jump(t,.59,.95);
+            if(puff>0)stamp(c,24,-5-8*step(t,.6,.96),-17-16*step(t,.6,.96),17*puff,-.25);
+          });
+          break;
+        }
+        case 'blast':case 'sacrifice':{
+          const offering=k==='sacrifice',h=jump(t,.32,.8),bang=jump(t,.46,.69);
+          shade(1,35,23);
           if(offering){
             if(master)night(3,0,-19+29*h,30*(1-h),r*tau);
             else stamp(c,19,0,-21+29*h,32*(1-h),r*tau);
@@ -476,32 +510,11 @@ const FarkPrints=(()=>{
                 if(master)stamp(c,24,14+5*s,-39-3*s,12-5*s,.3);
               });
             }
-            if(wick)barrel(0,8+4*bang,64-6*bang,-.13+.12*recoil+.06*a*sin(21*t));
-            else{
+            {
               for(const d of [-1,1])barrel(14*d,-5+5*d-6*recoil,43*(1-.84*bang),.14*d+.09*a);
               barrel(-3,16-9*h,47*(1-.83*bang),-.06+.19*sin(38*t)*a);
               for(let i=0;i<6;i++)stamp(c,24,18*bang*cos(i),18*bang*sin(i),24*bang,i);
             }
-          }else if(wick){
-            // The painted fuse is part of the barrel. Follow its actual tip
-            // down the twist, covering the spent end with the moving flame.
-            const burn=step(t,.04,.58)-step(t,.81,.99);
-            const kick=jump(t,.62,.79);
-            const lean=-.13+.12*burn+.12*kick;
-            const height=70+2*a-6*kick;
-            at(c,-2,1+3*kick,lean,1,()=>{
-              c.save();
-              c.beginPath();c.rect(-33,-height/2+burn*13,66,height+3);c.clip();
-              stamp(c,13,0,0,height);
-              c.restore();
-              const x=13-12*burn,y=-height/2+2+burn*13;
-              light(c,x,y,18,'#ffad36',.42+.18*a);
-              fire(x,y+2,12+4*a*sin(24*t),1);
-              for(let i=0;i<5;i++){
-                const u=(i*.2+2*r)%1,dx=i%2?-1:1;
-                stamp(c,6,x+dx*(6+9*u),y-12*u,4*sin(u*PI),i+u);
-              }
-            });
           }else{
             const jolt=jump(t,.34,.54);
             for(const d of [-1,1])stamp(c,13,d*14,-10+7*d-6*jolt,43*(1-.84*bang),.17*d+.09*a);
@@ -509,7 +522,7 @@ const FarkPrints=(()=>{
             shine(8,-24,.86-.8*bang);
             for(let i=0;i<6;i++)stamp(c,24,19*bang*cos(i),19*bang*sin(i),27*bang,i);
           }
-          const t0=wick ? .61:.47;shine(0,0,jump(t,t0,t0+.19));sparks(0,0,(t-t0)*3);break;
+          const t0=.47;shine(0,0,jump(t,t0,t0+.19));sparks(0,0,(t-t0)*3);break;
         }
         case 'sprout':case 'bloom':{
           const flower=k==='bloom',tip=-14-9*s;

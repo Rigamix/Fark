@@ -2,6 +2,19 @@
 // No timers, UI, charge mutation or game globals. Drafts take an explicit random source.
 const FarkRules=(()=>{
 'use strict';
+// One shuffle per use. Previewing another die filters the same order, so
+// cancelling, retargeting or reopening cannot reroll a Transmute charge.
+function transmuteDraw(rng=Math.random){
+  const order=[1,2,3,4,5,6];
+  for(let n=order.length;n>1;n--){
+    const i=Math.floor(rng()*n);
+    [order[n-1],order[i]]=[order[i],order[n-1]];
+  }
+  return order;
+}
+function transmuteFaces(draw,current,faces){
+  return draw.filter(v=>v!==current&&(!faces||faces.includes(v))).slice(0,2);
+}
 function bonus(fact,amount,reason){
   return {rules:[{when:[{fact,is:true}],op:'add',amount,reason}]};
 }
@@ -211,11 +224,20 @@ function prizeSwaps(run,pat,keeps=false){
   const ordinary=['bone','iron','flint','lead'];
   const materials=['starstone','jade','silver','amber','obsidian','vagabond','lead','flint','iron'];
   const offers=[];
+  const special=!keeps&&pat._visit?.prizeMark;
   const slots=run.dice.map((out,slot)=>({slot,out,grade:ordinary.indexOf(out)}));
   // Default to an unmarked, inexpensive die. Never silently sacrifice a mark.
   const cost=p=>(run.dieEnch?.[p.slot]?100:0)+(p.grade<0?4:p.grade);
   slots.sort((a,b)=>cost(a)-cost(b));
+  // A marked copy can replace even the same material. Never overwrite an enchant.
+  if(special&&materials.includes(special.mat)&&pat.dice.includes(special.mat)){
+    const {mat,t,face}=special;
+    for(const {slot,out} of slots){
+      if(!run.dieEnch?.[slot])offers.push({mat,slot,out,mark:face?{t,face}:{t}});
+    }
+  }
   for(const mat of keeps?[...new Set(pat.dice||[])]:materials){
+    if(mat===special?.mat)continue;
     if(!mat||mat==='lucky'||!pat.dice?.includes(mat)||!keeps&&owned.has(mat))continue;
     const grade=ordinary.indexOf(mat);
     for(const {slot,out,grade:old} of slots){
@@ -229,7 +251,9 @@ function prizeSwaps(run,pat,keeps=false){
 }
 function prizeDie(run,pat){return prizeSwaps(run,pat)[0]||null;}
 function takePrize(run,pat,pick){
-  if(!pick||!prizeSwaps(run,pat).some(p=>p.mat===pick.mat&&p.out===pick.out&&p.slot===pick.slot))return false;
+  const valid=pick&&prizeSwaps(run,pat).find(p=>p.mat===pick.mat&&p.out===pick.out&&p.slot===pick.slot);
+  if(!valid)return false;
+  if(valid.mark)(run.dieEnch??=Array(run.dice.length).fill(null))[pick.slot]=valid.mark;
   run.dice[pick.slot]=pick.mat;
   run._prizeTier=run.tier;
   return true;
@@ -271,12 +295,12 @@ function newStock(offers,available,random){
 const restockCost=150;
 // Winnings are scaled first. The exact stake paid is returned once.
 function purse(tier,persona,sealed,doubled,high,stake=0){
-  const reward=(20+12*tier)*(sealed?2:1)*(doubled?2:1);
+  const reward=(20+12*Math.min(tier,1)+5*Math.max(0,tier-1))*(sealed?2:1)*(doubled?2:1);
   const multiplier=high?1.5:1;
   return Math.floor(reward*multiplier)+stake;
 }
-// The optional purse buys one substantial enchant or several ordinary dice.
-function spoilsGold(){return 400;}
+// Compare trophies with a modest early purse or a full late enchant.
+function spoilsGold(tier=0){return [200,225,250,250,275,300,300,300][tier]||150;}
 function hotReward(){return 300;}
 // A draft can echo one of the player's purchases. These are existing cards,
 // with their ordinary rules, prerequisites and caps.
@@ -342,6 +366,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({transmuteDraw,transmuteFaces,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

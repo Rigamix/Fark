@@ -92,18 +92,27 @@ module.exports=async function checkCards(page){
       const picker=open(),die=picker.querySelector('.fk-die');
       eq(die.getAttribute('aria-valuenow'),'3','picker starts on rolled value');
       eq(picker.querySelector('.fk-actions button:last-child').disabled,true,'no charge for unchanged face');
-      const values=new Set();
-      for(let i=0;i<6;i++){
-        picker.querySelector('[data-step="1"]').click();
-        values.add(die.getAttribute('aria-valuenow'));
+      const offers=_transOptions(G.pool[1],card),random=JSON.stringify(G._random);
+      eq(new Set(offers).size,2,'two choices');
+      eq(offers.includes(3),false,'exclude rolled face');
+      for(const [i,dir] of [[0,-1],[1,1]]){
+        const b=picker.querySelector('[data-step="'+dir+'"]');
+        eq(+b.dataset.face,offers[i],'direction matches offer');
+        b.click();eq(+die.getAttribute('aria-valuenow'),offers[i],'preview chosen face');
+        eq(G.pool[1].val,3,'preview leaves die alone');
       }
-      eq(values.size,6,'all choices reachable');
-      picker.querySelector('[data-step="-1"]').click();
       picker.querySelector('.fk-actions button').click();
       eq(card.charges,t,'cancel free');eq(G.pool[1].val,3,'cancel restores original');
       eq(!!window._transDie,false,'picker released');
       const pick=v=>{window._transDie=G.pool[1];window._transInst=card;window._transScope=_activeTurn(G);_transPick(v);};
-      pick(3);eq(card.charges,t,'same face');pick(5);eq(G.pool[1].val,5,'transmute');eq(card.charges,t-1,'transmute cost');
+      pick(3);eq(card.charges,t,'same face');
+      pick([1,2,4,5,6].find(v=>!offers.includes(v)));eq(card.charges,t,'cannot force an unoffered face');
+      const reopened=open(),left=reopened.querySelector('[data-step="-1"]');
+      eq(+left.dataset.face,offers[0],'same left after cancel');
+      eq(+reopened.querySelector('[data-step="1"]').dataset.face,offers[1],'same right after cancel');
+      eq(JSON.stringify(G._random),random,'no die or effect draws');
+      left.click();reopened.querySelector('.fk-actions button:last-child').click();
+      eq(G.pool[1].val,offers[0],'transmute');eq(card.charges,t-1,'transmute cost');
       card=reset(['sacrifice'],t);famUse(0,'p',G.pool[1]);
       eq(G.matchDice.length,5,'sacrifice');eq(G._sacPot,[800,1200,2000][t-1],'sacrifice bonus');
     }
@@ -181,7 +190,8 @@ module.exports=async function checkCards(page){
     }
     reset(['transmute']);
     const last=G.pool[0];G.pool=[last,{val:3,mat:'bone',lane:1}];
-    window._transDie=last;window._transInst=G.pF[0];window._transScope=_activeTurn(G);_transPick(4);
+    window._transDie=last;window._transInst=G.pF[0];window._transScope=_activeTurn(G);
+    _transPick(_transOptions(last,G.pF[0]).find(f=>f!==1));
     eq(dead,4,'changing the last scoring die');
     reset(['honeytrap','stargazer','steady_hand'],2);
     G.pool[0].sel=G.pool[2].sel=true;

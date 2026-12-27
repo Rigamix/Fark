@@ -54,8 +54,7 @@ const FarkFocus=(()=>{
     }
     const rule=rival?(family?_rivalFamilyRule(d,tier,rival,false):_rivalSpecialRule(d,rival))
       :family?famRuleText(d,tier):_trophyRule(d);
-    const note=reward?(reward.upgrade?'Win to upgrade · '+famUpgradeLabel(d,tier):
-      tier===famMaxTier(d)?'Win to choose this card':'Win to choose this card at this tier or higher'):'';
+    const note=reward?.upgrade?'Upgrade · '+famUpgradeLabel(d,tier):'';
     const root=dialog(name);
     if(rival)root.style.setProperty('--rule-rival',_oppAccent());
     root.style.setProperty('--ink',FAMILIES[d.fam]?.color||'#ffcc70');
@@ -86,7 +85,7 @@ const FarkFocus=(()=>{
     return '<div class="fname">'+_bsEscape(title||toTitleCase(dt.name))+'</div>'+
       '<div class="ffaces">'+faces.join(' · ')+'</div>'+
       '<div class="fdesc">'+_cardRuleInk(desc)+extra+
-      (prize?'<div class="inspect-note">Win to choose this die instead of a card.</div>':'')+
+      (prize&&mark?'<div class="inspect-note">Enchanted prize</div>':'')+
       (reason?'<div class="inspect-note">'+_bsEscape(reason)+'</div>':'')+'</div>';
   }
 
@@ -96,22 +95,25 @@ const FarkFocus=(()=>{
       '<img class="pcoin" src="Art/Assets/Icons/optimized/coin_opt.webp" alt="">'+
       gold.toLocaleString()+' <span aria-hidden="true">→</span> '+remaining.toLocaleString()+'</span>';
   }
-  // Tapping a bay and dragging to it only change the selection. Only
-  // confirming the quoted price can spend gold or discard an enchant.
+  // Tap to preview. A deliberate drop buys unless the outgoing die carries
+  // a mark or powers a card that would be stranded. Both paths use one quote.
   function trade(gb,stand,quote){
     const {mat,price,dice,ench}=quote;
     gb.querySelector('#stFocusPanel .fname').insertAdjacentHTML('beforeend',shopBalance(price));
     const tray=document.createElement('div');
     tray.id='stTradeRow';
+    const same=i=>dice[i]===mat&&(!quote.mark||!!ench[i]);
+    const protectedSlots=new Set();
     const labels=dice.map((mt,i)=>{
       const name=_dieShortName(mt);
-      if(mt===mat)return 'Already equipped';
+      if(same(i))return 'Already equipped';
       const losses=[];
       if(ench[i])losses.push('Lose '+(_enchDef(ench[i].t)?.name||'enchant'));
       if(/^jade/.test(mt)&&!/^jade/.test(mat)&&!dice.some((m,j)=>j!==i&&/^jade/.test(m))){
         const needs=quote.run.fcards?.filter(c=>famDef(c.id)?.needs?.includes('jade'));
         if(needs?.length)losses.push((needs.length===1?famDef(needs[0].id).name+' needs':'Cards need')+' Jade');
       }
+      if(losses.length)protectedSlots.add(i);
       return 'Replace '+name+' · '+(losses.length?losses.join(' · '):'Die '+(i+1));
     });
     tray.innerHTML='<div class="cap" role="status"></div><div class="tray">'+
@@ -119,8 +121,8 @@ const FarkFocus=(()=>{
       dice.map((mt,i)=>{
         const label=ench[i]?_enchDef(ench[i].t)?.name||'Marked':_dieShortName(mt);
         const x=13.3+14.5*i;
-        return '<button type="button" class="stTSlot'+(mt===mat?' same':'')+'" data-i="'+i+'" style="left:'+x+'%"'+
-          ' aria-label="Die '+(i+1)+', '+_bsEscape(labels[i])+'" aria-pressed="false"'+(mt===mat?' disabled':'')+'>'+
+        return '<button type="button" class="stTSlot'+(same(i)?' same':'')+'" data-i="'+i+'" style="left:'+x+'%"'+
+          ' aria-label="Die '+(i+1)+', '+_bsEscape(labels[i])+'" aria-pressed="false"'+(same(i)?' disabled':'')+'>'+
           '<span class="d3chip" data-iso="1" data-mat="'+mt+'" data-slot="'+i+'"></span></button>'+
           '<span class="trayLbl'+(ench[i]?' marked':'')+(label.length>=8?' wide':'')+'" data-i="'+i+'" style="left:'+x+'%">'+_bsEscape(label)+'</span>';
       }).join('')+'</div>';
@@ -148,10 +150,11 @@ const FarkFocus=(()=>{
     show(null);
     slots.forEach(el=>el.onclick=()=>choose(el));
     back.onclick=_stUnfocus;
-    buy.onclick=()=>{
+    function purchase(){
       if(_stQuote!==quote||!selected||drag||buy.disabled)return;
       const i=Number(selected.dataset.i),result=_shopBuyDie(quote,i);
       if(!result.ok){_gbShop();return;}
+      stand.style.visibility='hidden';
       tray.dataset.sold="true";_stQuote=null;buy.disabled=back.disabled=true;
       for(const el of slots)el.disabled=true;
       selected.classList.remove('hot');
@@ -162,14 +165,15 @@ const FarkFocus=(()=>{
       _d3ChipScan(tray);
       selected.classList.add('landed');
       const label=selected.nextElementSibling;
-      label.textContent=_dieShortName(mat);label.classList.remove('marked');
+      label.textContent=quote.mark?_enchDef(quote.mark.t).name:_dieShortName(mat);label.classList.toggle('marked',!!quote.mark);
       label.classList.toggle('wide',label.textContent.length>=8);
       cap.textContent=label.textContent+' added · '+quote.run.gold.toLocaleString()+'g left';
       SFX.bank();
       setTimeout(()=>{
         if(tray.isConnected&&_currentScreen==='shop'&&S.run===quote.run&&S.run._shopRoll===quote.roll)_gbShop();
       },740);
-    };
+    }
+    buy.onclick=purchase;
     const home=stand.style.transform;
     stand.style.touchAction='none';
     function hit(e){
@@ -178,7 +182,7 @@ const FarkFocus=(()=>{
       return slots[Math.round((x-.133)/.145)]||null;
     }
     stand.onpointerdown=e=>{
-      if(!e.isPrimary||_stQuote!==quote||drag)return;
+      if(!e.isPrimary||e.button!==0||_stQuote!==quote||drag)return;
       stand.setPointerCapture(e.pointerId);
       const r=stand.getBoundingClientRect();
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,size:r.width,
@@ -189,7 +193,7 @@ const FarkFocus=(()=>{
       if(!drag||drag.id!==e.pointerId)return;
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
       if(!drag.moved&&dy<10)return;
-      drag.moved=true;
+      drag.moved=true;tray.classList.add('dropping');
       const t=Math.max(0,Math.min(1,dy/Math.max(1,drag.dist)));
       const scale=1+(drag.end/drag.size-1)*t*t*(3-2*t);
       stand.style.transition='none';
@@ -199,7 +203,10 @@ const FarkFocus=(()=>{
     function done(e){
       if(!drag||drag.id!==e.pointerId)return;
       const slot=drag.moved&&e.type==='pointerup'&&hit(e);
-      drag=null;
+      drag=null;tray.classList.remove('dropping');
+      if(slot&&!slot.disabled&&!protectedSlots.has(Number(slot.dataset.i))){
+        selected=slot;show(selected);purchase();return;
+      }
       stand.style.transition=_quietMotion()?'none':'transform .26s ease-out';
       stand.style.transform=home;
       choose(slot);

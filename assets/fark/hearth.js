@@ -79,7 +79,7 @@ const FarkHearth=(()=>{
   function title(c,t,duration,chain){
     const arrive=cl(t/285),u=1-(1-arrive)**3,release=cl((t-duration+215)/215);
     const scale=.68+.32*u+.09*sin(PI*arrive)-.07*release*release;
-    const w=313,h=w*sprite.naturalHeight/sprite.naturalWidth;
+    const w=313+Math.min(3,chain-1)*12,h=w*sprite.naturalHeight/sprite.naturalWidth;
     c.save();c.translate(0,(1-u)*12+release*4);c.rotate(-.045*(1-u));
     c.scale(scale,scale);c.globalAlpha=cl(t/94);
     const top=-h*.64;
@@ -150,7 +150,7 @@ const FarkHearth=(()=>{
       air.style.top=a/box.height*100+'%';air.style.height=230*s/box.height*100+'%';
       w.setTransform(2,0,0,2,0,0);w.clearRect(0,0,390,230);air.style.opacity=heat*.72;
       if(plate?.naturalWidth&&window._mLight?.on){
-        const fit=Math.max(box.width/plate.naturalWidth,box.height/plate.naturalHeight);
+        const fit=window._mLight.bw/plate.naturalWidth;
         const sx=(plate.naturalWidth-box.width/fit)/2,sy=(plate.naturalHeight-box.height/fit)/2;
         for(let j=0;j<230;j+=2){
           const bend=heat*cl((165-j)/60)*sin(j/230*PI)*(1.67*sin(j*.13+t*.015)+.8*cos(j*.2+t*.009));

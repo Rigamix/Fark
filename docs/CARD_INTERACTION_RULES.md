@@ -5,7 +5,10 @@
 Steady Hand, Transmute, Brutus’s Grip and Sacrifice use a single eligible
 selection on tap or straight lift. When several choices remain, ask the
 player to tap a die. Sacrifice also asks if several dice are selected
-and one is protected. Transmute still needs a face confirmation.
+and one is protected. Transmute shows two different random faces from
+that die, excluding its current face. Tap a face or turn the die toward
+it, then confirm. Cancelling preserves the charge and its shuffled
+order, including after a reload. Only a confirmed change spends a use.
 
 Sliding onto a specific die overrides the selection. Show the pointer
 and ink edge on that die. Show a cross over an illegal die. After

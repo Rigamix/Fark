@@ -3,6 +3,40 @@ const assert=require('node:assert/strict');
 const {X,start,stream}=require('../tools/run-audit.cjs');
 const R=X.FarkRules;
 let changed=0;
+{
+  const seats=['bone','iron','amber','starstone'].map(m=>({
+    dice:[m,'bone'],fcards:[{tier:1}],_visit:{cap:25}
+  }));
+  seats[3]._visit.prizeMark={mat:'starstone',t:'fog',face:5};
+  X.FarkRegulars.priceRoom({tier:6,roster:seats,handicapSeat:1},80);
+  const price=p=>X.FarkRegulars.stake(p,80,4000,false);
+  assert.equal(price(seats[0]),25);
+  assert(price(seats[3])>price(seats[2])&&price(seats[2])>price(seats[1]));
+  assert.equal(X.FarkRegulars.stake(seats[3],80,9,true),9);
+  seats[3]._visit.treat=25;assert.equal(price(seats[3]),0);
+  const r=start(94,'bone').run;
+  r.tier=6;r.dice[0]='starstone';r.dieEnch[1]={t:'ward',face:1};
+  const offer=R.prizeSwaps(r,seats[3]).find(p=>p.slot===0);
+  assert(offer);assert(!R.takePrize(r,seats[3],{...offer,slot:1}));
+  assert(R.takePrize(r,seats[3],{...offer,mark:{t:'ward',face:1}}));
+  assert.deepEqual(r.dieEnch[0],{t:'fog',face:5});
+  assert(!R.takePrize(r,seats[3],offer));
+}
+for(let i=0;i<60;i++){
+  const state=start(i,'bone'),r=state.run;
+  r.tier=3+i%5;r.gold=4000;
+  X._shopOfferMats();
+  const {mat,mark}=r._shopRoll.special;
+  const clone=JSON.parse(JSON.stringify(state));X.set(clone,null);
+  const q=X._shopQuote(mat);
+  assert.deepEqual(q.mark,mark);
+  assert(mark.t==='quicksilver'||X._iconFaces(mat).includes(mark.face));
+  assert(X._shopBuyDie(q,2).ok);
+  assert.equal(clone.run.gold,4000-q.price);
+  assert.deepEqual(clone.run.dieEnch[2],mark);
+  assert(!X._shopBuyDie(q,4).ok);
+  assert(!clone.run._shopRoll.special);
+}
 for(let i=0;i<300;i++){
   const s=start(i,'bone'),r=s.run;
   X.Math.random=stream('market/'+i);

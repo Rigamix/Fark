@@ -47,9 +47,9 @@ const cue=Function('FarkRules',text+'\nreturn _tableCue;')(rules);
 function reminder(i,rolls=0,balance=45,extra={},buff=false,early=false){
   return cue(TIERS[i].boss.tell,rolls,extra,balance,buff,early);
 }
-assert.equal(reminder(0),'500+ to bank');
-assert.deepEqual([0,1,2,3].map(n=>reminder(1,n)),['2 rolls to bank','1 more roll','Bank open','Bank open']);
-assert.equal(reminder(1,1,45,{},false,true),'Bank open');
+assert.equal(reminder(1),'500+ to bank');
+assert.deepEqual([0,1,2,3].map(n=>reminder(0,n)),['2 rolls to bank','1 more roll','Bank open','Bank open']);
+assert.equal(reminder(0,1,45,{},false,true),'Bank open');
 assert.equal(reminder(2),'15% die theft');
 assert.deepEqual([15,5,2,0,-2].map(g=>reminder(3,0,g)),['5g per roll','5g per roll','2g per roll','Free rolls','Free rolls']);
 assert.deepEqual([0,1,2,3,4].map(n=>reminder(4,n)),['3 rolls left','2 rolls left','1 roll left','Hot Dice only','Hot Dice only']);

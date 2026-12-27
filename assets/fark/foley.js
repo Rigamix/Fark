@@ -361,6 +361,7 @@ const SFX=(()=>{
       const lift=Math.min(3,Math.max(0,chain-1))*.055;
       if(outcomes.audio)hit('kindle',far ? .24 : .44,(far ? .91 : 1)+lift);
       else hit('charm',.31,1.05+lift);
+      if(!far&&chain>1)bell(.16,1.03+lift,.15);
     },
     perfectStraight(){if(!recent('row',900))complete();},angelChoir(){bell(.27,.91);},
     pop(){hit('pearl',.14,.91*drift());},lose,

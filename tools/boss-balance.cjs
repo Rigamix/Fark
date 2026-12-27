@@ -7,7 +7,7 @@ const n=Number(process.argv[2]||200),offset=Number(process.argv[3]||81500);
 const policies=process.argv.slice(4);
 if(!policies.length)policies.push('steady','cautious','push');
 const edits=[
-  ['grog',2,5,'amber','bone'],
+  ['grog',2,3,'iron','bone'],
   ['mabel',1,1,'bone','amber'],
   ['finnick',1,3,'bone','amber'],
   ['brutus',1,1,'bone','jade'],

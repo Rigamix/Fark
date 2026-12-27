@@ -73,6 +73,12 @@ const FarkRewards=(()=>{
     confirm.lastChild.onclick=()=>{if(current()&&root.dataset.step==='gold')famDraftDecline()};
     if(die){
       if(mats.length>1)die.lastChild.textContent='Die';
+      if(choices[0].mark){
+        const icon=document.createElement('img');
+        icon.className='prize-sign';icon.src=_signArt(choices[0].mark.t);
+        icon.alt=_enchDef(choices[0].mark.t).name;
+        die.firstChild.appendChild(icon);
+      }
       _paintMenuDice(die,[{mat:mats[0]}],[]);
       die.onclick=()=>{
         if(!current())return;

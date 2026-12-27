@@ -564,9 +564,27 @@ function table(a,seed,visit){
   return pair?'patron_'+({b:'bread_and_ale',s:'supper',t:'traveller',w:'wine',m:'merchant',l:'late_cup'})[pair[seed%3===0?1:0]]:null;
 }
 function paid(pat){return !!(pat?._visit?.treat||pat?._visit?.invite?.hosted);}
+// The house prices a seat after the deal, with a cheap route through every room.
+function priceRoom(night,limit){
+  const values={iron:1,flint:2,lead:2,silver:3,vagabond:3,obsidian:4,amber:5,jade:6,starstone:7};
+  const seats=night.roster.map((pat,i)=>{
+    const best=[...new Set(pat.dice.map(m=>values[m]||0))].sort((a,b)=>b-a);
+    const cards=pat.fcards.reduce((n,c)=>n+2*(c.tier-1),0);
+    const v=pat._visit;
+    const quality=(best[0]||0)+.5*(best[1]||0)+cards+(v.prizeMark?6:0);
+    return {v,quality,i};
+  }).sort((a,b)=>a.quality-b.quality||(a.v.cap||100)-(b.v.cap||100));
+  const easy=seats.find(p=>p.i!==night.handicapSeat&&!p.v.prizeMark);
+  for(const p of seats){
+    const base=Math.min(limit,p.v.cap||limit);
+    const premium=[2,4,7,11,18,29,40,48][night.tier]||0;
+    const share=p.v.cap&&p.v.cap<10 ? .55 : p.v.cap&&p.v.cap<=15 ? .8 : 1;
+    p.v.buyIn=p===easy||!premium?base:Math.round((base+p.quality*share*premium)/5)*5;
+  }
+}
 function stake(pat,limit,gold,double){
   if(paid(pat))return 0;
-  return Math.min(Math.max(0,gold),Math.min(limit,pat?._visit?.cap||limit)*(double?2:1));
+  return Math.min(Math.max(0,gold),(pat?._visit?.buyIn??Math.min(limit,pat?._visit?.cap||limit))*(double?2:1));
 }
 // A second choice for each regular when two first-night seats draw the
 // same card. These are real cards the patron must be able to play.
@@ -745,6 +763,25 @@ function finish(s,g,route,buy,limit){
   p.close=Math.abs(g.pPts-g.oPts)<=150;
   p.hot=!!g._featHotDiceCount;
   p.bank=g._featMaxBank||0;
+  // Keep one table story across runs. Only retire it once the patron speaks.
+  if(a!=='Golgoth'){
+    const amount=p.bank.toLocaleString('en-US');
+    if(g._bestHotChain>=2)p.storyBeat={
+      Twill:"You cleared the table twice. That’s my job!",
+      Mudge:"Hot Dice twice running. Nearly rocked the boat.",
+      Regis:"Two rounds of Hot Dice! I called for a fan."
+    }[a]||"Will I need the tongs again for those dice?";
+    else if(route.win&&g._featMaxDeficit>=2000)p.storyBeat={
+      Peck:"I saw your comeback coming. A bit late.",
+      Rask:"Two thousand up, and I still let you slip away.",
+      Twill:"I was spending my winnings when you caught me!"
+    }[a]||"Last time I stood up to bow. Then you caught me.";
+    else if(p.bank>=5000)p.storyBeat={
+      Corbin:"I checked the sum twice. "+amount+". In one turn.",
+      Regis:"A toast to your "+amount+"! Mine’s a small one.",
+      Tuck:"I burnt a pie watching you bank "+amount+"."
+    }[a]||"I carved your "+amount+" here. They sanded it off.";
+  }
   const here=s.run.regulars||(s.run.regulars={});
   introduce(s,a,g);
   buyRound(s.run,g,route,limit);
@@ -841,6 +878,7 @@ function chooseLine(s,g,cat){
       return welcomes[a][v.invite.hosted?2:1];
     }
     if(v?.workDie&&fresh(workDice[a][1]))return workDice[a][1];
+    if(!v?.claim&&!v?.stake&&fresh(p?.storyBeat))return p.storyBeat;
     const welcome=gesture(g);
     if(fresh(welcome))return welcome;
     if(a==='Golgoth')return v?.stake?"A gloved finger nudges your coins back into play.":
@@ -1012,6 +1050,8 @@ function outcome(a,won,g,s){
 function heard(s,g,t){
   const a=identity(g);
   if(!a||!t)return;
+  const record=own(s,a);
+  if(record?.storyBeat===t)delete record.storyBeat;
   const pending=proposals.get(g),kind=pending?.get(t);
   if(kind==='die'){
     g._dieDue=false;g._dieSaid=true;g._dlgAmbientDone=true;
@@ -1140,7 +1180,7 @@ function pose(kind){
   f.timer=setTimeout(()=>{if(face===f){f.index=-1;paint(f);}},kind==='talk'?2050:1440);
 }
 function hush(){if(face?.index===0){face.index=-1;paint(face);}}
-return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,deal,bringDie,banked,discardDie,paid,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
+return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,deal,bringDie,banked,discardDie,paid,priceRoom,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
   setting,gesture,line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();
 if(typeof module!=='undefined')module.exports=FarkRegulars;

@@ -34,37 +34,54 @@ const FarkTable=(()=>{
     const resolved=_resolveDiceSelection(live,'p',effectiveCards(),game.kept.reduce((n,k)=>n+k.pts,0));
     record(game,'transmute','p',{from,die:die(d),charges,groups:groups(resolved,resolved.dice)}, {origin,el:d.el});
   }
-  // Rotate a separate copy. A drag never touches the live body, its roll or its charge.
+  // Rotate a separate copy. The live die stays on its rolled value until confirmation.
   function picker(d){
     setStatusMsg('','');
-    const start=d.val,scope=window._transScope;
+    const start=d.val,scope=window._transScope,offers=_transOptions(d,window._transInst);
+    const label=f=>_transLabel(d,f);
+    const brand=d.ench?.face&&_dieIsIcon({...d,val:d.ench.face})?d.ench:null;
+    const textures=typeof FarkBone!=='undefined'&&window.D3X&&
+      FarkBone.cssFaces(d.mat,getDie(d.mat)?.faces,D3X.PIP,D3X.MATCOL[d.mat]);
+    function faceArt(face){
+      const icon=brand?.face===face&&window.FK_ENCH_ICONS?.[brand.t];
+      return icon?'<img src="'+icon+'" alt="">':textures?'<img src="'+textures[face-1]+'" alt="">':_bsMiniDie(face,d.mat);
+    }
+    const option=(face,step)=>`<button type="button" data-step="${step}" data-face="${face}"
+      aria-label="Choose ${label(face)}" aria-pressed="false"><span>${faceArt(face)}</span></button>`;
     _gbModalOpen(`<div class="fk-faces" role="dialog" aria-modal="true" aria-label="Transmute">
-      <div class="fk-prompt">Turn the die</div>
+      <div class="fk-prompt">Choose a face</div>
       <div class="fk-turn">
-        <button type="button" aria-label="Previous face" data-step="-1"></button>
+        ${option(offers[0],-1)}
         <div class="fk-die" role="slider" tabindex="0" aria-label="Die face" aria-valuemin="1" aria-valuemax="6"></div>
-        <button type="button" aria-label="Next face" data-step="1"></button>
+        ${option(offers[1],1)}
       </div>
       <div class="fk-actions"><button type="button">Cancel</button><button type="button" disabled>Confirm</button></div>
     </div>`);
     const modal=document.getElementById('gbModalHost'),slot=modal.querySelector('.fk-die');
     const [back,apply]=modal.querySelectorAll('.fk-actions button');
+    const buttons=modal.querySelectorAll('[data-step]'),still=_quietMotion();
     let view,drag,selected=start,closed=false;
-    try{view=turnModel(d,slot);}catch(e){console.warn('Die preview unavailable',e);}
-    function choose(face,axis=0,direction=0){
+    try{view=turnModel(d,slot,d.ench?.face?brand:d.ench);}catch(e){console.warn('Die preview unavailable',e);}
+    function choose(face){
+      if(closed)return;
       if(view){
-        try{face=view.land(face,axis,direction);}
-        catch(e){view.dispose();view=null;face=face||selected;}
+        try{view.land(face);}
+        catch(e){view.dispose();view=null;}
       }
-      if(!view)slot.innerHTML=_bsMiniDie(face,d.mat);
+      if(!view)slot.innerHTML='<span>'+faceArt(face)+'</span>';
+      if(selected!==face){
+        Haptic.tap();SFX.pop?.();
+        if(!still)slot.animate?.([{scale:1},{scale:1.07,offset:.58},{scale:1}],{duration:305});
+      }
       selected=face;
+      buttons.forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.face===face)));
       slot.setAttribute('aria-valuenow',face);
-      slot.setAttribute('aria-valuetext',face===6&&/^jade/.test(d.mat)?'6, wild':String(face));
+      slot.setAttribute('aria-valuetext',label(face));
       apply.disabled=face===start;
-      apply.textContent=apply.disabled?'Confirm':'Change to '+face;
+      apply.textContent=apply.disabled?'Confirm':(label(face).length>1?'Choose ':'Change to ')+label(face);
     }
     function step(by){
-      if(!drag)choose((selected+by+5)%6+1);
+      if(!drag)choose(offers[by>0?1:0]);
     }
     function finish(face){
       if(closed)return;
@@ -86,7 +103,7 @@ const FarkTable=(()=>{
       e.preventDefault();e.stopPropagation();
     };
     document.addEventListener('keydown',key,true);
-    modal.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>step(+b.dataset.step));
+    buttons.forEach(b=>b.onclick=()=>step(+b.dataset.step));
     back.onclick=()=>finish(0);
     apply.onclick=()=>{if(!drag&&!apply.disabled)finish(selected);};
     slot.onpointerdown=e=>{
@@ -97,19 +114,18 @@ const FarkTable=(()=>{
     };
     function move(e){
       const x=e.clientX-drag.x,y=e.clientY-drag.y;
-      if(!drag.axis&&Math.max(Math.abs(x),Math.abs(y))>6)drag.axis=Math.abs(x)>Math.abs(y)?'x':'y';
+      if(!drag.axis&&Math.max(Math.abs(x),Math.abs(y))>6)drag.axis=Math.abs(x)>=Math.abs(y)?'x':'y';
       if(!drag.axis)return 0;
-      const amount=(drag.axis==='x'?x:y)/Math.max(56,slot.clientWidth*.44);
-      if(!_quietMotion())view?.tilt(drag.axis,Math.max(-1,Math.min(1,amount)));
+      const amount=Math.max(-1,Math.min(1,(drag.axis==='x'?x:-y)/Math.max(54,slot.clientWidth*.4)));
+      if(!still)view?.tilt(offers[amount>0?1:0],Math.abs(amount));
       return amount;
     }
     slot.onpointermove=e=>{if(drag?.id===e.pointerId)move(e);};
     slot.onpointerup=e=>{
       if(drag?.id!==e.pointerId)return;
-      const amount=move(e),axis=drag.axis;drag=null;
+      const amount=move(e);drag=null;
       if(Math.abs(amount)<.28)choose(selected);
-      else if(view)choose(null,axis,Math.sign(amount));
-      else step(amount<0?1:-1);
+      else step(amount);
     };
     slot.onlostpointercapture=slot.onpointercancel=e=>{
       if(drag?.id===e.pointerId){drag=null;choose(selected);}
@@ -120,13 +136,18 @@ const FarkTable=(()=>{
 
   // Keep the same renderer, light rig, material and painted pips as the table.
   // Only draw while moving. The two small render targets are released on close.
-  function turnModel(d,slot){
+  function turnModel(d,slot,brand){
     const dx=window.D3X,T=window.THREE;
     if(!dx?.ready||dx.fail||!T||dx.renderer.getContext().isContextLost())return;
     const r=dx.renderer,scene=new T.Scene(),cam=new T.OrthographicCamera(-.91,.91,.91,-.91,.1,20);
     cam.position.z=5;
     for(const light of dx.scene.children)if(light.isLight)scene.add(light.clone());
-    const model=dx._mkDie(d.mat,d.ench,[1,2,3,4,5,6]);
+    const model=dx._mkDie(d.mat,brand);
+    // The ink shader paints its own lighting. Give just this copy a warm
+    // key and cool reflected light as it turns, leaving the pips untouched.
+    model.traverse(o=>{
+      if(o.isMesh&&o.material.userData.fkBrand)o.material.defines={...o.material.defines,FK_TRANSMUTE:1};
+    });
     scene.add(model);
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
     const stillSize=Math.min(512,Math.max(256,Math.round(slot.clientWidth*Math.min(2.5,devicePixelRatio))));
@@ -148,35 +169,28 @@ const FarkTable=(()=>{
       if(canvas.height!==size)canvas.width=canvas.height=size;
       ctx.putImageData(pixels,0,0);
     }
-    const Q=T.Quaternion,V=T.Vector3,base=new Q().setFromEuler(new T.Euler(.32,-.28,-.035));
-    const poses=Array.from({length:6},(_,i)=>dx._isoQ(i+1,0,false));
-    const axes={x:new V(0,1,0),y:new V(1,0,0)};
-    const front=new V(0,0,1),normals=poses.map(q=>front.clone().applyQuaternion(q.clone().conjugate()));
-    let rest=poses[d.val-1].clone(),frame;
-    const turn=(axis,amount)=>new Q().setFromAxisAngle(axes[axis],amount*Math.PI/2).multiply(rest);
-    function grab(){cancelAnimationFrame(frame);model.quaternion.copy(base).multiply(rest);}
-    function tilt(axis,amount){
-      model.quaternion.copy(base).multiply(turn(axis,amount));
+    const base=new T.Quaternion().setFromEuler(new T.Euler(.30,-.25,-.045));
+    const poses=Array.from({length:6},(_,i)=>base.clone().multiply(dx._isoQ(i+1,0,false)));
+    let rest=poses[d.val-1],frame;
+    function grab(){cancelAnimationFrame(frame);model.quaternion.copy(rest);}
+    function tilt(face,amount){
+      model.quaternion.copy(rest).slerp(poses[face-1],amount);
       cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>paint(true));
     }
-    function land(face,axis,direction){
+    function land(face){
       cancelAnimationFrame(frame);
-      if(axis){
-        rest=turn(axis,direction).normalize();
-        face=normals.findIndex(n=>n.clone().applyQuaternion(rest).z>.99)+1;
-      }else if(face&&normals[face-1].clone().applyQuaternion(rest).z<.99)rest=poses[face-1].clone();
-      const from=model.quaternion.clone(),to=base.clone().multiply(rest);
+      const from=model.quaternion.clone(),to=poses[face-1];
+      rest=to;
       if(!buffers.size||_quietMotion()||Math.abs(from.dot(to))>.99999){model.quaternion.copy(to);paint(false);}
       else{
         const began=performance.now();
         const animate=now=>{
-          const t=Math.max(0,Math.min(1,(now-began)/205));
+          const t=Math.max(0,Math.min(1,(now-began)/280));
           model.quaternion.copy(from).slerp(to,1-(1-t)**3);paint(t<1);
           if(t<1)frame=requestAnimationFrame(animate);
         };
         frame=requestAnimationFrame(animate);
       }
-      return face;
     }
     function dispose(){
       cancelAnimationFrame(frame);

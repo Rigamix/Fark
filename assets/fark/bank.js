@@ -237,7 +237,7 @@ function plan(s,input,api,draw){
     if(sy('mixed_metals')&&input.free<=2)add('mixed_metals',150);
   }
 
-  if(api.rule('last_call',actor)&&total<api.floor){note='Last Call needs '+api.floor;return result('refused');}
+  if(api.rule('last_call',actor)&&total<api.floor){note='Full Plate needs '+api.floor;return result('refused');}
   // Interception operates on the draft. No hit or retaliation for a zero loss.
   for(const id of rival){
     if(!total)break;

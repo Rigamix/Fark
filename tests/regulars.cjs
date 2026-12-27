@@ -21,6 +21,17 @@ function settle(s,g,win,buy=10){
   for(let i=0;i<2;i++)api.finish(s,g,{seatIdx:0,win},buy);
 }
 assert.equal(pool.length,30);
+{
+  const s=state(),g=guest(s,'Twill');
+  g._bestHotChain=2;settle(s,g,true);
+  s.run={tier:0};
+  const again=guest(s,'Twill');
+  const memory=api.line(s,again,'MATCH_START');
+  assert.match(memory,/cleared the table twice/);
+  assert.equal(api.line(s,again,'MATCH_START'),memory);
+  api.heard(s,again,memory);
+  assert.notEqual(api.line(s,again,'MATCH_START'),memory);
+}
 const lines=new Set(),results=new Set(),signatures=new Set();
 for(const a of pool){
   const s=state(),g=guest(s,a);
@@ -109,23 +120,14 @@ for(const id of rules){
 assert.equal(api.tell({id:'first_strike',perRoll:7}).replace(/\s/g,' '),'Each roll costs you 7 gold.');
 assert.match(api.tell({id:'first_strike'},true),/empty you roll for free/);
 assert.match(api.tell({id:'last_call',minBank:650}),/650/);
-// When a friend is absent, leave their name at the original seat until
-// they can actually be chosen. A marked present friend needs no directions.
+// Only live invitations need a visual hint. Departed seats stay quiet.
 {
-  const s=state(),nix=guest(s,'Nix');
-  settle(s,nix,true);
-  const spent={name:'Nix',gone:true,pat:nix.rung};
-  const rask={name:'Rask',gone:false,pat:guest(s,'Rask').rung};
-  const seats=[spent];
-  const render=Function('S','_ptSeats','FarkRegulars','TIERS','_bsEscape',
-    html.slice(html.indexOf('function _ptReferral('),html.indexOf('function _ptDrawText('))+
-    'return seat=>_ptLetter(seat,_ptReferral(seat))')(s,seats,api,Array(8),String);
-  assert.match(render(spent),/Next table.*Rask/);
-  s.run.tier=7;
-  assert.match(render(spent),/Next visit.*Rask/);
-  seats.push(rask);
-  assert.equal(render(spent),'');
-  assert.match(render(rask),/seat-letter/);
+  const render=Function(html.slice(html.indexOf('function _ptLetter('),html.indexOf('function _ptDrawText('))+
+    'return _ptLetter')();
+  const pat={_visit:{invite:{from:'Nix'}}};
+  assert.equal(render({gone:true,pat}),'');
+  assert.match(render({gone:false,pat}),/seat-letter/);
+  assert.equal(render({gone:false,pat:{}}),'');
 }
 // Check every possible pattern of departures in the two scrolling rooms.
 {

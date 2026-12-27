@@ -21,6 +21,15 @@ function score(row){
   return h;
 }
 function keeps(row,free,list,roll,owner,growth){
+  // A live symbol can be kept, but cannot join a combination or add pips.
+  // This player commits available marks together. No future face is sampled.
+  if(owner==='p'&&free.some(d=>d.ench&&X._dieIsIcon(d))){
+    const {icons,rest}=X._splitIcons(free);
+    const choices=keeps(row,rest,list,roll,owner,growth);
+    if(!choices.length)choices.push({sel:[],left:rest.length,pts:0,ss:0,hand:{wildIndices:[]}});
+    for(const k of choices){k.icons=icons;k.scoring=k.sel;k.sel=k.sel.concat(icons)}
+    return choices;
+  }
   let out=[],n=free.length,idx=subsets.get(n);
   if(!idx){idx=[...R.selections(Array.from({length:n},(_,i)=>i))];subsets.set(n,idx)}
   const recipes=list.filter(c=>!c.broken&&R.recipes[c.id]);
@@ -87,16 +96,18 @@ function match(s,rung,seal,pol,key,stat){
   // while giving each attempt its own fresh dice and charge counters.
   const specials=s.run.bossSpecials??={};
   const oCards=boss?(specials[rung.key]??=X.generateOppCards(rung,0)).slice():[];
-  const g={rung,houseRule,pPts:0,oPts:0,turnNum:0,oppTurnCount:0,pTurns:0,oTurns:0,_isBoss:boss,
+  const g={rung,houseRule,_random:{seed:X._seedText(key)},pPts:0,oPts:0,turnNum:0,oppTurnCount:0,pTurns:0,oTurns:0,_isBoss:boss,
     turnCap:houseRule?X._houseTurns(houseRule,boss):boss?X.TURN_CAP_BOSS:X.TURN_CAP_PATRON,
     target:rung.target+(X.famOwnTier('high_table')?500:0),_sealRule:seal,_tell:boss?rung.tell:null,_tellState:{lastNpcBank:0},
-    matchDice:s.run.dice.slice(),matchOppDice:rung.dice.slice(),pCards:[],oCards,
+    matchDice:s.run.dice.slice(),matchOppDice:rung.dice.slice(),_enchArr:s.run.dieEnch.slice(),pCards:s.run.cards.filter(Boolean),oCards,
     pF:X._famInit(),oF:X._famInitOpp(rung),npcCardState:{usedOnce:{},playerOnce:{}},growth:{p:[],o:[]}};
   X._recordMatch?.(g);X.set(s,g);
   g.special=g.oCards.map(id=>({id,name:id,cap:X._useCap(id),...X.getNpcCard(id).effect}));
   for(const e of g.special)if(e.type==='start_bonus')g.oPts+=e.amount;
   const tamper=card(g.pF,'tamper');
   if(tamper&&pol.act&&g.oF.length)g.oF.slice().sort((a,b)=>worth(b,s)-worth(a,s))[0].broken=true;
+  const trophy=X.getCard(g.pCards[0]);
+  let charges=trophy?.id==='alchemists_chisel'&&s.run._chiselUsed?0:trophy?.maxUses||0;
   function turn(side){
     const p=side==='p',other=p?'o':'p',mine=side+'Pts',theirs=other+'Pts';
     g._oppTurnActive=!p;
@@ -108,10 +119,20 @@ function match(s,rung,seal,pol,key,stat){
     const blocked=Z.blocked(g[other+'Cards'],t,X.getNpcCard);
     const play=id=>{const c=has(id);return !blocked&&(!p||pol.act)&&c?.charges>0?c:null};
     const rule=id=>X._ruleActive(id,side);
+    const canUse=id=>p&&pol.act&&!blocked&&charges>0&&trophy?.id===id;
+    const spend=()=>{charges--;inc(stat,'used.'+trophy.id)};
+    if(p){
+      g._wardArmed=false;g._castEnch=[];g._qsUsed=[];
+      if(g._loanRemaining>0){g._loanRemaining--;g.pPts=Math.max(0,g.pPts-200)}
+      if(canUse('loan')&&(g.target-g.pPts<=2500||t>=g.turnCap-2||g.oPts>=g.target*.7)){
+        spend();g.pPts+=1500;g._loanRemaining=5;
+      }
+    }
     const mats=p?g.matchDice:g.matchOppDice;
     const rd=d=>{const f=X._rollTable(d.mat,d);return f[Math.floor(die()*f.length)]};
     const counter=who=>{const c=card(g[who+'F'],'retort'),k=who==='p'?'oPts':'pPts';if(c)g[k]=Math.max(0,g[k]-api.power(c))};
-    const reset=()=>mats.map((m,i)=>deal(i,m));
+    const redraw=d=>{const f=X._rollTable(d.mat,d).filter(v=>v!==d.val);return f.length?f[Math.floor(die()*f.length)]:rd(d)};
+    const reset=()=>mats.map((m,i)=>p?{...deal(i,m),ench:X._dealtEnchant(i)}:deal(i,m));
     let pinch=false;
     if(!p){
       const flip=play('double_or_nothing');
@@ -135,6 +156,8 @@ function match(s,rung,seal,pol,key,stat){
           const {slots,replace,receive}=change,mat=mats[slots[0]];
           if(replace!=null)for(const i of slots)mats[i]=replace;
           else mats.splice(slots[0],1);
+          if(replace!=null)for(const i of slots)g._enchArr[i]=null;
+          else g._enchArr.splice(slots[0],1);
           if(receive!=null)g.matchOppDice[receive]=mat;
           book.usedOnce[e.id]=1;counter('p');
         }
@@ -143,13 +166,22 @@ function match(s,rung,seal,pol,key,stat){
     let row=reset(),free=row.slice(),base=0,kept=[],roll=0,first=0,hot=0,peek=null,burn=false;
     if(pinch){free.pop();row=free.slice();counter('p')}
     const saved=g[side+'Saved'];g[side+'Saved']=null;
-    if(saved&&free.length>1){
+    if(saved&&p){
+      const d=free.find(d=>d.lane===saved.lane&&d.mat===saved.mat);
+      if(d){d.val=saved.val;d.saved=true}
+    }else if(saved&&free.length>1){
       const d=free.find(d=>d.lane===saved.lane&&d.mat===saved.mat);
       if(d){
         d.val=saved.val;free=free.filter(v=>v!==d);
         base=d.val===1?100:50;
         kept.push({pts:base,dice:[d],ss:X._starstonePay([d]),vals:[d.val]});
       }
+    }
+    if(!p){
+      const available=free.map(d=>d.lane);
+      const cuts=L.cuts(available,X._lmDueList('_snuff'));
+      if(cuts.length)free=free.filter(d=>!cuts.includes(d.lane));
+      X._lmSpend('_snuff');
     }
     // The rival reads newly kept dice before those held from earlier
     // throws. A hot sweep clears this view but preserves the score ledger.
@@ -159,7 +191,7 @@ function match(s,rung,seal,pol,key,stat){
       const c=play('preserve');
       if(!c||t>=g.turnCap)return;
       const keptHere=p?row.filter(d=>kept.some(k=>k.dice.includes(d))):onTable();
-      const d=keptHere.find(d=>d.val===1)||keptHere.find(d=>d.val===5);
+      const d=keptHere.find(d=>d.val===1&&!d.cast)||keptHere.find(d=>d.val===5&&!d.cast);
       if(d){c.charges--;g[side+'Saved']={...d}}
     }
     const cook=has('slow_cook');if(cook)cook.state.acc=0;
@@ -179,7 +211,7 @@ function match(s,rung,seal,pol,key,stat){
         inc(stat,'paid',amt);
       }else{g._oLastBank=amt;if(amt)g._tellState.lastNpcBank=amt}
     };
-    let fromCard=false;
+    let fromCard=false,excludeHeld=false,stitch=false;
     for(let guard=0;guard<90;guard++){
       const reroll=fromCard;fromCard=false;
       roll++;
@@ -197,16 +229,33 @@ function match(s,rung,seal,pol,key,stat){
       }
       if(!p&&!reroll&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1)free.pop();
       let broken=0;
-      for(const d of free){d.val=peek?.get(d)??rd(d);const e=X._dieEffect(d);
+      for(const d of free){
+        if(d.saved||d._frozen){d.saved=false;continue}
+        d.val=peek?.get(d)??(excludeHeld?redraw(d):rd(d));const e=X._dieEffect(d);
         if(!reroll&&e?.mechanic==='shatter_bonus'&&fx()<e.chance&&mats.length>1){
           d.gone=true;base+=e.amount;broken+=e.amount;if(p)inc(stat,'shatters');
-          mats.splice(mats.indexOf(d.mat),1);
+          const removed=d.lane;
+          mats.splice(removed,1);
+          if(p)g._enchArr.splice(removed,1);
+          for(const other of row)if(other.lane>removed)other.lane--;
         }
       }
+      excludeHeld=false;
       if(broken){free=free.filter(d=>!d.gone);row=row.filter(d=>!d.gone)}
       if(honey&&free.length){free[0].val=honey;honey=null}
       peek=null;
-      const price=()=>keeps(row,free,list,roll,side,g.growth[side]);
+      const fog=p?[]:L.cuts(free.map(d=>d.lane),X._lmDueList('_fog'));
+      const snares=p?[]:X._lmDueList('_snare');
+      if(!p){X._lmSpend('_fog');X._lmSpend('_snare')}
+      const price=()=>{
+        const seen=fog.length?free.filter(d=>!fog.includes(d.lane)):free;
+        const choices=keeps(row,seen,list,roll,side,g.growth[side]);
+        for(const k of choices){
+          if(fog.length)k.left+=fog.length;
+          if(snares.length)k.pts=L.snare(k.pts,k.sel,snares).points;
+        }
+        return choices;
+      };
       if(p&&!reroll&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1){
         const victim=palmTarget(free,fx);
         if(victim){free=free.filter(v=>v!==victim);row=row.filter(v=>v!==victim)}
@@ -226,7 +275,7 @@ function match(s,rung,seal,pol,key,stat){
       let options=price();
       if(!reroll&&p&&t>=2&&options.length)for(const e of g.special){
         if(e.mechanic!=='swap_best_to_3'||(book.usedOnce[e.id]||0)>=e.cap)continue;
-        const victims=free.filter(d=>[1,5].includes(d.val)).sort((a,b)=>a.val-b.val).slice(0,e.swapN);
+        const victims=free.filter(d=>[1,5].includes(d.val)&&!d._frozen&&!X._dieIsIcon(d)).sort((a,b)=>a.val-b.val).slice(0,e.swapN);
         if(victims.length){for(const d of victims)d.val=e.swapTo||3;inc(book.usedOnce,e.id);counter('p');options=price()}
       }
       if(!options.length&&!broken){
@@ -244,11 +293,18 @@ function match(s,rung,seal,pol,key,stat){
       const cap=rule('drill_order')&&roll>=tells.drill_order.maxRolls,need=rule('mending')&&roll<tells.mending.minRolls;
       if(!options.length){
         if(broken){credit();return}
-        const rescue=phase=>Z.choose(g,{actor:side,amount:base,turn:t,capped:cap,phase,brinksmen:0,special:p?[]:g.special});
+        const rescue=phase=>Z.choose(g,{actor:side,amount:base,turn:t,capped:cap,phase,brinksmen:0,secondWind:stitch,special:p?[]:g.special});
         const a=rescue('dead');
         if(a){Z.apply(g,a);base=a.points;if(a.bankOnly){credit();return}continue}
         const b=rescue('bust');
-        if(b){Z.apply(g,b);g[mine]+=b.points}
+        if(b){
+          Z.apply(g,b);
+          if(b.kind==='roll'){
+            const rescue=[0,1,2].map(i=>deal(i,mats[i]||'bone'));
+            g[mine]+=X.score.best(rescue.map(rd),[],0,{},rescue.map(d=>d.mat),[null,null,null]).total;
+          }else g[mine]+=b.points;
+        }
+        if(p)X._lmBustDisarm();
         Z.expireBet(g,side);
         const consequence=Z.consequences(g,side,base,api);Object.assign(g,consequence.patch);
         counter(side);
@@ -270,22 +326,57 @@ function match(s,rung,seal,pol,key,stat){
             options=price();
           }
         }
-        if(play('transmute')&&free.length>=3){
-          let best=value(options[0]),move;
-          const available=free.filter(d=>!options[0].sel.includes(d));
-          for(const d of available.slice(0,1)){
-            const v=d.val;
-            for(let i=1;i<=6;i++)if(i!==v&&free.filter(a=>a.val===i).length>=2){
-              d.val=i;const bestHere=price()[0];
-              if(bestHere&&value(bestHere)>best){move=[d,i];best=value(bestHere)}
-            }
-            d.val=v;
+        // Each trophy has its own timing. These strategies only use visible
+        // faces, e.g. Flask cannot redraw any die in a possible scoring set.
+        if(canUse('grogs_flask')){
+          const used=new Set(options.flatMap(k=>k.sel));
+          const blanks=free.filter(d=>!used.has(d)).slice(0,2);
+          if(blanks.length){spend();for(const d of blanks)d.val=redraw(d);options=price()}
+        }
+        if(canUse('alchemists_chisel')){
+          const order=priorities(pol,s.run);
+          const left=free.find(d=>!options[0].sel.includes(d)&&free.some(o=>o.lane>d.lane&&order.indexOf(o.mat)-order.indexOf(d.mat)>=3));
+          if(left){
+            const right=free.filter(d=>d.lane>left.lane).sort((a,b)=>order.indexOf(b.mat)-order.indexOf(a.mat))[0];
+            spend();s.run._chiselUsed=true;
+            left.mat=mats[left.lane]=right.mat;options=price();
           }
-          if(move&&best>=value(options[0])+300){move[0].val=move[1];play('transmute').charges--;options=price()}
+        }
+        if(canUse('double_down')&&!cap&&kept.some(k=>k.pts>0)&&g.pPts+base+value(options[0])<g.target){
+          spend();for(const k of kept){base+=k.pts;k.pts*=2}
+          row=reset();free=row.slice();continue;
+        }
+        if(canUse('gamblers_eye')&&!cap&&free.length>=3&&options[0].sel.length<free.length){
+          spend();for(const d of options[0].sel)d._frozen=true;
+          excludeHeld=true;continue;
+        }
+        if(g._enchArr.some(e=>e?.t==='quicksilver')){
+          g.pool=row;
+          for(let d=X._quickTarget();d&&!options[0].sel.includes(d);d=X._quickTarget()){
+            g._qsUsed.push(d.ench);inc(stat,'cast.quicksilver');d.val=rd(d);options=price();
+          }
+        }
+        const trans=play('transmute');
+        if(trans&&free.length>=3){
+          const hasPair=d=>free.some(o=>o!==d&&o.val===d.val);
+          const d=free.find(d=>!d._frozen&&!hasPair(d)&&!options[0].sel.includes(d));
+          if(d&&free.some(hasPair)){
+            // Choose a loose target before revealing the charge's two faces.
+            // Cancelling keeps the same draw, even on another turn.
+            const v=d.val;
+            let best=value(options[0]),pick;
+            for(const face of X._transOptions(d,trans)){
+              d.val=face;const found=price()[0];
+              if(found&&value(found)>best){pick=face;best=value(found)}
+            }
+            d.val=pick??v;
+            if(pick){trans.charges--;inc(stat,'transmuted');options=price()}
+            else inc(stat,'passedTransmute');
+          }
         }
         if(play('steady_hand')){
           const d=steadyTarget(free,options[0],pol.target);
-          if(d){inc(stat,'rerolls');d.val=rd(d);play('steady_hand').charges--;options=price()}
+          if(d&&!d._frozen){inc(stat,'rerolls');d.val=rd(d);play('steady_hand').charges--;options=price()}
         }
         if(options[0].pts<=100&&free.length>=4&&play('encore')){
           play('encore').charges--;fromCard=true;continue;
@@ -314,14 +405,18 @@ function match(s,rung,seal,pol,key,stat){
         k=options.sort((a,b)=>value(b)-value(a))[0];
         if(play('sacrifice')&&mats.length>=5&&free.length>k.sel.length&&base+value(k)+g.pPts<g.target){
           const d=free.find(d=>!k.sel.includes(d)&&d.mat==='bone');
-          if(d){const c=play('sacrifice');base+=api.power(c);c.charges--;mats.splice(row.indexOf(d),1);free=free.filter(v=>v!==d);row=row.filter(v=>v!==d);k.left--}
+          if(d){const c=play('sacrifice');base+=api.power(c);c.charges--;mats.splice(d.lane,1);g._enchArr.splice(d.lane,1);for(const o of row)if(o.lane>d.lane)o.lane--;free=free.filter(v=>v!==d);row=row.filter(v=>v!==d);k.left--}
         }
       }else{
         k=X._npcDecide(free,options[0].pts,base,{candidates:options,rung,patron:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
           evTable:forecast(mats,g),bankFn:consider}).pick;
       }
       if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,50);
-      const receipt={pts:k.pts,ss:k.ss,dice:k.sel,vals:k.sel.map(d=>d.val)};
+      if(k.icons)for(const icon of k.icons){
+        inc(stat,'cast.'+icon.ench.t);X._iconFire(icon,'p');icon.cast=true;
+      }
+      const scored=k.scoring||k.sel;
+      const receipt={pts:k.pts,ss:k.ss,dice:scored,vals:scored.map(d=>d.val)};
       kept.push(receipt);base+=k.pts;if(roll===1)first=k.sel.length;
       if(!p){
         let stop=consider(base,k.left);
@@ -356,7 +451,16 @@ function match(s,rung,seal,pol,key,stat){
           preserve();
           credit();return;
         }
+        if(canUse('second_wind')&&base>=250&&k.left>0&&k.left<=3){spend();stitch=true}
+        if(canUse('frozen_die')&&k.left>=3){
+          const pool=free.filter(d=>!k.sel.includes(d)&&!d._frozen);
+          const pair=pool.filter(d=>pool.some(o=>o!==d&&o.val===d.val));
+          if(pair.length>=2&&charges>=2){
+            for(const d of pair.filter(d=>d.val===pair[0].val).slice(0,2)){spend();d._frozen=true}
+          }
+        }
       }
+      for(const d of k.sel)d.committed=true;
       free=free.filter(d=>!k.sel.includes(d));
       if(!free.length){
         row=reset();free=row.slice();hot++;base+=X._hotReward();
@@ -403,12 +507,13 @@ function worth(c,s){
 const order=process.env.FARK_SHOP_ORDER==='classic'?['bone','vagabond','flint','obsidian','iron','amber','silver','lead','jade','starstone']:['bone','vagabond','obsidian','iron','flint','silver','lead','amber','jade','starstone'];
 // Move one material to the front of the shopper's preferences everywhere,
 // including trades. No forced stock, discounts or replacement of dice in play.
-function priorities(pol){
+function priorities(pol,run){
+  if(pol.mix&&run.dice.filter(m=>m===pol.prefer).length>=2)return [...order.filter(m=>m!=='jade'&&m!==pol.prefer),pol.prefer,'jade'];
   return pol.prefer?[...order.filter(m=>m!==pol.prefer),pol.prefer]:order;
 }
 function draft(s,g,st,pol){
-  const order=priorities(pol);
-  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
+  const order=priorities(pol,s.run);
+  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+(pol.favorites?.includes(c.id)?4:0)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
   for(const c of choices)if(c.epic)inc(st,'offered.'+c.id);
   // Measure the visible choices independently of the bot's fixed card rankings.
@@ -456,7 +561,7 @@ function draft(s,g,st,pol){
     if(new Set(swaps.map(p=>p.mat)).size>1)inc(st,'materialChoice');
     if(new Set(swaps.map(p=>p.slot)).size>1)inc(st,'slotChoice');
     if(pol.chooseDie){
-      const rankDie=p=>order.indexOf(p.mat)-order.indexOf(p.out);
+      const rankDie=p=>order.indexOf(p.mat)-order.indexOf(p.out)+(p.mark?3:0);
       prize=swaps.reduce((a,b)=>rankDie(b)>rankDie(a)?b:a);
       if(prize.mat!==swaps[0].mat)inc(st,'changedMaterial');
     }
@@ -465,11 +570,13 @@ function draft(s,g,st,pol){
   if(choices.filter(c=>c.matchTier).length>1)inc(st,'moreMatched');
   if(prize){
     inc(st,'offeredDie');
-    if((skip||r.coins===1||pol.prefer===prize.mat||['starstone','jade'].includes(prize.mat))&&
-       (pol.noShop||order.indexOf(prize.mat)>order.indexOf(prize.out))){
+    if(prize.mark)inc(st,'offeredMarkedDie');
+    if((skip||r.coins===1||prize.mark||pol.prefer===prize.mat||['starstone','jade'].includes(prize.mat))&&
+       (pol.noShop||order.indexOf(prize.mat)+(prize.mark?3:0)>order.indexOf(prize.out))){
       s.passStreak=0;inc(st,'wonDie');inc(st,'gift.'+prize.mat);
       if(r.coins===1)inc(st,'lastDie');
       if(!R.takePrize(r,g.rung,prize))throw Error('claim');
+      if(prize.mark)inc(st,'wonMarkedDie');
       P.discardDie(r,prize.out);P.claim(s,g,prize.mat);return;
     }
   }
@@ -493,17 +600,37 @@ function shop(r,st,pol){
   const shelf=X._shopOfferMats();
   if(!shelf.some(m=>X._dicePrice(m)<=r.gold))inc(st,'pricedOut');
   inc(st,'visits');
-  const order=priorities(pol);
+  const order=priorities(pol,r);
+  // Pay the actual price, including any premium for marked stock.
   const protect=pol.loyal||pol.keepDie?r.dice.indexOf(r.starter):-1;
   const low=r.dice.reduce((i,m,j)=>j!==protect&&(i===protect||order.indexOf(m)<order.indexOf(r.dice[i]))?j:i,0);
   const choose=stock=>order.slice(Math.max(2,order.indexOf(r.dice[low])+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&stock.includes(m)&&X._dicePrice(m)<=r.gold);
   let buy=choose(shelf);
   if(!buy&&pol.restock&&r.gold>=R.restockCost+750&&X._shopReserve().length&&X._shopRestock(r._shopRoll)){
-    inc(st,'restocks');buy=choose(X._shopOfferMats());
+    inc(st,'restocks');inc(st,'spent',R.restockCost);buy=choose(X._shopOfferMats());
     if(buy)inc(st,'found');
+  }
+  if(pol.enchants&&r.dieEnch.filter(Boolean).length<(pol.markLimit??6)){
+    // Buy only on a die the player wants to keep, instead of wasting a mark
+    // on the next replacement slot. The stamped face is drawn by the game.
+    for(const k of pol.enchants){
+      if(r.dieEnch.some(e=>e?.t===k))continue;
+      const offer=X._enchantOffer(k);
+      if(offer.reason)continue;
+      const ids=r.dice.map((m,i)=>i).filter(i=>offer.eligible[i]&&order.indexOf(r.dice[i])>=5&&(!buy||i!==low));
+      const slot=ids.sort((i,j)=>order.indexOf(r.dice[j])-order.indexOf(r.dice[i]))[0];
+      if(slot==null)continue;
+      if(buy&&r.gold<X._dicePrice(buy)+X._enchDef(k).price&&r.tier<3)break;
+      const before=r.gold;
+      X._gbEnchantApply(k,slot,k==='quicksilver'?null:X._iconFaceRoll(r.dice[slot]),null,true);
+      if(r.dieEnch[slot]?.t!==k)throw Error('Failed to equip '+k);
+      inc(st,'mark.'+k);inc(st,'markSpend',before-r.gold);inc(st,'spent',before-r.gold);
+      return;
+    }
   }
   if(!buy)return;
   const q=X._shopQuote(buy);
+  if(q.mark)inc(st,'boughtMarkedDie');
   if(!X._shopBuyDie(q,low).ok)throw Error('purchase');
   inc(st,'spent',q.price);inc(st,'bought');inc(st,buy);
 }
@@ -571,6 +698,7 @@ function campaign(i,pol,result){
         if(stake?.curse)pat._cursePrize=stake;
       }
       const buy=gate?0:P.stake(pat,X.NIGHT_BUYINS[ti],r.gold,false);
+      if(!gate){inc(st,'stakes',buy);if(!buy)inc(st,'noBuyIn')}
       if(!gate){
         if(pat._visit?.round)inc(st,'house');
         r.gold-=buy;P.sit(s,pat);n.seatsPlayed[idx]=true}
@@ -613,11 +741,15 @@ function campaign(i,pol,result){
         r.tier++;r.points=0;r.coins=Math.min(3,r.coins+1);
         // Earlier builds still offered a purse and draft after the final match.
         if(ti<X.RUNGS.length-1||!R.markPair){
-          if(!pol.noPurse)r.gold+=R.spoilsGold?.()??(500+60*ti);
+          const reward=X.TROPHIES.find(c=>c.npc===X._bossKey(boss));
+          if(pol.trophies&&reward&&(!pol.trophyList||pol.trophyList.includes(reward.id))){
+            r.cards[0]=reward.id;inc(st,'took.'+reward.id);
+          }else if(!pol.noPurse)r.gold+=R.spoilsGold?.(ti)??(500+60*ti);
           draft(s,g,st,pol);
         }
         break;
       }
+      if(!g.win)inc(st,'stakesLost',buy);
       inc(st,'patron');if(seal)inc(st,'seal');
       if(ti===0&&a===1){inc(group,'open',+g.win);inc(st,'open',+g.win)}
       P.finish(s,g,{seatIdx:idx,win:g.win},buy,X.NIGHT_BUYINS[ti]);
@@ -638,7 +770,17 @@ function campaign(i,pol,result){
   if(last&&r.tier===X.RUNGS.length)inc(result,'lastClear');
   result.lengths.push(count);
 }
+const general=['quicksilver','ward','snuff','fog','snare'];
 const policies={
+  enchanted:{enchants:general},trophies:{trophies:true},
+  builder:{prefer:'amber',favorites:['transmute','bloom','steady_hand'],enchants:general,trophies:true,
+    trophyList:['grogs_flask','gamblers_eye','frozen_die','double_down'],chooseDie:true,scout:true},
+  dash:{prefer:'starstone',favorites:['falling_star','short_fuse','slow_cook'],enchants:['quicksilver','ward','snuff'],
+    trophies:true,trophyList:['grogs_flask','second_wind','double_down'],push:true,threshold:800,left:1,chooseDie:true},
+  guard:{prefer:'silver',favorites:['retort','pickpocket','vanguard_f'],enchants:['fog','snare','snuff','ward'],
+    trophies:true,trophyList:['grogs_flask','loan'],threshold:350,left:3,chooseDie:true},
+  pairBuilder:{prefer:'amber',mix:true,markLimit:2,favorites:['transmute','bloom','steady_hand'],enchants:general,trophies:true,
+    trophyList:['grogs_flask','gamblers_eye','frozen_die','double_down'],chooseDie:true,scout:true},
   aim:{target:true},wager:{bet:'selective'},fold:{bet:'never'},readTable:{target:true,bet:'selective',push:true},
   pressLater:{threshold:800,left:1},sweeps:{push:true},
   bone:{house:'bone'},collector:{house:'collector'},rareOffers:{rare:true},

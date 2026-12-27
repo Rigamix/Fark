@@ -72,7 +72,7 @@ for(const tier of [1,2,3]){
 assert.equal(bank({},500,'p',1,{dog:true}).net,1000);
 assert.equal(bank({_famBankCount:1},500,'p',1,{dog:true}).net,500);
 const vs=(id,amount=1000,ns={})=>bank({oCards:[id],npcCardState:ns},amount);
-for(const [id,n] of Object.entries({the_skim:300,the_oath_npc:350,the_quiet_decree:250})){
+for(const [id,n] of Object.entries({the_skim:300,the_oath_npc:200,the_quiet_decree:250})){
   const r=vs(id);assert.equal(r.net,1000-n,id);assert.equal(r.patch.oPts,3400+n,id);
 }
 assert.equal(vs('the_quiet_decree',1000,{usedOnce:{the_quiet_decree:2}}).net,1000);
