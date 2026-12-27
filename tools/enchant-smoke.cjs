@@ -222,7 +222,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     });
     assert.deepEqual(tell,[3,'fp-billow','fp-shallows']);
     await p.evaluate(()=>{showScreen('gauntlet')});await wait(450);
-    assert.equal(await p.locator('#tableMarks,.fp-rail .fp-pin').count(),0);
+    assert.equal(await p.locator('#tableMarks,.fp-rail .fp-pin,.fp-vapour').count(),0);
     assert.deepEqual(errors,[]);
     console.log('Projected prints, reduced motion and cleanup passed.');
   }finally{await browser.close()}

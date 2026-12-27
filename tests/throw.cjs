@@ -75,4 +75,29 @@ for(const side of [-1,1]){
   assert(span(depths)>1.2&&span(offsets)>.45);
   assert(times.sort((a,b)=>a-b)[114]<155);
 }
+// The fog waits at the same spot for either throw direction. Changing
+// a hidden result cannot change the visible path on the way into it.
+for(const far of [false,true]){
+  const slots=[-5,-3,-1,1,3,5],initial=seed;
+  const homes=[null,{x:-.1,z:.49},null,null,{x:.075,z:-.41},null];
+  const send=(marks,faces=[1,2,3,4,5,6])=>{
+    seed=initial;
+    return d._physSolve(slots,faces,[],5.1,2,far,false,marks);
+  };
+  const plain=send(),mist=send(homes),other=send(homes,[1,5,3,4,2,6]);
+  assert.deepEqual(mist.frames,other.frames,'A hidden value influenced the throw');
+  assert.deepEqual(mist.contact,plain.contact,'Fog changed the landing time');
+  for(const [i,mark] of homes.entries()){
+    if(!mark){
+      assert.deepEqual(mist.frames.map(f=>f[i]),plain.frames.map(f=>f[i]),'Fog moved a neighbouring die');
+      continue;
+    }
+    const end=mist.frames.at(-1)[i];
+    assert(Math.abs(end.x-slots[i]-mark.x)<1e-5&&Math.abs(end.z-mark.z)<1e-5,'Missed the waiting fog');
+    for(const sol of [mist,other]){
+      const r=sol.rest[i],q=r.flat.clone().multiply(new THREE.Quaternion(end.qx,end.qy,end.qz,end.qw)).multiply(r.fix);
+      assert.equal(d._upAxis(new CANNON.Quaternion(q.x,q.y,q.z,q.w)),sol===mist?i+1:6-i);
+    }
+  }
+}
 console.log({checked,landings});

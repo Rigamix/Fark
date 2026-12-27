@@ -115,6 +115,7 @@ const FarkTable=(()=>{
     if(G){purses.delete(G);saves.delete(G);}
     _cues.clear();unpin();
     host()?.querySelector('.fp-rail')?.replaceChildren();
+    host()?.querySelectorAll('.fp-vapour').forEach(n=>n.remove());
     window._fkAmberChip=window._fkAmberWrap=null;
   }
   function clip(owner,node,duration,paint){

@@ -76,7 +76,10 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         if(G.oF.length!==rung.fcards.length)throw Error('Rival hand not dealt');
         FarkTable.start(G);famRenderRow();setTurnMode(true);updHUD();
         window.probe={cues:[],marks:[],keeps:[],faces:faces.concat(more),pass,force};
-        runOppTurn();
+        // In the match, endPTurn announces the opponent before dealing.
+        // Give a waiting trap that same interval, including fast mode.
+        if(fog>=0)setTimeout(runOppTurn,_oppDelay(1050));
+        else runOppTurn();
       },{id,...opts});
       try{
         await p.waitForFunction(()=>probe.finished||G?._endMatchFired);
@@ -149,14 +152,31 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         }
         return cb(...args);
       });
-      let first;
+      let first,waiting;
+      window.farMist={drift:0,shots:0,resize:0};
       const observer=new MutationObserver(()=>{
         const pin=document.querySelector('.fp-pin._fog:not(.hostile,.preview)');
         if(!pin)return;
+        if(!pin.matches('.incoming,.gathering,.veiled')&&pin._bank?.isConnected&&!waiting){
+          waiting={node:pin,bank:pin._bank,rect:pin.getBoundingClientRect()};
+        }
         const die=G.oppDice.find(d=>d.lane===+pin.dataset.lane);
         if(!die?.el)return;
         if(pin.classList.contains('incoming')||pin.classList.contains('gathering')){
-          if(die.el.classList.contains('fp-fogged')&&!die._fogged)first??=pin;
+          if(die.el.classList.contains('fp-fogged')&&!die._fogged&&!first){
+            first=pin;
+            farMist.waiting=waiting?.node===pin&&waiting.bank===pin._bank;
+            const r=waiting?.rect||pin.getBoundingClientRect();
+            function watch(){
+              if(!pin.isConnected||!pin.matches('.incoming,.gathering,.veiled'))return;
+              const b=pin.getBoundingClientRect();
+              farMist.shots++;
+              farMist.drift=Math.max(farMist.drift,Math.hypot(b.x-r.x,b.y-r.y));
+              farMist.resize=Math.max(farMist.resize,Math.abs(b.width-r.width),Math.abs(b.height-r.height));
+              requestAnimationFrame(watch);
+            }
+            watch();
+          }
           return;
         }
         if(!pin.classList.contains('veiled'))return;
@@ -170,6 +190,9 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.deepEqual(await p.evaluate(()=>window.revealCheck),[true,false,false,false],'Encore kept a spent Fog over the new throw');
     assert.deepEqual(await p.evaluate(()=>window.cloudCheck),[2,true,true,true,true],'Rival Fog did not follow the same die from the throw to rest');
     await p.waitForFunction(()=>!document.querySelector('.fp-pin._fog.veiled'));
+    const far=await p.evaluate(()=>window.farMist);
+    console.log('Rival Fog',far);
+    assert(far.waiting&&far.shots>1&&far.drift<4&&!far.resize,'Rival cloud late or moving during drop '+JSON.stringify(far));
     }
     if(!process.env.FOCUS){
     if(!process.env.HANDOFF){
@@ -221,21 +244,29 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.deepEqual(await p.evaluate(()=>G._pCuts),[0,1]);
     await p.waitForSelector('.fp-pin._fog.hostile[data-lane="3"]');
     await p.evaluate(()=>{
-      // Check the actual drawn face during flight. A late mask can
-      // disclose the value for several frames even if the final pose passes.
+      // A bank of mist is waiting on the wood. It does not chase the
+      // die, grow with its free fall, or jump when its result is locked.
       const cloud=document.querySelector('.fp-pin._fog.hostile');
-      window.mistCheck={frames:0,visible:0,replaced:false,contact:false};
+      const start=cloud.getBoundingClientRect(),back=cloud._bank;
+      window.mistCheck={frames:0,visible:0,replaced:false,contact:false,drift:0,resize:0,
+        width:start.width,resting:!!back&&getComputedStyle(back,'::before').backgroundImage!=='none'};
       probe.faces=[2,1,1,3];handleRoll();
       const inspect=()=>{
         const d=G.pool.find(d=>d.lane===3);
         const el=d?.el,die=el&&D3X._dieOfChip(el);
         if(!el||G.phase!=='rolling')return;
-        if(document.querySelector('.fp-pin._fog.hostile')!==cloud)mistCheck.replaced=true;
+        if(document.querySelector('.fp-pin._fog.hostile')!==cloud||cloud._bank!==back)mistCheck.replaced=true;
+        const r=cloud.getBoundingClientRect();
+        mistCheck.drift=Math.max(mistCheck.drift,Math.hypot(r.x-start.x,r.y-start.y));
+        mistCheck.resize=Math.max(mistCheck.resize,Math.abs(r.width-start.width),Math.abs(r.height-start.height));
         if(cloud.classList.contains('gathering'))mistCheck.contact=true;
         if(die?.roll&&die.obj.visible){
           die.obj.traverse(o=>{
-            const fog=o.material?.userData?.fkFaceShade?.fog;
-            if(fog){mistCheck.frames++;if(fog.value!==1)mistCheck.visible++}
+            const face=o.material?.userData?.fkFaceShade;
+            if(face){
+              mistCheck.frames++;
+              if(face.fog.value!==1||(die.roll.nextTap&&face.depth.value<1))mistCheck.visible++;
+            }
           });
         }else if(!die&&el._d3?.phase==='roll'){
           mistCheck.frames++;
@@ -248,6 +279,8 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     await p.waitForFunction(()=>G.phase==='choosing'&&_playerCanAct('die'));
     const trace=await p.evaluate(()=>mistCheck);
     assert(trace.frames>0&&!trace.visible&&!trace.replaced&&trace.contact,'Fog reveal or jump during flight '+JSON.stringify(trace));
+    console.log('Bank of fog',trace);
+    assert(trace.width>75&&trace.resting&&!trace.resize&&trace.drift<4,'Fog shifted during a throw '+JSON.stringify(trace));
     const check=await p.evaluate(()=>{
       const d=G.pool.find(d=>d.lane===4);
       toggleDie(d);toggleDie(G.pool.find(d=>d.lane===3));
@@ -279,8 +312,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         +cloud.dataset.lane,die?hidden:d.el.classList.contains('fp-fogged')];
     });
     assert.deepEqual(cover,['fp-billow','fp-shallows',3,true]);
-    // A neighbouring die landing right beside this one must narrow the
-    // painted bank without shifting its centre or uncovering its result.
+    // The edge fades before a neighbouring die. The artwork itself never scales.
     const squeezed=await p.evaluate(async()=>{
       const tick=()=>new Promise(r=>requestAnimationFrame(r));
       const resized=async()=>{FarkPlay.paint();await tick();void cloud.offsetWidth;
@@ -297,11 +329,13 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         };
         await resized();
         const before=cloud.offsetWidth;
+        const left=()=>parseFloat(cloud.style.getPropertyValue('--cut-l'));
+        const clear=left();
         distance=42;await resized();
-        return [before,cloud.offsetWidth,cloud.offsetHeight];
+        return {before,after:cloud.offsetWidth,clear,close:left()};
       }finally{_effectBounds=bounds;await resized()}
     });
-    assert(squeezed[1]<squeezed[0]&&squeezed[1]>=34&&squeezed[2]>=45,'Fog footprint '+squeezed);
+    assert(squeezed.before===squeezed.after&&squeezed.close>squeezed.clear,'Fog edge '+JSON.stringify(squeezed));
     await p.emulateMedia({reducedMotion:'reduce'});
     await p.waitForFunction(()=>getComputedStyle(document.querySelector('.fp-pin._fog.veiled'),'::before').animationName==='none');
     assert.equal(await p.locator('.fp-pin._fog.veiled b:visible').count(),1);
@@ -324,7 +358,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       return [d.sel,!!d._fogged,G.turnPts,G._pSnares.length,G._pMist.length,G._pCuts.slice()];
     });
     assert.deepEqual(recovered,[true,false,150,0,0,[0,1]]);
-    assert.equal(await p.locator('.fp-pin._fog,.fp-pin._snare,.fog-lift,.fp-fogged').count(),0);
+    assert.equal(await p.locator('.fp-pin._fog,.fp-pin._snare,.fog-lift,.fp-vapour,.fp-fogged').count(),0);
     console.log('The exposed die is selectable on the next roll. Snare paid once.');
     }
     assert.deepEqual(errors,[]);

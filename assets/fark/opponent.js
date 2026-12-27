@@ -247,18 +247,36 @@ function mistTargets(row,marks){
   const lanes=row.filter(d=>!d.kept&&!d.committed&&!d._shattered&&!d._preserved).map(d=>d.lane);
   return FarkRolls.cuts(lanes,marks);
 }
+// Choose a place on the wood when the trap is shown. Only the visible
+// scatter uses this spot. No saved state, reroll draw or face is involved.
+const homes=new WeakMap();
+function fogHome(mark){
+  let point=homes.get(mark);
+  if(!point){
+    point={x:(Math.random()-.5)*.28,z:(Math.random()-.5)*1.12};
+    homes.set(mark,point);
+  }
+  return point;
+}
 function approach(row,marks){
   const lanes=mistTargets(row,marks);
   if(!lanes.length)return;
   for(const d of row)if(d.el&&lanes.includes(d.lane)){
-    d.el._mistDrop={landed:false};mask(d.el,true);
+    const mark=marks.find(m=>m.lane===d.lane);
+    d.el._mistDrop={landed:false,depth:0,home:fogHome(mark)};mask(d.el,true);
   }
   FarkPlay.paint();
 }
-function landed(el){
-  if(!el?._mistDrop||el._mistDrop.landed)return;
-  el._mistDrop.landed=true;
-  FarkPlay.paint();
+function enter(el,fraction){
+  const drop=el?._mistDrop;
+  if(!drop||drop.landed)return;
+  const u=Math.max(0,Math.min(1,(fraction-.36)/.56));
+  drop.depth=u*u*(3-2*u);
+  if(drop.node)drop.node.style.opacity=drop.depth;
+  if(fraction>=1){
+    drop.landed=true;
+    FarkPlay.paint();
+  }
 }
 function settleMist(row,marks){
   const lanes=mistTargets(row,marks);
@@ -296,5 +314,5 @@ function fog(restore=false){
   }
   FarkPlay.paint();
 }
-return {set,move,play,save,clearSpent,wagerText,remove,align,dim,approach,landed,settleMist,lift,fog,clearFog};
+return {set,move,play,save,clearSpent,wagerText,remove,align,dim,fogHome,approach,enter,settleMist,lift,fog,clearFog};
 })();

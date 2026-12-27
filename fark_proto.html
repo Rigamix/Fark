@@ -11375,11 +11375,11 @@ const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelecto
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=15"></script>
+<script src="assets/fark/table.js?v=16"></script>
 <script src="assets/fark/rivals.js?v=1"></script>
-<script src="assets/fark/play.js?v=7"></script>
-<script src="assets/fark/opponent.js?v=3"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=7">
+<script src="assets/fark/play.js?v=8"></script>
+<script src="assets/fark/opponent.js?v=4"></script>
+<link rel="stylesheet" href="assets/fark/play.css?v=8">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
@@ -24149,7 +24149,7 @@ D3.start=function(){
           ['pitch','yaw'].forEach(function(pp){d[pp]=d.from[pp]+(d.to[pp]-d.from[pp])*er;});
           ['spin','x','y'].forEach(function(pp){d[pp]=d.from[pp]+(d.to[pp]-d.from[pp])*e;});
           d.h=D3.heightAt(d,k);
-          if(k>=d.kc&&d.slot.parentNode?._mistDrop)FarkOpponent.landed(d.slot.parentNode);
+          if(d.slot.parentNode?._mistDrop)FarkOpponent.enter(d.slot.parentNode,k/(d.kc||.01));
           if(k>=1){d.phase=d.hover?'hover':'rest';d.h=0;d.hoverT0=now;}
         }
       }else if(d.hover&&d.phase!=='roll'){
@@ -27403,6 +27403,29 @@ var D3X={
     var P=this.PULSE;
     d.obj.scale.setScalar(1+P.amp*(0.5-0.5*Math.cos(performance.now()/P.ms*Math.PI*2)));
   },
+  // Read the landing point through the table camera. Never follow the
+  // tumbling mesh, even when a neighbour comes to rest beside the fog.
+  _mistHome:function(el){
+    const d=this._byChip(el),r=d?.roll;
+    if(!r||!d.w0)return null;
+    const row=this._rowMid(this._rowKey(d)),home=this._homeOf(d);
+    return this._mistPoint(row,home.y,d.w0*this.MSCALE,r.sol.frames.at(-1)[r.i]);
+  },
+  _mistPoint:function(mx,my,size,end){
+    if(!this.PHYS.on||this.fail)return null;
+    // Same off-centre projection as frame(). Before the first throw
+    // there is no active table camera or even a mesh to project yet.
+    const mr=document.getElementById('screen-match').getBoundingClientRect();
+    if(!mr.width||!mr.height)return null;
+    const a=this.TABLE.tilt*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const distance=mr.height*.5/Math.tan(this.FOV_MATCH*Math.PI/360);
+    const eye=mr.height*.5-distance*Math.tan(this.RISE_MATCH*Math.PI/180);
+    const depth=(end.y*s+end.z*c)*size,scale=distance/(distance-depth);
+    const x=mr.width*.5+(mx+end.x*size-mr.width*.5)*scale;
+    const y=eye+(my+(end.z*s-end.y*c)*size-eye)*scale;
+    const edge=size*.73+10;
+    return {x:mr.left+Math.max(edge,Math.min(mr.width-edge,x)),y:mr.top+y,w:size*1.36,h:size*1.48};
+  },
   /* move the DOM box under the die so it stays clickable where it is drawn */
   _slaveHost:function(d,root,mr){
     mr=mr||this.mount.getBoundingClientRect();
@@ -27418,8 +27441,6 @@ var D3X={
       d.w0=c0.w;/* the die's box with no tap animation running */
     }
     d.tx=sx-d.hx;d.ty=sy-d.hy;
-    // Follow the projected bounce without measuring the die again.
-    if(d.chip?._mistDrop?.landed)FarkPlay.followMist(d.chip._mistDrop,sx,sy);
     /* `translate`, NOT `transform`: the game animates transform on this very
        element (die-tap-pop fires on every tap, die-sel-pop, die-pos-pulse,
        die-shatter) and a running animation outranks inline style, which
@@ -27627,7 +27648,7 @@ var D3X={
    }
    return out.concat(frames.slice(last+1));
   },
-  _physSolve:function(slotX,values,obstacles,limitX,rowPitch,fromFar,tableReroll){
+  _physSolve:function(slotX,values,obstacles,limitX,rowPitch,fromFar,tableReroll,marks){
     const pitch=rowPitch>0?rowPitch:1.65;
     var P=Object.create(this.PHYS),N=values.length;
     /* A picked die is tossed from the table, with ordinary gravity. */
@@ -27808,15 +27829,19 @@ var D3X={
       const dx=END[i].x-x0,dz=END[i].z-z0;
       const left=limitX?Math.min(room,Math.max(0,limitX+slot)):room;
       const right=limitX?Math.min(room,Math.max(0,limitX-slot)):room;
+      // A trap has already chosen its resting patch within this lane.
+      // Offset the whole tape, never steer a moving die towards the mist.
+      const mark=marks?.[i];
       const bound=END[i].x<slot?left:right;
-      const x1=slot+bound*Math.tanh((END[i].x-slot)/.51);
+      const x1=slot+(mark?Math.max(-left,Math.min(right,mark.x)):bound*Math.tanh((END[i].x-slot)/.51));
       // Keep the natural scatter through the middle, soften just the
       // outliers. Vary the depth of the original cast, even for end lanes.
-      const z1=.93*Math.tanh((END[i].z-side*.16)/1.59);
+      const z1=mark?.z??(.93*Math.tanh((END[i].z-side*.16)/1.59));
       const sx=Math.min(1,.41/Math.max(.01,Math.abs(dx)));
       // A corner can kick back against the throw. Keep that recoil local
       // so a die cannot cross the row and then fly back over it.
-      const sz=Math.min(1,(side*dz>0?.39:1.28)/Math.max(.01,Math.abs(dz)));
+      const reach=side*dz>0 ? .39 : mark ? .61 : 1.28;
+      const sz=Math.min(1,reach/Math.max(.01,Math.abs(dz)));
       const finalY=END[i].y;
       for(let j=0;j<frames.length;j++){
         const f=frames[j][i];
@@ -29420,16 +29445,16 @@ var D3X={
         if(!data.liveMap)data.liveMap=m.map;
         if(m.map!==data.liveMap){m.map=data.liveMap;m.needsUpdate=true;}
         if(!data.fkFaceShade){
-          var uniforms={up:{value:up.clone()},strength:{value:strength},fog:{value:0},heat:{value:0},bounce:{value:new THREE.Vector3()}},previous=m.onBeforeCompile;
+          var uniforms={up:{value:up.clone()},strength:{value:strength},fog:{value:0},depth:{value:1},heat:{value:0},bounce:{value:new THREE.Vector3()}},previous=m.onBeforeCompile;
           var previousProgramKey=m.customProgramCacheKey?m.customProgramCacheKey():'';
           data.fkFaceShade=uniforms;
           m.onBeforeCompile=function(shader,renderer){
             if(previous)previous.call(this,shader,renderer);
             shader.uniforms.fkTableUp=uniforms.up;shader.uniforms.fkFaceStrength=uniforms.strength;
-            shader.uniforms.fkFog=uniforms.fog;shader.uniforms.fkHearth=uniforms.heat;shader.uniforms.fkBounce=uniforms.bounce;
+            shader.uniforms.fkFog=uniforms.fog;shader.uniforms.fkSubmerged=uniforms.depth;shader.uniforms.fkHearth=uniforms.heat;shader.uniforms.fkBounce=uniforms.bounce;
             const axis=data.fkBrand?'normalMatrix * fkPlane':'transformedNormal';
             shader.vertexShader='varying vec3 fkFaceNormal;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\nfkFaceNormal = normalize('+axis+');');
-            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkFog;\nuniform float fkHearth;\nuniform vec3 fkBounce;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.83,0.73,0.66),vec3(1.145,1.135,1.105),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);\ndiffuseColor.rgb *= vec3(1.0) + fkBounce * (1.0-0.67*fkFacing);');
+            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkFog,fkSubmerged;\nuniform float fkHearth;\nuniform vec3 fkBounce;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.83,0.73,0.66),vec3(1.145,1.135,1.105),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);\ndiffuseColor.rgb *= vec3(1.0) + fkBounce * (1.0-0.67*fkFacing);');
             // A printed symbol has an emissive layer. Resolve the mist after
             // that layer and the glass wash, so neither can disclose a face.
             // Shade right across the silhouette. Face seams are faint in
@@ -29444,12 +29469,13 @@ var D3X={
               shade+=vec3(.055,.06,.069)*(1.-smoothstep(.012,.13,abs(fold+.1)));
             `:'vec3 shade=mix(vec3(.09,.085,.085),vec3(.22,.255,.28),fkFacing);';
             shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-              '#include <emissivemap_fragment>\nif(fkFog>.5){'+cloud+'diffuseColor=vec4(shade,1.);totalEmissiveRadiance=vec3(0.);}');
+              '#include <emissivemap_fragment>\nif(fkFog>.5){'+cloud+'diffuseColor=mix(diffuseColor,vec4(shade,1.),fkSubmerged);totalEmissiveRadiance*=1.-fkSubmerged;}');
           };
-          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v7';};m.needsUpdate=true;
+          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v8';};m.needsUpdate=true;
         }
         data.fkFaceShade.up.value.copy(up);data.fkFaceShade.strength.value=strength;
         data.fkFaceShade.fog.value=(d._fogDim||d.chip?._mistDrop)?1:0;
+        data.fkFaceShade.depth.value=d.chip?._mistDrop?.depth??1;
         data.fkFaceShade.heat.value=D3X.hearth||0;
         if(bounce)data.fkFaceShade.bounce.value.fromArray(bounce);
         else data.fkFaceShade.bounce.value.set(0,0,0);
@@ -29729,7 +29755,8 @@ var D3X={
        makes room for their displayed outlines without static side walls. */
     var _outerLane=((NL-1)/2)*lanePitch;
     if(limitX<_outerLane+0.1)limitX=_outerLane+0.1;
-    var sol=this._physSolve(slots,b.vals,obst,limitX,lanePitch,key==='oppDiceRow',b.tableReroll);
+    const marked=mine.some(d=>d.chip._mistDrop)?mine.map(d=>d.chip._mistDrop?.home):null;
+    var sol=this._physSolve(slots,b.vals,obst,limitX,lanePitch,key==='oppDiceRow',b.tableReroll,marked);
     /* one playback per die: two throws can be in the air at once without
        either being dropped */
     sol.onTable=!!b.tableReroll;
@@ -29750,6 +29777,7 @@ var D3X={
       d.roll={sol,i,t0:null,_playClock:clock,val:b.vals[i],launch:d.sweepPose,nextTap:0};
       d.sweepPose=null;d.phys=null;d.kick=null;
     });
+    if(marked)FarkPlay.paint();
   },
   /* untransformed centre of every tracked match die, in mount space */
   /* A die's home is where its box sits with no transform. Clearing the
@@ -29998,7 +30026,13 @@ var D3X={
       if(at-hit.at<=4)impact=Math.max(impact,hit.force);
     }
     if(impact)SFX.land(i,R.sol.rest.length,R.sol.side<0,R.sol.onTable,R._playClock,impact,R.nextTap);
-    if(d.chip?._mistDrop&&!d.chip._mistDrop.landed&&(R.nextTap||at>=R.sol.contact?.[i]||idx===last))FarkOpponent.landed(d.chip);
+    const mist=d.chip?._mistDrop;
+    if(mist&&!mist.landed){
+      const contact=R.sol.contact[i]||1;
+      // Keep the bank still. Let the front edge pass across the falling
+      // die once, then keep it inside the fog on the smaller hops.
+      FarkOpponent.enter(d.chip,(at+u)/contact);
+    }
     /* The relabel is a cube symmetry, so it can ride along from the FIRST
        frame: the silhouette is identical either way and only the painted
        faces move, which is invisible mid-tumble. Applying it at the end
@@ -30006,7 +30040,9 @@ var D3X={
     var q=(this._pq||(this._pq=new THREE.Quaternion()))
       .set(a.qx,a.qy,a.qz,a.qw);
     if(u)q.slerp((this._nextQ||(this._nextQ=new THREE.Quaternion())).set(b.qx,b.qy,b.qz,b.qw),u);
-    q.multiply(r.fix);
+    // In free fall the raw tumble is independent of the hidden result.
+    // Apply its orientation only once the ink has disappeared into the fog.
+    if(!mist||mist.depth>=1)q.multiply(r.fix);
     var done=idx>=last;
     /* the last few frames ease into sitting square rather than snapping.
        The landing pose never changes, so it is computed ONCE per roll and
@@ -33009,6 +33045,9 @@ function setTurnMode(isOpp){
   document.getElementById('botStrip').style.visibility=isOpp?'hidden':'visible';
   try{_placeTurnText();}catch(e){}
   if(!isOpp)closeAllChips();
+  // Move armed Fog off the player's row while the turn changes, so
+  // even a fast rival drops into a bank already resting on the wood.
+  else if(_lmLive('_fog').length)FarkPlay.paint();
 }
 function _applyScoreTier(el,pct){
   el.classList.remove('near-warm','near-hot','near-crit');

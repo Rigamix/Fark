@@ -562,38 +562,57 @@ function linkPair(v){
   if(pair.length>1)between(pair[0].el,pair[1].el,'gold');
 }
 let frame;
-// Keep the same little bank of painted mist through aim, flight and
-// touchdown. When the mark is spent the wisps lift off the wood together.
-function followMist(drop,x,y){
-  if(!drop.node)return;
-  // A short wake of mist, independent of frame rate. The first bounce
-  // draws it along, but subsequent small hops don't shake the cloud.
-  const now=performance.now(),dt=drop.time==null?16:now-drop.time;
-  const k=drop.node.classList.contains('no-motion')?1:1-Math.exp(-dt/58);
-  drop.time=now;
-  drop.x+=(x-drop.x)*k;drop.y+=(y-drop.y)*k;
-  drop.node.style.left=drop.x+'px';drop.node.style.top=drop.y+'px';
+// On the wood there's a soft bank behind the dice. Its nearer wisps
+// pass in front as the die descends. Neither layer follows the bounce.
+function fogBank(screen,node,drop,box,nearby,rect){
+  let back=node._bank;
+  if(!back){
+    back=node._bank=document.createElement('i');
+    back.setAttribute('aria-hidden','true');
+    back.dataset.lane=node.dataset.lane;
+    back.style.setProperty('--drift',node.style.getPropertyValue('--drift'));
+    screen.appendChild(back);
+  }
+  back.className='fp-vapour'+(node.classList.contains('no-motion')?' no-motion':'');
+  back.style.left=node.style.left;back.style.top=node.style.top;
+  if(drop)drop.node=node;
+  const inFront=box?(drop?.depth??1):0;
+  node.style.opacity=inFront;
+  // Feather only the edge facing a nearby die. A close pair never
+  // squeezes the artwork into a narrow stripe.
+  const half=rect.width*.108;
+  let left=half,right=half;
+  if(box)for(const other of nearby){
+    if(!other||Math.abs(other.y-box.y)>half+.38*other.h)continue;
+    const delta=other.x-box.x,room=Math.max(half*.49,Math.abs(delta)-other.w*.42);
+    if(delta<0)left=Math.min(left,room);else right=Math.min(right,room);
+  }
+  node.style.setProperty('--cut-l',(half-left).toFixed(1)+'px');
+  node.style.setProperty('--cut-r',(half-right).toFixed(1)+'px');
 }
 function clearPin(node){
-  if(!node.matches('._fog:not(.preview)')||_quietMotion()){
-    node.remove();return;
+  const back=node._bank;
+  if(!back||_quietMotion()){
+    back?.remove();node.remove();return;
   }
   delete node.dataset.key;
   node.className='fog-lift';
   node.setAttribute('aria-hidden','true');
-  const duration=330;
+  const duration=360,opacity=Number(node.style.opacity);
   _cues.play({duration,valid:_tableValid(),paint(ms){
-    const t=ms/duration;
-    node.style.opacity=1-t*t*(3-2*t);
-    node.style.transform='translateY('+(-20*t)+'%) scale('+(1+.24*t)+','+(1-.15*t)+')';
-  },cleanup:()=>node.remove()});
+    const t=ms/duration,a=1-t*t*(3-2*t);
+    node.style.opacity=opacity*a;
+    back.style.opacity=.94*a;
+    node.style.transform=back.style.transform='translateY('+(-12*t)+'%)';
+  },cleanup:()=>{back.remove();node.remove()}});
 }
 function paint(){
   if(frame)return;
   frame=requestAnimationFrame(()=>{
     frame=0;
     if(!G||G._endMatchFired||_currentScreen!=='match'){
-      document.querySelector('.fp-rail')?.replaceChildren();return;
+      document.querySelector('.fp-rail')?.replaceChildren();
+      document.querySelectorAll('.fp-vapour').forEach(n=>n.remove());return;
     }
     const screen=document.getElementById('screen-match'),row=document.getElementById('throwLine');
     if(!row)return;
@@ -642,58 +661,67 @@ function paint(){
       }
       last.delete(key);
       node.title=label;node.setAttribute('aria-label',label);
-      const drop=mist&&el?._mistDrop;
-      if(drop?.landed){
-        drop.node=node;
-        drop.x??=parseFloat(node.style.left)||x;drop.y??=parseFloat(node.style.top)||y;
-      }
-      node.style.left=(drop?.x??x)+'px';node.style.top=(drop?.y??y)+'px';
+      node.style.left=x+'px';node.style.top=y+'px';
       pins.push(node);
       return node;
     };
-    const covered=d=>d._fogged||d.el?._mistDrop?.landed;
-    const veiled=(d,hostile,nearby)=>{
-      if(!covered(d)||!d.el)return;
-      const box=center(d.el);if(!box)return;
-      const n=hostile?G.matchDice.length:G.matchOppDice.length;
-      const drop=d.el._mistDrop;
-      const node=pin(d.lane,'_fog'+(hostile?' hostile':'')+(drop?' gathering':' veiled'),
-        'Fog · unavailable this roll',n,d.el,box);
-      const size=Math.min(Math.max(box.w,box.h)*1.17,line.width/n*(drop ? .95 :1.12));
-      // The painted edges drift past the box. When the throw packs two
-      // neighbours together, hold the mist short of the readable face.
-      let width=size;
-      for(const other of nearby){
-        if(!other||Math.abs(other.y-box.y)>.5*(size+other.h))continue;
-        const room=Math.abs(other.x-box.x)-other.w*.44;
-        width=Math.min(width,Math.max(box.w*.85,room/.72));
-      }
-      node.style.setProperty('--veil',size+'px');
-      node.style.width=width+'px';
-    };
-    // A card choice can temporarily disable input, but Fog lasts until
-    // the next throw. Keep one live cloud per affected lane throughout.
+    const covered=d=>d._fogged||d.el?._mistDrop;
     const local=G.phase!=='opp',dice=(local?G.pool:G.oppDice)||[];
+    // Stage the trap before a row exists, using the same lane spacing
+    // and the same local point the throw will use. The CSS fallback
+    // always returns to its wrapper.
+    const patch=(lane,n,home)=>{
+      const w=rect.width*.13,pitch=rect.width*.168;
+      const cx=r.left+r.width/2,cy=r.top+r.height/2,slot=(lane-(n-1)/2)*pitch;
+      const model=window.D3X;
+      if(model&&model.MSCALE){
+        const size=w*model.MSCALE;
+        const place=model._mistPoint?.(cx-rect.left,cy-rect.top,size,
+          {x:slot/size+home.x,y:model.PHYS.tall*.5,z:home.z});
+        if(place)return place;
+      }
+      return {x:cx+slot,y:cy,w,h:w};
+    };
     if(dice.some(covered)){
-      const nearby=dice.filter(d=>!covered(d)&&d.el).map(d=>center(d.el));
-      for(const d of dice)veiled(d,local,nearby);
+      // The CSS renderer also knows its resting point in advance. Read
+      // the wrapper because the cube inside it spins and changes scale.
+      const spot=d=>{
+        const el=d.el;if(!el)return null;
+        const home=window.D3X?._mistHome?.(el);
+        if(home)return home;
+        if(el._mistDrop&&window.D3X&&!D3X.fail)return patch(d.lane,n,el._mistDrop.home);
+        const css=el._d3;
+        if(!window.D3X?._byChip?.(el)?.phys&&(el._mistDrop||css?.phase==='roll')){
+          const r=el.parentElement?.getBoundingClientRect();
+          if(r?.width)return {x:r.left+r.width*.5+(css?.to?.x||0),
+            y:r.top+r.height*.5+(css?.to?.y||0),w:r.width,h:r.height};
+        }
+        return center(el);
+      };
+      const n=local?G.matchDice.length:G.matchOppDice.length;
+      const nearby=dice.filter(d=>!covered(d)).map(spot);
+      for(const d of dice){
+        if(!covered(d)||!d.el)continue;
+        const drop=d.el._mistDrop,box=spot(d);if(!box)continue;
+        const state=!drop?' veiled':drop.landed?' gathering':' incoming';
+        const node=pin(d.lane,'_fog'+(local?' hostile':'')+state,
+          'Fog · unavailable this roll',n,d.el,box);
+        fogBank(screen,node,drop,box,nearby,rect);
+      }
     }
     const waitForFog=(marks,hostile)=>{
-      for(const {lane} of marks){
+      for(const mark of marks){
+        const {lane}=mark;
         const d=local===hostile&&dice.find(d=>d.lane===lane);
         if(d&&covered(d))continue;
-        const incoming=d?.el?._mistDrop;
-        // A preserved or last playable die can never be trapped.
-        if(hostile&&d&&!incoming&&G.phase==='rolling')continue;
+        if(hostile&&d&&G.phase==='rolling')continue;
         const n=hostile?G.matchDice.length:G.matchOppDice.length;
-        const node=pin(lane,'_fog'+(hostile?' hostile':'')+(incoming?' incoming':''),
-          'Fog · lane '+(lane+1),n);
-        node.style.removeProperty('--veil');node.style.removeProperty('width');
-        // Rest on the wood if the lane is free. A trap for the other
-        // side sits beyond the dice until their throw actually begins.
-        if(hostile||incoming||(!local&&!d)){
-          node.style.top=line.top-rect.top+line.height/2+'px';
+        const node=pin(lane,'_fog'+(hostile?' hostile':''),'Fog · lane '+(lane+1),n);
+        if(hostile||(!local&&!d)){
+          const target=patch(lane,n,FarkOpponent.fogHome(mark));
+          node.style.left=target.x-rect.left+'px';node.style.top=target.y-rect.top+'px';
         }
+        fogBank(screen,node,null,null,[],rect);
       }
     };
     const marks=_lmLive();
@@ -775,5 +803,5 @@ function paint(){
   });
 }
 window.addEventListener('resize',paint);
-return {install,targets,aimed,paint,followMist,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,bump,impact,pull,sweep,material,clearCopy};
+return {install,targets,aimed,paint,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,bump,impact,pull,sweep,material,clearCopy};
 })();
