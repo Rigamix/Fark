@@ -577,6 +577,18 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
 // Exercise the actual match adapter on each possible combination of free,
 // frozen and kept lanes. A peek is lane-addressed even after a reorder.
 const vm=require('node:vm');
+// The phone viewport can resize while the remaining scripts are loading.
+// No match or G binding exists yet. After boot, the measured table owns it.
+{
+  const resizes=[],frames=[];
+  vm.runInNewContext(fs.readFileSync('assets/fark/play.js','utf8'),{
+    window:{addEventListener(type,cb){if(type==='resize')resizes.push(cb);}},
+    requestAnimationFrame(cb){frames.push(cb);return frames.length;}
+  });
+  resizes.forEach(cb=>cb());
+  frames.forEach(cb=>cb());
+  assert.match(html,/function _layoutTable\(\)\{[^]*?FarkPlay\.paint\(\)/);
+}
 const forces=html.slice(html.indexOf('function _famStampRollFace('),html.indexOf('function famFoolsGold('));
 let forceCases=0,rolls=0,current=true;
 const marks=[];

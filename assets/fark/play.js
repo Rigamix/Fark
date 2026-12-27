@@ -1005,6 +1005,7 @@ function paint(){
     }
   });
 }
-window.addEventListener('resize',paint);
+// The match layout already calls paint after resizing and measuring the
+// rows. A standalone listener here can run before the game script loads.
 return {install,targets,aimed,bonus,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pull,material,clearCopy};
 })();
