@@ -1191,7 +1191,7 @@ body.gbSetOn .hsIcon{opacity:0;pointer-events:none}
    what kept these looking soft after the resampling fix - and it is four
    filters per icon, times eight, on every frame of the sway. */
 .stEnchIcon{position:absolute;left:50%;top:33%;transform:translate(-50%,-50%);
-  width:58%;height:auto;image-rendering:auto;pointer-events:none}
+  width:60%;height:auto;image-rendering:auto;pointer-events:none;filter:drop-shadow(0 .33cqw .22cqw #2b120ba3)}
 /* a 1px dark-brown line round the lettering, four offsets rather than a
    text-stroke: at this size a stroke fattens the glyphs and closes up the
    counters, while offset shadows keep the letterform and just edge it. The
@@ -3167,7 +3167,6 @@ html.fk3d #screen-match .kept-row .die-wrap::after{display:none!important}
 .d3f{position:absolute;inset:0;background-size:cover;will-change:transform;border-radius:3px}
 /* The CSS dice fallback keeps the same enchant cues when WebGL is unavailable. */
 .d3f.d3-ench::after{content:"";position:absolute;inset:8%;background:var(--d3-ench-icon) center/contain no-repeat;filter:drop-shadow(0 1px 1px #241f1a)}
-.d3f.d3-ench-all::after{inset:auto;left:37%;bottom:12%;width:26%;height:26%;background-size:contain;filter:drop-shadow(0 1px 2px #162329)}
 .d3f .d3sh{position:absolute;inset:0;background:rgb(60,42,24);opacity:0;border-radius:3px}
 .d3f .d3wash{position:absolute;inset:0;background:#f0d8a8;opacity:0;border-radius:3px}
 .d3f .d3grnd{position:absolute;inset:0;border-radius:3px;opacity:0;
@@ -11367,8 +11366,8 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=13"></script>
-<script src="assets/fark/inlays.js?v=8"></script>
-<script src="assets/fark/marks.js?v=29"></script>
+<script src="assets/fark/inlays.js?v=9"></script>
+<script src="assets/fark/marks.js?v=30"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){},stake(){},milestone(){return ''},decision(){},award(){},risk(){},catchCard(){},extent(a,b,f,k){return 2*(a*k+(b-a*k)*f)}};
@@ -11385,13 +11384,13 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=15"></script>
 <script src="assets/fark/rivals.js?v=1"></script>
-<script src="assets/fark/play.js?v=4"></script>
-<script src="assets/fark/opponent.js?v=1"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=4">
+<script src="assets/fark/play.js?v=5"></script>
+<script src="assets/fark/opponent.js?v=2"></script>
+<link rel="stylesheet" href="assets/fark/play.css?v=5">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
-<link rel="stylesheet" href="assets/fark/table.css?v=9">
+<link rel="stylesheet" href="assets/fark/table.css?v=10">
 <link rel="stylesheet" href="assets/fark/rewards.css?v=7">
 <script src="assets/fark/reward-heads.js"></script>
 <script src="assets/fark/rewards.js?v=7"></script>
@@ -11400,9 +11399,9 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/fark/props.js?v=5"></script>
-<script src="assets/fark/brands.js?v=2"></script>
+<script src="assets/fark/brands.js?v=3"></script>
 <script src="assets/models/dice/skins.js"></script>
-<script src="assets/fark/bone.js?v=6"></script>
+<script src="assets/fark/bone.js?v=7"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -23940,15 +23939,16 @@ D3._paint=function(d){
   if(!d._forceFallback&&D3X.ready&&d.slot.closest('#gbShop,#nrStage,#playerDiceRow,#oppDiceRow')){d._needPaint=true;return;}
   d._needPaint=false;
   var dt=typeof getDie==='function'&&getDie(d.matKey);
-  var faces=typeof FarkBone!=='undefined'?FarkBone.cssFaces(d.matKey,dt&&dt.faces,D3X.PIP,D3X.MATCOL[d.matKey]):null;
   var host=d.slot&&d.slot.parentNode,sl=host&&host.closest&&host.closest('[data-slot]');
   var ench=(sl&&typeof S!=='undefined'&&S&&S.run&&S.run.dieEnch&&S.run.dieEnch[+sl.getAttribute('data-slot')])||(host&&host._ench);
+  var wing=ench?.t==='quicksilver'&&window.FarkSigns?.get('quicksilver');
+  d._waitingWing=ench?.t==='quicksilver'&&!wing;
+  var faces=typeof FarkBone!=='undefined'?FarkBone.cssFaces(d.matKey,dt&&dt.faces,D3X.PIP,D3X.MATCOL[d.matKey],wing):null;
   d.faces.forEach(function(f,i){
     if(faces)f.el.style.backgroundImage='url('+faces[D3.PLACE[i].img]+')';
-    var painted=ench&&(ench.t==='quicksilver'||ench.face===f.n);
+    var painted=ench&&ench.face===f.n;
     var icon=painted&&window.FK_ENCH_ICONS&&FK_ENCH_ICONS[ench.t];
     f.el.classList.toggle('d3-ench',!!icon);
-    f.el.classList.toggle('d3-ench-all',!!icon&&ench.t==='quicksilver');
     if(icon)f.el.style.setProperty('--d3-ench-icon','url("'+icon+'")');
     else f.el.style.removeProperty('--d3-ench-icon');
   });if(faces)d.tint='';
@@ -26927,7 +26927,7 @@ var D3X={
      island for face N is known geometry:
         col = (N-1) % 3,  row = (N-1) / 3
      Cached per (material, enchant, face) - a match only ever needs a few. */
-  _brandCache:{},_wholeEnchCache:{},
+  _brandCache:{},
   _iconImg:function(t){return window.FarkSigns?.get(t)||null;},
   /* The brand as an EMISSIVE map: black everywhere, the icon in its own
      colours on its own face. Emissive is added after the material colour has
@@ -27037,44 +27037,6 @@ var D3X={
     out.flipY=baseTex.flipY;out.wrapS=baseTex.wrapS;out.wrapT=baseTex.wrapT;
     out.encoding=baseTex.encoding;out.needsUpdate=true;
     this._brandCache[key]=out;
-    return out;
-  },
-  /* Quicksilver belongs to the whole die, not a chosen number. Inlay the
-     existing painted droplet and a worn silver lip on all six UV islands;
-     keep the pips and the die's own diffuse texture visible underneath. */
-  _quicksilverMap:function(baseTex){
-    if(!baseTex||!baseTex.image)return baseTex;
-    var icon=this._iconImg('quicksilver');
-    if(!icon)return baseTex;
-    var key=(baseTex.uuid||'x')+'|quicksilver';
-    if(this._wholeEnchCache[key])return this._wholeEnchCache[key];
-    var img=baseTex.image,W=img.width||img.naturalWidth,H=img.height||img.naturalHeight;
-    if(!W||!H)return baseTex;
-    var cv=document.createElement('canvas');cv.width=W;cv.height=H;
-    var x=cv.getContext('2d'),cw=W/3,ch=H/2;
-    x.drawImage(img,0,0,W,H);
-    for(var v=1;v<=6;v++){
-      var left=((v-1)%3)*cw,top=Math.floor((v-1)/3)*ch;
-      var inset=cw*.065;
-      x.save();x.beginPath();x.rect(left+inset,top+inset,cw-2*inset,ch-2*inset);x.clip();
-      /* Uneven silvery edge: short, hand-worn catches rather than a perfect
-         frame or a uniform glow. The lower centre stays clear of standard pips. */
-      x.lineCap='round';x.lineWidth=cw*.016;
-      x.strokeStyle='rgba(24,35,43,.58)';
-      x.beginPath();x.moveTo(left+cw*.13,top+ch*.17);x.lineTo(left+cw*.13,top+ch*.53);x.stroke();
-      x.strokeStyle='rgba(202,222,226,.72)';
-      x.beginPath();x.moveTo(left+cw*.15,top+ch*.16);x.lineTo(left+cw*.15,top+ch*.48);x.stroke();
-      x.beginPath();x.moveTo(left+cw*.15,top+ch*.16);x.lineTo(left+cw*.34,top+ch*.12);x.stroke();
-      var iw=cw*.29,ih=iw*(icon.height||icon.naturalHeight)/(icon.width||icon.naturalWidth);
-      var px=left+(cw-iw)/2,py=top+ch*.762-ih/2;
-      // Keep the lower pips clear and let the ink outline carry the wing.
-      x.drawImage(icon,px,py,iw,ih);
-      x.restore();
-    }
-    var out=new THREE.CanvasTexture(cv);
-    out.flipY=baseTex.flipY;out.wrapS=baseTex.wrapS;out.wrapT=baseTex.wrapT;
-    out.encoding=baseTex.encoding;out.needsUpdate=true;
-    this._wholeEnchCache[key]=out;
     return out;
   },
   /* A jade die's 6 is wild whenever it lands, so the face is marked on the
@@ -27192,7 +27154,10 @@ var D3X={
   _faceLayers:function(m,mat,ench,col){
     if(!m)return;
     if(ench&&ench.t==='quicksilver'&&m.map){
-      m.map=this._quicksilverMap(m.map);
+      const wing=this._iconImg('quicksilver');
+      if(wing&&m.userData.fkSourceMap){
+        m.map=this._pipSheet(m.userData.fkSourceMap,mat,m.userData.fkFaces,wing)||m.map;
+      }
       m.needsUpdate=true;
     }
     if(!ench?.face&&m.emissiveMap){
@@ -27213,7 +27178,7 @@ var D3X={
     /* P702: whatever this function decided a face shows IS the bright
        original the settle dim starts from - stamping it here means
        every build/rebrand/reskin path restamps it (P552). */
-    if(m.userData.fkBrand)m.userData.fkBrand.value=ench?.face||0;
+    if(m.userData.fkBrand)m.userData.fkBrand.value=ench?.t==='quicksilver'?-1:ench?.face||0;
     m.userData.liveMap=m.map;
   },
   _rebrand:function(d){
@@ -29445,7 +29410,8 @@ var D3X={
     root.updateWorldMatrix(true,false);this.cam.updateMatrixWorld(true);
     var up=new THREE.Vector3(0,1,0).transformDirection(root.matrixWorld).transformDirection(this.cam.matrixWorldInverse);
     var bounce=d.chip&&FarkMarks.reflected?.(d.chip);
-    var strength=d._fogDim?Math.max(this.SIDEDIM_MAX,1.15):this.SIDEDIM_MAX;
+    // Hide the ink too. A drifting wisp must never reveal a misted result.
+    var strength=this.SIDEDIM_MAX;
     d.obj.traverse(function(o){
       if(!o.isMesh||!o.material||o.userData.outline)return;
       var materials=Array.isArray(o.material)?o.material:[o.material];
@@ -29455,20 +29421,25 @@ var D3X={
         if(!data.liveMap)data.liveMap=m.map;
         if(m.map!==data.liveMap){m.map=data.liveMap;m.needsUpdate=true;}
         if(!data.fkFaceShade){
-          var uniforms={up:{value:up.clone()},strength:{value:strength},heat:{value:0},bounce:{value:new THREE.Vector3()}},previous=m.onBeforeCompile;
+          var uniforms={up:{value:up.clone()},strength:{value:strength},fog:{value:0},heat:{value:0},bounce:{value:new THREE.Vector3()}},previous=m.onBeforeCompile;
           var previousProgramKey=m.customProgramCacheKey?m.customProgramCacheKey():'';
           data.fkFaceShade=uniforms;
           m.onBeforeCompile=function(shader,renderer){
             if(previous)previous.call(this,shader,renderer);
             shader.uniforms.fkTableUp=uniforms.up;shader.uniforms.fkFaceStrength=uniforms.strength;
-            shader.uniforms.fkHearth=uniforms.heat;shader.uniforms.fkBounce=uniforms.bounce;
+            shader.uniforms.fkFog=uniforms.fog;shader.uniforms.fkHearth=uniforms.heat;shader.uniforms.fkBounce=uniforms.bounce;
             const axis=data.fkBrand?'normalMatrix * fkPlane':'transformedNormal';
             shader.vertexShader='varying vec3 fkFaceNormal;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>','#include <defaultnormal_vertex>\nfkFaceNormal = normalize('+axis+');');
-            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkHearth;\nuniform vec3 fkBounce;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.83,0.73,0.66),vec3(1.145,1.135,1.105),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);\ndiffuseColor.rgb *= vec3(1.0) + fkBounce * (1.0-0.67*fkFacing);');
+            shader.fragmentShader='varying vec3 fkFaceNormal;\nuniform vec3 fkTableUp;\nuniform float fkFaceStrength;\nuniform float fkFog;\nuniform float fkHearth;\nuniform vec3 fkBounce;\n'+shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat fkFacing = smoothstep(0.05, 0.95, dot(normalize(fkFaceNormal), normalize(fkTableUp)));\ndiffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.83,0.73,0.66),vec3(1.145,1.135,1.105),fkFacing),fkFaceStrength);\nfloat fireward=smoothstep(-0.25,0.82,dot(normalize(fkFaceNormal),vec3(-0.25,0.96,-0.1)));\ndiffuseColor.rgb *= mix(vec3(1.0),vec3(1.24,0.93,0.64),fkHearth*fireward);\ndiffuseColor.rgb *= vec3(1.0) + fkBounce * (1.0-0.67*fkFacing);');
+            // A printed symbol has an emissive layer. Resolve the mist after
+            // that layer and the glass wash, so neither can disclose a face.
+            shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+              '#include <emissivemap_fragment>\nif(fkFog>.5){diffuseColor=vec4(mix(vec3(.047,.036,.031),vec3(.145,.152,.173),fkFacing),1.);totalEmissiveRadiance=vec3(0.);}');
           };
-          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v4';};m.needsUpdate=true;
+          m.customProgramCacheKey=function(){return previousProgramKey+'|fark-oriented-face-shade-v6';};m.needsUpdate=true;
         }
         data.fkFaceShade.up.value.copy(up);data.fkFaceShade.strength.value=strength;
+        data.fkFaceShade.fog.value=d._fogDim?1:0;
         data.fkFaceShade.heat.value=D3X.hearth||0;
         if(bounce)data.fkFaceShade.bounce.value.fromArray(bounce);
         else data.fkFaceShade.bounce.value.set(0,0,0);
@@ -30379,7 +30350,7 @@ var D3X={
   },
   _pipPool:null,
   _pipVariants:null,
-  _pipSheet:function(baseTex,mat,faces){
+  _pipSheet:function(baseTex,mat,faces,wing=null){
     if(!baseTex||!baseTex.image)return null;
     var img=baseTex.image,W=img.width||img.naturalWidth,H=img.height||img.naturalHeight;
     if(!W||!H)return null;
@@ -30387,11 +30358,11 @@ var D3X={
     if(!this._pipPool)this._pipPool={};
     /* keyed by MATERIAL now: the tint is baked in and the "?" cells depend on
        this die's own face list, so one shared pool can no longer serve. */
-    var key=mat+'|'+((faces||[]).join(''));
+    var grain=mat+'|'+((faces||[]).join('')),key=grain+(wing?'|wing':'');
     if(this._pipPool[key])return this._pipPool[key];
     if(!this._pipVariants)this._pipVariants={};
-    var variants=this._pipVariants[key];
-    if(!variants){variants=[];for(var vi=0;vi<6;vi++)variants.push(Math.floor(Math.random()*6));this._pipVariants[key]=variants;}
+    var variants=this._pipVariants[grain];
+    if(!variants){variants=[];for(var vi=0;vi<6;vi++)variants.push(Math.floor(Math.random()*6));this._pipVariants[grain]=variants;}
     var P=this.PIP,cw=W/3,ch=H/2;
     var tint=(this.MATCOL&&this.MATCOL[mat]!==undefined)?this.MATCOL[mat]:0xffffff;
     var ink=this._pipInk(mat);
@@ -30404,7 +30375,7 @@ var D3X={
       var sv=variants[v-1],sc=sv%3,sr=Math.floor(sv/3);
       x.drawImage(img,sc*cw,sr*ch,cw,ch,dc*cw,dr*ch,cw,ch);
       if(typeof FarkBone!=='undefined'){
-        FarkBone.face(x,dc*cw,dr*ch,cw,ch,v,sv,P,mat,tint,!!has[v]&&!(v===6&&this._isWildMat(mat)));continue;
+        FarkBone.face(x,dc*cw,dr*ch,cw,ch,v,sv,P,mat,tint,!!has[v]&&!(v===6&&this._isWildMat(mat)),wing);continue;
       }
       x.fillStyle=ink;
       if(!has[v]){
@@ -35022,7 +34993,7 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
     G.numDice=Math.min(G.matchDice.length-(G._pCuts?.length||0),G.numDice+1);
   }
   G.pool=[...G.pool,...newEntries];
-  FarkOpponent.clearFog();
+  FarkOpponent.clearFog();FarkPlay.paint();
   famApplyRollForces(true);/* Resolve promised faces before either animation queue. */
   /* Roll animation duration — uniform 480ms. Earlier experiments at
      700ms / 1200ms for first roll didn't fix the dice-invisible bug

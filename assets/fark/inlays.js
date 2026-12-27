@@ -26,8 +26,10 @@ const FarkInlays=(()=>{
     for(let i=1;i<4;i++)if(corners[i][1]+corners[(i+1)%4][1]>corners[j][1]+corners[(j+1)%4][1])j=i;
     const edge=[corners[j],corners[(j+1)%4]].sort((a,b)=>a[0]-b[0]);
     const hull=sys._hullOf(d,rect,1).map(([x,y])=>[(x/rect.width-b.x)*k,(y/rect.height-b.y)*k*rect.height/rect.width]);
+    const wing=d.chip?._ench?.t==='quicksilver'&&typeof FarkBone!=='undefined';
     const pip=i=>(sys.PIP.GRID[i]-.5)*(221/256)/.96875;
-    const pips=(sys.PIP.LAY[value]||[]).map(([x,y])=>pos(pip(x),pip(y)));
+    const pips=wing?FarkBone.layout(sys.PIP,value,true).pips.map(([u,v])=>pos((u-.5)/.96875,(v-.5)/.96875)):
+      (sys.PIP.LAY[value]||[]).map(([x,y])=>pos(pip(x),pip(y)));
     const room=Math.min(b.x,1-b.x)*k;
     return {o,edge,hull,pips,axes,corners,value,room};
   }
@@ -61,7 +63,35 @@ const FarkInlays=(()=>{
       item.tile={owner:item,canvas:tile,x:x/canvas.width,y:y/canvas.height,w:w/canvas.width,h:h/canvas.height};
     }
   }
-  function create({stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path}){
+  function wardRim(hull,gap){
+    let bottom=0,top=0;
+    for(let i=1;i<hull.length;i++){
+      if(hull[i][1]>hull[bottom][1])bottom=i;
+      if(hull[i][1]<hull[top][1])top=i;
+    }
+    const outline=hull.map(([x,y])=>{
+      const k=1+gap/(Math.hypot(x,y)||1);
+      return [x*k,y*k];
+    });
+    return [-1,1].map(dir=>{
+      const pts=[outline[bottom]],ds=[0];
+      let total=0;
+      for(let i=bottom;i!==top;){
+        i=(i+dir+outline.length)%outline.length;
+        const [x,y]=outline[i],[a,b]=pts.at(-1);
+        total+=Math.hypot(x-a,y-b);ds.push(total);pts.push(outline[i]);
+      }
+      let j=1;
+      if(pts.length===1)return [pts[0],pts[0]];
+      return Array.from({length:42},(_,index)=>{
+        const d=total*index/41;
+        while(j<ds.length-1&&ds[j]<d)j++;
+        const k=(d-ds[j-1])/(ds[j]-ds[j-1]||1);
+        return [mix(pts[j-1][0],pts[j][0],k),mix(pts[j-1][1],pts[j][1],k)];
+      });
+    });
+  }
+  function create({stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path,tradeDie}){
     const brand={coin:8,shield:9,skull:10,rope:28,mist:24,snuff:11,mercury:4};
     const markId={coin:'tithe',shield:'ward',skull:'break',rope:'snare',mist:'fog',snuff:'snuff',swap:'trade',mercury:'quicksilver'};
     function artwork(c,kind,x=0,y=0,size=38.7,r=0,sx=1){
@@ -211,18 +241,33 @@ const FarkInlays=(()=>{
       if(!artwork(c,'rope',0,y+9,21+7*snap,.27-.42*pull))stamp(c,28,0,y+8,18+6*snap,.27-.42*pull);
       c.restore();
     }
-    function veil(c,s,t){
-      // Clouds roll in across the rim, meet over the pips, then thin.
-      const move=step(t,.02,.55),dissolve=step(t,.67,1);
-      const [x,y]=s.o;
-      c.save();c.globalAlpha*=step(t,0,.18)*(1-.65*dissolve);
-      for(const side of [-1,1]){
-        const k=side*(19-12*move+5*dissolve);
-        const v=mix(15,y+3*side,move)-8*dissolve;
-        if(!artwork(c,'mist',x+k,v,19+10*move,side*(.35-.55*move),side))stamp(c,24,x+k,v,19+10*move,side*(.35-.55*move),side);
-        stroke(c,seq(14,u=>[x+k+side*(13*u-6),v+5+3*sin(5*u+8*t)]),'#f7dfba',1.5);
+    // Paints authored on transparent paper. Each cell's anchor is the part
+    // touching the world (wick, mouth of the brass bell, base of the flame).
+    const cut={
+      wax:[0,0,134,108,161],bell:[1,0,120,216,136],flame:[2,0,118,237,203],
+      drift:[0,1,128,143,242],haze:[1,1,128,139,242],wisp:[2,1,105,225,201]
+    };
+    function dab(c,id,x,y,width,alpha=1,turn=0,flip=1){
+      if(width<=.01||alpha<=.005)return;
+      const atlas=typeof window!=='undefined'&&window.FarkSigns?.hearth?.();
+      if(!atlas){
+        // Older offline packs still have the original painted sheet.
+        const i={bell:11,flame:3,wax:25,wisp:25,drift:24,haze:24}[id];
+        c.save();c.globalAlpha*=alpha;stamp(c,i,x,y,width*.68,turn,flip);c.restore();
+        return;
       }
-      c.restore();
+      const [u,v,px,py,measure]=cut[id],k=width/measure;
+      c.save();c.globalAlpha*=alpha;c.translate(x,y);c.rotate(turn);c.scale(k*flip,k);
+      c.drawImage(atlas,u*256,v*256,256,256,-px,-py,256,256);c.restore();
+    }
+    function veil(c,s,t){
+      // The contact puffs settle into the resting layer owned by the lane.
+      const p=step(t,0,.62),f=step(t,.01,.13)*(1-step(t,.4,.89));
+      const [x,y]=s.o;
+      for(const side of [-1,1]){
+        const dx=side*(23-18*p);
+        dab(c,side<0?'drift':'haze',x+dx,y+10-11*p+side*3,31+21*p,.89*f,-side*(1-p)*.42,side);
+      }
     }
     function rope(c,t,s){
       const tighten=step(t,.07,.46),release=step(t,.72,1);
@@ -245,33 +290,28 @@ const FarkInlays=(()=>{
       flare(c,14,y,(t-.42)*3);
     }
     function metal(c,t,s){
-      const head=ease(t*1.8),tail=step(t,.47,1);
-      const span=Math.min(27,Math.max(20,(s.room||34)-5));
-      const curve=u=>[span*cos(2.8*PI*u+.56),14-32*u+11*sin(2.8*PI*u+.56)];
-      function ribbon(lo,hi,behind){
-        const a=Math.max(lo,tail),b=Math.min(hi,head);if(b<=a)return;
-        c.save();
-        if(behind){c.beginPath();c.rect(-60,-60,120,120);c.moveTo(...s.hull[0]);for(const p of s.hull)c.lineTo(...p);c.closePath();c.clip('evenodd');}
-        const ps=seq(22,f=>curve(mix(a,b,f))),w=8*beat(t)**.42;
-        line(c,ps,'#423438',w+1.8);line(c,ps,'#8c8890',w);
-        stroke(c,ps.map(([x,y])=>[x,y-w*.17]),'#eee9dd',w*.64);
-        stroke(c,ps.slice(4,12).map(([x,y])=>[x,y-w*.29]),'#fffdf0',w*.3);
-        c.restore();
+      // Liquid silver lifts out of the print in a short orbit. Leave the
+      // result uncovered while the wings settle over the newly rolled face.
+      const p=step(t,.02,.53),sail=beat((t-.11)*1.21),end=step(t,.69,.99);
+      const width=Math.min(26,(s.room||33)-3);
+      for(const sign of [-1,1]){
+        const curve=u=>[sign*width*sin(PI*u),13-35*u+sign*6*sin(PI*u)];
+        const head=cl((t-(sign>0?.06:0))*1.64),tail=cl((t-.22)*1.46);
+        if(head<=tail)continue;
+        const ps=seq(26,f=>curve(mix(tail,head,f)));
+        const w=beat(head*.77+tail*.23)**.5;
+        stroke(c,ps,'#433029',6*w,25);
+        stroke(c,ps,'#b4afb2',4.5*w,26);
+        stroke(c,ps.slice(6,21),'#fff1d4',2.2*w,18);
+        const [x,y]=curve(head);
+        stamp(c,4,x,y,7*w,-sign*1.4*(.52-head));
       }
-      ribbon(.294,.65,true);ribbon(0,.294,false);ribbon(.65,1,false);
-      const [x,y]=curve(head);
-      const burst=step(t,.16,.44)*(1-step(t,.64,.99));
-      const a=x*(1-burst),b=y*(1-burst)-23*burst;
-      if(!artwork(c,'mercury',a,b,32*burst+10*beat(t),.12*cos(11*t),.9+.1*cos(22*t)))
-        stamp(c,4,x,y,12*beat(t)**.5,1.3+head*8,1.12);
-      for(const sign of [-1,1])if(burst){
-        const f=(.5+.5*cos(25*t))*burst;
-        stroke(c,[[a+sign*14,b-9],[a+sign*(16+6*f),b-12-5*f]],ivory,1.8*burst);
-      }
-      for(let i=0;i<5;i++){
-        const q=cl((t-i*.07)*1.41),side=i%2?1:-1;
-        stamp(c,4,side*(15+(span-15)*beat(q)),15-30*q-(i%3)*9*beat(q),10*beat(q),side*(q*3+1.6));
-      }
+      const a=step(t,0,.26),size=(25+24*a+5*sail)*(1-.3*end);
+      const x=mix(s.o[0],0,p),y=mix(s.o[1],-32,p)-5*sail+4*end;
+      c.save();c.globalAlpha*=step(t,0,.12)*(1-end);
+      if(!artwork(c,'mercury',x,y,size,.08*sin(11*t),.96+.04*cos(21*t)))stamp(c,4,x,y,size*.76);
+      if(sail>0)flare(c,x+10,y-12,(t-.39)*3.4,6);
+      c.restore();
     }
     // Lift out of the real, foreshortened UV island. The printed symbol on
     // the spent face goes dim independently, even when effects are disabled.
@@ -286,76 +326,116 @@ const FarkInlays=(()=>{
       else c.transform(ca*mix(w,scale,q),sa*mix(w,scale,q),ca*sk-sa*mix(v,scale,q),sa*sk+ca*mix(v,scale,q),mix(s.o[0],x,q),mix(s.o[1],y,q));
       icon(c,k);c.restore();
     }
-    function guard(c,t,s,skull){
-      if(skull){
-        // Once the fracture opens, the two sides fall away in separate arcs.
-        const hit=beat((t-.37)*5),p=cl((t-.37)/.55),open=step(t,.35,.75);
-        const y=-20+4*hit;
-        if(!p)rise(c,s,t,'skull',0,y,-.1,.92);
-        else for(const side of [-1,1]){
-          c.save();c.translate(side*(9*open+2*hit),y-8*beat(p)+22*p*p);
-          c.rotate(-.1+side*(.18*hit+.53*p));c.scale(1-.58*p,1-.58*p);
-          c.beginPath();c.moveTo(side*23,-23);
-          for(const [u,v] of [[5,-23],[1,-9],[4,-7],[-1,2],[2,5],[-2,11],[0,22],[side*23,22]])c.lineTo(u,v);
-          c.closePath();c.clip();
-          if(!artwork(c,'skull',0,0,35.6))stamp(c,10,0,0,30);
-          c.restore();
-        }
-        if(hit)star(c,0,y-3,10*hit);
-        flecks(c,0,y,(t-.37)*1.8,ivory,8,6,22);
-        return;
+    function breakSeal(c,t,s){
+      const up=step(t,0,.34),hit=beat((t-.44)*6),p=cl((t-.49)/.48);
+      const size=Math.max(47,Math.min(59,(s.room||34)*1.93));
+      const y=-31+4.3*hit-3*beat(t*2);
+      const angle=-.07+.07*up;
+      if(!p)rise(c,s,t,'skull',0,y,angle,size/38.7);
+      // Divide the actual painted skull along its hairline crack. Both
+      // halves meet in the exact same pose on the last intact frame.
+      const crack=[[.18,-.55],[.16,-.4],[.07,-.32],[.11,-.26],[.015,-.15],
+        [-.012,-.025],[.035,.033],[-.039,.135],[.01,.21],[-.02,.32],[.01,.54]];
+      if(p)for(const side of [-1,1]){
+        const open=step(p,0,.59),k=1-.42*p*p;
+        c.save();c.translate(side*(6*open+6*p),y-9*beat(p)+23*p*p);
+        c.rotate(angle+side*(.2*open+.46*p*p));c.scale(k,k);
+        c.beginPath();c.moveTo(side*size,-size);
+        for(const [x,y] of crack)c.lineTo(size*x,size*y);
+        c.lineTo(side*size,size);c.closePath();c.clip();
+        if(!artwork(c,'skull',0,0,size))stamp(c,10,0,0,size*.87);
+        c.restore();
       }
-      const guard=step(t,.08,.32)*(1-step(t,.72,1));
-      const block=beat((t-.38)*4.6),shimmer=step(t,.38,.85);
-      // A shield rim grows up both sides of the die and turns the blow away.
-      for(const side of [-1,1]){
-        const arc=seq(16,u=>{
-          const f=(u*step(t,.07,.36)+.03*block);
-          return [side*(24+block*2)*sin(PI*f*.89),20-47*f+7*sin(PI*f)];
-        });
-        stroke(c,arc,'#352129',4.2*guard);
-        stroke(c,arc,'#77b8ad',2.2*guard);
-        if(shimmer>0&&shimmer<1){
-          const i=Math.floor((1-shimmer)*14);
-          stroke(c,arc.slice(i,i+3),'#fff1bb',2*guard);
-        }
+      if(hit>0){
+        stroke(c,crack.slice(1,10).map(([a,b])=>[size*a,size*b+y]),'#4a281c',2.5*hit,29);
+        stroke(c,crack.slice(1,9).map(([a,b])=>[size*a+1,size*b+y]),ivory,1.3*hit,34);
       }
-      rise(c,s,t,'shield',-2*block,-22+4*block,-.06-.12*block,1.04-.11*block);
-      const aim=step(t,.09,.38),back=step(t,.38,.74);
-      stamp(c,16,29-12*aim+19*back,-53+21*aim-17*back,27*step(t,.06,.22)*(1-back),-2.31+2.1*back);
-      if(block)star(c,12,-31,10*block);
-      flecks(c,12,-31,(t-.38)*2.25,ivory,6,5,19);
+      flecks(c,0,y+1,(t-.49)*1.93,'#f3d2a7',8,6,23);
+    }
+    function guard(c,t,s){
+      // Follow the projected bevel from the lowest point, stopping at the
+      // crest. Each half is walked by distance so the turn at a corner is
+      // as fast as a straight edge, even for skewed/rotated dice.
+      const draw=step(t,.035,.39),hit=beat((t-.41)*4.2),release=step(t,.72,.99);
+      const a=step(t,.015,.22)*(1-release);
+      const path=wardRim(s.hull,3.5+1.3*hit+2*release);
+      const crest=path[0].at(-1);
+      if(a>0)for(const [i,points] of path.entries()){
+        const end=Math.max(2,Math.round(points.length*draw));
+        const ps=points.slice(0,end);
+        c.save();c.globalAlpha*=a;
+        stroke(c,ps,'#38201ae6',5,57+i);
+        stroke(c,ps,'#3b5148',3.7,58+i);
+        stroke(c,ps.map(([x,y])=>[x+(i?.55:-.55),y-.4]),'#e5ae5e',1.84,60+i);
+        const j=Math.floor((1-step(t,.4,.79))*ps.length);
+        if(t>.4&&t<.79)stroke(c,ps.slice(Math.max(0,j-6),j+6),ivory,2.7,57);
+        c.restore();
+      }
+      const y=crest[1]-5+3*hit-5*release;
+      rise(c,s,t,'shield',crest[0]*.23-1.5*hit,y,-.04-.12*hit,1.2-.08*hit);
+      // The visible contact is a nick in the brass lip, not a floating weapon.
+      const spark=beat((t-.39)*4.9);
+      if(spark)star(c,11,y-12,8.7*spark);
+      flecks(c,11,y-12,(t-.405)*2.46,'#f3d29a',12,5,16);
     }
     function smoke(c,t,s){
-      // One clear emblem, with trailing wisps rather than a stack of icons.
-      const lift=step(t,0,.87),drift=sin(PI*lift)*7;
-      for(const side of [-1,1]){
-        const p=cl((t-(side<0?.09:.18))/.74),w=beat(p);
-        if(w<.01)continue;
-        const curl=seq(22,f=>[s.o[0]+side*(4+12*sin(PI*f))+5*sin(8*f+6*p),
-          s.o[1]-42*f*p+6*sin(5*f+4*p)]);
-        c.save();c.globalAlpha*=.77*w;
-        stroke(c,curl,'#4e483e',6.5*w);
-        stroke(c,curl,'#9fa9ab',5*w);
-        stroke(c,curl.slice(7,18),'#ffedc8',1.7*w);c.restore();
-      }
-      c.save();c.globalAlpha*=1-step(t,.69,1);
-      rise(c,s,t,'mist',drift,-13-20*lift,.22-.57*lift,.89+.2*lift);
+      const riseBy=step(t,.08,.86),spread=step(t,0,.46);
+      const x=s.o[0],y=s.o[1],f=step(t,0,.24)*(1-step(t,.65,1));
+      dab(c,'drift',x-5*spread,y+4-5*riseBy,54*spread,.98*f,-.09);
+      dab(c,'haze',x+8*spread,y+11-13*riseBy,44*spread,.85*f,.07,-1);
+      dab(c,'wisp',x-8*riseBy,y-9*riseBy,36*riseBy,.7*f,-.42*riseBy);
+      c.save();c.globalAlpha*=1-step(t,.54,.98);
+      rise(c,s,t,'mist',x+5*sin(PI*riseBy),y-14-23*riseBy,.13-.26*riseBy,1.1);
       c.restore();
     }
     function snuff(c,t,s){
-      const p=step(t,.36,.55),q=step(t,.57,.86),lit=1-step(t,.44,.54);
-      const h=step(t,.04,.32),[x,y]=s.o;
-      if(h)at(c,x,y,0,h,()=>{
-        path(c,[[-5,2],[-6,-16],[5,-16],[5,1]],'#f3b950',ink);
-        line(c,[[-3,-12],[-3,-3]],ivory,2);line(c,[[0,-15],[1,-20]],ink,2);
-        if(lit)at(c,0,-19,.15*sin(24*t),lit,()=>{
-          path(c,[[0,1],[-5,-3],[-4,-9],[2,-16],[1,-10],[5,-6],[5,-2]],'#ff9021','#863812');
-          oval(c,0,-4,2,4,ivory);
+      // Coordinates in the atlas track the tip of the wick, the flame's
+      // base and the open mouth of the bell. All three meet on this point.
+      const [x,y]=s.o,h=step(t,0,.19),closed=step(t,.26,.48),exit=step(t,.54,.81);
+      const show=step(t,0,.08)*(1-step(t,.81,1));
+      const wick=y-19.5*h,fire=1-step(t,.38,.465);
+      c.save();c.globalAlpha*=show;
+      // A wax puddle pools on the tilted upper face before the candle
+      // rises. It covers the original snuffer print, even on a bank tile.
+      const flow=step(t,0,.135);
+      if(flow>0){
+        c.save();c.transform(...s.axes,x,y);c.scale(flow,flow);
+        const pool=seq(43,u=>{
+          const a=2*PI*u,r=19.65+1.1*sin(5*a)+1.4*cos(7*a+.8)+.9*sin(3*a);
+          return [r*cos(a),r*sin(a)];
         });
-      });
-      rise(c,s,t,'snuff',x+4+11*q,y-42+18*p-14*q,-.3+.37*p+.55*q,1.07);
-      if(q)stamp(c,25,x,y-21-12*q,29*q,.21*sin(t*8));
+        path(c,pool.map(([a,b])=>[a,b+1.6]),'#ab6125','#55331e',1.5);
+        path(c,pool,'#e5a953','#734223',1.1);
+        // Sample the edge of the same candle for warm, brushed dabs on
+        // the puddle. A soft contact shadow ties the upright wax to it.
+        const sheet=typeof window!=='undefined'&&window.FarkSigns?.hearth?.();
+        if(sheet){
+          c.save();c.clip();c.globalAlpha*=.54;
+          c.drawImage(sheet,80,177,77,30,-23,-23,46,46);c.restore();
+        }
+        stroke(c,pool.slice(3,15),'#ffde9c',2.6,44);
+        stroke(c,pool.slice(19,28),'#ffedbb',2,49);
+        stroke(c,pool.slice(35,42),'#b96526',2.2,45);
+        c.restore();
+        const shadow=c.createRadialGradient(x,y,1,x,y+1,17);
+        shadow.addColorStop(0,'#542408b8');shadow.addColorStop(1,'#762d0400');
+        c.fillStyle=shadow;c.fillRect(x-18,y-18,36,37);
+      }
+      if(h&&fire>0)light(c,x,wick-7,18*h,'#fbb646',.28*fire);
+      dab(c,'wax',x,wick,27.5*h);
+      if(fire>0){
+        const height=(17+1.6*sin(23*t))*h*fire;
+        dab(c,'flame',x,wick+1,height,1,-.14+.1*sin(t*23));
+      }
+      const appear=step(t,.07,.25),p=1-closed;
+      const bellX=x+p*(4+5*(1-appear))+exit*18;
+      const bellY=wick+2-p*(25+7*appear)-exit*22;
+      const w=step(t,.61,.86);
+      // Smoke escapes under the brass rim as it lifts. It must stay behind
+      // the bell even at a low frame rate or during a shortened bank.
+      if(w>0)dab(c,'wisp',x-3*w,wick+1-6*w,8+22*w,step(t,.61,.76),-.1-.19*w);
+      dab(c,'bell',bellX,bellY,22,appear*(1-exit*exit),.29*p+.31*exit);
+      c.restore();
     }
     function tithe(c,t,s){
       const lift=step(t,0,.31),p=cl((t-.31)/.69);
@@ -457,13 +537,9 @@ const FarkInlays=(()=>{
           stroke(c,tail,ink,4.4*spin);
           stroke(c,tail,side>0?'#ffcb63':'#9ad7ae',2.45*spin);
         }
-        const [lo,mid,hi]=side>0?info.outgoing:info.incoming;
-        at(c,x,y,side*(-.18+spin*.66),size,()=>{
-          path(c,[[-10,-5],[1,-10],[10,-5],[10,6],[-1,11],[-10,6]],mid,ink);
-          path(c,[[-10,-5],[1,-10],[10,-5],[-1,0]],hi,ink,1);
-          path(c,[[-10,-5],[-1,0],[-1,11],[-10,6]],lo,ink,1);
-          path(c,[[-2,-5],[0,-6.2],[2,-5],[0,-3.8]],ink,null);
-          stroke(c,[[-6,-5],[1,-8],[5,-6]],ivory,1.1);
+        const paint=side>0?info.outgoing:info.incoming;
+        at(c,x,y,side*(-.16+spin*.52),size,()=>{
+          if(tradeDie)tradeDie(c,paint);else stamp(c,19,0,0,24);
         });
       }
     }
@@ -515,14 +591,14 @@ const FarkInlays=(()=>{
       const p=cl((t-.47)*2.12),f=beat(p);
       if(p<=0||p>=1)return;
       if(k==='coin')toss(c,-12+20*p,-25-18*f,p,18*f**.52);
-      if(k==='shield')stamp(c,9,-12*f,-24+8*p,23*f,-.28*f);
+      if(k==='shield')flare(c,12*f-6,-38+12*p,p,7);
       if(k==='rope'){
         const y=caught?12:5;
         braid(c,seq(19,u=>[-21*cos(PI*u)*f,y+7*sin(PI*u)-5*f]),3.4*f);
         stamp(c,28,6*f,y+5,14*f,-.37*f);
       }
-      if(k==='mist')stamp(c,24,16-26*p,4-17*p,22*f,-.4*f);
-      if(k==='snuff')stamp(c,25,9*f,-14-22*p,24*f,.54*f);
+      if(k==='mist')dab(c,'haze',16-26*p,4-17*p,31*f,.8,-.4*f);
+      if(k==='snuff')dab(c,'wisp',8*f,-15-22*p,23*f,.72,.54*f);
     }
     function impact(c,k,t,s,direction){
       const dir=direction||1,x=s.o[0],y=s.o[1]-18;
@@ -563,7 +639,8 @@ const FarkInlays=(()=>{
       else if(k==='mist'&&item.info?.caught)veil(c,s,t);
       else if(k==='rope')rope(c,t,s);
       else if(k==='mercury')metal(c,t,s);
-      else if(item.enchant&&(k==='skull'||k==='shield'))guard(c,t,s,k==='skull');
+      else if(item.enchant&&k==='skull')breakSeal(c,t,s);
+      else if(item.enchant&&k==='shield')guard(c,t,s);
       else if(item.enchant&&k==='coin')tithe(c,t,s);
       else if(k==='mist')smoke(c,t,s);
       else if(k==='snuff')snuff(c,t,s);
@@ -582,5 +659,5 @@ const FarkInlays=(()=>{
     }
     return {icon,paint,artwork};
   }
-  return {create,project,bank};
+  return {create,project,bank,wardRim};
 })();

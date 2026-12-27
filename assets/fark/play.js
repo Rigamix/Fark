@@ -227,7 +227,8 @@ function face(parent,d){
   try{
     const img=new Image();
     const icon=d.ench?.face===d.val&&_dieIsIcon(d)&&window.FK_ENCH_ICONS?.[d.ench.t];
-    img.src=icon||FarkBone.cssFaces(d.mat,getDie(d.mat)?.faces,D3X.PIP,D3X.MATCOL[d.mat])[d.val-1];
+    const wing=d.ench?.t==='quicksilver'&&window.FarkSigns?.get('quicksilver');
+    img.src=icon||FarkBone.cssFaces(d.mat,getDie(d.mat)?.faces,D3X.PIP,D3X.MATCOL[d.mat],wing)[d.val-1];
     img.alt='';span.append(img);
   }catch{span.innerHTML=_bsMiniDie(d.val,d.mat);}
   return span;
@@ -604,18 +605,34 @@ function paint(){
       const y=(target?target.y-target.h*.68:line.top-Math.min(46,r.width*.11))-rect.top-11;
       const key=lane+' '+type;
       const node=last.get(key)||document.createElement(type==='wing'?'button':'i');
-      node.className='fp-pin '+type;node.dataset.key=key;node.dataset.lane=lane;
+      const name='fp-pin '+type+(_quietMotion()?' no-motion':'');
+      if(node.className!==name)node.className=name;
+      if(!node.dataset.key){
+        node.dataset.key=key;node.dataset.lane=lane;
+        if(type.includes('_fog')||type.includes('_snuff'))node.style.setProperty('--drift',(-lane*.71)+'s');
+      }
       last.delete(key);
       node.title=label;node.setAttribute('aria-label',label);
       node.style.left=x+'px';node.style.top=y+'px';pins.push(node);
     };
+    const veiled=(d,hostile)=>{
+      if(!d._fogged||!d.el)return;
+      const box=center(d.el);if(!box)return;
+      const n=hostile?G.matchDice.length:G.matchOppDice.length;
+      pin(d.lane,hostile?'_fog hostile veiled':'_fog veiled','Fog · unavailable this roll',n,d.el);
+      const node=pins.at(-1);
+      if(!node.firstChild)node.appendChild(document.createElement('b'));
+      node.style.top=box.y-rect.top+'px';
+      node.style.setProperty('--veil',Math.min(Math.max(box.w,box.h)*1.17,line.width/n*1.12)+'px');
+    };
+    // A card choice can temporarily disable input, but Fog lasts until
+    // the next throw. Keep one live cloud per affected lane throughout.
+    if(G.phase==='opp'){
+      for(const d of G.oppDice||[])veiled(d,false);
+    }else{
+      for(const d of G.pool||[])veiled(d,true);
+    }
     if(live||G.phase==='opp'){
-      if(G.phase==='opp')for(const d of G.oppDice||[]){
-        if(!d._fogged||!d.el)continue;
-        pin(d.lane,'_fog veiled','Fog · unavailable this roll',G.matchOppDice.length,d.el);
-        const box=center(d.el);
-        if(box)pins.at(-1).style.top=box.y-rect.top+'px';
-      }
       if(G.phase==='opp')for(const seat of G._oSnuffLanes||[]){
         const tar=seat===G._tarSeat;
         pin(seat,tar?'_tar vacant':'_snuff vacant',(tar?'Tar Pit':'Snuff')+' · lane '+(seat+1));
@@ -637,12 +654,6 @@ function paint(){
             node.style.top=ours.top-rect.top+ours.height/2+'px';
           }
           if(m.kind==='snare')node.dataset.mat=m.x2?'¼':'½';
-        }
-        for(const d of G.pool){
-          if(!d._fogged||!d.el)continue;
-          pin(d.lane,'_fog hostile veiled','Fog · unavailable this roll',G.matchDice.length,d.el);
-          const box=center(d.el);
-          if(box)pins.at(-1).style.top=box.y-rect.top+'px';
         }
       }
       if(live&&Number.isInteger(G._oSleight)&&G._oSleight>0){
@@ -686,7 +697,7 @@ function paint(){
       const y=parseFloat(wing.style.top),x=parseFloat(wing.style.left);
       const gap=Math.max(39,rect.width*.115);
       for(const other of pins){
-        if(other===wing||other.classList.contains('wing')||other.classList.contains('vacant'))continue;
+        if(other===wing||other.matches('.wing,.vacant,.veiled'))continue;
         if(Math.abs(parseFloat(other.style.left)-x)<gap&&Math.abs(parseFloat(other.style.top)-y)<gap)
           other.style.top=(y-gap)+'px';
       }

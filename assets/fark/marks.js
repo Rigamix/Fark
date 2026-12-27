@@ -482,6 +482,7 @@ const FarkMarks=(()=>{
   const detail=typeof Image==='undefined'?null:new Image();
   const props=typeof Image==='undefined'?null:new Image();
   function prepare(){
+    if(typeof window!=='undefined')window.FarkSigns?.hearth?.();
     if(!brush||brush.src)return;
     brush.src='assets/fark/brush.webp?v=2';
     detail.src='assets/fark/bristles.webp?v=2';
@@ -1079,8 +1080,34 @@ const FarkMarks=(()=>{
     stamp:(c,id,x,y,h,r,sx,px,py)=>stamp(c,id,x,y,h,r,sx,px,py,true),
     stroke,oval,at,seq,light,star,flecks,line,path
   });
+  // Trade reuses the little painted die from the bristles sheet. Preserve
+  // its flat ink and brush texture. Cache only the materials actually traded.
+  const trades=new Map();
+  function tradeDie(c,palette){
+    if(!palette||palette===chips.bone||typeof document==='undefined'){
+      stamp(c,19,0,0,24);return;
+    }
+    let die=trades.get(palette);
+    if(!die){
+      die=document.createElement('canvas');die.width=die.height=96;
+      const brush=die.getContext('2d');
+      if(!brush){stamp(c,19,0,0,24);return;}
+      stamp(brush,19,48,48,91);
+      const pixels=brush.getImageData(0,0,96,96),data=pixels.data;
+      const ramp=['#281813',...palette].map(rgb=>[1,3,5].map(n=>parseInt(rgb.slice(n,n+2),16)));
+      for(let i=0;i<data.length;i+=4){
+        if(!data[i+3])continue;
+        const lum=(data[i]*3+data[i+1]*5+data[i+2]*2)/10;
+        const f=Math.max(0,Math.min(3,(lum-38)/63)),j=Math.min(2,Math.floor(f));
+        for(let k=0;k<3;k++)data[i+k]=ramp[j][k]+(ramp[j+1][k]-ramp[j][k])*(f-j);
+      }
+      brush.putImageData(pixels,0,0);
+      trades.set(palette,die);
+    }
+    c.drawImage(die,-12.6,-12.6,25.2,25.2);
+  }
   const inlays=typeof FarkInlays==='undefined'?null:FarkInlays.create({
-    stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path
+    stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path,tradeDie
   });
   function icon(c,id){
     return !!(ready()&&inlays&&brands[id]&&inlays.icon(c,brands[id]));
@@ -1369,7 +1396,7 @@ const FarkMarks=(()=>{
       }
       const still=_quietMotion(),start=_cues.now()+(still?0:opts.delay||0);
       const ms={steam:1290,steady:1030,ledger:1170,scales:1180,scroll:1260,orbit:1110,
-        fuse:1050,skull:970,shield:1040,iron:780,flint:720,lead:810,swap:1060,rope:1030,mercury:1050,bloom:1170,honey:1120,honeycomb:1150,snuff:1190,blast:1100,change:890};
+        fuse:1050,skull:1160,shield:1130,iron:780,flint:720,lead:810,swap:1060,rope:1030,mercury:1050,bloom:1170,honey:1120,honeycomb:1150,snuff:1320,blast:1100,change:890};
       const end=start+(still?560:opts.duration||Math.max(opts.card?980:1000,ms[kind]||0));
       mount(root);
       if(!layer)return false;
@@ -1635,10 +1662,11 @@ const FarkMarks=(()=>{
     c.save();c.translate(x,(from.y+(to.y-from.y)*p)*h+13*k);
     oval(c,2,2,13*k*(1-.5*lift),4*k,'#2a110858');c.restore();
     if(lift>.02){
-      stroke(c,trail,ink,5*k*lift);
-      stroke(c,trail,'#e69a53',2.5*k*lift);
+      stroke(c,trail,'#361c17a6',6*k*lift);
+      stroke(c,trail,'#d3a472b5',2.3*k*lift,5);
     }
-    if(!inlays?.artwork(c,'skull',x,y,k*(30+12*lift),dir*(-.38+.8*p)))stamp(c,10,x,y,k*(25+12*lift),dir*(-.38+.8*p));
+    const size=Math.min(72*k,Math.max(48*k,((from.w||.12)*(1-p)+(to.w||.12)*p)*w)*(.9+.27*lift));
+    if(!inlays?.artwork(c,'skull',x,y,size,dir*(-.26+.49*p)))stamp(c,10,x,y,size*.87,dir*(-.26+.49*p));
   }
   function strikeTimes(count,quiet=false){
     const gap=quiet?0:Math.min(238,Math.floor(366/Math.max(1,count-1)));

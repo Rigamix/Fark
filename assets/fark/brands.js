@@ -1,16 +1,26 @@
 // The shop, dice, lane markers and moving illustrations use the same prints.
 window.FK_ENCH_ICONS=Object.freeze({
-  tithe:'assets/fark/signs/tithe.webp',
-  ward:'assets/fark/signs/ward.webp',
-  snare:'assets/fark/signs/snare.webp',
-  break:'assets/fark/signs/break.webp',
-  trade:'assets/fark/signs/trade.webp',
-  snuff:'assets/fark/signs/snuff.webp',
-  fog:'assets/fark/signs/fog.webp',
-  quicksilver:'assets/fark/signs/quicksilver.webp'
+  tithe:'assets/fark/signs/tithe.webp?v=2',
+  ward:'assets/fark/signs/ward.webp?v=2',
+  snare:'assets/fark/signs/snare.webp?v=2',
+  break:'assets/fark/signs/break.webp?v=2',
+  trade:'assets/fark/signs/trade.webp?v=2',
+  snuff:'assets/fark/signs/snuff.webp?v=2',
+  fog:'assets/fark/signs/fog.webp?v=2',
+  quicksilver:'assets/fark/signs/quicksilver.webp?v=2'
 });
 window.FarkSigns=(()=>{
   const images=new Map();
+  // One small painted atlas for candlelight, smoke and banks of fog. The
+  // live die and the lingering table layers share a single download.
+  let sheet;
+  function hearth(){
+    if(typeof Image==='undefined')return null;
+    if(!sheet){
+      sheet=new Image();sheet.src='assets/fark/signs/hearth.webp';
+    }
+    return sheet.naturalWidth===768&&sheet.naturalHeight===512?sheet:null;
+  }
   let repaint=0;
   function get(id){
     const src=window.FK_ENCH_ICONS[id];
@@ -23,6 +33,10 @@ window.FarkSigns=(()=>{
         if(window.D3X&&!repaint)repaint=requestAnimationFrame(()=>{
           repaint=0;
           window.D3X?._reskin?.();
+          // A CSS die can have been painted before the print decoded.
+          if(typeof D3!=='undefined')for(const d of D3.list||[]){
+            if(d._waitingWing&&d.slot?.isConnected)D3._paint(d);
+          }
         });
       };
       im.onerror=()=>images.delete(id);
@@ -98,5 +112,5 @@ window.FarkSigns=(()=>{
       }
     };
   }
-  return {get,inscribe};
+  return {get,inscribe,hearth};
 })();

@@ -274,6 +274,20 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
     assert.equal(I.project(sys,{...d,match:false},b),undefined);
     assert.equal(I.project(sys,d,{...b,w:0}),undefined);
   }
+  // Ward must close around the entire projected die, including the near
+  // side and bottom edge. Opposite windings and uneven bevels both occur.
+  for(const angle of [0,.18,.64,Math.PI/4,1.23,2.67]){
+    const a=Math.cos(angle),b=Math.sin(angle);
+    const hull=[[-20,-27],[21,-27],[21,27],[-20,27]].map(([x,y])=>[a*x-b*y,b*x+a*y]);
+    for(const shape of [hull,hull.slice().reverse()]){
+      const [left,right]=I.wardRim(shape,3.5);
+      for(const i of [0,-1])assert.ok(Math.hypot(left.at(i)[0]-right.at(i)[0],left.at(i)[1]-right.at(i)[1])<1e-6);
+      for(const [x,y] of [...left,...right]){
+        const u=a*x+b*y,v=-b*x+a*y;
+        assert.ok(u<-21||u>22||Math.abs(v)>28,'Ward crossed the die');
+      }
+    }
+  }
   const board={window:{}};
   runtime.runInNewContext(fs.readFileSync('assets/fark/brands.js','utf8'),board);
   assert.deepEqual(Object.keys(board.window.FK_ENCH_ICONS).sort(),brands);

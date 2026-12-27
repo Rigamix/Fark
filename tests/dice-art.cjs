@@ -121,6 +121,21 @@ for(const mat of allDice){
   assert.equal(dots[1][0],128);near(dots[2][0]-128,.28*221);
 }
 assert.equal(programs.size,1);assert.equal(clockKeys.size,1);
+// Quicksilver is an overlay on all six numbers. A normal inscription
+// replaces one of the six numbers. Don't let their face layouts drift.
+const P={LAY:JSON.parse(html.match(/LAY:(\{1:\[\[1,1\]\].*?\})/s)[1].replace(/(\d):/g,'"$1":')),
+  GRID:[.225,.5,.775],R:.104};
+for(let value=1;value<=6;value++){
+  const clean=bone.layout(P,value),marked=bone.layout(P,value,true);
+  assert.equal(clean.wing,null);
+  assert.equal(marked.pips.length,value);
+  assert.ok(marked.wing[2]>=.45);
+  const positions=marked.pips;
+  for(const [i,[x,y]] of positions.entries()){
+    assert.ok(Math.min(x,1-x,y,1-y)>marked.r+.08);
+    for(const [a,b] of positions.slice(i+1))assert.ok(Math.hypot(x-a,y-b)>marked.r*2+.015);
+  }
+}
 bone.update(555);near([...clockKeys][0].value,.555);
 assert.doesNotMatch(html,/FK_DICE_PBR/);
 assert.ok(bone.glass.amber[0]>bone.glass.jade[0]&&bone.glass.crystal[0]>bone.glass.amber[0]);

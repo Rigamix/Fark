@@ -44,6 +44,26 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       assert.deepEqual(errors,[]);
     }
     console.log('All eight offers loaded and inscribed.');
+    await p.waitForFunction(()=>FarkSigns.hearth()&&FarkSigns.get('quicksilver'));
+    // Check the actual silhouette, not a rectangular bound round the wings.
+    const clearance=await p.evaluate(()=>{
+      const image=FarkSigns.get('quicksilver'),n=image.naturalWidth;
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=n;
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+      const alpha=ctx.getImageData(0,0,n,n).data;
+      return [1,2,3,4,5,6].map(value=>{
+        const {pips,r,wing:[x,y,w]}=FarkBone.layout(D3X.PIP,value,true);
+        let gap=1;
+        for(let i=0;i<n*n;i++){
+          if(alpha[4*i+3]<110)continue;
+          const u=x+w*((i%n+.5)/n-.5),v=y+w*((Math.floor(i/n)+.5)/n-.5);
+          for(const [a,b] of pips)gap=Math.min(gap,Math.hypot(a-u,b-v)-r);
+        }
+        return [pips.length,w,gap];
+      });
+    });
+    assert(clearance.every(([count,size,gap],i)=>count===i+1&&size>=.45&&gap>.012),
+      'Quicksilver overlaps a pip or is too small '+JSON.stringify(clearance));
     await p.evaluate(()=>{
       S.run=_freshRun();S.run.inGauntlet=true;S.run.points=2;S.pendingMatch=null;
       S.run._p12CardsConverted=true;S.run.fcards=[{id:'steady_hand',tier:1}];
@@ -162,6 +182,11 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.deepEqual(cast.lanes,[['_snare',2],['_fog',3]]);
     for(const kind of ['rope','mist','coin','shield'])assert(cast.seen.includes(kind),kind+' did not animate on keep');
     await wait(400);await pic(p,'held');
+    const tell=await p.evaluate(()=>{
+      const mist=document.querySelector('.fp-pin._fog:not(.preview,.veiled)');
+      return [+mist.dataset.lane,getComputedStyle(mist,'::before').animationName,getComputedStyle(mist,'::after').animationName];
+    });
+    assert.deepEqual(tell,[3,'fp-billow','fp-shallows']);
     await p.evaluate(()=>{showScreen('gauntlet')});await wait(450);
     assert.equal(await p.locator('#tableMarks,.fp-rail .fp-pin').count(),0);
     assert.deepEqual(errors,[]);

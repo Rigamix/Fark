@@ -94,6 +94,7 @@ const FarkBone=(()=>{
     float paperMask(vec2 uv){
       vec2 cell=floor(uv),p=abs(fract(uv)-.5);
       float face=cell.x+cell.y*3.+1.;
+      if(fkBrand<-.5)return smoothstep(.32,.45,max(p.x,p.y));
       if(abs(face-fkBrand)<.1)return smoothstep(.30,.45,length(p));
       if(mod(floor(fkMissing/exp2(face-1.)),2.)>.5)
         return smoothstep(.245,.40,length(p));
@@ -165,7 +166,7 @@ const FarkBone=(()=>{
         .replace('reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance',
           'diffuseColor.rgb + totalEmissiveRadiance');
     };
-    m.customProgramCacheKey=()=>'fark-gouache-3';
+    m.customProgramCacheKey=()=>'fark-gouache-4';
     return m;
   }
   function poolLight(ctx,mat,x,y,size,ground,dir){
@@ -185,14 +186,14 @@ const FarkBone=(()=>{
   }
 
   const fallback=new Map();
-  function cssFaces(mat,faces,P,tint){
-    const key=mat+'|'+(faces||[]).join('');
+  function cssFaces(mat,faces,P,tint,wing=null){
+    const key=mat+'|'+(faces||[]).join('')+(wing?'|wing':'');
     if(!fallback.has(key)){
       const c=document.createElement('canvas');c.width=c.height=144;
       const ctx=c.getContext('2d');
       fallback.set(key,Array.from({length:6},(_,i)=>{
         ctx.fillStyle='#e9d4b6';ctx.fillRect(0,0,144,144);
-        face(ctx,0,0,144,144,i+1,i,P,mat,tint,(!faces||faces.includes(i+1))&&!(i===5&&/^jade\d?$/.test(mat)));
+        face(ctx,0,0,144,144,i+1,i,P,mat,tint,(!faces||faces.includes(i+1))&&!(i===5&&/^jade\d?$/.test(mat)),wing);
         return c.toDataURL();
       }));
     }
@@ -275,7 +276,19 @@ const FarkBone=(()=>{
     c.beginPath();c.ellipse(x,y,r,r*.982,angle,0,Math.PI*2);
     c.fillStyle=light?'#ffedcd':'#2f201c';c.fill();
   }
-  function face(c,x,y,w,h,value,variant,P,mat="bone",tint,has=true){
+  // Reroll keeps its number. Give the wing a place above a slightly tighter
+  // pip pattern, including on dice that use a question mark for a wild face.
+  function layout(P,value,wing=false){
+    const n=value===1,room=value===2||value===4;
+    const cols=wing?[.24,.5,.76]:P.GRID.map(v=>.5+(v-.5)*(221/256));
+    const rows=wing?(n?[0,.697,0]:room?[.402,.594,.784]:[.375,.575,.775]):cols;
+    return {
+      pips:(P.LAY[value]||[]).map(([i,j])=>[cols[i],rows[j]]),
+      r:wing?(n?.108:room?.092:.085):P.R*.935,
+      wing:wing?[.5,n?.31:room?.257:.237,n?.61:room?.52:.462]:null
+    };
+  }
+  function face(c,x,y,w,h,value,variant,P,mat="bone",tint,has=true,wing=null){
     c.save();c.translate(x,y);c.scale(w/256,h/256);
     let seed=37849*value+variant*17913;
     function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
@@ -318,13 +331,17 @@ const FarkBone=(()=>{
     }
     // Keep flat dots inside the flatter part of the rounded face.
     c.fillStyle=colour?'#4420240a':'#5336222c';c.fillRect(0,0,256,256);
-    const center=i=>128+(P.GRID[i]-.5)*221;
+    const faceInk=layout(P,value,!!wing);
+    if(wing){
+      const [u,v,d]=faceInk.wing;
+      c.drawImage(wing,(u-d*.5)*256,(v-d*.5)*256,d*256,d*256);
+    }
     if(!has){
-      c.fillStyle=light?'#fff1cc':'#382218';c.font='bold 154px Georgia,serif';
-      c.textAlign='center';c.textBaseline='middle';c.fillText('?',128,133);
-    }else for(const [i,j] of P.LAY[value])pip(c,center(i),center(j),256*P.R*.935,(rand()-.5)*.47,light);
+      c.fillStyle=light?'#fff1cc':'#382218';c.font=wing?'bold 126px Georgia,serif':'bold 154px Georgia,serif';
+      c.textAlign='center';c.textBaseline='middle';c.fillText('?',128,wing?173:133);
+    }else for(const [u,v] of faceInk.pips)pip(c,u*256,v*256,256*faceInk.r,(rand()-.5)*.47,light);
     c.restore();
   }
-  return {geometry,face,rounded,material,dye,cssFaces,update,poolLight,glass};
+  return {geometry,face,layout,rounded,material,dye,cssFaces,update,poolLight,glass};
 })();
 if(typeof module!=='undefined')module.exports=FarkBone;

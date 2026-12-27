@@ -112,8 +112,23 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(fuse.rolls,3);assert.equal(fuse.oPts,550);
     const star=await play(null,{extra:['falling_star'],faces:[1,1,1,1,2,3]});
     assert(star.extra);
+    // The rival may be playing at full speed. Record the lane as soon
+    // as the mist appears, before Encore deals the second roll.
+    await p.evaluate(()=>{
+      window.cloudCheck=null;
+      const observer=new MutationObserver(()=>{
+        const pin=document.querySelector('.fp-pin._fog.veiled:not(.hostile)');
+        if(!pin)return;
+        const die=G.oppDice.find(d=>d.lane===+pin.dataset.lane);
+        window.cloudCheck=[die?.lane,!!die?._fogged,!!pin.firstChild,die?.el?.classList.contains('fp-fogged')];
+        observer.disconnect();
+      });
+      observer.observe(document.getElementById('screen-match'),{childList:true,subtree:true});
+    });
     const mist=await play('encore',{faces:[1,2,3,4,2,3],fog:2,more:[1,1,1,3,4,6]});
     assert.equal(mist.bank,1000);assert.equal(mist.rolls,2);
+    assert.deepEqual(await p.evaluate(()=>window.cloudCheck),[2,true,true,true],'Rival Fog did not cover the actual target');
+    await p.waitForFunction(()=>!document.querySelector('.fp-pin._fog.veiled'));
     }
     if(!process.env.FOCUS){
     if(!process.env.HANDOFF){
@@ -186,6 +201,20 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.deepEqual(await p.evaluate(()=>[G._pCuts,G._pSnares.map(m=>m.lane),G._oEnchArr.filter(Boolean).map(e=>e.t)]),
       [[0,1],[4],['snuff','fog','snare']]);
     await p.waitForTimeout(1800);await pic(p,'restored');
+    await p.waitForFunction(()=>document.querySelector('.fp-pin._fog.veiled b'));
+    const cover=await p.evaluate(()=>{
+      const cloud=document.querySelector('.fp-pin._fog.veiled');
+      const d=G.pool.find(d=>d._fogged),die=D3X._dieOfChip(d.el);
+      let hidden=false;
+      die?.obj?.traverse(o=>{if(o.material?.userData?.fkFaceShade?.fog.value===1)hidden=true});
+      return [getComputedStyle(cloud,'::before').animationName,getComputedStyle(cloud,'::after').animationName,
+        +cloud.dataset.lane,die?hidden:d.el.classList.contains('fp-fogged')];
+    });
+    assert.deepEqual(cover,['fp-billow','fp-shallows',3,true]);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.waitForFunction(()=>getComputedStyle(document.querySelector('.fp-pin._fog.veiled'),'::before').animationName==='none');
+    assert.equal(await p.locator('.fp-pin._fog.veiled b:visible').count(),1);
+    await p.emulateMedia({reducedMotion:'no-preference'});
     const offsets=await p.evaluate(()=>G.pool.filter(d=>[3,4].includes(d.lane)).map(d=>{
       const box=_effectBounds(d.el),pin=document.querySelector(d.lane===3?'.fp-pin._fog.hostile':'.fp-pin._snare.hostile');
       const r=pin.getBoundingClientRect();
