@@ -31,6 +31,45 @@ const FarkProps=(()=>{
   const signatures=Object.freeze(Object.fromEntries(
     ['grog','mabel','finnick','corvus','brutus','aldric','whisper','ambrose']
       .map(id=>[id,'assets/fark/tables/'+id+'.webp'])));
+  // The dice are sized by table width. Keep the FULL painted width at
+  // that scale on every phone. Extra height belongs to the empty cloth
+  // between the two still lifes and the quiet areas behind the controls.
+  function framing(aspect,ratio){
+    // Pin the two place settings on either side of the roll. Compact
+    // screens have less vacant tabletop between them. Where the board
+    // is even shorter (wide window), crop only the outer margins.
+    const k=aspect/ratio,extra=k-1;
+    const top=Math.min(.073,extra*.438+.025);
+    const bottom=top+Math.max(-.15,Math.min(.095,extra*.30-.077));
+    const start=Math.min(0,top),end=Math.max(1,(1+bottom)/k);
+    return [[0,start/k],[.044,(.044+top)/k],[.37,(.37+top)/k],
+      [.61,(.61+bottom)/k],[.92,(.92+bottom)/k],[1,end]];
+  }
+  // A single fit on load or aspect change, never per frame. The same
+  // pixels are sampled by die shadows and the Hot Dice shimmer.
+  function frameImage(img,area){
+    const prev=img._fitted;
+    if(!img.dataset.host||img._decoding||!img.complete||!img.naturalWidth||!area.width||!area.height){
+      if(prev){prev.remove();img._fitted=null;img.style.visibility='';}
+      return img;
+    }
+    const w=img.naturalWidth,h=img.naturalHeight,H=Math.round(w*area.height/area.width);
+    if(prev&&prev.height===H&&prev.width===w&&prev.dataset.host===img.dataset.host)return prev;
+    const plate=prev||document.createElement('canvas'),c=plate.getContext('2d');
+    if(!c){img.style.visibility='';prev?.remove();img._fitted=null;return img;}
+    plate.setAttribute('aria-hidden','true');plate.id='matchCloth';
+    plate.dataset.host=img.dataset.host;
+    plate.width=w;plate.height=H;
+    const points=framing(H/w,h/w);
+    for(let i=1;i<points.length;i++){
+      const [y,v]=points[i-1], [end,stop]=points[i];
+      const a=Math.round(v*H),b=Math.round(stop*H);
+      c.drawImage(img,0,y*h,w,(end-y)*h,0,a,w,b-a);
+    }
+    if(!prev)img.after(plate);
+    img._fitted=plate;img.style.visibility='hidden';
+    return plate;
+  }
   const groupOf=n=>/^(jug|bottle|mug)/.test(n)?'drink':/^(coins|pouch|singleCoin)/.test(n)?'purse':
     /^(knife|spoon|bread|cheese|loaf|bowl|olives)/.test(n)?'meal':n;
   function layout(templates,aspect,seed,id,boss,ratio,pin,hands={}){
@@ -177,6 +216,6 @@ const FarkProps=(()=>{
     placed.sort((a,b)=>a.depth-b.depth);
     return {id:tpl.name,placed};
   }
-  return Object.freeze({layout,signatures,favours});
+  return Object.freeze({layout,signatures,favours,framing,frameImage});
 })();
 if(typeof module!=='undefined')module.exports=FarkProps;

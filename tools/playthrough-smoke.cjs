@@ -32,11 +32,11 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     console.log('room',await p.evaluate(()=>[S.run.tier,S.run.gold,S.run.points,S.run.fcards.map(c=>c.id)]));
   };
   // A straight with a Hot Dice follow-up, a triple followed by the rival's turn,
-  // and a single 1 under Last Call followed by five 1s. These are regression
+  // and a single 1 under Another Round followed by five 1s. These are regression
   // fixtures for turn transitions, never a sample for measuring game balance.
-  const straight=42392,rival=107735,lastCall=21095;
+  const straight=42392,rival=107735,anotherRound=21095;
   async function play(seed){
-    const boss=seed===lastCall;
+    const boss=seed===anotherRound;
     // Only pin the game's own match seed. All scores, actions, rewards and saves come from actual play.
     await p.evaluate(seed=>{_randomSeed=()=>seed},seed);
     if(boss){await tap('#ptBossName');await tap('.bp-go')}
@@ -86,9 +86,15 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       }
       const q=await p.evaluate(()=>_bankQuote());
       if(boss&&roll===0){
-        assert.equal(q.refused,true);
-        console.log('short',q.refused,q.note);
-        await tap('#btnBank');await shot('short');assert.deepEqual(await hand(),before);
+        assert.equal(q.blocked,true);
+        assert.equal(q.refused,false);
+        assert.equal(q.note,'Roll again before banking');
+        assert.equal(await p.locator('#btnBank.mend-held.disabled').count(),1);
+        console.log('first roll',q.note);
+        // It is intentionally disabled. Try the touch position itself.
+        const btn=await p.locator('#btnBank').boundingBox();
+        await p.touchscreen.tap(btn.x+btn.width/2,btn.y+btn.height/2);
+        await wait(390);await shot('short');assert.deepEqual(await hand(),before);
       }
       if(seed===rival&&roll===0&&!q.wouldWin){
         await tap('#btnBank');
@@ -141,7 +147,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     await room();
     assert.equal(await p.evaluate(()=>S.run.points),2);
     assert.equal(await p.evaluate(()=>S.run.fcards.length),2);
-    await play(lastCall);
+    await play(anotherRound);
     await shot('boss');
     const purse=await p.evaluate(()=>({gold:S.run.gold,amount:_spoils.purse,card:_spoils.card}));
     const takeCard=process.env.TAKE_TROPHY==='1';

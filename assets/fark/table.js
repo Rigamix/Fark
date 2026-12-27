@@ -28,15 +28,14 @@ const FarkTable=(()=>{
     try{present(game,event,anchor);}catch(e){console.warn('Table cue',kind,e);}
     return event;
   }
-  function source(id){return _effectBounds(document.querySelector('#famRowP .fcv[data-cid="'+id+'"]'));}
-  function transmute(game,d,from,origin,charges){
+  function transmute(game,d,from,charges){
     const live=game.pool.filter(x=>!x.committed);
     const resolved=_resolveDiceSelection(live,'p',effectiveCards(),game.kept.reduce((n,k)=>n+k.pts,0));
-    record(game,'transmute','p',{from,die:die(d),charges,groups:groups(resolved,resolved.dice)}, {origin,el:d.el});
+    record(game,'transmute','p',{from,die:die(d),charges,groups:groups(resolved,resolved.dice)}, {el:d.el});
   }
   // Keep the same renderer, light rig, material and painted pips as the table.
   // Only draw while moving. The two small render targets are released on close.
-  function turnModel(d,slot,brand){
+  function turnModel(d,slot,brand,small=false){
     const dx=window.D3X,T=window.THREE;
     if(!dx?.ready||dx.fail||!T||dx.renderer.getContext().isContextLost())return;
     const r=dx.renderer,scene=new T.Scene(),cam=new T.OrthographicCamera(-.91,.91,.91,-.91,.1,20);
@@ -50,7 +49,8 @@ const FarkTable=(()=>{
     });
     scene.add(model);
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-    const stillSize=Math.min(512,Math.max(256,Math.round(slot.clientWidth*Math.min(2.5,devicePixelRatio))));
+    const stillSize=small?Math.min(192,Math.max(96,Math.round(slot.clientWidth*2))):
+      Math.min(512,Math.max(256,Math.round(slot.clientWidth*Math.min(2.5,devicePixelRatio))));
     canvas.width=canvas.height=stillSize;
     slot.appendChild(canvas);
     const buffers=new Map();
@@ -92,12 +92,24 @@ const FarkTable=(()=>{
         frame=requestAnimationFrame(animate);
       }
     }
+    // One short rotation to the already rolled value, independent
+    // of match rolls. Keep the wager's extra die out of the six lanes.
+    const spin=new T.Quaternion(),axis=new T.Vector3(.81,.29,.37).normalize();
+    let phase=-1;
+    function tumble(amount,side){
+      const tick=Math.round(amount*19);
+      if(phase===tick)return;
+      phase=tick;
+      const a=(1-tick/19)*side;
+      model.quaternion.copy(spin.setFromAxisAngle(axis,a*(4.2+1.78*Math.abs(a)))).multiply(rest);
+      paint(true);
+    }
     function dispose(){
       cancelAnimationFrame(frame);
       for(const b of buffers.values())b.target.dispose();
       model.traverse(o=>{if(o.isMesh)o.material.dispose();});
     }
-    return {grab,tilt,land,dispose};
+    return {grab,tilt,land,tumble,dispose};
   }
   const host=()=>document.getElementById('screen-match');
   const quiet=()=>_quietMotion();
@@ -255,20 +267,6 @@ const FarkTable=(()=>{
     // Keep the lettering legible even when a cloud crosses the first letter.
     word.before(canvas);
   }
-  function pipFlick(c,box,age,count){
-    // Old pips lift like ebony studs, then drop out of frame.
-    const [x,y]=center(box);
-    for(let i=0;i<count;i++){
-      const f=(age-i*24)/425;if(f<=0||f>=1)continue;
-      const side=i-(count-1)/2;
-      c.save();c.globalAlpha=Math.min(1,(1-f)*4);
-      c.translate(x+side*20*f,y-box.height*.18-(82+15*Math.cos(i*3))*4*f*(1-f));
-      c.scale(1-f*.55,1-f*.55);c.rotate(i+f*7);
-      c.fillStyle='#27170d';c.strokeStyle='#f5c577';c.lineWidth=1.4;
-      c.beginPath();c.ellipse(0,0,5,5*Math.abs(Math.cos(6*f))+.5,0,0,Math.PI*2);c.fill();c.stroke();
-      c.fillStyle='#ffedba';c.fillRect(-2,-1,2,1);c.restore();
-    }
-  }
   function startle(c,age){
     const r=_effectBounds(document.getElementById('tokOImg'));
     if(!r)return;
@@ -280,43 +278,30 @@ const FarkTable=(()=>{
     c.lineTo(2,4);c.closePath();c.stroke();c.fill();
     c.beginPath();c.arc(0,10,2.8,0,Math.PI*2);c.stroke();c.fill();c.restore();
   }
-  function trick(game,e,{origin,el}){
+  function trick(game,e,{el}){
+    if(e.data.from===e.data.die.val)return;
+    // The impact was already shown at contact. Pick out only the set the
+    // new number completes. A different set was there before the play.
+    const groups=e.data.groups.filter(g=>g.kind==='kind'||g.kind==='straight');
+    const set=groups.find(g=>g.lanes.includes(e.data.die.lane));
+    if(!set)return;
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
     const fixed=quiet(),turn=game.turnNum,roll=game.turnRollCount;
-    const groups=e.data.groups.filter(g=>g.kind==='kind'||g.kind==='straight');
     const paired=groups.length===2&&groups.every(g=>g.kind==='kind'&&g.lanes.length===3);
     const isFerrand=game.rung?._art==='Ferrand';
-    let landed=null,reacted=false;
-    const strikes=new Set();
-    // Wait for the replacement mesh before picking up the two sets.
-    clip(game,canvas,2800,t=>{
+    let reacted=false;
+    clip(game,canvas,paired&&isFerrand?1070:650,age=>{
       if(game.turnNum!==turn||game.turnRollCount!==roll||game.phase!=='choosing'||!el.isConnected)return false;
       const r=host().getBoundingClientRect(),scale=Math.min(2,devicePixelRatio||1);
       const w=Math.ceil(r.width*scale),h=Math.ceil(r.height*scale);
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       ctx.setTransform(scale,0,0,scale,-r.left*scale,-r.top*scale);ctx.clearRect(r.left,r.top,r.width+1,r.height+1);
-      const dest=_effectBounds(el);if(!dest)return;
-      if(!fixed&&origin&&t<340){
-        const [x,y]=center(origin),[u,v]=center(dest);
-        FarkInk.flourish(ctx,x,y,u,v,t/210);
+      const f=age/650;
+      if(f<1)for(const lane of set.lanes){
+        const d=game.pool.find(x=>_laneOf(x)===lane);
+        const box=_effectBounds(d?.el);
+        if(box)FarkInk.halo(ctx,box,f,12+lane*17,true,fixed);
       }
-      ctx.shadowBlur=0;
-      if(!fixed&&t<770&&e.data.from!==e.data.die.val)pipFlick(ctx,dest,t-180,e.data.from);
-      if(landed===null&&_rowSettled('#playerDiceRow'))landed=t;
-      if(landed===null)return;
-      const age=t-landed;
-      if(age>1500)return false;
-      const beats=groups.length?groups:[{lanes:[e.data.die.lane]}];
-      beats.forEach((group,i)=>{
-        const f=(age-(fixed?0:i*385))/930;
-        if(f<0||f>=1)return;
-        if(!strikes.has(i)){strikes.add(i);SFX.accent('shift',i);}
-        group.lanes.forEach(lane=>{
-          const d=game.pool.find(x=>_laneOf(x)===lane);
-          const box=_effectBounds(d?.el);
-          if(box)FarkInk.halo(ctx,box,f,12+lane*17,!i,fixed);
-        });
-      });
       if(!fixed&&isFerrand&&paired)startle(ctx,age-365);
       if(!reacted&&age>345&&isFerrand&&paired){
         reacted=true;_patronCue('caught');
@@ -324,5 +309,5 @@ const FarkTable=(()=>{
       }
     });
   }
-  return Object.freeze({start,snapshot,record,die,groups,source,transmute,turnModel,clear,unpin,ward,outcome});
+  return Object.freeze({start,snapshot,record,die,groups,transmute,turnModel,clear,unpin,ward,outcome});
 })();

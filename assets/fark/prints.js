@@ -793,7 +793,14 @@ const FarkPrints=(()=>{
         return true;
       }finally{c.restore();}
     }
-    return {draw,ready,layers,picture};
+    // Only offer decoded pieces to the match painter. Card art can be
+    // loading when a resumed match starts in the middle of a turn.
+    function cut(c,key,id,...args){
+      const image=sheet(key);
+      if(!image?.naturalWidth||!boxes[key]?.[id])return false;
+      piece(c,key,id,...args);return true;
+    }
+    return {draw,ready,layers,picture,cut};
   }
   return {create,bosses,deals};
 })();

@@ -83,7 +83,7 @@ const ctx=new Proxy({
   drawImage(img,x,y,w,h,...rest){
     trace?.push([img.src,x,y,w,h,...rest]);
     if(rest.length)assert.ok(img&&x>=0&&x+w<=(img.naturalWidth||img.width)&&y>=0&&y+h<=(img.naturalHeight||img.height),img?.src);
-    else assert.ok(img&&x===0&&y===0&&w>0&&h>0);
+    else assert.ok(img&&w>0&&h>0&&((x===0&&y===0)||(x===-w/2&&y===-h/2)));
     assert.ok(rest.every(Number.isFinite));draws++;
   },
   save(){depth++;},restore(){assert.ok(--depth>=0);},
@@ -117,7 +117,7 @@ const sandbox={Path2D:class{
   get src(){return this._src}
 },module:{}};
 const runtime=require('node:vm');
-runtime.runInNewContext(['ink','gestures','inlays','prints','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
+runtime.runInNewContext(['ink','gestures','inlays','prints','card-motion','marks'].map(n=>fs.readFileSync('assets/fark/'+n+'.js','utf8')).join('\n'),sandbox);
 const painter=sandbox.module.exports;
 assert.equal(runtime.runInNewContext('typeof FarkInk.fire+typeof FarkGestures.create',sandbox),'functionfunction');
 for(const kind of styles){
@@ -497,6 +497,81 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
   assert.ok(painter.play('mist',chip));
   now+=210;assert.equal(job.paint(),true);
   obj.visible=false;assert.equal(job.paint(),false);job.cleanup();
+
+  // Exercise the live contact layer as well as the prints. A missing
+  // projection can fall back to the last seat. Missing targets cannot be
+  // substituted by another die, or leave a partially hidden card behind.
+  const motion=runtime.runInNewContext('FarkCardMotion',sandbox);
+  const turn={roll:{}},art={naturalWidth:96,naturalHeight:128},activeActor={};
+  sandbox._activeTurn=()=>turn;
+  sandbox._effectBounds=el=>el?.rect;
+  sandbox.console={warn:(...args)=>assert.fail(args.join(' '))};
+  const el=(x,y,w,h)=>({isConnected:true,matches:()=>false,style:{},offsetWidth:w,
+    rect:{left:x-w/2,top:y-h/2,width:w,height:h}});
+  const seats=[0,2,5].map((lane,i)=>({lane,mat:'bone',val:5,el:el(33+65*lane,390+13*(i%2),44,46)}));
+  const target=el(332,148,49,69);
+  target.style.opacity='.76';
+  const body={group:'match',result:5};
+  for(const d of seats)d.el._d3={...body,die:{getBoundingClientRect:()=>d.el.rect}};
+  sandbox.window.D3={rotv:xyz=>xyz,PLACE:[{img:4,rx:0,ry:0}]};
+  sandbox.window.D3X={PIP:{GRID:[.23,.5,.77],LAY:{5:[[0,0],[2,0],[1,1],[0,2],[2,2]]}}};
+  for(const side of ['p','o'])activeActor[side]=el(174,side==='p'?644:167,59,86);
+  sandbox._liveCard=side=>activeActor[side];
+  const lens={target,grow:[0],earned:[2],interval:185,dir:1,art,angle:.1,startAngle:-.08,
+    value:6,next:seats[1]};
+  const opts=id=>['transmute','counterfeit','alchemists_chisel','lucky_dip'].includes(id)?seats.slice(0,2):seats;
+  // Every card with a board action should either have a timed scene or
+  // an existing separate scoring, counter, or glass resolution.
+  for(const id of [...Object.keys(M.cards),...separatePrints]){
+    if(['bloom','pickpocket','reprisal','retort','last_laugh'].includes(id))continue;
+    assert(motion.times[id],id);
+  }
+  const panels=['the_sermon','collateral_die','old_roads','the_royal_purse','the_audit'];
+  const modes=[{block:true},{loss:['bone'],lanes:[1],count:6,mode:'downgrade_best',replace:true},
+    {hidden:true},{opening:true,icon:['house',7]},{gain:true}];
+  for(const side of ['o','p']){
+    for(const id of [...Object.keys(motion.times),...panels]){
+      const signature=panels.indexOf(id);
+      const extra=signature>=0?{signature:true,...modes[signature]}:{};
+      const start=now;
+      assert(painter.action(side,id,opts(id),{...lens,...extra}),id);
+      if(id==='royal_heist')assert.equal(target.style.opacity,'0');
+      let drawn=0;
+      for(const t of [0,.06,.18,.29,.45,.61,.76,.91,.99]){
+        now=start+t*(motion.times[id]||760);
+        draws=0;frame();assert.equal(depth,0,id);drawn+=draws;
+      }
+      assert(drawn>0,id);
+      now=start+1800;assert.equal(job.paint(),false,id);job.cleanup();
+      assert.equal(target.style.opacity,'.76',id);
+    }
+  }
+  assert.equal(painter.action('p','counterfeit',[seats[0],null]),false);
+  assert.equal(painter.action('p','steady_hand',[]),false);
+  assert.equal(painter.action('p','nonexistent',seats),false);
+  sandbox._quietMotion=()=>true;
+  assert.equal(painter.action('p','magnet',seats),false);
+  sandbox._quietMotion=()=>false;
+  assert(painter.action('p','magnet',seats,{focus:seats[1]}));
+  const impulses=seats.map(d=>painter.launch(d.el));
+  assert.deepEqual(impulses.map(a=>Math.sign(a.x)),[1,0,-1]);
+  assert.equal(painter.launch(seats[0].el),undefined,'no second launch');
+  turn.roll={};assert.equal(job.paint(),false);job.cleanup();
+  // A new roll can start before a queued impulse has reached the physics step.
+  assert(painter.action('p','encore',seats));
+  turn.roll={};now+=20;
+  assert.equal(painter.launch(seats[0].el),undefined,'the new roll has its own trajectory');
+  assert.equal(job.paint(),false);job.cleanup();
+  assert(painter.action('p','powder_keg',seats));
+  now+=365;
+  assert.equal(painter.launch(seats[2].el),undefined,'a delayed impulse must expire');
+  now+=1200;assert.equal(job.paint(),false);job.cleanup();
+  assert(painter.action('o','short_fuse',seats,{committed:true}));
+  turn.roll={};now+=133;assert.equal(job.paint(),true);
+  live=false;assert.equal(job.paint(),false);job.cleanup();live=true;
+  assert(painter.action('p','royal_heist',[],lens));
+  turn.roll={};assert.equal(job.paint(),false);job.cleanup();
+  assert.equal(target.style.opacity,'.76');
 }
 
 // Exercise the actual match adapter on each possible combination of free,

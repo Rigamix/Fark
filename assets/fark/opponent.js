@@ -9,7 +9,7 @@ function set(d,v,opt={},defer=false){
   }else if(!opt.number)FarkPlay.clearCopy(d);
   if(d._divineOne||opt.naturalOne)_divineFace(d,!!opt.naturalOne);
   d.val=v;
-  if(!defer&&d.el)reDrawDieFace(d,{tableReroll:!opt.copy&&!opt.number,fromRest:true});
+  if(!defer&&d.el)reDrawDieFace(d,{tableReroll:true,imprint:!!(opt.copy||opt.number),fromRest:true});
 }
 function take(c){
   const i=G.oF.indexOf(c);
@@ -31,6 +31,7 @@ function remove(d,id,source){
   if(d.el){
     const wrap=d.el.closest('.die-wrap')||d.el;
     const delay=id==='break'&&source?FarkMarks.breakStrike(source,d):0;
+    if(id==='sacrifice')FarkMarks.action('o',id,[d]);
     const split=()=>{
       if(!d.el?.isConnected)return;
       _splitDie(d.el,d.mat,id);
@@ -97,11 +98,13 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
     doubled:G._oDeathDouble,turnsLeft:G.turnCap-G.oTurns,first:!G._oppHeld?.length,held:G._oppHeld,
     icon:_dieIsIcon,trail:FarkRules.trail});
   if(!plan||!take(plan.card))return false;
-  if(plan.card.id==='transmute'){
+  if(plan.card.id==='transmute'||plan.card.id==='counterfeit'){
     cue(plan.card);
-    const delay=FarkPlay.impact(plan.dice[0],plan.dice[1],true);
+    const clash=plan.card.id==='transmute';
+    const delay=clash?FarkPlay.impact(plan.dice[0],plan.dice[1],true):
+      FarkMarks.action('o','counterfeit',[plan.dice[1],plan.dice[0]])?325:0;
     _turnLater(_activeTurn(G),()=>{
-      SFX.pop?.();JADE_MAGIC.turnDice(plan.dice.map(d=>d.el),'transmute');
+      if(clash)SFX.pop?.();
       if(!resolve(plan,free,bank,context,done))done({id:'pass'});
     },delay,false);
     return true;
@@ -149,46 +152,38 @@ function resolve(plan,free,bank,context,done){
   });
   if(!outcome){c.charges++;return false;}
   if(outcome.throw){
-    FarkPlay.sweep(dice,c.id==='powder_keg');
-    if(c.id==='encore')JADE_MAGIC.turnDice(dice.map(d=>d.el),'encore');
+    FarkMarks.action('o',c.id,outcome.changed);
     SFX.roll(dice.length,true);
   }
   if(outcome.face){
     G._oWagerFace=outcome.face;
     if(outcome.face===1)G._oDeathDouble=true;
-    const el=mkDie(outcome.face,'obsidian',null,true);
-    el.classList.add('fp-wager');
-    document.getElementById('screen-match').append(el);
-    _cues.play({duration:820,valid:_tableValid(),cleanup:()=>el.remove()});
+    FarkPlay.bonus('o',outcome.face);
   }
   if(c.id==='sacrifice'){
     outcome.add=famDef(c.id).p[c.tier-1];
     G._oSacPot+=outcome.add;
   }
   if(c.id==='juggler')G._oTookThree=outcome.taken;
-  if(c.id!=='transmute')cue(c);
+  if(c.id!=='transmute'&&c.id!=='counterfeit')cue(c);
   if(chain){
     const scope=_activeTurn(G),hits=outcome.changed;
     const reveal=i=>{
       const die=hits[i];
       if(die?.el){
         reDrawDieFace(die,{tableReroll:true,fromRest:true});
-        FarkMarks.play('steady',die.el,{silent:true,duration:410});
+        FarkMarks.action('o',c.id,[die],{next:hits[i+1],dir:plan.dir,interval:100});
       }
       const next=hits[i+1];
       if(!next)return _afterRowSettle('#oppDiceRow',155,()=>done(outcome));
-      if(die?.el&&next.el)FarkPlay.between(die.el,next.el,'gold');
       _turnLater(scope,()=>reveal(i+1),100,false);
     };
     reveal(0);
     return true;
   }
-  if(outcome.source)FarkPlay.between(outcome.source.el,outcome.changed[0].el,'jade');
-  for(const d of dice){
-    if(!d.el||d._shattered)continue;
-    if(c.id==='powder_keg')FarkMarks.play('blast',d.el,{silent:true,duration:590,follow:()=>d.el});
-    else if(c.id==='juggler'&&!outcome.taken||outcome.changed.includes(d))_dieReroll(d.el,D3X.BEAT_INK.reroll);
-  }
+  if(c.id==='transmute')FarkMarks.action('o',c.id,[outcome.source,outcome.changed[0]]);
+  else if(c.id==='juggler')FarkMarks.action('o',c.id,dice,{stay:!outcome.taken});
+  else if(['steady_hand','magnet','lucky_dip'].includes(c.id))FarkMarks.action('o',c.id,outcome.changed);
   _afterRowSettle('#oppDiceRow',outcome.face?720:200,()=>done(outcome));
   return true;
 }
@@ -212,6 +207,7 @@ function save(free,ticket,bank,done,hidden=[]){
   cue(c);
   _savedThrow('o',c.id,dice,()=>{
     if(!last)clearFog(hidden,true);
+    FarkMarks.action('o',c.id,dice);
     for(const d of dice)set(d,_rollD(d));
     _afterRowSettle('#oppDiceRow',165,()=>done(c));
   });

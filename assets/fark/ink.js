@@ -130,23 +130,5 @@ const FarkInk=(()=>{
       slash(c,x,y,5*sin(i+6*f),-a*(4+12*noise(i)),a*3.6,i%2?'#ffe798':'#ff8723',i,1.6);
     }
   }
-  // A single calligraphic mark tapers behind the card's departing spark.
-  function flourish(c,x,y,u,v,p){
-    if(p<=0||p>=1.55)return;
-    const bend=Math.min(48,Math.hypot(u-x,v-y)*.23);
-    const point=s=>[x+(u-x)*s+bend*sin(PI*s),y+(v-y)*s-bend*.55*sin(PI*s)];
-    const start=Math.max(0,p-.55),end=cl(p);
-    const trail=Array.from({length:21},(_,i)=>point(start+(end-start)*i/20));
-    c.save();c.globalAlpha*=cl((1.55-p)*2);
-    stroke(c,trail,10,'#2d673f',22);
-    stroke(c,trail,7,'#89e79e',19);
-    stroke(c,trail,3.2,'#fff6c4',17);
-    for(let j=0;j<9;j++){
-      const f=p-j*.107;if(f<0||f>.65)continue;
-      const [a,b]=point(j*.107);
-      glint(c,a+f*52*sin(j*88),b+f*24,8*sin(f*4.8),f,j);
-    }
-    glint(c,...point(end),14,1-p,27);c.restore();
-  }
-  return Object.freeze({stroke,flourish,slash,glint,halo,impact,hearth,noise,fire});
+  return Object.freeze({stroke,slash,glint,halo,impact,hearth,noise,fire});
 })();

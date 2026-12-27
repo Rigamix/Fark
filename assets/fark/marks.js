@@ -1109,6 +1109,63 @@ const FarkMarks=(()=>{
   const inlays=typeof FarkInlays==='undefined'?null:FarkInlays.create({
     stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path,tradeDie
   });
+  const motion=typeof FarkCardMotion==='undefined'?null:FarkCardMotion.create({
+    stamp,stroke,oval,at,seq,light,beat,ease,flecks,toss,line,path,hash,
+    box,surface,tradeDie,paletteFor,prints
+  });
+  // A play has a single set of contacts, independent of the source print.
+  // These are never receipts. No bank trail, extra SFX, or handoff delay.
+  function action(actor,id,dice=[],opts={}){
+    try{
+      if(!motion||!G||G._endMatchFired||_currentScreen!=='match'||_quietMotion()||window.FKFX?.on===false)return false;
+      const root=document.getElementById('screen-match');
+      if(!root?.clientWidth||!ready()||!complete())return false;
+      const start=_cues.now()+(opts.delay||0);
+      const scene=motion.stage(actor,id,dice,opts,root,start);
+      if(!scene)return false;
+      mount(root);
+      if(!layer)return false;
+      const valid=_tableValid();
+      scene.begin?.();
+      active.add({kind:'contact',scene,actor,id,start,end:start+scene.life,valid:()=>valid()&&scene.valid()});
+      return true;
+    }catch(e){console.warn('Card contact',id,e);return false;}
+  }
+  const starts=Object.freeze({
+    her_lucky_coin:8,worn_thimble:['house',3],beginners_luck:7,severance_npc:27,
+    campaign_veteran:['house',2],fathers_die:19,the_royal_purse:['house',7],communion_wine:['abbey',0]
+  });
+  const cuts=new Set(['fine_print','corvus_writ','interest_due','steady_hands','the_verdict_npc','judgment_npc']);
+  const claims=new Set(['the_skim','the_lords_seal','the_oath_npc','the_quiet_decree','iron_gate_npc']);
+  const gains=new Set(['measure_twice','the_nightshift','the_audit','old_partners_badge']);
+  // Feed only resolved cards into this layer. It doesn't inspect possible
+  // rolls, roll for an attack, or attempt to infer an effect from a label.
+  function signature(actor,id,options={}){
+    if(!bosses[id]||_quietMotion()||!G||window.FKFX?.on===false)return false;
+    const opts={...options,signature:true,committed:true},other=actor==='p'?'o':'p';
+    if(opts.loss){
+      opts.target=document.getElementById('throwLine');
+    }else if(opts.block||opts.hidden){
+      const row=document.getElementById(opts.hidden||actor==='p'?'famRowO':'famRowP');
+      const targets=Array.from(row?.querySelectorAll('.fcv')||[]).filter(el=>{
+        if(opts.hidden)return el.classList.contains('facedown');
+        const c=G[other+'F']?.find(v=>v.id===el.dataset.cid);
+        return (c&&!c.broken&&c.charges>0&&famDef(c.id)?.kind==='active')||
+          (el.classList.contains('trophy')&&G.activeCardState?.usedCards?.[el.dataset.cid]>0);
+      });
+      if(!targets.length)return false;
+      return action(actor,id,targets,opts);
+    }else{
+      opts.opening=!!starts[id];opts.icon=starts[id];
+      opts.take=claims.has(id)&&G.houseRule?.id!=='high';
+      opts.cut=cuts.has(id)||(!opts.take&&claims.has(id)&&!opts.bust);
+      opts.gain=gains.has(id);
+      if(!(opts.opening||opts.take||opts.cut||opts.gain||opts.guard))return false;
+      opts.target=document.getElementById((opts.cut?other:actor)+'Score');
+    }
+    return action(actor,id,[],opts);
+  }
+  function launch(chip){return motion?.launch(chip);}
   function icon(c,id){
     return !!(ready()&&inlays&&brands[id]&&inlays.icon(c,brands[id]));
   }
@@ -1149,6 +1206,7 @@ const FarkMarks=(()=>{
       prints.draw(c,cards[id],def.fam,FAMILIES[def.fam].color,t,broken,tier));
   }
   function release(item){
+    item.scene?.finish?.();
     unlight(item);item.tile=null;
     item.cover?.remove();item.cover=null;
     item.number?.remove();item.number=null;
@@ -1165,7 +1223,7 @@ const FarkMarks=(()=>{
     const el=item.cover||document.createElement('canvas');
     if(!item.cover){el.width=252;el.height=360;}
     const c=el.getContext('2d');
-    if(!c||!face(c,id,item.t,item.kind==='tear'&&cards[id]!=='tear',Number(anchor.dataset.tier)||1))return;
+    if(!c||!face(c,id,item.t,item.kind==='tear'&&(!item.id||cards[id]!=='tear'),Number(anchor.dataset.tier)||1))return;
     if(item.cover)return;
     el.className='live-print';el.setAttribute('aria-hidden','true');
     el.style.cssText='position:absolute;pointer-events:none;inset:0;width:100%;height:100%;z-index:1';
@@ -1317,6 +1375,17 @@ const FarkMarks=(()=>{
         continue;
       }
       if(item.kind==='strike')continue;
+      if(item.scene){
+        if(centerBusy&&!item.scene.opts.burn){
+          if(item.scene.finish){item.scene.finish();item.end=now;}
+        }else{
+          c.save();
+          try{motion.paint(c,item.scene,item.t,now,w,h,root);}
+          catch(e){console.warn('Card paint',item.id,e);item.end=now;}
+          finally{c.restore();}
+        }
+        continue;
+      }
       if(item.reply){
         if(!centerBusy||!item.reply.row)drawReply(c,item,w,h);
         continue;
@@ -1474,6 +1543,7 @@ const FarkMarks=(()=>{
     ward:'brace',warded:'parry',aegis:'brace',safety_net:'net',thick_skin:'hide',
     mabels_stitch:'sew',second_wind:'wind',iron_stomach:'pot',brutus_grit:'anvil',
     martyr:'plume',loose_thread:'sew',jade:'seed',amber:'sap',fools_gold_f:'flip',encore:'again',
+    one_more_round:'round',the_last_stitch_npc:'sew',hold_the_line:'brace',sundays_rest:'rest',
     pickpocket:'pluck',reprisal:'hook',ill_omen:'eclipse',retort:'riposte'
   };
   function reaction(c,kind,t,L,R,boost){
@@ -1546,6 +1616,18 @@ const FarkMarks=(()=>{
         mark(0,a,5-17*arc,23,.7*side-.3*sin(t*10),side);
       }
       mark(1,0,-5-11*arc,26*ease(t*3),-.5+.65*ease(t*3));
+    }else if(kind==='round'){
+      // Grog tips the actual tankard above the dice he got back.
+      mark(19,0,5-11*arc,19,-.65+1.3*u);
+      for(const side of [-1,1]){
+        const travel=side*(15+Math.min(45,span*.27)*(1-ease(t*3.1)) + 7*hit);
+        if(!prints?.cut(c,'house',0,travel,-9-5*hit,31*grow,side*(.16-.64*hit),-side))
+          mark(23,travel,-9,29,side*(.35-.68*hit));
+      }
+      flecks(c,0,-19,(t-.28)*2,cream,7,4,18);
+    }else if(kind==='rest'){
+      for(const side of [-1,1])mark(45,side*(7+11*arc),5-7*arc,17,.14*side);
+      mark(17,-3,-1-14*arc,26,.2-.41*arc);
     }else if(kind==='again'){
       for(let i=0;i<2;i++)mark(19,(i-.5)*17,3-13*beat(cl(u*1.65-.4*i)),19,5*u+i);
       mark(30,0,8,21,PI);
@@ -1644,6 +1726,16 @@ const FarkMarks=(()=>{
     const t=item.reply.launch&&!item.still?Math.min(1,item.t*1.38):item.t;
     reaction(c,item.kind,t,-span/2,span/2,item.reply.boost);
     c.restore();
+    // Only theft moves points between players. The cut from Retort stops
+    // at the attacked pennant. Keep the flight below the turn counter.
+    if(!row&&!item.still&&(item.kind==='pluck'||item.kind==='hook'||item.kind==='eclipse')){
+      const f=cl((t-.28)/.7),z=beat(f);
+      if(z>.001){
+        const u=f*f*(3-2*f),to=w*(x>w/2?.213:.787);
+        const dx=x+(to-x)*u,dy=y+29*scale*beat(u);
+        toss(c,dx,dy,f,18*scale*Math.sqrt(z));
+      }
+    }
   }
   // Read the real last impact, including fast-rival and Kindred timing.
   // Only a caught die can move the score reveal or protect its reading time.
@@ -1814,7 +1906,7 @@ const FarkMarks=(()=>{
   function rewards(){return batch().filter(i=>!i.info?.caught);}
   function batch(){
     const now=_cues.now();
-    return [...active].filter(item=>!item.reply&&item.kind!=='strike'&&!item.info?.impact&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
+    return [...active].filter(item=>!item.scene&&!item.reply&&item.kind!=='strike'&&!item.info?.impact&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
   }
   function chime(sound,brand){
     const item=batch().reverse().find(m=>m.kind===brands[brand]);
@@ -2010,7 +2102,15 @@ const FarkMarks=(()=>{
       }
       const ids=new Set(ev._bsEffects.map(e=>e.source));
       if(ev.wildJade.length&&(ev.actor==='p'?G.pF:G.oF)?.some(c=>c.id==='cultivate'&&!c.broken))ids.add('cultivate');
+      const kept=ev.resolved.hand.usedIndices.map(i=>dice[i]).filter(Boolean).sort((a,b)=>a.lane-b.lane);
       for(const id of ids){
+        if(id==='short_fuse'&&kept.length)action(ev.actor,id,kept,{committed:true});
+        if(id==='vanguard_f'&&ev.hitFirst)action(ev.actor,id,[ev.firstDie||kept[0]],{committed:true});
+        if(id==='cultivate'){
+          const grow=ev.wildJade.map(d=>d.lane),earned=ev.paidGrowth||[];
+          action(ev.actor,id,ev.scoredJade.filter(d=>grow.includes(d.lane)||earned.includes(d.lane)),
+            {grow,earned,committed:true,delay:bloom?124:0});
+        }
         const ops=ev._bsEffects.filter(op=>op.source===id&&op.amount);
         const mul=ops.some(op=>op.op==='multiply');
         const n=ops.reduce((v,op)=>mul?v*op.amount:v+op.amount,mul?1:0);
@@ -2025,6 +2125,6 @@ const FarkMarks=(()=>{
     prepare();
     return [...prints.layers(bosses[id]||deals[id]?id:cards[id],tier),brush,detail,props].filter(Boolean);
   }
-  return Object.freeze({prepare,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,reached,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
+  return Object.freeze({prepare,action,signature,launch,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,reached,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

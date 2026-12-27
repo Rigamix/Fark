@@ -1,6 +1,56 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {layout,signatures,favours}=require('../assets/fark/props.js');
+const {layout,signatures,favours,framing,frameImage}=require('../assets/fark/props.js');
+// Test the width fit from a compact screen all the way to 21:9, and the
+// transition from a tall boss plate back to ordinary wood after a match.
+const draws=[];
+const ctx={drawImage:(...args)=>draws.push(args)};
+global.document={createElement:()=>({dataset:{},setAttribute(){},getContext:()=>ctx,remove(){this.gone=true}})};
+const img={dataset:{host:'grog'},complete:true,style:{},naturalWidth:622,naturalHeight:1254,after(plate){this.attached=plate;}};
+for(const [width,height] of [[320,480],[360,640],[375,667],[390,844],[414,894],[393,915],[360,840]]){
+  const reuse=img._fitted?.height===Math.round(height*622/width);
+  const last=draws.slice();draws.length=0;
+  const plate=frameImage(img,{width,height});
+  const slices=framing(plate.height/plate.width,1254/622);
+  if(reuse){
+    assert.equal(draws.length,0,'Avoid another upload for a matching aspect');
+    draws.push(...last);
+  }
+  assert.equal(img.attached,plate);
+  assert.equal(plate.width,622);
+  assert.equal(plate.height,Math.round(height*622/width));
+  assert.equal(draws.length,slices.length-1);
+  for(let i=0;i<draws.length;i++){
+    assert.equal(draws[i][3],622);assert.equal(draws[i][7],622);
+    if(i===1||i===3)assert(Math.abs(draws[i][4]-draws[i][8])<1,'props keep their proportions');
+    assert(draws[i][8]>0);
+    if(i)assert.equal(draws[i][6],draws[i-1][6]+draws[i-1][8]);
+    else assert(draws[i][6]<=0);
+  }
+  assert(draws.at(-1)[6]+draws.at(-1)[8]>=plate.height);
+  assert.equal(frameImage(img,{width,height}),plate);
+  assert.equal(draws.length,slices.length-1);
+}
+// Some devices have dimensions and complete=true before any pixels exist.
+const size={width:390,height:844};
+img.dataset.host='mabel';img._decoding=true;draws.length=0;
+assert.equal(frameImage(img,size),img);
+assert.equal(draws.length,0);
+assert.equal(img.style.visibility,'');
+assert(img.attached.gone);
+img._decoding=false;
+assert.equal(frameImage(img,size).dataset.host,'mabel');
+assert(draws.length>0);
+assert.equal(img.style.visibility,'hidden');
+img.attached.getContext=()=>null;
+assert.equal(frameImage(img,{width:320,height:568}),img);
+assert.equal(img.style.visibility,'');
+assert(img.attached.gone);
+assert.equal(frameImage(img,size).dataset.host,'mabel');
+img.dataset.host='';
+assert.equal(frameImage(img,{width:390,height:844}),img);
+assert(img.attached.gone);assert.equal(img.style.visibility,'');
+delete global.document;
 const w={};
 vm.runInNewContext(fs.readFileSync('assets/prop_templates.js','utf8'),{window:w});
 const templates=w.FK_PROP_TEMPLATES;

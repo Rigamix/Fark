@@ -53,13 +53,15 @@ function install(fx,hints){
       if(actor==='o'){
         if(!trapType[id])return false;
         const kind=id==='sleight'?'sleight':'tar';
-        return FarkRivals.arm(G,kind,FarkRivals.target(G,kind));
+        const lane=FarkRivals.target(G,kind);
+        if(!FarkRivals.arm(G,kind,lane))return false;
+        plant(c.id,actor,lane);return true;
       }
       if(trapType[id])trap(c);
       else if(id==='dead_mans_wager')wager(c);
       else if(targets(id).includes(d)){
         if(id==='steady_hand')flick(c,d);
-        else if(id==='magnet')toss(c,rollable().filter(o=>o.val===d.val));
+        else if(id==='magnet')toss(c,rollable().filter(o=>o.val===d.val),{focus:d});
         else if(id==='domino')chain(c,d);
         else pick(c,d);
       }
@@ -80,7 +82,7 @@ function lock(){
 }
 function edit(d,v,spin=true,one=false){
   d.sel=false;d.el?.classList.remove('selected','sel');
-  _setDieVal(d,v,{tableReroll:spin,fromRest:true,naturalOne:one});
+  _setDieVal(d,v,{tableReroll:true,fromRest:true,imprint:!spin,naturalOne:one});
 }
 function settle(done){
   const scope=_activeTurn(G);
@@ -102,54 +104,70 @@ function center(el){
   const r=_effectBounds(el);
   return r&&{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height};
 }
-function between(a,b,style){
-  const l=center(a),r=center(b);if(!l||!r)return;
-  const el=document.createElement('i'),dx=r.x-l.x,dy=r.y-l.y;
-  el.className='fp-thread '+style;
-  el.style.cssText='left:'+l.x+'px;top:'+l.y+'px;width:'+Math.hypot(dx,dy)+'px;rotate:'+Math.atan2(dy,dx)+'rad';
-  document.body.append(el);
-  _cues.play({duration:540,valid:_tableValid(),cleanup:()=>el.remove()});
-}
 // Two dice can be far apart. Move up out of the line of play before
 // converging, make contact at the midpoint and return to each original lane.
 function impact(a,b,rival=false){
-  if(_quietMotion())return 0;
-  const u=center(a.el),v=center(b.el),sign=rival?1:-1;
-  if(u&&v){
-    const reach=Math.max(0,Math.abs(u.x-v.x)-(u.w+v.w)*.48)/2;
-    for(const [die,p,q] of [[a,u,v],[b,v,u]]){
-      const dx=Math.sign(q.x-p.x)*reach,dy=(q.y-p.y)/2+sign*Math.min(72,reach*.58+12);
-      bump(die,[{o:0},{o:.15,dx:-Math.sign(q.x-p.x)*5,dy:8*sign,sc:1.08,e:'ease-in'},
-        {o:.43,dx,dy,sc:1.12},{o:.61,dx:dx*.7,dy:dy+7*sign},{o:1,t:570}]);
+  if(_quietMotion()||window.FKFX?.on===false)return 0;
+  const left=a.lane<b.lane?a:b,right=left===a?b:a;
+  const A=window.D3X?._dieOfChip(left.el),B=window.D3X?._dieOfChip(right.el);
+  const span=right.lane-left.lane,travel=span>1;
+  const hit=travel?296:208,time=hit*2+28,point=hit/time;
+  const keys=[{o:0},{o:.13,dx:travel?-.045:-.38,e:'ease-in'},
+    {o:point,dx:1,sc:1.045},{o:point+.06,dx:1,sc:1.025},
+    {o:.94,dx:0},{o:.965,dx:0,sc:.96},{o:1,t:time}];
+  if(A?.phys&&B?.phys&&!A.roll&&!B.roll){
+    // A cube's reach along table X depends on its actual yaw.
+    function reach(d){
+      const q=d.phys.q;
+      return .5*(Math.abs(1-2*(q.y*q.y+q.z*q.z))+Math.abs(2*(q.x*q.z+q.y*q.w)));
+    }
+    const x=(A.phys.x+B.phys.x)*.5,z=(A.phys.z+B.phys.z)*.5;
+    for(const [d,s] of [[A,-1],[B,1]]){
+      D3X.nudge(d,keys);
+      d.nudge.arc={x:x+s*reach(d)*1.045-d.phys.x,z:z-d.phys.z+(rival?.21:-.21),
+        y:travel?1.66+.09*span:.65};
+    }
+  }else{
+    const l=center(left.el),r=center(right.el);
+    if(l&&r)for(const [die,p,q] of [[left,l,r],[right,r,l]]){
+      const dx=Math.sign(q.x-p.x)*Math.max(0,Math.abs(q.x-p.x)-(p.w+q.w)*.48)/2;
+      bump(die,keys.map(k=>({...k,dx:(k.dx||0)*dx,dy:Math.max(0,k.dx||0)*((q.y-p.y)/2-(travel?50:16))})));
     }
   }
-  return 248;
+  // Let both render paths present contact before sampling the new face.
+  return hit+14;
 }
 function collide(c,a,b){
   if(!distinct(a,b)||!pay(c))return;
   const hit=FarkRules.collision(a,b,()=>_matchRandom('effects'));
-  const {receiver:d,from,val}=hit,src=FarkTable.source(c.id);
+  const {receiver:d,from,val}=hit;
   lock();
   const delay=impact(a,b);
   _turnLater(_activeTurn(G),()=>{
     Haptic.tap();SFX.pop?.();
-    JADE_MAGIC.turnDice([a.el,b.el],'transmute');
-    between(a.el,b.el,'jade');
+    FarkMarks.action('p','transmute',[hit.source,d]);
     const orig=_transLabel(d,from);
     edit(d,val,false);
     _cardRead('p',c.id,orig+' → '+_transLabel(d,val));
-    settle(()=>FarkTable.transmute(G,d,from,src,c.charges));
+    settle(()=>FarkTable.transmute(G,d,from,c.charges));
   },delay,false);
 }
-function toss(c,dice,custom){
+function toss(c,dice,opts={}){
   if(!dice.length||!pay(c))return;
   lock();
-  dice.forEach((d,i)=>{
-    const val=custom?custom(d,i):_rollD(d);
-    _dieReroll(d.el,D3X.BEAT_INK.reroll);
-    edit(d,val,true,c.id==='lucky_dip'&&val===1&&i===0);
-  });
-  settle();
+  // Reserve the whole draw once. A pause or a slower frame cannot
+  // change which die gets which draw.
+  const faces=dice.map(d=>_rollD(d)),relay=c.id==='newtons_cradle';
+  if(!relay)FarkMarks.action('p',c.id,dice,opts);
+  function reveal(i){
+    const d=dice[i],next=dice[i+1];
+    if(relay)FarkMarks.action('p',c.id,[d],{next,dir:opts.dir});
+    edit(d,faces[i]);
+    if(!next)return settle();
+    if(relay&&!_quietMotion())_turnLater(_activeTurn(G),()=>reveal(i+1),100,false);
+    else reveal(i+1);
+  }
+  reveal(0);
 }
 function chain(c,d){
   const row=FarkRules.trail(G.pool,d);
@@ -159,10 +177,9 @@ function chain(c,d){
   function next(i){
     const die=row[i];
     edit(die,_rollD(die));
-    FarkMarks.play('steady',die.el,{silent:true,duration:410});
     const scores=_dieIsIcon(die)||_legalKeeps(rollable(),'p',G.turnPts).some(k=>k.sel?.includes(die));
+    FarkMarks.action('p',c.id,[die],{next:scores?row[i+1]:null,dir:1,interval:185});
     if(!scores||!row[i+1])return settle();
-    between(die.el,row[i+1].el,'gold');
     _turnLater(scope,()=>next(i+1),_quietMotion()?0:185,false);
   }
   next(0);
@@ -197,12 +214,13 @@ function clearCopy(d){
 }
 function copy(c,d,other){
   if(!pay(c))return;
-  lock();between(other.el,d.el,'jade');
-  const mat=d._originalMat||d.mat;
-  d._originalMat=mat;
-  d.sel=false;d.el?.classList.remove('selected');
-  material(d,other.mat);edit(d,other.val,false);
-  settle();
+  lock();
+  const travel=FarkMarks.action('p',c.id,[other,d]);
+  _turnLater(_activeTurn(G),()=>{
+    d._originalMat??=d.mat;
+    material(d,other.mat);edit(d,other.val,false);
+    settle();
+  },travel?325:0,false);
 }
 function button(label,fn){
   const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;
@@ -289,8 +307,8 @@ function flick(c,d){
     const launch=()=>p.close(()=>{
       if(!targets(c.id).includes(d)||!pay(c))return;
       lock();
+      FarkMarks.action('p',c.id,[d],{dir:Math.cos(angle)});
       edit(d,rollFaceExclude(d._originalMat||d.mat,d.val,d));
-      bump(d,[{o:0},{o:.48,dx:Math.cos(angle)*reach*.4,dy:-reach*.48,rt:180,sc:1.34},{o:1,rt:360,t:550}]);
       settle();
     });
     if(_quietMotion())return launch();
@@ -329,7 +347,7 @@ function pick(c,first){
       if(!pay(c))return;
       lock();
       if(_matchRandom('effects')<.5)picked.reverse();
-      between(first.el,d.el,'gold');
+      FarkMarks.action('p',c.id,picked);
       edit(picked[0],1,true,true);edit(picked[1],_rollD(picked[1]));
       settle();
     }
@@ -348,8 +366,7 @@ function pick(c,first){
     if(!live())return;
     _cancelDieChoice();
     const path=pathFrom(dir);
-    for(let i=0;i<path.length;i++)bump(path[i],[{o:0},{o:.3+i*.06,dx:14*dir,dy:-6,rt:12*dir},{o:1,t:520}]);
-    toss(c,path);
+    toss(c,path,{dir});
   }
   function show(){
     const text=cradle?'Flick left or right':picked.length===2?'Pick one more die':tips[name];
@@ -400,14 +417,25 @@ function juggle(c,picked){
   const draw=picked.map(d=>_rollD(d));
   // Save the spend and the advanced roll stream before showing either outcome.
   _saveSettledHand('epic');
-  const p=panel('The Juggler','Keep the whole row you prefer.',['Keep old'],['Take new',()=>{
-    lock();picked.forEach((d,i)=>edit(d,draw[i]));settle();
+  const p=panel('The Juggler','Keep the whole row you prefer.',['Keep old',()=>{
+    FarkMarks.action('p',c.id,picked,{stay:true});
+  }],['Take new',()=>{
+    lock();FarkMarks.action('p',c.id,picked);picked.forEach((d,i)=>edit(d,draw[i]));settle();
   }]);
   for(const fresh of [false,true]){
-    const line=document.createElement('div');line.className='fp-trio';line.textContent=fresh?'New':'Old';
+    const line=document.createElement('div');line.className=fresh?'fp-trio fresh':'fp-trio';line.textContent=fresh?'New':'Old';
     picked.forEach((d,i)=>face(line,{...d,mat:fresh?(d._originalMat||d.mat):d.mat,val:fresh?draw[i]:d.val}));
     p.body.append(line);
   }
+}
+// Only a fresh placement casts from the card. A refill, resize, or
+// restored game just paints the settled marker where it belongs.
+const cast=new WeakMap();
+function plant(id,actor,lane){
+  const list=cast.get(G)||[];
+  list.push({id,actor,lane,start:_cues.now()});
+  cast.set(G,list);
+  paint();
 }
 function trap(c){
   const tar=c.id==='tar_pit',seats=lanes();
@@ -417,6 +445,7 @@ function trap(c){
     const b=button('',()=>p.close(()=>{
       if(lanes()[d.lane]?.blocked!==false||!pay(c))return;
       _lmArm(trapType[c.id],d.lane,1);
+      plant(c.id,'p',d.lane);
       _cardRead('p',c.id,(getDie(d.mat)?.name||d.mat)+' · Lane '+(d.lane+1)+(tar?' sits out next turn.':' rerolls if scored.'));
       paint();_saveSettledHand();
     }));
@@ -441,19 +470,66 @@ function trap(c){
   }
   gesture(drop,(x,y,e)=>{const dest=follow(e,x,y);follow(null);dest?.click();},follow);
 }
+function displayModel(d,slot,clean){
+  let model;
+  try{
+    model=FarkTable.turnModel(d,slot,d.ench,true);
+    if(model){
+      model.land(d.val);clean.push(model.dispose);
+      return model;
+    }
+  }catch{model?.dispose();slot.replaceChildren();}
+  face(slot,d);
+}
+function bonus(actor,v){
+  const root=document.getElementById('screen-match'),r=root.getBoundingClientRect();
+  const far=actor==='o',sign=far?-1:1,quiet=_quietMotion();
+  const line=document.getElementById('throwLine').getBoundingClientRect();
+  // Roll in the open space across from the description. The bonus die
+  // can never be mistaken for another selectable seat.
+  const w=r.width,mid=(line.top+line.bottom)*.5-r.top;
+  const open=far?document.getElementById('famRowP'):document.getElementById('famRowO');
+  const edge=open?.getBoundingClientRect(),gap=far?(edge?.top||r.bottom)-r.top-mid:mid-(edge?.bottom||r.top)+r.top;
+  const x=far?.7:.5,y=mid-sign*Math.min(w*.255,Math.max(w*.18,gap*.62));
+  const el=document.createElement('div'),slot=document.createElement('div'),shadow=document.createElement('i');
+  el.className='fp-result';el.dataset.owner=actor;el.dataset.result=v;
+  el.setAttribute('aria-label','Bonus roll '+v);
+  el.style.cssText='left:'+(x*100)+'%;top:'+(y/r.height*100)+'%';
+  el.append(shadow,slot);root.append(el);
+  const tidy=[],model=displayModel({mat:'obsidian',val:v},slot,tidy);
+  const owner=_tableValid(),hit=quiet?0:304;
+  const group={};let touched=false;
+  _cues.play({duration:far?762:842,valid:owner,paint(t){
+    if(quiet)return;
+    const f=Math.min(1,t/hit),k=Math.min(1,Math.max(0,(t-hit)/130));
+    const hop=4*f*(1-f),bounce=4*k*(1-k);
+    const tilt=1-f-.09*bounce;
+    const h=hop*24+7*bounce+21*(1-f);
+    el.style.opacity=Math.max(0,Math.min(t/55,1,((far?762:842)-t)/130));
+    slot.style.transform='translate('+(-sign*(1-f)*27)+'%,'+(-h)+'%) rotate('+(tilt*sign*-18)+'deg) scale('+(1+tilt*.18)+')';
+    shadow.style.opacity=.92-h*.015;
+    shadow.style.transform='translateX('+(-sign*(1-f)*52)+'%) scale('+(1-h*.008)+')';
+    if(!touched&&t>=hit){
+      touched=true;
+      SFX.land(0,1,far,true,group,11,1);
+      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v});
+    }
+    model?.tumble(1-tilt,sign);
+  },cleanup(){for(const done of tidy)done();el.remove();}});
+  return hit;
+}
 function wager(c){
   const p=panel('Dead Man’s Hand','1 doubles your bank. 6 busts you.',['Cancel'],['Roll',roll]);
   const die=button('');die.className='fp-bonus';die.setAttribute('aria-label','Roll the bonus die');
-  face(die,{mat:'obsidian',val:6});p.body.append(die);
+  p.body.append(die);
+  displayModel({mat:'obsidian',val:6},die,p.clean);
   gesture(die,()=>p.close(roll));
   function roll(){
     if(!pay(c))return;
     const v=1+Math.floor(_diceRandom()*6);
     lock();
-    const el=document.createElement('div');el.className='fp-result';
-    face(el,{val:v,mat:'obsidian'});document.getElementById('screen-match').append(el);
-    _cardRead('p',c.id,v===1?'1 · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.');
-    _cues.play({duration:880,valid:_tableValid(),cleanup:()=>el.remove()});
+    const delay=bonus('p',v);
+    _cardRead('p',c.id,v===1?'1 · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.',delay);
     _turnLater(_activeTurn(G),()=>{
       if(v===6)return doBust();
       if(v===1)G._deathDouble=true;
@@ -497,7 +573,7 @@ function offerGold(amount,onAccept,onDecline){
   const risk=Math.min(G.pPts,Math.max(0,amount));
   const p=panel("Fool’s Gold",risk?'Bust again and lose '+risk.toLocaleString()+' banked points too.':'No banked points at risk.',['Bust',onDecline],['Reroll',onAccept]);
   const gold=button('');gold.className='fp-bonus';gold.setAttribute('aria-label','Risk a reroll');
-  face(gold,{mat:'amber',val:1});p.body.append(gold);
+  p.body.append(gold);displayModel({mat:'amber',val:1},gold,p.clean);
   gesture(gold,()=>p.close(onAccept));
 }
 function coin(){
@@ -512,7 +588,7 @@ function spring(selection){
   if(!Number.isInteger(G._oSleight)||!G._oSleight)return false;
   const d=selection.find(x=>x.lane===G._oSleight-1&&!_dieIsIcon(x));
   if(!d)return false;
-  G._oSleight=0;lock();edit(d,_rollD(d));
+  G._oSleight=0;lock();FarkMarks.action('o','sleight',[d]);paint();edit(d,_rollD(d));
   famFire('cardHit',{actor:'p',src:'sleight'});
   FarkMarks.card('o','sleight');_cardRead('o','sleight','Your die in lane '+(d.lane+1)+' rolled again.');
   settle();return true;
@@ -521,6 +597,7 @@ function rival(free,used,again){
   const mark=_lmDueList('_sleight')[0],d=mark&&free.find((x,i)=>used[i]&&x.lane===mark.lane&&!_dieIsIcon(x));
   if(!d)return false;
   _lmHit(mark.lane);_lmSpend('_sleight');
+  FarkMarks.action('p','sleight',[d]);paint();
   FarkOpponent.set(d,_rollD(d));
   famFire('cardHit',{actor:'o',src:'sleight'});
   FarkRegulars.used(G,'p','sleight');FarkMarks.card('p','sleight');
@@ -562,16 +639,39 @@ function hold(i,el,e){
   },{signal,passive:true});
   return paid;
 }
-function sweep(dice,blast){
-  for(const d of dice){
-    const offset=(d.lane-2.5)*(blast?6:-6);
-    bump(d,[{o:0},{o:.28,dx:offset,dy:blast?-23:5,sc:blast?1.15:.88,rt:offset*1.2},{o:1,t:390}]);
+function linkPair(v,actor='p'){
+  const dice=actor==='p'?G.pool.filter(d=>(d.sel||d.committed)&&!d._frozen&&!_dieIsIcon(d)):_tableDice('o');
+  const pair=dice.filter(d=>d.val===v&&d.el?.isConnected);
+  if(pair.length>1)FarkMarks.action(actor,'honeytrap',pair.slice(0,2));
+}
+// The regular deal, a card throw and a rival's deal resolve at different
+// points in the animation. Taste the broth only after the actual landing.
+function landed(actor,dice,honey,forecasts){
+  const free=dice.filter(d=>!d.committed&&!d.kept&&!d._frozen&&!d._fogged&&!d._shattered&&d.el?.isConnected);
+  const p=actor==='p';
+  const pot=(p?G.pF:G.oF)?.find(card=>!card.broken&&card.id==='slow_cook');
+  if((p?G.turnRollCount:G._oRollNum)>=3&&pot){
+    FarkMarks.card(actor,'slow_cook');
+    FarkMarks.action(actor,'slow_cook',free);
+    if(p)FarkScoreInk.accent(_liveCard('p','slow_cook',G.pF.indexOf(pot))?.querySelector('.fcv-simmer'),
+      'slow_cook',famDef('slow_cook').p[pot.tier-1],true);
+  }
+  if(honey&&free.includes(honey))FarkMarks.action(actor,'honeytrap',[honey],{land:true});
+  if(forecasts?.length){
+    const matched=free.filter(d=>d!==honey&&forecasts.some(k=>k.lane===d.lane&&k.val===d.val));
+    if(matched.length)FarkMarks.action(actor,'stargazer',matched,{land:true});
   }
 }
-function linkPair(v){
-  const pair=G.pool.filter(d=>(d.sel||d.committed)&&d.val===v&&!_dieIsIcon(d));
-  if(pair.length>1)between(pair[0].el,pair[1].el,'gold');
+function landedAfterThrow(actor,dice,honey,forecasts){
+  if(!honey&&!forecasts?.length&&!((actor==='p'?G.pF:G.oF)?.some(c=>!c.broken&&c.id==='slow_cook')))return;
+  const turn=_activeTurn(G),ticket=turn?.roll,valid=_tableValid();
+  const row=actor==='p'?'#playerDiceRow':'#oppDiceRow';
+  _cues.play({duration:2400,valid:()=>valid()&&turn?.roll===ticket,paint(ms){
+    if(ms<64||!_rowSettled(row))return;
+    landed(actor,dice,honey,forecasts);return false;
+  }});
 }
+const planted=new WeakSet();
 let frame;
 // On the wood there's a soft bank behind the dice. Its nearer wisps
 // pass in front as the die descends. Neither layer follows the bounce.
@@ -659,6 +759,12 @@ function clearPin(node){
   }
   const back=node._bank;
   if(!back||_quietMotion()){
+    if(!_quietMotion()&&node.classList.contains('_tar')&&node.classList.contains('vacant')){
+      delete node.dataset.key;
+      _cues.play({duration:260,valid:_tableValid(),paint(ms){
+        const f=ms/260;node.style.opacity=1-f*f;node.style.scale=(1-f*.57)+' '+(1-f*.85);
+      },cleanup:()=>node.remove()});return;
+    }
     back?.remove();node.remove();return;
   }
   delete node.dataset.key;
@@ -683,13 +789,15 @@ function paint(){
     const screen=document.getElementById('screen-match'),row=document.getElementById('throwLine');
     if(!row)return;
     const turn=G.phase==='choosing',live=turn||G.phase==='idle',roll=G.turnRollCount||0;
-    const tokenHost=screen.querySelector('.tokO');
-    if(tokenHost){
-      const old=tokenHost.querySelector('.fp-omen');
-      if(!G._famIllOmen)old?.remove();
+    for(const [actor,target,armed] of [['p','.tokO',G._famIllOmen],['o','.tokP',G._oIllOmen]]){
+      const host=screen.querySelector(target);if(!host)continue;
+      const old=host.querySelector('.fp-omen');
+      if(!armed)old?.remove();
       else if(!old){
-        const token=document.createElement('i');token.className='fp-omen';token.title='Ill Omen';tokenHost.append(token);
-        between(_liveCard('p','ill_omen'),token,'violet');
+        const token=document.createElement('i');token.className='fp-omen';token.title='Ill Omen';host.append(token);
+        if(typeof armed==='object'&&!planted.has(armed)){
+          planted.add(armed);FarkMarks.action(actor,'ill_omen',[],{target:token});
+        }
       }
     }
     // Printed card cues are part of the card and disappear on a row rebuild.
@@ -791,6 +899,18 @@ function paint(){
       }
     };
     const marks=_lmLive();
+    // Pin to the future seat until a die is dealt. Then use its resting
+    // position, so the sleight doesn't chase a die through the air.
+    function trapPin(lane,tar,hostile,waiting){
+      const d=dice.find(d=>d.lane===lane&&!d.kept&&!d.committed);
+      const num=(hostile?G.matchDice:G.matchOppDice).length;
+      const point=d&&spot(d,true)||patch(lane,num,{x:0,z:0});
+      // Both pending and sprung traps use the wood above their lane.
+      // A staggered resting row can stray far from the nominal centre.
+      const box={x:point.x,y:point.y-Math.max(rect.width*(waiting?.132:.119),(point.h||0)*.5+rect.width*.059)};
+      const kind=(tar?'_tar':'_sleight')+(hostile?' hostile':'');
+      pin(lane,kind,(tar?'Tar Pit':'Sleight')+' · lane '+(lane+1),num,null,box);
+    }
     waitForFog(marks.filter(m=>m.t==='_fog'),false);
     if(local)waitForFog(G._pMist||[],true);
     if(live||!local||G.phase==='rolling'){
@@ -813,15 +933,17 @@ function paint(){
         const ready=!!d?.el&&(d.el._snareDrop?.landed??(!local||turn));
         snareLoop(screen,rail,node,rect,box,d,ready);
       }
-      if(live||!local)for(const m of marks){
+      for(const m of marks){
         if(m.t==='_fog'||(!local&&m.t==='_snare'))continue;
-        if(!local&&m.t==='_snuff'&&G._oSnuffLanes?.includes(m.lane))continue;
+        if(m.t==='_sleight'||m.t==='_tar'){
+          if(local||m.t==='_sleight')trapPin(m.lane,m.t==='_tar',false,local);
+          continue;
+        }
+        if((!live&&local)||(!local&&m.t==='_snuff'&&G._oSnuffLanes?.includes(m.lane)))continue;
         pin(m.lane,m.t,'Lane '+(m.lane+1)+' '+m.t.slice(1));
       }
-      if(live&&Number.isInteger(G._oSleight)&&G._oSleight>0){
-        const lane=G._oSleight-1;
-        pin(lane,'_sleight hostile','Rival trick',G.matchDice.length,G.pool?.find(d=>d.lane===lane)?.el);
-      }
+      if(Number.isInteger(G._oSleight)&&G._oSleight>0)trapPin(G._oSleight-1,false,true,!local);
+      if(!local)for(const m of G._againstPlayer||[])if(m.kind==='tar'&&m.turn===G.oppTurnCount)trapPin(m.lane,true,true,true);
       if(turn)for(const d of G.pool){
         if(!d.el||!_freeForCard(d))continue;
         if(d.ench?.t==='quicksilver'&&_quickTarget(d.lane)===d&&!_dieChoice&&!G._rollLocked){
@@ -846,8 +968,8 @@ function paint(){
           pin(d.lane,'_'+d.ench.t+' preview','Targets '+name,G.matchOppDice.length,d.el);
           pins.at(-1).dataset.mat=name;continue;
         }
-        if(d===G.pool[0]&&famInst('vanguard_f')&&!famInst('vanguard_f').broken)pin(0,'flag','Vanguard',6,d.el);
-        else if(G._cultArr?.[d.lane]&&_isJadeMaterial(d.mat)){
+        if(!d.sel&&d===G.pool[0]&&famInst('vanguard_f')&&!famInst('vanguard_f').broken)pin(0,'flag','Vanguard',6,d.el);
+        else if(!d.sel&&G._cultArr?.[d.lane]&&_isJadeMaterial(d.mat)){
           pin(d.lane,'seed preview','Cultivate +'+G._cultArr[d.lane],6,d.el);
           pins.at(-1).dataset.mat='+'+G._cultArr[d.lane];
         }
@@ -868,8 +990,21 @@ function paint(){
     }
     for(const node of last.values())clearPin(node);
     for(const node of pins)if(!node.parentNode)rail.appendChild(node);
+    const pending=cast.get(G);
+    if(pending){
+      cast.delete(G);
+      for(const {id,lane,actor,start} of pending){
+        const target=pins.find(n=>+n.dataset.lane===lane&&n.classList.contains(trapType[id])&&
+          n.classList.contains('hostile')===(actor==='o'));
+        if(!target||_cues.now()-start>310)continue;
+        if(!FarkMarks.action(actor,id==='sleight'?'plant_sleight':id,[],{target}))continue;
+        target.style.opacity='0';
+        _cues.play({duration:354,valid:_tableValid(),paint(ms){target.style.opacity=Math.max(0,(ms-235)/119);},
+          cleanup(){target.style.opacity='';}});
+      }
+    }
   });
 }
 window.addEventListener('resize',paint);
-return {install,targets,aimed,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,bump,impact,pull,sweep,material,clearCopy};
+return {install,targets,aimed,bonus,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pull,material,clearCopy};
 })();

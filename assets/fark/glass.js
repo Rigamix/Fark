@@ -115,7 +115,17 @@ const FarkGlass=(()=>{
     }
     const [cx,cy]=centers[id];
     const snap={royal_heist:-9,second_sunrise:0,royal_ransom:5,divine_grace:0,last_laugh:11}[id];
-    host.animate([{transform:'none'},{offset:.26,transform:'translateY(-65%) rotate('+snap+'deg) scale(1.07)'},
+    // A rematch winds the nine painted pieces back into the jester
+    // before the whole mask tips out. The card itself stays spent.
+    const again=id==='last_laugh';
+    if(again)host.animate([
+      {transform:'none'},
+      {transform:'translateY(-60%) rotate(-9deg)',offset:.34},
+      {transform:'translateY(-48%) rotate(7deg)',offset:.69,opacity:1},
+      {transform:'translateY(-56%) rotate(-3deg)',offset:.82,opacity:1},
+      {transform:'translateY(-26%) scale(.42)',opacity:0}
+    ],{duration:life,fill:'both'});
+    else host.animate([{transform:'none'},{offset:.26,transform:'translateY(-65%) rotate('+snap+'deg) scale(1.07)'},
       {transform:'translateY(-76%) rotate('+snap+'deg)'}],{duration:life,fill:'both'});
     rim.forEach(([x,y],i)=>{
       const [a,b]=rim[(i+1)%rim.length],mx=(x+a)/2,my=(y+b)/2;
@@ -136,7 +146,13 @@ const FarkGlass=(()=>{
       host.appendChild(shard);
       const lift=id==='second_sunrise'||id==='divine_grace';
       const delay=218+(lift?my:100-my)*1.1;
-      shard.animate([
+      if(again)shard.animate([
+        {transform:'none'},
+        {offset:.48,transform:'translate('+dx*.61+'%,'+dy*.5+'%) rotate('+spin+'deg) scaleX(.72)'},
+        {offset:.86,transform:'translate('+-dx*.03+'%,'+-dy*.03+'%)'},
+        {transform:'none'}
+      ],{duration:500,delay:130+i*9,fill:'both'});
+      else shard.animate([
         {transform:'none',opacity:1},
         {offset:.21,transform:'translate('+dx*.14+'%,'+dy*.1+'%) rotate('+spin*.12+'deg)',opacity:1},
         {offset:.53,transform:'translate('+dx*.48+'%,'+(dy*.35-6)+'%) rotate('+spin*.58+'deg) scaleX(.74)',opacity:.87},

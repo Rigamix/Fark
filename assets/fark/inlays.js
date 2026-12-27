@@ -94,9 +94,12 @@ const FarkInlays=(()=>{
       if(w<2||h<2||w>canvas.width||h>canvas.height)continue;
       const tile=document.createElement('canvas');tile.width=w;tile.height=h;
       const g=tile.getContext('2d');if(!g)continue;
-      const k=48/(b.w*canvas.width);
+      // The projection is width-based, the WebGL backing store may have
+      // a different aspect after a viewport change. Scale the mask to
+      // the same pixels we sample before returning it to board space.
+      const sx=b.w*canvas.width/48,sy=b.w*canvas.height/48*root.clientWidth/root.clientHeight;
       g.beginPath();
-      for(const p of item.surface.hull)g.lineTo(p[0]/k+b.x*canvas.width-x,p[1]/k+b.y*canvas.height-y);
+      for(const p of item.surface.hull)g.lineTo(p[0]*sx+b.x*canvas.width-x,p[1]*sy+b.y*canvas.height-y);
       g.closePath();g.clip();g.drawImage(canvas,x,y,w,h,0,0,w,h);
       tiles.set(item.chip,item);
       item.tile={owner:item,canvas:tile,x:x/canvas.width,y:y/canvas.height,w:w/canvas.width,h:h/canvas.height};
@@ -175,7 +178,8 @@ const FarkInlays=(()=>{
       const q=ease((t-.02)*2.74),f=step(t,.72,1),p=q*(1-f);
       if(!p)return;
       const bend=sin(t*7+seed)*4;
-      const vine=u=>[x+u*bend+4*u-4*sin(3*u),y-u*(k==='trellis'?38:32)];
+      // Leave room for the wild-face hint above the die.
+      const vine=u=>[x+u*bend+4*u-4*sin(3*u),y-u*(k==='trellis'?38:k==='luck'?32:18)];
       oval(c,x,y,6*q,2.8*q,'#28211588');
       if(hull?.length&&k!=='luck'){
         const lx=Math.min(...hull.map(a=>a[0])),rx=Math.max(...hull.map(a=>a[0]));
@@ -193,7 +197,7 @@ const FarkInlays=(()=>{
         stamp(c,0,...pt,17*size,side*(.75-.6*size+.16*cos(t*9+i)),side*1.08,.1,.87);
       }
       const [a,b]=vine(p),open=spring(cl((p-.63)*3.1));
-      stamp(c,k==='luck'?7:1,a,b,(k==='bloom'?26:20)*open,.22*sin(t*9)+.86*(1-open));
+      stamp(c,k==='luck'?7:1,a,b,(k==='bloom'?23:20)*open,.22*sin(t*9)+.86*(1-open));
       if(k==='bloom'||k==='trellis')for(const s of [-1,1]){
         const v=step(t,.23,.54)*(1-f);
         if(v){const side=u=>[x+15*s*u,y-6-13*u+3*sin(u*PI)];

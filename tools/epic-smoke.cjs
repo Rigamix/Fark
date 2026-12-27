@@ -197,10 +197,16 @@ async function exercise(p){
       assert.equal(await p.evaluate(()=>S.run.dieEnch[0].t),'tithe');
       await choose([0,1,2,3,4,5]);
       assert.equal(await p.evaluate(()=>G.turnPts),8000,'Six natural ones');
+      // Grog's current rule requires another roll even after six ones.
+      // Play the Hot Dice throw and keep the original 8,000 at risk.
+      assert(await p.evaluate(()=>_mendGate().blocked));
+      await p.evaluate(()=>{let i=0;_enchRollM=()=>[2,5,3,4,6,2][i++%6]});
+      await roll();
+      assert.deepEqual(await p.evaluate(()=>[G.turnPts,G._sweepPot,G.turnRollCount,_mendGate().blocked]),[8300,300,2,false]);
       await pic('divine_grace-bank');
       await tap('#btnBank');
-      await p.waitForFunction(()=>G.pPts>=8000);
-      assert.equal(await p.evaluate(()=>G.pPts),8000);
+      await p.waitForFunction(()=>G.pPts>=8300);
+      assert.equal(await p.evaluate(()=>G.pPts),8300,'Six ones plus the Hot Dice bonus');
     }
     console.log(id,'blocked, played, consumed and resumed');
   }
@@ -213,8 +219,11 @@ async function exercise(p){
   await choose([0]);
   await tap(locate('steady_hand'));
   await tap('#cardActions .cft-play');
+  await tap('.fk-die');
   await p.waitForFunction(()=>_playerCanAct('die'));await wait(400);
-  assert.deepEqual(await p.evaluate(()=>[G.pool[0].val,_dieIsIcon(G.pool[0])]),[1,true]);
+  // Steady Hand excludes the current face. The one is branded again
+  // even though this particular flick cannot land on it.
+  assert.notEqual(await p.evaluate(()=>G.pool[0].val),1);
   const restored=await brand();
   assert.equal(restored[0],'tithe');assert.equal(restored[1][0][0],1);
   await pic('divine_grace-reroll');
@@ -237,6 +246,10 @@ async function exercise(p){
       window.previousMatch=G;
     });
     await roll();await choose([3,4,5]);
+    if(await p.evaluate(()=>_mendGate().blocked)){
+      await p.evaluate(()=>{let i=0;_enchRollM=()=>[2,5,3][i++%3]});
+      await roll();
+    }
     await tap('#btnBank');await glass('last_laugh');
     assert(await p.evaluate(()=>JSON.parse(localStorage.getItem(FK_SAVE_KEY)).pendingMatch?.freeRematch));
     if(interrupted)await resume();
@@ -273,7 +286,7 @@ async function exercise(p){
     const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     const errors=[];
     p.on('pageerror',e=>errors.push(e.message));
-    p.on('console',m=>{if(m.type()==='warning'&&/Glass animation|Hand save skipped/.test(m.text()))errors.push(m.text())});
+    p.on('console',m=>{if(m.type()==='warning'&&/Glass animation|Card paint|Card contact|Hand save skipped/.test(m.text()))errors.push(m.text())});
     await exercise(p);
     assert.deepEqual(errors,[]);
     console.log('Epic cards passed.');

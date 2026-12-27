@@ -129,7 +129,7 @@ const FarkHearth=(()=>{
     const layer=sheet(780,540),c=layer.getContext('2d');
     layer.setAttribute('aria-hidden','true');
     layer.style.cssText='position:absolute;pointer-events:none;transform:translate(-50%,-50%);z-index:2';
-    const plate=document.getElementById("matchPlate"),air=sheet(780,460),w=air.getContext('2d');
+    const air=sheet(780,460),w=air.getContext('2d');
     air.style.cssText='position:absolute;pointer-events:none;z-index:0;left:0;width:100%';
     host.appendChild(layer);table.after(air);
     root.classList.add('hot-table');
@@ -149,9 +149,11 @@ const FarkHearth=(()=>{
       const a=y-box.top-142*s;
       air.style.top=a/box.height*100+'%';air.style.height=230*s/box.height*100+'%';
       w.setTransform(2,0,0,2,0,0);w.clearRect(0,0,390,230);air.style.opacity=heat*.72;
-      if(plate?.naturalWidth&&window._mLight?.on){
-        const fit=window._mLight.bw/plate.naturalWidth;
-        const sx=(plate.naturalWidth-box.width/fit)/2,sy=(plate.naturalHeight-box.height/fit)/2;
+      const plate=window._tblImg,canvas=plate?.tagName==='CANVAS';
+      const pw=canvas?plate.width:plate?.naturalWidth,ph=canvas?plate.height:plate?.naturalHeight;
+      if(pw&&window._mLight?.on){
+        const fit=window._mLight.bw/pw;
+        const sx=(pw-box.width/fit)/2,sy=(ph-box.height/fit)/2;
         for(let j=0;j<230;j+=2){
           const bend=heat*cl((165-j)/60)*sin(j/230*PI)*(1.67*sin(j*.13+t*.015)+.8*cos(j*.2+t*.009));
           w.drawImage(plate,sx,sy+(a+j*s)/fit,box.width/fit,2.1*s/fit,bend,j,390,2.1);
