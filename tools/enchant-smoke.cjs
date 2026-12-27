@@ -37,9 +37,20 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       await p.locator('.stPickDie[data-i="'+slot+'"]').tap();
       if(id==='ward'||id==='break'){await wait(430);await pic(p,'offer-'+id)}
       await p.locator('#stEnchBuy').tap();
-      if(id==='ward'){await wait(260);await pic(p,'apply')}
+      if(id==='ward'){
+        await wait(260);
+        const stamp=await p.evaluate(i=>{
+          const canvas=document.querySelector('.st-inscription');
+          if(!canvas)return false;
+          const chip=document.querySelector('.stPickDie[data-i="'+i+'"] .d3chip');
+          const a=canvas.getBoundingClientRect(),b=chip.getBoundingClientRect();
+          return a.width>0&&a.width<innerWidth*.5&&Math.abs(a.x+a.width*.5-b.x-b.width*.5)<2;
+        },slot);
+        assert(stamp,'The painted mark missed the turning die');
+        await pic(p,'apply');
+      }
       await p.waitForFunction(()=>document.getElementById('stEnchPickPrice').textContent.startsWith('Die '));
-      const result=await p.evaluate(slot=>[S.run.dieEnch[slot].t,document.querySelectorAll('#stEnchPick canvas').length],slot);
+      const result=await p.evaluate(slot=>[S.run.dieEnch[slot].t,document.querySelectorAll('#stEnchPick canvas,.st-inscription').length],slot);
       assert.deepEqual(result,[id,0]);
       if(i===5||i===7)await pic(p,'bought-'+id);
       await p.locator('#stEnchPickCancel').tap();
@@ -78,12 +89,31 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     await p.locator('#btnRoll').tap();
     await p.waitForFunction(()=>G?.phase==='choosing'&&_playerCanAct('die')&&G.pool.length===6);
     await wait(540);await pic(p,'rolled');
+    // Trade must actually repaint the material and the pips at the settled pose.
+    const skins=await p.evaluate(()=>{
+      const d=G.pool[5],die=D3X._dieOfChip(d.el),model=die?.obj;
+      const pose=()=>model&&[...model.position.toArray(),...model.quaternion.toArray()].join(',');
+      const start=pose(),count=model?.children.length;
+      let last;
+      return ['amber','jade','bone'].map(mat=>{
+        _tradePaint(d,mat,null);
+        if(d.mat!==mat||d.el._trueMat!==mat)return false;
+        if(!model)return true;
+        let map;
+        model.userData.body.traverse(o=>{if(o.isMesh)map=o.material.userData.liveMap});
+        const ok=die.mat===mat&&die.obj===model&&count===model.children.length&&pose()===start&&!!map&&map!==last;
+        last=map;return ok;
+      });
+    });
+    assert.deepEqual(skins,[true,true,true],'Trade retained the previous skin or moved the die');
     await p.evaluate(()=>{
-      window.paintLog=[];
+      window.paintLog=[];window.wingTrace=[];
       const ink=FarkMarks.inlays.paint;
       FarkMarks.inlays.paint=(ctx,item,surface)=>{
         const drew=ink(ctx,item,surface);
         if(drew&&item.t>0)paintLog.push(item.kind);
+        if(drew&&item.kind==='mercury'&&!item.enchant)
+          wingTrace.push([item.b.w,item.landing?.x,item.landing?.y]);
         return drew;
       };
     });
@@ -173,11 +203,32 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     await wait(530);await pic(p,'wings');
     const wing='.fp-pin.wing';
     assert.equal(await p.locator(wing+':visible').count(),3);
-    await p.evaluate(()=>{paintLog.length=0});
+    await p.evaluate(()=>{
+      paintLog.length=0;wingTrace.length=0;
+      // This snared die already has a pose, as it would on restore.
+      // The free reroll must fly over the same loop and return into it.
+      const knot=document.querySelector('.fp-noose.near[data-lane="5"]');
+      const x=parseFloat(knot.style.left),y=parseFloat(knot.style.top);
+      const watch=window.knotTrace={lifted:false,drift:0};
+      const check=()=>{
+        watch.lifted||=!knot.matches('.over');
+        watch.drift=Math.max(watch.drift,Math.hypot(parseFloat(knot.style.left)-x,parseFloat(knot.style.top)-y));
+        if(!watch.stop&&knot.isConnected)requestAnimationFrame(check);
+      };
+      check();
+    });
     await p.locator(wing+'[data-lane="5"]').tap();
     await p.waitForFunction(()=>G.phase==='choosing'&&G._qsUsed.length===1&&_playerCanAct('die'));
     assert.deepEqual(await p.evaluate(()=>G._qsUsed.map(e=>G._enchArr.indexOf(e))),[5]);
     assert(await p.evaluate(()=>paintLog.includes('mercury')),'Reroll missed its painted wings');
+    await wait(90);
+    const wings=await p.evaluate(()=>({
+      trap:Object.assign(knotTrace,{stop:true}),
+      widths:new Set(wingTrace.map(t=>t[0])).size,
+      landings:new Set(wingTrace.filter(t=>t[1]!=null).map(t=>t.slice(1).join(','))).size,
+      landed:!!document.querySelector('.fp-noose.near.over[data-lane="5"]')
+    }));
+    assert(wings.trap.lifted&&wings.trap.drift<5&&wings.landed&&wings.widths===1&&wings.landings<=1,'Moving reroll anchor '+JSON.stringify(wings));
     await p.waitForFunction(()=>document.querySelectorAll('.fp-pin.wing').length===2);
     await p.locator(wing+'[data-lane="0"]').tap();
     await p.waitForFunction(()=>G.phase==='choosing'&&G._qsUsed.length===2&&_playerCanAct('die'));
@@ -222,7 +273,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     });
     assert.deepEqual(tell,[3,'fp-billow','fp-shallows']);
     await p.evaluate(()=>{showScreen('gauntlet')});await wait(450);
-    assert.equal(await p.locator('#tableMarks,.fp-rail .fp-pin,.fp-vapour').count(),0);
+    assert.equal(await p.locator('#tableMarks,.fp-rail .fp-pin,.fp-vapour,.fp-noose').count(),0);
     assert.deepEqual(errors,[]);
     console.log('Projected prints, reduced motion and cleanup passed.');
   }finally{await browser.close()}

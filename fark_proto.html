@@ -3244,6 +3244,11 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
    with it or every chip in it renders behind the scrim - which is exactly
    what "the overlay is broken" looked like: labels, no dice. */
 #gbShop.st-epick #d3xCanvas{z-index:60}
+/* Keep the stamp in front of the mesh and suppress price labels behind
+   the tray even on WebKit configurations without backdrop blur. */
+#gbShop.st-epick #stEnchPick{background-color:#0c0704ad}
+#gbShop.st-epick #stStage :is(.stEnch,.stPrice,.stTab,.stTabLbl,#stTabStrip){visibility:hidden}
+#gbShop.st-epick #stEnchPick{background-image:linear-gradient(transparent 17%,#0c070459 43%,#0c070459 56%,transparent 73%)}
 /* ═══ PROTO GREYBOX SKIN ═══ */
 @media (min-width:520px){
   body.phone-framed{background:#222 !important;display:flex;align-items:center;justify-content:center;min-height:100vh}
@@ -11359,8 +11364,8 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=13"></script>
-<script src="assets/fark/inlays.js?v=11"></script>
-<script src="assets/fark/marks.js?v=31"></script>
+<script src="assets/fark/inlays.js?v=12"></script>
+<script src="assets/fark/marks.js?v=32"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){},stake(){},milestone(){return ''},decision(){},award(){},risk(){},catchCard(){},extent(a,b,f,k){return 2*(a*k+(b-a*k)*f)}};
@@ -11375,15 +11380,15 @@ const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelecto
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=16"></script>
+<script src="assets/fark/table.js?v=17"></script>
 <script src="assets/fark/rivals.js?v=1"></script>
-<script src="assets/fark/play.js?v=8"></script>
-<script src="assets/fark/opponent.js?v=4"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=8">
+<script src="assets/fark/play.js?v=9"></script>
+<script src="assets/fark/opponent.js?v=5"></script>
+<link rel="stylesheet" href="assets/fark/play.css?v=9">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
-<link rel="stylesheet" href="assets/fark/table.css?v=10">
+<link rel="stylesheet" href="assets/fark/table.css?v=11">
 <link rel="stylesheet" href="assets/fark/rewards.css?v=7">
 <script src="assets/fark/reward-heads.js"></script>
 <script src="assets/fark/rewards.js?v=7"></script>
@@ -11392,7 +11397,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/fark/props.js?v=5"></script>
-<script src="assets/fark/brands.js?v=3"></script>
+<script src="assets/fark/brands.js?v=4"></script>
 <script src="assets/models/dice/skins.js"></script>
 <script src="assets/fark/bone.js?v=8"></script>
 <script>
@@ -24149,7 +24154,7 @@ D3.start=function(){
           ['pitch','yaw'].forEach(function(pp){d[pp]=d.from[pp]+(d.to[pp]-d.from[pp])*er;});
           ['spin','x','y'].forEach(function(pp){d[pp]=d.from[pp]+(d.to[pp]-d.from[pp])*e;});
           d.h=D3.heightAt(d,k);
-          if(d.slot.parentNode?._mistDrop)FarkOpponent.enter(d.slot.parentNode,k/(d.kc||.01));
+          if(d.slot.parentNode?._mistDrop||d.slot.parentNode?._snareDrop)FarkOpponent.enter(d.slot.parentNode,k/(d.kc||.01));
           if(k>=1){d.phase=d.hover?'hover':'rest';d.h=0;d.hoverT0=now;}
         }
       }else if(d.hover&&d.phase!=='roll'){
@@ -25185,7 +25190,7 @@ var ENCH_ICONS={
       const L=c.lane,trade=FarkRivals.exchange(G,L);
       if(!trade)return;
       const {mine,theirs}=trade;
-      _tradePaint(c.die,theirs,null);
+      _tradePaint(c.die,theirs,null,true);
       try{famLog('TRADE — '+(getDie(mine)||{}).name+' FOR '+(getDie(theirs)||{}).name
         +', LANE '+(L+1)+', THIS MATCH');}catch(e){}
       _tradeSnap();
@@ -25331,7 +25336,7 @@ try{
    other six icons do not: a way to SHOW the die change, a way to survive a
    force-quit taken mid-turn, and a way to hand both loadouts back the instant
    the match ends. */
-function _tradePaint(d,mat,ench){
+function _tradePaint(d,mat,ench,exchange=false){
   // Switch the skin on the existing mesh. Replacing it would drop the roll's
   // settled pose, the rival keep flag, and the anchor of the exchange.
   if(!d)return;
@@ -25342,7 +25347,7 @@ function _tradePaint(d,mat,ench){
     if(d.el._d3)d.el._d3.ench=d.ench;
     d.el.classList.toggle('die-branded',!!d.ench?.face);
   }
-  FarkPlay.material(d,mat);
+  FarkPlay.material(d,mat,exchange);
 }
 /* Legacy saves patched individual dice mid-turn. New games checkpoint the
    entire turn together so replay cannot inherit a swap or shatter twice. */
@@ -25498,7 +25503,7 @@ function _rivalIcon(d,remove=(victim,id)=>FarkOpponent.remove(victim,id,d)){
   }else if(t==='trade'){
     const trade=FarkRivals.exchange(G,lane);
     if(!trade)return 0;
-    _tradePaint(d,trade.mine,null);_tradeSnap();
+    _tradePaint(d,trade.mine,null,true);_tradeSnap();
   }
   (G._oCastEnch??=[]).push(e);
   d.el?.classList.add('brand-spent');
@@ -25525,7 +25530,7 @@ function _iconFire(d,side,remove){
   if(_iconRefused(d))return 0;
   if(side==='o')return _rivalIcon(d,remove);
   // Resolve first. Refusals and an already armed Ward have no new reward.
-  // Trade replaces the chip and clears d.ench during fire. Capture both first.
+  // Trade clears the original enchant during fire. Capture its print first.
   const source=d.el,brand=d.ench.t,lane=_laneOf(d),swaps=G._tradeSwaps?.length||0,ward=G._wardArmed;
   const origin=FarkMarks.capture(source);
   var mult=(def.boost&&_ruleActive('kindred','p'))?2:1;
@@ -26054,6 +26059,7 @@ function _breakBegin(src){
   const scope=_activeTurn(G);
   scope.skull={src,live};
   _renderSelTags([],0,true);
+  const edge=_diceEdge(document.getElementById('playerDiceRow'));
   for(const die of live){
     if(!die.el)continue;
     const tag=document.createElement('span');
@@ -26064,6 +26070,7 @@ function _breakBegin(src){
     if(b){
       const r=wrap.getBoundingClientRect();
       if(r.width)tag.style.left=100*((b.left+b.right)*.5-r.left)/r.width+'%';
+      if(edge)tag.style.top=Math.max(edge.bottom,b.bottom)-r.top+_STACK_GAP+'px';
     }
     wrap.appendChild(tag);
   }
@@ -26732,9 +26739,9 @@ function famQuicksilver(lane){
   (G._qsUsed??=[]).push(d.ench);
   G.phase='rolling';setBtns(false,false);
   _paintQuick();
-  _setDieVal(d,_rollD(d));d.sel=false;/* P846: the R1 gap no card list could cover */
-  // The ribbon is the reroll cue. Reserve the bright rim for fallback.
-  if(!FarkMarks.play('mercury',d.el,{follow:()=>d.el,duration:880})&&d.el)_dieReroll(d.el,D3X.BEAT_INK.quicksilver);
+  const silver=FarkMarks.play('mercury',d.el,{actor:'p',duration:880});
+  _setDieVal(d,_rollD(d),{tableReroll:true,fromRest:true});d.sel=false;
+  if(!silver&&d.el)_dieReroll(d.el,D3X.BEAT_INK.quicksilver);
   famLog('FREE REROLL');
   if(d.el)d.el.classList.remove('selected');
   _afterRowSettle('#playerDiceRow',140,function(){
@@ -27178,6 +27185,27 @@ var D3X={
     if(m.userData.fkBrand)m.userData.fkBrand.value=ench?.t==='quicksilver'?-1:ench?.face||0;
     m.userData.liveMap=m.map;
   },
+  // A material swap also changes the pip atlas, ink, shader and depth
+  // treatment. Retain the die object, pose, lane and attached effects.
+  _changeSkin:function(d,mat){
+    if(!d?.obj)return;
+    if(mat===d.mat){this._rebrand(d);return;}
+    const g=d.obj,prev=g.userData;
+    const next=this._mkDie(mat,this._deckEnch(d.chip));
+    for(const part of [prev.body,prev.out]){
+      if(!part)continue;
+      g.remove(part);
+      // Only the materials belong to this die. Mesh and maps are shared.
+      part.traverse(o=>{if(o.isMesh)o.material?.dispose()});
+    }
+    Object.assign(prev,next.userData);
+    g.add(prev.body);g.add(prev.out);
+    d.mat=mat;
+    const kept=d._keptLook,spent=d._spentLook;
+    d._keptLook=d._spentLook=false;
+    this._keptLook(d,kept);this._spentLook(d,spent);
+    this._settleDim(d);
+  },
   _rebrand:function(d){
     if(!d||!d.obj)return;
     var self=this,sk=this._skinFor(d.mat),ench=this._deckEnch(d.chip);
@@ -27405,11 +27433,14 @@ var D3X={
   },
   // Read the landing point through the table camera. Never follow the
   // tumbling mesh, even when a neighbour comes to rest beside the fog.
-  _mistHome:function(el){
+  _mistHome:function(el,includeRest=false){
     const d=this._byChip(el),r=d?.roll;
-    if(!r||!d.w0)return null;
+    // A change of yaw can move the bounding box at the edge of the
+    // screen. Keep a trap on the projected table point even at rest.
+    const end=r?r.sol.frames.at(-1)[r.i]:includeRest&&(d?.phys||d?.sweepPose);
+    if(!end||!d.w0)return null;
     const row=this._rowMid(this._rowKey(d)),home=this._homeOf(d);
-    return this._mistPoint(row,home.y,d.w0*this.MSCALE,r.sol.frames.at(-1)[r.i]);
+    return this._mistPoint(row,home.y,d.w0*this.MSCALE,end);
   },
   _mistPoint:function(mx,my,size,end){
     if(!this.PHYS.on||this.fail)return null;
@@ -29755,7 +29786,15 @@ var D3X={
        makes room for their displayed outlines without static side walls. */
     var _outerLane=((NL-1)/2)*lanePitch;
     if(limitX<_outerLane+0.1)limitX=_outerLane+0.1;
-    const marked=mine.some(d=>d.chip._mistDrop)?mine.map(d=>d.chip._mistDrop?.home):null;
+    const marked=mine.some(d=>d.chip._mistDrop||d.chip._snareDrop)?
+      mine.map((d,i)=>{
+        const mark=d.chip._mistDrop||d.chip._snareDrop;
+        // A restored row has a pose, but no pending throw. Recover the
+        // noose's position from that pose, using this row's actual pitch.
+        const prev=d.sweepPose||d.phys;
+        if(mark&&!mark.home&&prev)mark.home={x:prev.x-slots[i],z:prev.z};
+        return mark?.home;
+      }):null;
     var sol=this._physSolve(slots,b.vals,obst,limitX,lanePitch,key==='oppDiceRow',b.tableReroll,marked);
     /* one playback per die: two throws can be in the air at once without
        either being dropped */
@@ -29929,6 +29968,8 @@ var D3X={
   _landed:function(d,via){
     if(via&&this._landedVia[via]!==undefined)this._landedVia[via]++;
     if(!d||!d.match||!d.chip)return false;
+    // A suspended page may have missed the contact frame entirely.
+    if(via==='watchdog'&&(d.chip._mistDrop||d.chip._snareDrop))FarkOpponent.enter(d.chip,1);
     if(!window.FKFX||typeof _dieIsIcon!=='function')return false;
     try{
       /* P884c: NOT window.G. G is a `let`, so it is a global binding
@@ -30026,11 +30067,10 @@ var D3X={
       if(at-hit.at<=4)impact=Math.max(impact,hit.force);
     }
     if(impact)SFX.land(i,R.sol.rest.length,R.sol.side<0,R.sol.onTable,R._playClock,impact,R.nextTap);
-    const mist=d.chip?._mistDrop;
-    if(mist&&!mist.landed){
+    const mist=d.chip?._mistDrop,trap=mist||d.chip?._snareDrop;
+    if(trap&&!trap.landed){
       const contact=R.sol.contact[i]||1;
-      // Keep the bank still. Let the front edge pass across the falling
-      // die once, then keep it inside the fog on the smaller hops.
+      // Cross a trap once, on the descent to the first impact.
       FarkOpponent.enter(d.chip,(at+u)/contact);
     }
     /* The relabel is a cube symmetry, so it can ride along from the FIRST
@@ -30533,7 +30573,7 @@ var D3X={
     var ow=1+this.OUTLINE;/* uniform: the random per-die weight read as wobble */
     out.scale.setScalar(ow);
     g.userData.outScale=ow;/* the glow must start OUTSIDE this, not the cube */
-    g.userData.out=out;
+    g.userData.body=m;g.userData.out=out;
     g.add(out);
     return g;
   },
@@ -33045,9 +33085,8 @@ function setTurnMode(isOpp){
   document.getElementById('botStrip').style.visibility=isOpp?'hidden':'visible';
   try{_placeTurnText();}catch(e){}
   if(!isOpp)closeAllChips();
-  // Move armed Fog off the player's row while the turn changes, so
-  // even a fast rival drops into a bank already resting on the wood.
-  else if(_lmLive('_fog').length)FarkPlay.paint();
+  // A fast rival must still fall into a trap already on the wood.
+  else if(_lmLive().length)FarkPlay.paint();
 }
 function _applyScoreTier(el,pct){
   el.classList.remove('near-warm','near-hot','near-crit');
@@ -35047,7 +35086,7 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
   G.pool=[...G.pool,...newEntries];
   FarkOpponent.clearFog(G.pool,true);FarkPlay.paint();
   famApplyRollForces(true);/* Resolve promised faces before either animation queue. */
-  FarkOpponent.approach(G.pool,G._pMist);
+  FarkOpponent.approach(G.pool,G._pMist,G._pSnares);
   /* Roll animation duration — uniform 480ms. Earlier experiments at
      700ms / 1200ms for first roll didn't fix the dice-invisible bug
      (root cause was overlay-hiding, fixed in handleRoll's overlay
@@ -37828,7 +37867,7 @@ function runOppTurn(){
       ticket.sleight=true;
     }
     G.oppDice.filter(function(d){return !d.kept;}).forEach(_famStampRollFace);
-    FarkOpponent.approach(G.oppDice,_lmDueList('_fog'));
+    FarkOpponent.approach(G.oppDice,_lmDueList('_fog'),_lmDueList('_snare'));
     /* was setTimeout(..., _oppDelay(1100)) - a fixed guess at the throw's
        length that the physics tape routinely outlived, so the rival selected
        and scored over dice that were still tumbling. See _afterOppSettle. */
@@ -40484,6 +40523,11 @@ function reDrawDieFace(d,rollOptions){
   d.el._trueVal=d.val;
   if(d.el._d3){
     d.el.classList.toggle('die-wild',(/^jade\d?$/.test(d.mat||'')&&d.val===6));
+    // A short throw lifts the die free of the near strand until impact.
+    if(rollOptions?.tableReroll&&d.el._snarePin){
+      (d.el._snareDrop??={}).landed=false;
+      FarkPlay.paint();
+    }
     D3.roll(d.el._d3,d.val,Object.assign({dur:420,homeX:0,homeY:0},rollOptions));
     return;
   }
@@ -42978,6 +43022,7 @@ function _stEnchPickClose(){
   const host=document.getElementById('gbShop');
   if(!host)return;
   host.querySelector('#stEnchPick')?.remove();
+  host.querySelector('.st-inscription')?.remove();
   host.querySelector('#stEnchActions')?.remove();
   host.classList.remove('st-epick');
   host.querySelector('#stStage').inert=false;
@@ -43015,7 +43060,7 @@ function _stEnchSpin(find,ms,turns,done,onMid,paint){
       if(d.warp)d.warpT=Math.min(1,k/0.32);
     }
     /* the icon lands while the die is still turning - that is the whole point */
-    if(paint)paint(k);
+    if(paint)paint(k,d);
     if(!mid&&k>=0.42){mid=true;if(onMid)try{onMid(d);}catch(x){}}
     if(k<1)requestAnimationFrame(step);
     else{if(d){d.uYaw=0;d.uPit=0;d.warp=null;d.warpT=1;}if(done)done();}

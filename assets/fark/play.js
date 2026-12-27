@@ -167,17 +167,28 @@ function chain(c,d){
   }
   next(0);
 }
-function material(d,mat){
+function material(d,mat,exchange=false){
   const el=d.el,prev=d.mat;
   d.mat=mat;
   if(!el)return;
   el._trueMat=mat;
   el.classList.replace('dtype-'+prev,'dtype-'+mat);
-  if(el._d3){el._d3.mat=el._d3.matKey=mat;D3._paint(el._d3);}
-  if(window.D3X?.ready){
-    const m=D3X._dieOfChip(el);
-    if(m){m.mat=mat;D3X._rebrand(m);}
-  }
+  const dress=()=>{
+    if(el._d3){el._d3.mat=el._d3.matKey=mat;D3._paint(el._d3);}
+    if(window.D3X?.ready){
+      const m=D3X._dieOfChip(el);
+      if(m)D3X._changeSkin(m,mat);
+    }
+  };
+  // Resolve the trade immediately, then let the incoming painted die
+  // cover the colour change, including when another symbol goes first.
+  if(exchange&&el.isConnected&&window.FKFX?.on&&!_quietMotion()){
+    const owner=G;
+    _cues.play({duration:1400,valid:()=>owner===G&&el.isConnected&&d.el===el&&el._trueMat===mat,
+      paint(){if(FarkMarks.reached('swap',el,.67))return false;},
+      cleanup(why){if(why!=='stale'&&el.isConnected&&owner===G&&el._trueMat===mat)dress();}
+    });
+  }else dress();
 }
 function clearCopy(d){
   if(!d._originalMat)return;
@@ -590,7 +601,62 @@ function fogBank(screen,node,drop,box,nearby,rect){
   node.style.setProperty('--cut-l',(half-left).toFixed(1)+'px');
   node.style.setProperty('--cut-r',(half-right).toFixed(1)+'px');
 }
+// A Snare lies on the wood. Only the near arc passes above the die,
+// at contact. Keep both arcs independent of its airborne scale and yaw.
+function snareLoop(screen,rail,node,rect,box,d,grounded){
+  if(!node._loops)node._loops=[screen,rail].map((parent,i)=>{
+    const a=document.createElement('i');
+    a.className='fp-noose'+(i?' near':'');
+    a.setAttribute('aria-hidden','true');a.dataset.lane=node.dataset.lane;
+    parent.appendChild(a);
+    return a;
+  });
+  if(node._target!==d?.el){
+    if(node._target?._snarePin===node)delete node._target._snarePin;
+    node._target=d?.el;
+    if(node._target)node._target._snarePin=node;
+  }
+  const tight=grounded&&d?.sel&&!_dieIsIcon(d);
+  const x=box.x-rect.left,y=box.y-rect.top;
+  for(const a of node._loops){
+    a.style.left=x+'px';a.style.top=y+'px';
+    a.classList.toggle('over',!!grounded);
+    a.classList.toggle('taut',!!tight);
+    a.classList.toggle('no-motion',_quietMotion());
+  }
+  node.style.top=y-rect.width*.101+'px';
+  node.style.removeProperty('--wing-offset');
+  node.classList.toggle('taut',!!tight);
+}
+// Preserve the actual loop size in local die coordinates during the
+// handoff to the bank animation, including a half-finished selection.
+function takeSnare(el){
+  const pin=el?._snarePin;
+  if(!pin?._loops)return;
+  const r=pin._loops[1].getBoundingClientRect(),b=center(el);
+  if(!r.width||!b?.w)return;
+  pin._caught=true;
+  const k=48/b.w;
+  return {x:(r.left+r.width/2-b.x)*k,y:(r.top+r.height/2-b.y)*k,w:r.width*k,h:r.height*k};
+}
 function clearPin(node){
+  if(node._loops){
+    if(node._target?._snarePin===node){
+      delete node._target._snarePin;delete node._target._snareDrop;
+    }
+    const [back,front]=node._loops,remove=()=>{back.remove();front.remove()};
+    node.remove();
+    if(node._caught||_quietMotion()){remove();return;}
+    // No penalty when the die is left behind. Entire loop on the wood
+    // before any other die passes over it.
+    front.remove();
+    _cues.play({duration:280,valid:_tableValid(),paint(ms){
+      const t=ms/280;
+      back.style.opacity=1-t*t*(3-2*t);
+      back.style.transform='translateY('+(12*t)+'%) scale('+(1+.12*t)+','+(1-.31*t)+')';
+    },cleanup:remove});
+    return;
+  }
   const back=node._bank;
   if(!back||_quietMotion()){
     back?.remove();node.remove();return;
@@ -612,17 +678,17 @@ function paint(){
     frame=0;
     if(!G||G._endMatchFired||_currentScreen!=='match'){
       document.querySelector('.fp-rail')?.replaceChildren();
-      document.querySelectorAll('.fp-vapour').forEach(n=>n.remove());return;
+      document.querySelectorAll('.fp-vapour,.fp-noose').forEach(n=>n.remove());return;
     }
     const screen=document.getElementById('screen-match'),row=document.getElementById('throwLine');
     if(!row)return;
     const turn=G.phase==='choosing',live=turn||G.phase==='idle',roll=G.turnRollCount||0;
-    const spot=screen.querySelector('.tokO');
-    if(spot){
-      const old=spot.querySelector('.fp-omen');
+    const tokenHost=screen.querySelector('.tokO');
+    if(tokenHost){
+      const old=tokenHost.querySelector('.fp-omen');
       if(!G._famIllOmen)old?.remove();
       else if(!old){
-        const token=document.createElement('i');token.className='fp-omen';token.title='Ill Omen';spot.append(token);
+        const token=document.createElement('i');token.className='fp-omen';token.title='Ill Omen';tokenHost.append(token);
         between(_liveCard('p','ill_omen'),token,'violet');
       }
     }
@@ -682,24 +748,24 @@ function paint(){
       }
       return {x:cx+slot,y:cy,w,h:w};
     };
+    const n=local?G.matchDice.length:G.matchOppDice.length;
+    const spot=(d,onWood=false)=>{
+      const el=d.el;if(!el)return null;
+      const home=window.D3X?._mistHome?.(el,onWood);
+      if(home)return home;
+      const drop=el._mistDrop||el._snareDrop;
+      if(drop&&!drop.landed&&window.D3X&&!D3X.fail)return drop.home?patch(d.lane,n,drop.home):center(el);
+      // CSS dice return to the wrapper, whose scale stays fixed.
+      const css=el._d3;
+      if(!window.D3X?._byChip?.(el)?.phys&&(drop||css?.phase==='roll')){
+        const r=el.parentElement?.getBoundingClientRect();
+        if(r?.width)return {x:r.left+r.width*.5+(css?.to?.x||0),
+          y:r.top+r.height*.5+(css?.to?.y||0),w:r.width,h:r.height};
+      }
+      return center(el);
+    };
     if(dice.some(covered)){
-      // The CSS renderer also knows its resting point in advance. Read
-      // the wrapper because the cube inside it spins and changes scale.
-      const spot=d=>{
-        const el=d.el;if(!el)return null;
-        const home=window.D3X?._mistHome?.(el);
-        if(home)return home;
-        if(el._mistDrop&&window.D3X&&!D3X.fail)return patch(d.lane,n,el._mistDrop.home);
-        const css=el._d3;
-        if(!window.D3X?._byChip?.(el)?.phys&&(el._mistDrop||css?.phase==='roll')){
-          const r=el.parentElement?.getBoundingClientRect();
-          if(r?.width)return {x:r.left+r.width*.5+(css?.to?.x||0),
-            y:r.top+r.height*.5+(css?.to?.y||0),w:r.width,h:r.height};
-        }
-        return center(el);
-      };
-      const n=local?G.matchDice.length:G.matchOppDice.length;
-      const nearby=dice.filter(d=>!covered(d)).map(spot);
+      const nearby=dice.filter(d=>!covered(d)).map(d=>spot(d));
       for(const d of dice){
         if(!covered(d)||!d.el)continue;
         const drop=d.el._mistDrop,box=spot(d);if(!box)continue;
@@ -727,30 +793,30 @@ function paint(){
     const marks=_lmLive();
     waitForFog(marks.filter(m=>m.t==='_fog'),false);
     if(local)waitForFog(G._pMist||[],true);
-    if(live||G.phase==='opp'){
-      if(G.phase==='opp')for(const seat of G._oSnuffLanes||[]){
-        const tar=seat===G._tarSeat;
-        pin(seat,tar?'_tar vacant':'_snuff vacant',(tar?'Tar Pit':'Snuff')+' · lane '+(seat+1));
-        pins.at(-1).style.top=line.top-rect.top+line.height/2+'px';
+    if(live||!local||G.phase==='rolling'){
+      // Empty lanes are registered to the same row even before a single die
+      // exists. An empty candle must not jump as the row is measured.
+      const vacant=(lane,kind)=>{
+        const label=(kind==='tar'?'Tar Pit':'Snuff')+' · lane '+(lane+1);
+        pin(lane,'_'+kind+(local?' hostile':'')+' vacant',label,n,null,patch(lane,n,{x:0,z:0}));
+      };
+      if(local)for(const m of G._pStuck||[])vacant(m.lane,m.kind);
+      else for(const lane of G._oSnuffLanes||[])vacant(lane,lane===G._tarSeat?'tar':'snuff');
+      const snared=local?(G._pSnares||[]):marks.filter(m=>m.t==='_snare');
+      for(const m of snared){
+        const {lane}=m;
+        const d=dice.find(d=>d.lane===lane&&!d.committed&&!d.kept&&!d._shattered);
+        const box=d&&spot(d,true)||patch(lane,n,FarkOpponent.fogHome(m));
+        const node=pin(lane,'_snare set'+(local?' hostile':''),'Snare · lane '+(lane+1)+
+          (m.x2?' · quarter score':' · half score'),n,null,box);
+        node.dataset.mat=m.x2?'¼':'½';
+        const ready=!!d?.el&&(d.el._snareDrop?.landed??(!local||turn));
+        snareLoop(screen,rail,node,rect,box,d,ready);
       }
-      for(const m of marks){
-        if(m.t==='_fog')continue;
-        if(G.phase==='opp'&&m.t==='_snuff'&&G._oSnuffLanes?.includes(m.lane))continue;
+      if(live||!local)for(const m of marks){
+        if(m.t==='_fog'||(!local&&m.t==='_snare'))continue;
+        if(!local&&m.t==='_snuff'&&G._oSnuffLanes?.includes(m.lane))continue;
         pin(m.lane,m.t,'Lane '+(m.lane+1)+' '+m.t.slice(1));
-      }
-      if(live){
-        const ours=document.getElementById('playerDiceRow')?.getBoundingClientRect();
-        for(const m of [...G._pStuck||[],...G._pSnares||[]]){
-          const d=G.pool.find(d=>d.lane===m.lane);
-          const stuck=m.kind==='snuff'||m.kind==='tar';
-          pin(m.lane,'_'+m.kind+' hostile'+(stuck?' vacant':''),'Lane '+(m.lane+1)+' '+m.kind,G.matchDice.length,d?.el);
-          const node=pins.at(-1);
-          if(ours?.width&&!d){
-            node.style.left=ours.left-rect.left+ours.width*(m.lane+.5)/G.matchDice.length+'px';
-            node.style.top=ours.top-rect.top+ours.height/2+'px';
-          }
-          if(m.kind==='snare')node.dataset.mat=m.x2?'¼':'½';
-        }
       }
       if(live&&Number.isInteger(G._oSleight)&&G._oSleight>0){
         const lane=G._oSleight-1;
@@ -794,8 +860,10 @@ function paint(){
       const gap=Math.max(39,rect.width*.115);
       for(const other of pins){
         if(other===wing||other.matches('.wing,.vacant,.veiled'))continue;
-        if(Math.abs(parseFloat(other.style.left)-x)<gap&&Math.abs(parseFloat(other.style.top)-y)<gap)
-          other.style.top=(y-gap)+'px';
+        const top=parseFloat(other.style.top);
+        if(Math.abs(parseFloat(other.style.left)-x)>=gap||Math.abs(top-y)>=gap)continue;
+        if(other._loops)other.style.setProperty('--wing-offset',(y-gap-top)+'px');
+        else other.style.top=(y-gap)+'px';
       }
     }
     for(const node of last.values())clearPin(node);
@@ -803,5 +871,5 @@ function paint(){
   });
 }
 window.addEventListener('resize',paint);
-return {install,targets,aimed,paint,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,bump,impact,pull,sweep,material,clearCopy};
+return {install,targets,aimed,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,bump,impact,pull,sweep,material,clearCopy};
 })();

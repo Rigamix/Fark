@@ -44,71 +44,89 @@ window.FarkSigns=(()=>{
     }
     return im.complete&&im.naturalWidth?im:null;
   }
-  // The shop runs this on the die's own spin clock. All coordinates are local
-  // to the open offer. Closing it also removes the painting on that frame.
+  // The mark drops onto the chosen bay just as the actual mesh is inked.
+  // Only paint this small patch of the tray, never across the shop copy.
   function inscribe(panel,chip,id){
-    const source=panel?.querySelector('#stEnchPickIcon');
     const print=get(id);
-    if(!source||!chip||!print)return;
-    const b=panel.getBoundingClientRect(),from=source.getBoundingClientRect(),to=chip.getBoundingClientRect();
-    if(!b.width||!b.height||!to.width)return;
+    if(!panel||!chip||!print)return;
+    const u=chip.getBoundingClientRect().width;
+    if(!u)return;
     const canvas=document.createElement('canvas');
     const ratio=Math.min(2,Math.max(1.5,window.devicePixelRatio||1));
-    const w=b.width,h=b.height,u=to.width;
-    const ox=from.x-b.x+from.width/2,oy=from.y-b.y+from.height/2;
-    const x=to.x-b.x+u/2,y=to.y-b.y+to.height*.31;
-    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+    const w=u*2.4,h=u*3.45;
+    canvas.width=Math.ceil(w*ratio);canvas.height=Math.ceil(h*ratio);
     canvas.setAttribute('aria-hidden','true');
-    canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:61';
+    canvas.style.cssText='position:absolute;pointer-events:none;z-index:61;width:'+w+'px;height:'+h+'px';
     const c=canvas.getContext('2d');if(!c)return;
-    c.scale(ratio,ratio);
-    c.imageSmoothingQuality='high';
-    c.lineCap='round';
-    panel.appendChild(canvas);
+    c.scale(ratio,ratio);c.imageSmoothingQuality='high';
+    // The 3D tray is a sibling of the focus panel. Give the stamp the
+    // same coordinate space so it passes over the face during contact.
+    const root=panel.parentElement;
+    if(!root)return;
+    canvas.className='st-inscription';root.appendChild(canvas);
     const {sin,cos,PI}=Math,cl=n=>Math.max(0,Math.min(1,n));
-    const colour=({ward:'#91d1c2',trade:'#a6d4c4',break:'#fde4bd',fog:'#d6e1df',quicksilver:'#dbe9f4'})[id]||'#ffc764';
-    const dir=x<ox?-1:1;
-    function path(t){
-      const f=cl(t),dx=(x-ox)*f,dy=(y-oy)*f*f,arc=sin(PI*f);
-      return [ox+dx+dir*arc*Math.min(u,w*.11),oy+dy-arc*u*.34];
+    const air=id==='quicksilver',smoke=id==='snuff'||id==='fog';
+    if(smoke)hearth();
+    const dir=Number(chip.dataset.slot)<3?1:-1;
+    function soften(a,b,t){
+      const f=cl((t-a)/(b-a));return f*f*(3-2*f);
     }
-    return t=>{
-      if(t>=1||!panel.isConnected){canvas.remove();return;}
+    return (t,die)=>{
+      if(t>=1||!chip.isConnected||!panel.isConnected){canvas.remove();return;}
+      if(t>.87)return;
+      const bay=chip.getBoundingClientRect(),b=root.getBoundingClientRect();
+      const x=w*.5,y=h-u*.85;
+      canvas.style.left=bay.left+bay.width/2-b.left-x+'px';
+      canvas.style.top=bay.top+bay.height/2-b.top-y+'px';
       c.clearRect(0,0,w,h);
-      const q=cl(t/.42),k=cl((t-.42)/.53);
-      if(q>0&&k<.24){
-        const p=q*q*(2-q),tail=Math.min(p,cl((q-.18)/.91+k));
-        const [a,d]=path(p);
-        const size=u*(.24+.57*sin(PI*q))*(1-k/.24);
-        c.save();
-        c.globalAlpha=cl(q*6)*(1-k/.24);
-        for(let j=0;j<9;j++){
-          const f=j/9;
-          c.beginPath();c.moveTo(...path(tail+(p-tail)*f));c.lineTo(...path(tail+(p-tail)*(f+1/9)));
-          c.strokeStyle=colour;c.lineWidth=.45+f*u*.045;c.stroke();
-        }
-        c.translate(a,d);c.rotate(dir*.48*sin(PI*p));
+      const q=soften(.145,.42,t),fall=q*q;
+      const stamp=soften(.015,.13,t)*(1-soften(.42,.565,t));
+      const s=bay.width,turn=id==='trade'?.78:air?.31:.145;
+      // Use the actual tilted upper face for brands. Quicksilver fills
+      // every face, so it arrives over the wing on the forward face.
+      let dx=0,dy=air?-.06*s:-.31*s;
+      if(!air&&die?.obj&&die.top&&window.THREE){
+        const normal=window.D3X.FACE[die.top][2];
+        const top=new THREE.Vector3(...normal).applyQuaternion(die.obj.quaternion);
+        dx=.4*s*top.x;dy=-.4*s*top.y;
+      }
+      if(stamp>0){
+        const arc=sin(PI*q),chord=id==='snare'?.25:.12;
+        const size=s*(.94+.15*arc-.28*fall);
+        const squeeze=id==='tithe'?1-.68*arc:1;
+        c.save();c.globalAlpha=stamp;
+        c.translate(x+dx*fall+dir*arc*chord*s,y+dy-(1.17+.24*arc)*u*(1-fall));
+        c.rotate(dir*(turn*arc-.1*(1-q)));
+        c.scale(squeeze,1-(air?.11:.34)*fall);
         c.drawImage(print,-size/2,-size/2,size,size);c.restore();
       }
-      if(k<=0||k===1)return;
-      const out=1-(1-k)**3;
-      for(let j=0;j<9;j++){
-        const a=2*PI*(j+.19)/9,r=u*(.28+out*(.37+(j%3)*.13));
-        const span=u*(.055+.115*(j%2))*sin(PI*k)**.5;
-        c.save();c.translate(x+cos(a)*r,y+sin(a)*r);
-        c.globalAlpha=1-k*k;
-        if(id==='fog'||id==='snuff'){
-          c.rotate(a+PI/2);c.beginPath();c.moveTo(-span*1.8,0);c.quadraticCurveTo(0,-span,span*1.8,0);
-          c.strokeStyle=colour;c.lineWidth=u*.045;c.stroke();
-        }else if(id==='break'||id==='tithe'){
-          c.rotate(a+out*1.7);c.fillStyle=colour;c.beginPath();
-          c.ellipse(0,0,span*.66,span*.38,0,0,PI*2);c.fill();
-        }else{
-          c.rotate(a+(id==='trade'||id==='quicksilver'?1.2:0));
-          c.fillStyle=j%2?colour:'#fff2c6';c.beginPath();
-          c.moveTo(-span,0);c.lineTo(0,-span*.25);c.lineTo(span,0);c.lineTo(0,span*.25);c.fill();
-        }
+      const p=cl((t-.42)/.44),lift=1-(1-p)**2;
+      if(!p||p>=1)return;
+      const sheet=smoke&&hearth();
+      if(sheet){
+        const size=s*(.32+.53*lift);
+        c.save();c.globalAlpha=.78*sin(p*PI);
+        c.translate(x+dx-dir*lift*.06*u,y+dy-lift*.57*u);
+        c.drawImage(sheet,id==='fog'?0:512,256,256,256,-size/2,-size/2,size,size);
         c.restore();
+        return;
+      }
+      // Tiny, uneven brush dabs at the two corners of the struck face.
+      // Restrict the brighter flash to the instant the engraving takes.
+      const silver=air||id==='ward'||id==='trade';
+      for(const side of [-1,1]){
+        for(let j=0;j<2;j++){
+          const f=soften(.07*j,.73+.26*j,p),a=sin(PI*f);
+          const dist=(.26+.28*lift)*s;
+          const tilt=(j?.43:1.05)+(side<0?.09:0);
+          const m=(j?.14:.22)*s*a;
+          c.save();c.globalAlpha=a;
+          c.translate(x+dx+side*dist*cos(tilt),y+dy-dist*sin(tilt)+.13*s*f*f);
+          c.rotate(side*(PI/2-tilt));
+          c.fillStyle=j?(silver?'#e0ede4':'#ffcf78'):'#fff1c7';
+          c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-m*.34,-m*.54,m*.05,-m);
+          c.quadraticCurveTo(m*.14,-m*.23,0,0);c.fill();c.restore();
+        }
       }
     };
   }

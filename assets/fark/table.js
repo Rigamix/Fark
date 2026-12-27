@@ -102,20 +102,27 @@ const FarkTable=(()=>{
   const host=()=>document.getElementById('screen-match');
   const quiet=()=>_quietMotion();
   function unpin(){document.getElementById('wardPin')?.remove();}
-  function ward(actor,boosted){
+  function ward(actor,boosted,source){
     unpin();
     const pin=document.createElement('div');pin.id='wardPin';
     pin.classList.toggle('rival',actor==='o');
     pin.textContent=boosted?'⅔':'½';
     pin.setAttribute('aria-label',(actor==='o'?'Rival':'Your')+' Ward saves '+(boosted?'two thirds':'half')+' on a bust.');
     document.getElementById('raceWrap')?.appendChild(pin);
+    if(source&&!quiet()&&window.FKFX?.on){
+      pin.hidden=true;
+      _cues.play({duration:860,valid:()=>pin.isConnected,paint(t){
+        if(t<840&&!FarkMarks.reached('shield',source,.37))return;
+        pin.hidden=false;return false;
+      },cleanup:()=>{pin.hidden=false}});
+    }
   }
   function clear(){
     if(window._transDie)_gbModalClose();
     if(G){purses.delete(G);saves.delete(G);}
     _cues.clear();unpin();
     host()?.querySelector('.fp-rail')?.replaceChildren();
-    host()?.querySelectorAll('.fp-vapour').forEach(n=>n.remove());
+    host()?.querySelectorAll('.fp-vapour,.fp-noose').forEach(n=>n.remove());
     window._fkAmberChip=window._fkAmberWrap=null;
   }
   function clip(owner,node,duration,paint){
@@ -133,14 +140,21 @@ const FarkTable=(()=>{
     node.className='fk-flight '+kind;node.textContent=label;
     FarkScoreInk.accent(node,kind,parseFloat(label),true);
     const still=quiet(),owner=_activeTurn(game);
+    const gold=kind==='gold'&&!still;
+    let released=gold?null:0;
+    if(gold)node.style.opacity=0;
     clip(game,node,1140,t=>{
       if(owner!==_activeTurn(game))return false;
+      if(released===null){
+        if(t<515&&origin?.sources?.some(el=>!FarkMarks.reached('coin',el,.28)))return;
+        released=t;
+      }
       const b=_effectBounds(document.getElementById(rival?'oScore':'pScore'))||
         _effectBounds(document.querySelector(rival?'.rbFlagL':'.rbFlagR'));
       if(!b)return false;
       const box=root.getBoundingClientRect();
       if(!box.width||!box.height)return false;
-      const s=still?1:Math.min(1,t/530),f=1-(1-s)**2;
+      const s=still?1:Math.min(1,(t-released)/(gold?375:530)),f=1-(1-s)**2;
       const w=root.clientWidth,h=root.clientHeight;
       const half=node.offsetWidth/2+5;
       const endX=(b.left+b.width/2-box.left)/box.width*w;
@@ -160,11 +174,11 @@ const FarkTable=(()=>{
       const outward=kind==='gold'?1-(1-s)**4:f;
       const rise=kind==='gold'?s*s*(3-2*s):f;
       const px=(x-r.left)/r.width*w*(1-outward)+endX*outward;
-      const py=(y-r.top)/r.height*h*(1-rise)+dock*rise;
+      const py=((y-r.top)/r.height*h-(gold?w*.105:0))*(1-rise)+dock*rise;
       const turn=kind==='gold'?0:(endX<w/2?1:-1)*Math.min(w*.08,28)*Math.sin(s*Math.PI);
       node.style.left=Math.max(half,Math.min(w-half,px+turn))+'px';
       node.style.top=Math.max(dock,py)+'px';
-      node.style.opacity=Math.min(1,(1140-t)/200);
+      node.style.opacity=Math.min(1,(1140-t)/200,gold?s*7:1);
     });
   }
   // One flight per keep, including a handful of coins struck together.
@@ -181,7 +195,7 @@ const FarkTable=(()=>{
         const a=batch.bounds,n=a.length;
         if(n){
           const x=a.reduce((sum,b)=>sum+b.x,0)/n,y=a.reduce((sum,b)=>sum+b.y,0)/n;
-          flight(game,null,'gold','+'+batch.amount+'g',batch.actor,{x,y});
+          flight(game,null,'gold','+'+batch.amount+'g',batch.actor,{x,y,sources:a.map(b=>b.el)});
         }
       },()=>game===G&&!game._endMatchFired&&owner===_activeTurn(game));
     }
@@ -189,7 +203,7 @@ const FarkTable=(()=>{
     const r=host().getBoundingClientRect(),b=_effectBounds(anchor);
     if(!b||!r.width||!r.height)return;
     const [x,y]=center(b);
-    batch.bounds.push({x:(x-r.left)/r.width,y:(y-r.top)/r.height});
+    batch.bounds.push({x:(x-r.left)/r.width,y:(y-r.top)/r.height,el:anchor});
   }
   // Keep the separate receipts. One number reaches the flag per event
   // tick, with no stack of labels travelling over the dialogue or BUST.
@@ -215,7 +229,7 @@ const FarkTable=(()=>{
     if(e.kind==='transmute')return trick(game,e,anchor);
     if(e.kind==='hot'&&Ferrand.active)window.DLG?.hide();
     if(e.kind==='tithe')tithe(game,e,anchor);
-    if(e.kind==='ward')ward(e.actor,e.data.boosted);
+    if(e.kind==='ward')ward(e.actor,e.data.boosted,anchor);
     if(e.kind==='saved')saved(game,e);
 
   }

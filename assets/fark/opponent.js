@@ -85,8 +85,8 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
   const quick=loose.find(d=>!keep.includes(d)&&d.ench?.t==='quicksilver'&&!G._oQsUsed.includes(d.ench));
   if(quick&&G.oPts+bank+score<G.target){
     G._oQsUsed.push(quick.ench);
+    FarkMarks.play('mercury',quick.el,{actor:'o',duration:880});
     set(quick,_rollD(quick));
-    FarkMarks.play('mercury',quick.el,{follow:()=>quick.el,duration:760});
     setStatusMsg('QUICKSILVER · FREE REROLL','gold');
     _afterRowSettle('#oppDiceRow',150,()=>done({id:'quicksilver'}));
     return true;
@@ -258,9 +258,17 @@ function fogHome(mark){
   }
   return point;
 }
-function approach(row,marks){
+// Stage the near rim at first contact. Unlike Fog a noose never
+// changes the visibility or eligibility of a face.
+function approach(row,marks,snares){
+  for(const d of row)if(d.el){
+    const rope=snares?.find(m=>m.lane===d.lane);
+    if(rope&&!d.kept&&!d.committed&&!d._preserved&&!d._shattered)
+      d.el._snareDrop={home:fogHome(rope),landed:false};
+    else delete d.el._snareDrop;
+  }
   const lanes=mistTargets(row,marks);
-  if(!lanes.length)return;
+  if(!lanes.length&&!snares?.length)return;
   for(const d of row)if(d.el&&lanes.includes(d.lane)){
     const mark=marks.find(m=>m.lane===d.lane);
     d.el._mistDrop={landed:false,depth:0,home:fogHome(mark)};mask(d.el,true);
@@ -268,6 +276,10 @@ function approach(row,marks){
   FarkPlay.paint();
 }
 function enter(el,fraction){
+  const rope=el?._snareDrop;
+  if(rope&&!rope.landed&&fraction>=1){
+    rope.landed=true;FarkPlay.paint();
+  }
   const drop=el?._mistDrop;
   if(!drop||drop.landed)return;
   const u=Math.max(0,Math.min(1,(fraction-.36)/.56));

@@ -56,6 +56,13 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       // still row and stop after one decision except in the handoff check.
       const after=_afterRowSettle;
       _afterRowSettle=(sel,ms,cb)=>after(sel,probe.pass?ms:60,cb);
+      // A noose is visible under the rival before a throw. The same knot
+      // closes on impact and only cinches if the rival keeps that lane.
+      const ink=FarkMarks.inlays.paint;
+      FarkMarks.inlays.paint=(ctx,item,surface)=>{
+        if(item.kind==='rope'&&item.info?.caught&&item.info.loop&&probe.rope)probe.rope.pulled=true;
+        return ink(ctx,item,surface);
+      };
       const decide=oppShouldBank;
       oppShouldBank=(...a)=>probe.force==='twice'?G._oRollNum>2:probe.force==='once'?G._oRollNum>1:probe.force??decide(...a);
       _habitChoice=()=>null;
@@ -78,7 +85,23 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         window.probe={cues:[],marks:[],keeps:[],faces:faces.concat(more),pass,force};
         // In the match, endPTurn announces the opponent before dealing.
         // Give a waiting trap that same interval, including fast mode.
-        if(fog>=0)setTimeout(runOppTurn,_oppDelay(1050));
+        if(snare>=0){
+          const check=probe.rope={waiting:false,over:false,pulled:false,drift:0};
+          let loop,x,y;
+          const inspect=()=>{
+            if(probe.rope!==check||probe.finished)return;
+            const node=document.querySelector('.fp-noose.near[data-lane="'+snare+'"]');
+            if(node){
+              const u=parseFloat(node.style.left),v=parseFloat(node.style.top);
+              if(!loop){loop=node;x=u;y=v;check.waiting=!G.oppDice.length&&!node.classList.contains('over');}
+              check.over||=node.classList.contains('over');
+              check.drift=Math.max(check.drift,node===loop?Math.hypot(x-u,y-v):Infinity);
+            }
+            requestAnimationFrame(inspect);
+          };
+          requestAnimationFrame(inspect);
+        }
+        if(fog>=0||snare>=0)setTimeout(runOppTurn,_oppDelay(1050));
         else runOppTurn();
       },{id,...opts});
       try{
@@ -136,6 +159,10 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     // The very same trap is worth springing when it completes three sixes.
     const accept=await play(null,{faces:[1,6,6,6,3,4],snare:1});
     assert.equal(accept.bank,350);assert.deepEqual(accept.keeps[0].dice.slice().sort(),[1,6,6,6]);
+    for(const {rope} of [avoid,accept]){
+      assert(rope.waiting&&rope.over&&rope.drift<5,'Rival Snare moved '+JSON.stringify(rope));
+    }
+    assert(!avoid.rope.pulled&&accept.rope.pulled,'The knot should only pull on a scored die '+JSON.stringify([avoid.rope,accept.rope]));
     // The rival may be playing at full speed. Record the lane as soon
     // as the mist appears, before Encore deals the second roll.
     await p.evaluate(()=>{
@@ -248,6 +275,19 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       // die, grow with its free fall, or jump when its result is locked.
       const cloud=document.querySelector('.fp-pin._fog.hostile');
       const start=cloud.getBoundingClientRect(),back=cloud._bank;
+      const rope=document.querySelector('.fp-noose.near[data-lane="4"]');
+      const wick=document.querySelector('.fp-pin._snuff.vacant[data-lane="1"]');
+      const tag=document.querySelector('.fp-pin._snare.hostile[data-lane="4"]');
+      if(!rope||!wick||tag?.dataset.mat!=='½'||rope.classList.contains('over'))
+        throw Error('The rope and empty candle must be waiting on the table');
+      const x=el=>parseFloat(el.style.left),y=el=>parseFloat(el.style.top);
+      const placed=[rope,wick].map(el=>[el,x(el),y(el)]);
+      window.trapCheck=()=>({
+        attached:placed.every(([el])=>el.isConnected),
+        drift:Math.max(...placed.map(([el,a,b])=>Math.hypot(x(el)-a,y(el)-b))),
+        caught:rope.matches('.over.taut')&&tag.classList.contains('taut'),
+        height:y(rope)+document.getElementById('screen-match').getBoundingClientRect().top-_effectBounds(G.pool.find(d=>d.lane===4).el).top
+      });
       window.mistCheck={frames:0,visible:0,replaced:false,contact:false,drift:0,resize:0,
         width:start.width,resting:!!back&&getComputedStyle(back,'::before').backgroundImage!=='none'};
       probe.faces=[2,1,1,3];handleRoll();
@@ -287,6 +327,9 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       return [G.pool.map(d=>d.lane),G.pool.filter(d=>d._fogged).map(d=>d.lane),G.turnPts,G.pool.filter(d=>d.sel).map(d=>d.lane)];
     });
     await p.waitForTimeout(490);await pic(p,'incoming');
+    const traps=await p.evaluate(()=>trapCheck());
+    assert(traps.attached&&traps.caught&&traps.drift<5&&traps.height>10&&traps.height<50,
+      'Snare or Snuff drifted at contact '+JSON.stringify(traps));
     assert.deepEqual(check,[[2,3,4,5],[3],50,[4]]);
     assert(await p.evaluate(()=>_saveSettledHand()),'Could not save the mixed trap hand');
     await p.reload({waitUntil:'domcontentloaded'});
@@ -358,7 +401,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       return [d.sel,!!d._fogged,G.turnPts,G._pSnares.length,G._pMist.length,G._pCuts.slice()];
     });
     assert.deepEqual(recovered,[true,false,150,0,0,[0,1]]);
-    assert.equal(await p.locator('.fp-pin._fog,.fp-pin._snare,.fog-lift,.fp-vapour,.fp-fogged').count(),0);
+    assert.equal(await p.locator('.fp-pin._fog,.fp-pin._snare,.fp-noose,.fog-lift,.fp-vapour,.fp-fogged').count(),0);
     console.log('The exposed die is selectable on the next roll. Snare paid once.');
     }
     assert.deepEqual(errors,[]);

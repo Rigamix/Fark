@@ -1236,7 +1236,7 @@ const FarkMarks=(()=>{
         item.reply.boxes=replyBoxes(item,root);
         if(!item.reply.boxes.length){release(item);active.delete(item);dirty=true;continue;}
       }
-      if(now<item.start){if(item.tile)dirty=true;continue;}
+      if(now<item.start){if(item.tile||item.info?.loop)dirty=true;continue;}
       let anchor;
       if(item.follow&&!item.tile){
         anchor=item.follow();
@@ -1246,7 +1246,17 @@ const FarkMarks=(()=>{
           item.b=b;dirty=true;
         }
       }
-      if(item.surface&&item.chip?.isConnected&&!item.tile&&!item.still){
+      if(item.kind==='mercury'&&item.surface&&!item.tile){
+        // The start pose belongs to the old face. Project the landing once,
+        // before the moving mesh can carry the wings out of this lane.
+        if(!item.landing&&!item.still){
+          const at=window.D3X?._mistHome?.(item.chip||item.host);
+          if(at){
+            const r=root.getBoundingClientRect(),k=48/(item.b.w*r.width);
+            item.landing={x:(at.x-r.left-item.b.x*r.width)*k,y:(at.y-r.top-item.b.y*r.height)*k};
+          }
+        }
+      }else if(item.surface&&item.chip?.isConnected&&!item.tile&&!item.still){
         const d=window.D3X?._dieOfChip?.(item.chip);
         const b=anchor===item.chip?item.b:d&&box(item.chip,root);
         const pose=b&&surface(d,b);
@@ -1299,14 +1309,14 @@ const FarkMarks=(()=>{
     }
     for(const item of active){
       if(item.t==null){
-        if(item.tile&&item.enchant&&item.painted&&!centerBusy){
+        if((item.tile||item.info?.loop)&&item.enchant&&item.painted&&item.surface&&!centerBusy){
           const b=item.b;
           c.save();c.translate(b.x*w,b.y*h);c.scale(b.w*w/48,b.w*w/48);
           inlays.paint(c,{...item,t:0},item.surface);c.restore();
         }
         continue;
       }
-      if(item.kind==='strike'){if(!centerBusy)skullStrike(c,item,w,h);continue;}
+      if(item.kind==='strike')continue;
       if(item.reply){
         if(!centerBusy||!item.reply.row)drawReply(c,item,w,h);
         continue;
@@ -1367,6 +1377,11 @@ const FarkMarks=(()=>{
         paint(c,item.kind,item.t,item.still,item.palette,item.seed,item.painted,false,item.info,item.full);
       }finally{c.restore();}
     }
+    // A new fracture is issued at contact. The splitting seal should
+    // still be on top of those fragments for the last quarter second.
+    if(!centerBusy)for(const item of active){
+      if(item.kind==='strike'&&item.t!=null)skullStrike(c,item,w,h);
+    }
   }
   function mount(root){
     if(layer)return;
@@ -1387,6 +1402,11 @@ const FarkMarks=(()=>{
       if(!G||window.FKFX?.on===false||G._endMatchFired||!kind||!el||_currentScreen!=='match')return false;
       const root=document.getElementById('screen-match'),origin=opts.origin||box(el,root);
       if(!origin)return false;
+      // The AI chooses its victim before announcing the cast. Its single
+      // skull has already left the source on this frame.
+      if(kind==='skull'&&opts.enchant)for(const i of active){
+        if(i.kind==='strike'&&i.info.source===el&&i.valid())return true;
+      }
       // Re-selecting an end die reinforces its flag without stacking two.
       if(kind==='pennant'&&!opts.card)for(const item of active){
         if(item.flag===el&&item.valid())return true;
@@ -1412,8 +1432,8 @@ const FarkMarks=(()=>{
       const info=opts.trade?{...opts.info,fromRival,reach:Math.min(76,Math.max(42,(fromRival?.78-origin.y:origin.y-.19)*root.clientHeight*48/(root.clientWidth*origin.w))),
         outgoing:paletteFor(fromRival?opts.trade.theirs:opts.trade.mine),incoming:paletteFor(fromRival?opts.trade.mine:opts.trade.theirs)}:opts.info;
       // Fragments replace the die. Other die art needs a live host or
-      // its captured bank tile. Trade immediately replaces its original.
-      const host=!opts.reply&&!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
+      // its captured bank tile. Trade stays attached to the same chip.
+      const host=kind!=='strike'&&!opts.reply&&!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
       const d=host&&window.D3X?._dieOfChip?.(host);
       const chip=d?.chip,pose=surface(d,origin,opts.enchant||kind==='mercury'?host:null,root);
       if(typeof window!=='undefined')window.DLG?.action?.(end-_cues.now());
@@ -1657,13 +1677,36 @@ const FarkMarks=(()=>{
       if(_quietMotion()||!ready()||!complete())return 0;
       const from=capture(src?.el),to=capture(target?.el);
       if(!from||!to)return 0;
+      const cast=[...active].find(i=>i.kind==='skull'&&i.host===src.el&&i.enchant&&i.valid());
+      if(cast?.skull){
+        const root=document.getElementById('screen-match');
+        const k=from.w/48;
+        from.x+=cast.skull.x*k;from.y+=cast.skull.y*k*root.clientWidth/root.clientHeight;
+        from.size=cast.skull.size*k;
+      }
       const lead=Math.round(165+115*Math.abs(from.x-to.x));
-      return play('strike',target.el,{silent:true,origin:to,duration:lead,info:{from}})?lead:0;
+      const duration=lead+250;
+      if(!play('strike',target.el,{silent:true,origin:to,duration,
+          info:{from,source:src.el,contact:lead/duration}}))return 0;
+      if(cast){
+        if(cast.sound)try{SFX.accent(cast.sound,cast.rank||0)}catch(e){}
+        release(cast);active.delete(cast);
+      }
+      return lead;
     }catch(e){return 0;}
   }
   function skullStrike(c,item,w,h){
-    const {from}=item.info,to=item.b,p=item.t,k=w/390;
-    const point=u=>[(from.x+(to.x-from.x)*u)*w,(from.y+(to.y-from.y)*u)*h-44*k*sin(PI*u)];
+    const {from,contact}=item.info,to=item.b,p=cl(item.t/contact),k=w/390;
+    const hitSize=46*k;
+    if(item.t>=contact){
+      const split=(item.t-contact)/(1-contact);
+      if(inlays?.splitSeal){
+        c.save();c.translate(to.x*w,to.y*h);c.scale(k,k);c.globalAlpha*=cl((1-split)*2);
+        inlays.splitSeal(c,split,hitSize/k);c.restore();
+      }
+      return;
+    }
+    const point=u=>[(from.x+(to.x-from.x)*u)*w,(from.y+(to.y-from.y)*u)*h-(from.size?26:42)*k*sin(PI*u)];
     const [x,y]=point(p),lift=beat(p),dir=Math.sign(to.x-from.x);
     const trail=seq(13,s=>point(cl(p-.24*(1-s))));
     c.save();c.translate(x,(from.y+(to.y-from.y)*p)*h+13*k);
@@ -1672,8 +1715,9 @@ const FarkMarks=(()=>{
       stroke(c,trail,'#361c17a6',6*k*lift);
       stroke(c,trail,'#d3a472b5',2.3*k*lift,5);
     }
-    const size=Math.min(72*k,Math.max(48*k,((from.w||.12)*(1-p)+(to.w||.12)*p)*w)*(.9+.27*lift));
-    if(!inlays?.artwork(c,'skull',x,y,size,dir*(-.26+.49*p)))stamp(c,10,x,y,size*.87,dir*(-.26+.49*p));
+    const size=(from.size?from.size*w:32*k)*(1-p)+hitSize*p+13*k*lift;
+    const angle=dir*(-.045*(1-p)-.19*lift);
+    if(!inlays?.artwork(c,'skull',x,y,size,angle))stamp(c,10,x,y,size*.87,angle);
   }
   function strikeTimes(count,quiet=false){
     const gap=quiet?0:Math.min(238,Math.floor(366/Math.max(1,count-1)));
@@ -1702,7 +1746,10 @@ const FarkMarks=(()=>{
     const others=batch().filter(i=>i.info?.caught);
     const afterFog=kind==='rope'&&others.some(i=>i.kind==='mist');
     const delay=Math.min(ms*.32,(afterFog?Math.min(202,ms*.23):0)+others.filter(i=>i.kind===kind).length*82);
-    return play(kind,el,{enchant:true,follow:()=>el,info:{caught:true,boost},delay,duration:ms-delay});
+    const info={caught:true,boost};
+    const ok=play(kind,el,{enchant:true,follow:()=>el,info,delay,duration:ms-delay});
+    if(ok&&kind==='rope'&&typeof FarkPlay!=='undefined')info.loop=FarkPlay.takeSnare?.(el);
+    return ok;
   }
   // Ordinary banks and motion-reduced play keep the original handoff.
   function depositDelay(items=rewards()){
@@ -1773,6 +1820,13 @@ const FarkMarks=(()=>{
     const item=batch().reverse().find(m=>m.kind===brands[brand]);
     if(item)item.sound=sound;
     else SFX.accent(sound);
+  }
+  // Sample the scheduled cast, including a chain's stagger and compressed
+  // turn. No extra timers or waits. Missing artwork pays out immediately.
+  function reached(kind,host,portion){
+    for(const i of active)if(i.enchant&&i.kind===kind&&i.host===host&&i.valid()&&!i.still)
+      return _cues.now()>=i.start+portion*(i.end-i.start);
+    return true;
   }
   function sweepLead(){
     const marks=rewards().filter(i=>i.enchant);
@@ -1890,7 +1944,7 @@ const FarkMarks=(()=>{
     if(!active.size||!Number.isFinite(ms)||ms<240||_cues.busy('center'))return;
     const now=_cues.now(),until=now+ms-32;
     for(const item of active){
-      if(item.still||item.flight||item.end<=until||!item.valid())continue;
+      if(item.still||item.flight||item.kind==='strike'||item.end<=until||!item.valid())continue;
       if(item.start>=now)item.start=now+Math.min((ms-32)*.32,item.start-now);
       else item.start=now-(now-item.start)*(until-now)/(item.end-now);
       item.end=until;
@@ -1971,6 +2025,6 @@ const FarkMarks=(()=>{
     prepare();
     return [...prints.layers(bosses[id]||deals[id]?id:cards[id],tier),brush,detail,props].filter(Boolean);
   }
-  return Object.freeze({prepare,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
+  return Object.freeze({prepare,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,reached,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;
