@@ -615,7 +615,7 @@ function paint(){
       node.title=label;node.setAttribute('aria-label',label);
       node.style.left=x+'px';node.style.top=y+'px';pins.push(node);
     };
-    const veiled=(d,hostile)=>{
+    const veiled=(d,hostile,nearby)=>{
       if(!d._fogged||!d.el)return;
       const box=center(d.el);if(!box)return;
       const n=hostile?G.matchDice.length:G.matchOppDice.length;
@@ -623,14 +623,24 @@ function paint(){
       const node=pins.at(-1);
       if(!node.firstChild)node.appendChild(document.createElement('b'));
       node.style.top=box.y-rect.top+'px';
-      node.style.setProperty('--veil',Math.min(Math.max(box.w,box.h)*1.17,line.width/n*1.12)+'px');
+      const size=Math.min(Math.max(box.w,box.h)*1.17,line.width/n*1.12);
+      // The painted edges drift past the box. When the throw packs two
+      // neighbours together, hold the mist short of the readable face.
+      let width=size;
+      for(const other of nearby){
+        if(!other||Math.abs(other.y-box.y)>.5*(size+other.h))continue;
+        const room=Math.abs(other.x-box.x)-other.w*.44;
+        width=Math.min(width,Math.max(box.w*.85,room/.72));
+      }
+      node.style.setProperty('--veil',size+'px');
+      node.style.width=width+'px';
     };
     // A card choice can temporarily disable input, but Fog lasts until
     // the next throw. Keep one live cloud per affected lane throughout.
-    if(G.phase==='opp'){
-      for(const d of G.oppDice||[])veiled(d,false);
-    }else{
-      for(const d of G.pool||[])veiled(d,true);
+    const local=G.phase!=='opp',dice=(local?G.pool:G.oppDice)||[];
+    if(dice.some(d=>d._fogged)){
+      const nearby=dice.filter(d=>!d._fogged&&d.el).map(d=>center(d.el));
+      for(const d of dice)veiled(d,local,nearby);
     }
     if(live||G.phase==='opp'){
       if(G.phase==='opp')for(const seat of G._oSnuffLanes||[]){

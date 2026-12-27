@@ -211,6 +211,26 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         +cloud.dataset.lane,die?hidden:d.el.classList.contains('fp-fogged')];
     });
     assert.deepEqual(cover,['fp-billow','fp-shallows',3,true]);
+    // A neighbouring die landing right beside this one must narrow the
+    // painted bank without shifting its centre or uncovering its result.
+    const squeezed=await p.evaluate(async()=>{
+      const tick=()=>new Promise(r=>requestAnimationFrame(r));
+      const bounds=_effectBounds;
+      const chips=G.pool.filter(d=>[2,3].includes(d.lane)).map(d=>d.el);
+      const cloud=document.querySelector('.fp-pin._fog.veiled');
+      try{
+        let distance=70;
+        _effectBounds=el=>{
+          const i=chips.indexOf(el);
+          return i<0?bounds(el):{left:178+(i-1)*distance,top:337,width:40,height:45};
+        };
+        FarkPlay.paint();await tick();
+        const before=cloud.offsetWidth;
+        distance=42;FarkPlay.paint();await tick();
+        return [before,cloud.offsetWidth,cloud.offsetHeight];
+      }finally{_effectBounds=bounds;FarkPlay.paint();await tick()}
+    });
+    assert(squeezed[1]<squeezed[0]&&squeezed[1]>=34&&squeezed[2]>=45,'Fog footprint '+squeezed);
     await p.emulateMedia({reducedMotion:'reduce'});
     await p.waitForFunction(()=>getComputedStyle(document.querySelector('.fp-pin._fog.veiled'),'::before').animationName==='none');
     assert.equal(await p.locator('.fp-pin._fog.veiled b:visible').count(),1);
