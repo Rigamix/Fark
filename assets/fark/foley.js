@@ -324,7 +324,7 @@ const SFX=(()=>{
   // Only controls with no bespoke action need the soft button cue.
   document.addEventListener('click',e=>{
     if(!e.target.closest?.('button,.hsBtn,.hsIcon,.go-btn,.menu-btn,.tab-btn,.sbtn,.gm-btn,#matchPause,#setSheet .row,[role=button]')||
-       e.target.closest('.fcv,.die,.cft-play,.fk-face,.disabled,:disabled,#btnRoll,#btnBank,#quickWing,[aria-disabled=true]'))return;
+       e.target.closest('.fcv,.die,.cft-play,.fk-face,.disabled,:disabled,#btnRoll,#btnBank,.fp-pin.wing,[aria-disabled=true]'))return;
     nav();
   });
   return {

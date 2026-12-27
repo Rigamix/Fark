@@ -1,0 +1,244 @@
+// Live rival actions. Rendering and redraws are tied to the current roll ticket.
+// The mechanics and the visible targets are shared with the audit in rivals.js.
+const FarkOpponent=(()=>{
+'use strict';
+function set(d,v,opt={},defer=false){
+  if(opt.copy){
+    d._originalMat??=d.mat;
+    FarkPlay.material(d,opt.copy);
+  }else if(!opt.number)FarkPlay.clearCopy(d);
+  if(d._divineOne||opt.naturalOne)_divineFace(d,!!opt.naturalOne);
+  d.val=v;
+  if(!defer&&d.el)reDrawDieFace(d,{tableReroll:!opt.copy&&!opt.number,fromRest:true});
+}
+function take(c){
+  const i=G.oF.indexOf(c);
+  if(i<0||c.broken||!(c.charges>0)||!_turns.accepts('o')||_cardBlocked('o'))return false;
+  c.charges--;
+  return true;
+}
+function cue(c){
+  famRenderRow();_familyCue('o',c.id,G.oF.indexOf(c));
+}
+function wagerText(){
+  const v=G._oWagerFace;
+  return v===6?'6 · They bust!':v===1?'1 · Their bank doubles this turn.':v+' · Their turn continues.';
+}
+function remove(d,id,source){
+  if(!d||!G.oppDice.includes(d)||_oRemoveOppDieAt(d.lane)===null)return false;
+  G.oppDice.splice(G.oppDice.indexOf(d),1);
+  d._shattered=true;
+  if(d.el){
+    const wrap=d.el.closest('.die-wrap')||d.el;
+    const delay=id==='break'&&source?FarkMarks.breakStrike(source,d):0;
+    const split=()=>{
+      if(!d.el?.isConnected)return;
+      _splitDie(d.el,d.mat,id);
+      d.el.classList.add('die-shatter');
+    };
+    if(!delay)split();
+    _cues.play({delay,duration:380,valid:_tableValid(),start:()=>{if(delay)split()},cleanup:()=>wrap.remove()});
+  }
+  return true;
+}
+function clearSpent(){
+  G._oCastEnch=[];G._oQsUsed=[];G._oWardArmed=G._oWardBoost=false;
+  G._oWagerFace=0;G._oDeathDouble=false;G._oSacPot=0;
+}
+function move(free,keep,snares,done){
+  if(_stillWaters('o'))return false;
+  const flag=G.oF.find(c=>c.id==='vanguard_f'&&!c.broken);
+  const plan=FarkRivals.slide(_oppAllDice(),free,keep,{
+    vanguard:flag?famDef(flag.id).p[flag.tier-1]:0,snares,
+    sleight:_lmDueList('_sleight')[0]?.lane,icon:_dieIsIcon
+  });
+  if(!plan)return false;
+  const {order,slots,from,to}=plan;
+  const home=new Map(slots.map(d=>[d,window.D3X?._dieOfChip(d.el)]));
+  const xs=slots.map(d=>home.get(d)?.phys?.x);
+  const places=slots.map(d=>d.el?.getBoundingClientRect().left);
+  FarkRivals.applySlide(plan,G.matchOppDice,G._oEnchArr,G._oCultArr,G._tradeSwaps);
+  G.oppDice.sort((a,b)=>a.lane-b.lane);
+  const ms=_quietMotion()?0:320;
+  for(const [i,d] of order.entries()){
+    if(d===slots[i])continue;
+    const wrap=d.el?.closest('.die-wrap');
+    if(wrap)wrap.dataset.seat=d.lane;
+    const body=home.get(d);
+    const j=slots.indexOf(d);
+    let dx=places[j]-places[i];
+    if(body?.phys&&Number.isFinite(xs[i])){
+      dx=(xs[j]-xs[i])*(body.w0||60);
+      body.phys.x=xs[i];body.hx=body.hy=undefined;
+    }
+    if(ms&&Number.isFinite(dx))FarkPlay.bump(d,[{o:0,dx},{o:.42,dy:j===from?-22:4,dx:dx*.59,sc:j===from?1.08:1},{o:1,t:ms}]);
+  }
+  if(window.D3X?.mount)D3X._measureHomes();
+  _dsDirty();_snapDiceOnly(true);FarkPlay.paint();
+  FarkMarks.play('stride',slots[from].el,{follow:()=>slots[from].el,duration:450,info:{direction:Math.sign(to-from)}});
+  _turnLater(_activeTurn(G),done,ms,false);
+  return true;
+}
+function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
+  if(!keep.length||!_turns.accepts('o'))return false;
+  const loose=free.filter(FarkRivals.loose);
+  const quick=loose.find(d=>!keep.includes(d)&&d.ench?.t==='quicksilver'&&!G._oQsUsed.includes(d.ench));
+  if(quick&&G.oPts+bank+score<G.target){
+    G._oQsUsed.push(quick.ench);
+    set(quick,_rollD(quick));
+    FarkMarks.play('mercury',quick.el,{follow:()=>quick.el,duration:760});
+    setStatusMsg('QUICKSILVER · FREE REROLL','gold');
+    _afterRowSettle('#oppDiceRow',150,()=>done({id:'quicksilver'}));
+    return true;
+  }
+  if(_cardBlocked('o'))return false;
+  const plan=FarkRivals.choose({cards:G.oF,free,keep,score,bank,roll,capped,hidden,
+    gap:G.pPts-G.oPts,need:G.target-G.oPts,size:G.matchOppDice.length,
+    doubled:G._oDeathDouble,turnsLeft:G.turnCap-G.oTurns,first:!G._oppHeld?.length,held:G._oppHeld,
+    icon:_dieIsIcon,trail:FarkRules.trail});
+  if(!plan||!take(plan.card))return false;
+  if(plan.card.id==='transmute'){
+    cue(plan.card);
+    const delay=FarkPlay.impact(plan.dice[0],plan.dice[1],true);
+    _turnLater(_activeTurn(G),()=>{
+      SFX.pop?.();JADE_MAGIC.turnDice(plan.dice.map(d=>d.el),'transmute');
+      if(!resolve(plan,free,bank,context,done))done({id:'pass'});
+    },delay,false);
+    return true;
+  }
+  return resolve(plan,free,bank,context,done);
+}
+function resolve(plan,free,bank,context,done){
+  const {card:c,dice}=plan;
+  const chain=(c.id==='domino'||c.id==='newtons_cradle')&&!_quietMotion();
+  if(c.id==='powder_keg'){
+    G.oppDice=[...G._oppHeld||[],...G.oppDice].sort((a,b)=>a.lane-b.lane);
+    G._oppHeld=[];G._oFirstRollKept=0;G._oTurnRollScored=0;
+    for(const d of G.oppDice){
+      d.kept=d.cast=false;d.el?.classList.remove('kept-still','committed','selected','oppkeep');
+      if(d.el&&window.D3X)D3X._keptLook(D3X._dieOfChip(d.el),false);
+    }
+    _dsDirty();
+  }
+  const legal=row=>_legalKeeps(row,'o',bank,G.oCards,row,{...context});
+  const outcome=FarkRivals.execute(plan,{
+    roll:_rollD,other:d=>rollFaceExclude(d._originalMat||d.mat,d.val,d),draw:()=>_matchRandom('effects'),face:_diceRandom,
+    collision:FarkRules.collision,write:(d,v,opts)=>set(d,v,opts,chain),scores:d=>_dieIsIcon(d)||legal(free).some(k=>k.sel.includes(d)),
+    evaluate:(trio,faces)=>{
+      const trial=free.map(d=>{
+        const i=trio.indexOf(d);
+        return i<0?d:{...d,mat:d._originalMat||d.mat,val:faces[i]};
+      });
+      return (legal(trial)[0]?.pts??-1)>(legal(free)[0]?.pts??-1);
+    },
+    remove:d=>remove(d,'sacrifice')
+  });
+  if(!outcome){c.charges++;return false;}
+  if(outcome.throw){
+    FarkPlay.sweep(dice,c.id==='powder_keg');
+    if(c.id==='encore')JADE_MAGIC.turnDice(dice.map(d=>d.el),'encore');
+    SFX.roll(dice.length,true);
+  }
+  if(outcome.face){
+    G._oWagerFace=outcome.face;
+    if(outcome.face===1)G._oDeathDouble=true;
+    const el=mkDie(outcome.face,'obsidian',null,true);
+    el.classList.add('fp-wager');
+    document.getElementById('screen-match').append(el);
+    _cues.play({duration:820,valid:_tableValid(),cleanup:()=>el.remove()});
+  }
+  if(c.id==='sacrifice'){
+    outcome.add=famDef(c.id).p[c.tier-1];
+    G._oSacPot+=outcome.add;
+  }
+  if(c.id==='juggler')G._oTookThree=outcome.taken;
+  if(c.id!=='transmute')cue(c);
+  if(chain){
+    const scope=_activeTurn(G),hits=outcome.changed;
+    const reveal=i=>{
+      const die=hits[i];
+      if(die?.el){
+        reDrawDieFace(die,{tableReroll:true,fromRest:true});
+        FarkMarks.play('steady',die.el,{silent:true,duration:410});
+      }
+      const next=hits[i+1];
+      if(!next)return _afterRowSettle('#oppDiceRow',155,()=>done(outcome));
+      if(die?.el&&next.el)FarkPlay.between(die.el,next.el,'gold');
+      _turnLater(scope,()=>reveal(i+1),100,false);
+    };
+    reveal(0);
+    return true;
+  }
+  if(outcome.source)FarkPlay.between(outcome.source.el,outcome.changed[0].el,'jade');
+  for(const d of dice){
+    if(!d.el||d._shattered)continue;
+    if(c.id==='powder_keg')FarkMarks.play('blast',d.el,{silent:true,duration:590,follow:()=>d.el});
+    else if(c.id==='juggler'&&!outcome.taken||outcome.changed.includes(d))_dieReroll(d.el,D3X.BEAT_INK.reroll);
+  }
+  _afterRowSettle('#oppDiceRow',outcome.face?720:200,()=>done(outcome));
+  return true;
+}
+// Only these two hand cards can buy a redo after a miss. One attempt apiece,
+// Last Chance first. Fool's Gold risks a separate debit if the redo fails.
+function save(free,ticket,bank,done,hidden=[]){
+  if(_cardBlocked('o')||!_turns.accepts('o'))return false;
+  const dice=free.filter(FarkRivals.loose);
+  if(!dice.length)return false;
+  const find=id=>G.oF?.find(c=>c.id===id&&!c.broken&&c.charges>0);
+  const last=!ticket.lastChance&&ticket.lastDie&&dice.length===1&&find('last_chance');
+  const risk=!ticket.foolsGold&&(dice.length>=2||bank<=300||G.oPts<G.pPts||G.oTurns+1>=G.turnCap);
+  const c=last||risk&&find('fools_gold_f');
+  if(!c||!take(c))return false;
+  if(last)ticket.lastChance=true;
+  else{
+    ticket.foolsGold=true;
+    dice.push(...hidden);
+    dice.sort((a,b)=>a.lane-b.lane);
+  }
+  cue(c);
+  _savedThrow('o',c.id,dice,()=>{
+    for(const d of dice)set(d,_rollD(d));
+    _afterRowSettle('#oppDiceRow',165,()=>done(c));
+  });
+  return true;
+}
+function align(){
+  const row=document.getElementById('playerDiceRow');
+  if(!row)return;
+  const gaps=!!G._pCuts?.length;
+  if(gaps){
+    row.dataset.lanes=G.matchDice.length;
+    row.style.setProperty('--seats',row.dataset.lanes);
+  }else delete row.dataset.lanes;
+  for(const d of G.pool){
+    const wrap=d.el?.closest('.die-wrap');
+    if(!wrap)continue;
+    if(gaps)wrap.dataset.seat=d.lane;else delete wrap.dataset.seat;
+  }
+}
+function dim(d,on){
+  d._fogged=on;d.el?.classList.toggle('fp-fogged',on);
+  const model=d.el&&window.D3X?._dieOfChip?.(d.el);
+  if(model){model._fogDim=on;D3X._settleDim(model);}
+}
+function clearFog(pool=G.pool){
+  for(const d of pool)if(d._fogged){
+    dim(d,false);
+    if(d.el&&G.pool?.includes(d)&&!d.committed&&!d._shattered)d.el.onclick=()=>toggleDie(d);
+  }
+}
+function fog(restore=false){
+  if(!restore&&!G._pMist?.length)return;
+  const lanes=G.pool.filter(d=>!d.committed&&!d._shattered&&!d._preserved).map(d=>d.lane);
+  const hits=restore?G.pool.filter(d=>d._fogged).map(d=>d.lane):FarkRolls.cuts(lanes,G._pMist);
+  G._pMist=[];
+  for(const lane of hits){
+    const d=G.pool.find(d=>d.lane===lane);
+    if(!d)continue;
+    dim(d,true);d.sel=false;d.el.onclick=null;
+    if(!restore)FarkMarks.catchLane('mist',d.el);
+  }
+  if(hits.length)FarkPlay.paint();
+}
+return {set,move,play,save,clearSpent,wagerText,remove,align,dim,fog,clearFog};
+})();

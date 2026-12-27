@@ -63,6 +63,15 @@ const FarkInlays=(()=>{
   }
   function create({stamp,stroke,oval,at,seq,light,star,beat,ease,spring,flecks,toss,line,path}){
     const brand={coin:8,shield:9,skull:10,rope:28,mist:24,snuff:11,mercury:4};
+    const markId={coin:'tithe',shield:'ward',skull:'break',rope:'snare',mist:'fog',snuff:'snuff',swap:'trade',mercury:'quicksilver'};
+    function artwork(c,kind,x=0,y=0,size=38.7,r=0,sx=1){
+      const im=typeof window!=='undefined'&&window.FarkSigns?.get(markId[kind]);
+      if(!im)return false;
+      if(size<=.01)return true;
+      c.save();c.translate(x,y);c.rotate(r);c.scale(sx,1);
+      c.drawImage(im,-size/2,-size/2,size,size);c.restore();
+      return true;
+    }
     function arrows(c){
       for(const s of [-1,1])at(c,0,0,s>0?0:PI,1,()=>{
         path(c,[[-17,-5],[-6,-5],[-4,-10],[5,-10],[5,-16],[17,-7],[6,1],[6,-4],[-4,-4],[-7,0],[-17,0]],s>0?'#eeb150':'#77b8ae',ink,2);
@@ -72,6 +81,7 @@ const FarkInlays=(()=>{
     // Used to bake all eight translucent faces and to lift the exact print.
     function icon(c,kind){
       c.lineJoin='round';c.lineCap='round';
+      if(artwork(c,kind))return true;
       if(kind==='swap')arrows(c);
       else if(kind==='snuff')stamp(c,11,0,0,26,0,1,.5,.5,true);
       else if(kind==='coin')stamp(c,8,0,0,30,0,1,.5,.5,true);
@@ -198,7 +208,7 @@ const FarkInlays=(()=>{
         braid(c,seq(9,u=>[side*(10+7*snap)*u,y+8+(7-9*snap)*u+2*sin(u*4+side)]),3.6);
         if(snap)stroke(c,[[side*16,y],[side*(16+6*snap),y-5*snap]],ivory,2*snap);
       }
-      stamp(c,28,0,y+8,18+6*snap,.27-.42*pull);
+      if(!artwork(c,'rope',0,y+9,21+7*snap,.27-.42*pull))stamp(c,28,0,y+8,18+6*snap,.27-.42*pull);
       c.restore();
     }
     function veil(c,s,t){
@@ -209,7 +219,7 @@ const FarkInlays=(()=>{
       for(const side of [-1,1]){
         const k=side*(19-12*move+5*dissolve);
         const v=mix(15,y+3*side,move)-8*dissolve;
-        stamp(c,24,x+k,v,19+10*move,side*(.35-.55*move),side);
+        if(!artwork(c,'mist',x+k,v,19+10*move,side*(.35-.55*move),side))stamp(c,24,x+k,v,19+10*move,side*(.35-.55*move),side);
         stroke(c,seq(14,u=>[x+k+side*(13*u-6),v+5+3*sin(5*u+8*t)]),'#f7dfba',1.5);
       }
       c.restore();
@@ -250,7 +260,14 @@ const FarkInlays=(()=>{
       }
       ribbon(.294,.65,true);ribbon(0,.294,false);ribbon(.65,1,false);
       const [x,y]=curve(head);
-      stamp(c,4,x,y,12*beat(t)**.5,1.3+head*8,1.12);
+      const burst=step(t,.16,.44)*(1-step(t,.64,.99));
+      const a=x*(1-burst),b=y*(1-burst)-23*burst;
+      if(!artwork(c,'mercury',a,b,32*burst+10*beat(t),.12*cos(11*t),.9+.1*cos(22*t)))
+        stamp(c,4,x,y,12*beat(t)**.5,1.3+head*8,1.12);
+      for(const sign of [-1,1])if(burst){
+        const f=(.5+.5*cos(25*t))*burst;
+        stroke(c,[[a+sign*14,b-9],[a+sign*(16+6*f),b-12-5*f]],ivory,1.8*burst);
+      }
       for(let i=0;i<5;i++){
         const q=cl((t-i*.07)*1.41),side=i%2?1:-1;
         stamp(c,4,side*(15+(span-15)*beat(q)),15-30*q-(i%3)*9*beat(q),10*beat(q),side*(q*3+1.6));
@@ -270,28 +287,61 @@ const FarkInlays=(()=>{
       icon(c,k);c.restore();
     }
     function guard(c,t,s,skull){
-      const hit=beat((t-.43)*4.9),kick=beat((t-.43)*2.45),aim=step(t,.14,.43),back=step(t,.43,.81);
-      const x=skull?9*back:0,y=-26+4*hit+(skull?-10*kick+12*back:0);
-      const k=skull?'skull':'shield';
-      if(!skull&&t>.12)stem(c,v=>[mix(s.o[0],x,v)+3*sin(v*PI),mix(s.o[1],y+9,v)],step(t,.12,.35),'#e5a435');
-      rise(c,s,t,k,x,y,skull?1.4*back:-.12-.3*hit,skull?.87:1);
-      if(skull)stamp(c,37,-20,y+19+10*kick,36*beat((t-.06)*1.3)**.5,-1.06+1.96*aim-.87*back,1,.5,.9);
-      else stamp(c,16,26-8*aim+11*back,-55+17*aim-12*kick,30*step(t,.08,.24)*(1-back),-2.35+1.9*back);
-      star(c,skull?-7:9,-26,12*hit);
-      flecks(c,skull?-7:9,-26,(t-.43)*2.4,skull?ivory:gold,6,6,20);
+      if(skull){
+        // Once the fracture opens, the two sides fall away in separate arcs.
+        const hit=beat((t-.37)*5),p=cl((t-.37)/.55),open=step(t,.35,.75);
+        const y=-20+4*hit;
+        if(!p)rise(c,s,t,'skull',0,y,-.1,.92);
+        else for(const side of [-1,1]){
+          c.save();c.translate(side*(9*open+2*hit),y-8*beat(p)+22*p*p);
+          c.rotate(-.1+side*(.18*hit+.53*p));c.scale(1-.58*p,1-.58*p);
+          c.beginPath();c.moveTo(side*23,-23);
+          for(const [u,v] of [[5,-23],[1,-9],[4,-7],[-1,2],[2,5],[-2,11],[0,22],[side*23,22]])c.lineTo(u,v);
+          c.closePath();c.clip();
+          if(!artwork(c,'skull',0,0,35.6))stamp(c,10,0,0,30);
+          c.restore();
+        }
+        if(hit)star(c,0,y-3,10*hit);
+        flecks(c,0,y,(t-.37)*1.8,ivory,8,6,22);
+        return;
+      }
+      const guard=step(t,.08,.32)*(1-step(t,.72,1));
+      const block=beat((t-.38)*4.6),shimmer=step(t,.38,.85);
+      // A shield rim grows up both sides of the die and turns the blow away.
+      for(const side of [-1,1]){
+        const arc=seq(16,u=>{
+          const f=(u*step(t,.07,.36)+.03*block);
+          return [side*(24+block*2)*sin(PI*f*.89),20-47*f+7*sin(PI*f)];
+        });
+        stroke(c,arc,'#352129',4.2*guard);
+        stroke(c,arc,'#77b8ad',2.2*guard);
+        if(shimmer>0&&shimmer<1){
+          const i=Math.floor((1-shimmer)*14);
+          stroke(c,arc.slice(i,i+3),'#fff1bb',2*guard);
+        }
+      }
+      rise(c,s,t,'shield',-2*block,-22+4*block,-.06-.12*block,1.04-.11*block);
+      const aim=step(t,.09,.38),back=step(t,.38,.74);
+      stamp(c,16,29-12*aim+19*back,-53+21*aim-17*back,27*step(t,.06,.22)*(1-back),-2.31+2.1*back);
+      if(block)star(c,12,-31,10*block);
+      flecks(c,12,-31,(t-.38)*2.25,ivory,6,5,19);
     }
     function smoke(c,t,s){
-      const q=step(t,.18,.83);
-      rise(c,s,t,'mist',-11*q,-18-12*q,-.22*q,1.05);
-      for(let j=0;j<3;j++){
-        const p=cl((t-.14-.08*j)*1.52);if(!p||p===1)continue;
-        const side=j%2?1:-1;
-        const x=side*13*beat(p)+6*sin(p*5),y=-4-28*p-j*4;
-        c.save();c.globalAlpha*=beat(p)**.57;
-        stamp(c,24,x,y,33*beat(p)**.45,side*.36*cos(6*p),side);
-        stroke(c,seq(14,f=>[x+f*side*21,y-5*sin(PI*f)+3*f]),'#e8dbbd',2*beat(p));
-        c.restore();
+      // One clear emblem, with trailing wisps rather than a stack of icons.
+      const lift=step(t,0,.87),drift=sin(PI*lift)*7;
+      for(const side of [-1,1]){
+        const p=cl((t-(side<0?.09:.18))/.74),w=beat(p);
+        if(w<.01)continue;
+        const curl=seq(22,f=>[s.o[0]+side*(4+12*sin(PI*f))+5*sin(8*f+6*p),
+          s.o[1]-42*f*p+6*sin(5*f+4*p)]);
+        c.save();c.globalAlpha*=.77*w;
+        stroke(c,curl,'#4e483e',6.5*w);
+        stroke(c,curl,'#9fa9ab',5*w);
+        stroke(c,curl.slice(7,18),'#ffedc8',1.7*w);c.restore();
       }
+      c.save();c.globalAlpha*=1-step(t,.69,1);
+      rise(c,s,t,'mist',drift,-13-20*lift,.22-.57*lift,.89+.2*lift);
+      c.restore();
     }
     function snuff(c,t,s){
       const p=step(t,.36,.55),q=step(t,.57,.86),lit=1-step(t,.44,.54);
@@ -308,12 +358,17 @@ const FarkInlays=(()=>{
       if(q)stamp(c,25,x,y-21-12*q,29*q,.21*sin(t*8));
     }
     function tithe(c,t,s){
-      const p=cl((t-.34)*1.72);
-      if(t<.34)rise(c,s,t,'coin',0,-30,.13,.83);
-      else toss(c,0,-30-11*sin(p*PI)+13*p*p,p,25*(1-step(p,.78,1)));
-      for(const side of [-1,1]){
-        const k=cl((t-(side>0?.31:.22))*1.54);
-        if(k>0&&k<1)toss(c,side*15*k,s.o[1]-27*beat(k),k,15*beat(k)**.5);
+      const lift=step(t,0,.31),p=cl((t-.31)/.69);
+      if(!p)rise(c,s,t,'coin',0,-29,.12,.93);
+      for(const side of [0,-1,1]){
+        if(!side&&!p)continue;
+        const k=side?cl((t-(side>0?.33:.24))/.6):p;
+        const x=side*(15*beat(k)+6*k),y=side?s.o[1]-33*beat(k)-6*k:-29-13*beat(k)+17*k*k;
+        const turn=cos(k*PI*(side?2:3));
+        const width=.19+.81*Math.abs(turn);
+        const size=side?20*beat(k)**.5:36*(1-step(k,.69,1));
+        if(!artwork(c,'coin',x,y,size,.12+side*.15,Math.sign(turn)*width))toss(c,x,y,k,size*.88);
+        if(Math.abs(turn)<.3&&size>2)star(c,x,y-size*.31,4*width*lift);
       }
       flare(c,1,-30,(t-.29)*2.6);
     }
@@ -390,7 +445,7 @@ const FarkInlays=(()=>{
       const p=step(t,.18,.81),spin=sin(PI*p),up=step(t,.08,.33)*(1-step(t,.7,.99));
       c.save();c.globalAlpha*=1-step(t,.2,.43);rise(c,s,t,'swap',0,-22,.21,.87);c.restore();
       for(const side of [-1,1]){
-        const lift=side>0?p:1-p,reach=info.reach||76;
+        const lift=side>0?p:1-p,reach=(info.fromRival?-1:1)*(info.reach||76);
         const y=s.o[1]-lift*reach-6*spin,x=s.o[0]+side*spin*14;
         const size=up*(1.39-.44*lift);
         if(size<.03)continue;
@@ -525,7 +580,7 @@ const FarkInlays=(()=>{
       if(item.info?.boost&&!item.still)answer(c,k,t,item.info.caught);
       return true;
     }
-    return {icon,paint};
+    return {icon,paint,artwork};
   }
   return {create,project,bank};
 })();

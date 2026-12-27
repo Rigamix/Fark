@@ -1273,7 +1273,6 @@ const FarkMarks=(()=>{
         continue;
       }
       if(item.kind==='strike'){if(!centerBusy)skullStrike(c,item,w,h);continue;}
-      if(item.info?.seats){if(!centerBusy&&!item.info.strip.textContent)vacancy(c,item,w,h);continue;}
       if(item.reply){
         if(!centerBusy||!item.reply.row)drawReply(c,item,w,h);
         continue;
@@ -1375,11 +1374,13 @@ const FarkMarks=(()=>{
       mount(root);
       if(!layer)return false;
       const palette=opts.material&&paletteFor(opts.material);
-      const info=opts.trade?{reach:Math.min(96,Math.max(40,(origin.y-.19)*root.clientHeight*48/(root.clientWidth*origin.w))),outgoing:paletteFor(opts.trade.mine),incoming:paletteFor(opts.trade.theirs)}:opts.info;
+      const fromRival=opts.actor==='o';
+      const info=opts.trade?{...opts.info,fromRival,reach:Math.min(76,Math.max(42,(fromRival?.78-origin.y:origin.y-.19)*root.clientHeight*48/(root.clientWidth*origin.w))),
+        outgoing:paletteFor(fromRival?opts.trade.theirs:opts.trade.mine),incoming:paletteFor(fromRival?opts.trade.mine:opts.trade.theirs)}:opts.info;
       // Fragments replace the die. Other die art needs a live host or
       // its captured bank tile. Trade immediately replaces its original.
       const host=!opts.reply&&!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
-      const d=host&&window.D3X?._dieOfChip?.(el);
+      const d=host&&window.D3X?._dieOfChip?.(host);
       const chip=d?.chip,pose=surface(d,origin);
       if(typeof window!=='undefined')window.DLG?.action?.(end-_cues.now());
       active.add({kind,reply:opts.reply,host,chip,info,
@@ -1590,32 +1591,6 @@ const FarkMarks=(()=>{
     reaction(c,item.kind,t,-span/2,span/2,item.reply.boost);
     c.restore();
   }
-  // Reuse the candle and snuffer from the branded face. The rival's
-  // physical row closes up, so show the original seats below the landing area.
-  function snuffed(lanes,count){
-    if(!lanes.length||!complete()||!ready()||_quietMotion())return;
-    const strip=document.getElementById('statusTop'),row=document.getElementById('throwLine');
-    return strip&&row&&play('vacancy',row,{info:{seats:count,lanes:lanes.slice(),strip},duration:940,follow:()=>row});
-  }
-  function vacancy(c,item,w,h){
-    const {seats,lanes}=item.info,t=item.t;
-    const s=Math.min(w/360,1.18),pitch=Math.min(31*s,w*.75/seats);
-    // The rival throws from the top. Leave room for the bounce above
-    // the snuffer even on the shortest table. No extra time on the roll.
-    const y=item.b.y*h+Math.max(w*.232,item.b.h*h*.5+40*s);
-    c.save();c.translate(w*.5,y);c.scale(s,s);
-    c.globalAlpha*=cl(t*8)*cl((1-t)*5);
-    for(let j=0;j<seats;j++){
-      const x=(j-(seats-1)*.5)*pitch/s,i=lanes.indexOf(j);
-      if(i<0){stamp(c,19,x,0,21,.07*sin(j*6.9));continue;}
-      const f=cl(t-i*.12/lanes.length),strike=ease(f/.39),off=ease((f-.5)/.34);
-      oval(c,x,7,8,2.3,'#31180896');
-      if(f<.38)stamp(c,19,x,0,21*(1-ease((f-.29)/.1)),.08);
-      stamp(c,11,x+5*(1-strike)+6*off,-27+29*strike-18*off,27*(1-off),-.3+.35*strike+.32*off);
-      if(off)stamp(c,25,x-3*off,-1-10*off,18*off,.15*sin(t*12));
-    }
-    c.restore();
-  }
   // Read the real last impact, including fast-rival and Kindred timing.
   // Only a caught die can move the score reveal or protect its reading time.
   function trapTime(handoff){
@@ -1663,7 +1638,7 @@ const FarkMarks=(()=>{
       stroke(c,trail,ink,5*k*lift);
       stroke(c,trail,'#e69a53',2.5*k*lift);
     }
-    stamp(c,10,x,y,k*(25+12*lift),dir*(-.38+.8*p));
+    if(!inlays?.artwork(c,'skull',x,y,k*(30+12*lift),dir*(-.38+.8*p)))stamp(c,10,x,y,k*(25+12*lift),dir*(-.38+.8*p));
   }
   function strikeTimes(count,quiet=false){
     const gap=quiet?0:Math.min(238,Math.floor(366/Math.max(1,count-1)));
@@ -1757,7 +1732,7 @@ const FarkMarks=(()=>{
   function rewards(){return batch().filter(i=>!i.info?.caught);}
   function batch(){
     const now=_cues.now();
-    return [...active].filter(item=>!item.reply&&item.kind!=='strike'&&!item.info?.impact&&!item.info?.seats&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
+    return [...active].filter(item=>!item.reply&&item.kind!=='strike'&&!item.info?.impact&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
   }
   function chime(sound,brand){
     const item=batch().reverse().find(m=>m.kind===brands[brand]);
@@ -1961,6 +1936,6 @@ const FarkMarks=(()=>{
     prepare();
     return [...prints.layers(bosses[id]||deals[id]?id:cards[id],tier),brush,detail,props].filter(Boolean);
   }
-  return Object.freeze({prepare,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,snuffed,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
+  return Object.freeze({prepare,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

@@ -25,6 +25,14 @@ clears newly placed marks. Trade previews the opposite material and
 changes it immediately. An enchant without a target keeps its charge
 and the printed number plays normally.
 
+## Rival turns
+
+`FarkRivals` deals the marks shown on the seat panel. It chooses targets from visible, loose dice before drawing any new faces. `FarkOpponent` resolves the play on the live turn. The rival gets the same charges as the player at all three tiers of the 30 ordinary match cards. Tavern services and one-use epic rewards stay with the player. Boss powers still belong to the boss.
+
+A moving die carries its enchant, use history, growth and temporary exchange with it. A trap stays in its lane. Snuff and Tar Pit leave a gap for the turn. Fog covers one throw. Snare applies once to the first keep, only if it scores the targeted lane. Ending the throw also clears unused Fog and Snare. Leave at least one available die. Each Reroll wing spends the charge of its own die, including when several wings are present. Neither side can select a fogged die. An entire new throw can include it.
+
+Use `tests/rival-actions.cjs` for the deal, charge, lane and exchange checks. `tools/rival-smoke.cjs` drives live decisions and checks the handoff through a reload. `tools/enchant-smoke.cjs` buys every enchant, checks the artwork, taps several Reroll wings, commits four symbols together and exits the table. Pass the game URL as the first argument to each browser test. Set `WEBKIT=1` to run in WebKit and `SCREEN_DIR` to an existing directory to save frames.
+
 ## Targeting gestures
 
 Sliding onto a specific die overrides the selection. Show the pointer
@@ -277,10 +285,10 @@ player-side pool rewrites Denis flagged as safe-but-unstated):
   legitimately lands on THAT roll — converting the scatter would void
   the promise the resumed roll is about to consume. The scatter is
   cosmetic pre-roll noise (measured in the row's own comment).
-- The NPC-side tables (NPC_RESCUES, NPC actives) are argued safe by
-  ordering (promises die at endPTurn before the rival acts), not
-  driven. The rival's OWN peek (`G._oPeekVals`) is index-keyed and
-  engine-sequenced within their turn; no player interleaving exists.
+- The rival runs after the player's turn ends. The browser checks cover
+  ordinary hand actions and the rival's Stargazer forecast by lane.
+  Legacy boss rescue scripts still need individual fixtures for every
+  interaction with an active promise.
 - `_famRefloatGhosts` after a drag reorder is verified by code reading
   and lane-stamps, not by a driven drag (headless drag gestures are
   not in the harness).

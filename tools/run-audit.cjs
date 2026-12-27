@@ -1,7 +1,7 @@
 'use strict';
 // Reproducible strategy model, deliberately separate from presentation and saves.
 // See docs/RUN_AUDIT.md for scope and limitations.
-const X=require('./run-rules.cjs')(),{FarkRules:R,FarkBank:B,FarkTurns:T,FarkRescues:Z,FarkRolls:L,FarkRegulars:P}=X;
+const X=require('./run-rules.cjs')(),{FarkRules:R,FarkBank:B,FarkTurns:T,FarkRescues:Z,FarkRolls:L,FarkRegulars:P,FarkRivals:V}=X;
 const defs=Object.fromEntries(X.FAM_CARDS.map(c=>[c.id,c]));
 const tells=Object.fromEntries(X.RUNGS.map(r=>[r.tell.id,r.tell]));
 const api={card:X.getCard,npc:X.getNpcCard,cap:X._useCap,regular:[],name:id=>id,rule:X._ruleActive,
@@ -23,7 +23,7 @@ function score(row){
 function keeps(row,free,list,roll,owner,growth){
   // A live symbol can be kept, but cannot join a combination or add pips.
   // This player commits available marks together. No future face is sampled.
-  if(owner==='p'&&free.some(d=>d.ench&&X._dieIsIcon(d))){
+  if(free.some(d=>d.ench&&X._dieIsIcon(d))){
     const {icons,rest}=X._splitIcons(free);
     const choices=keeps(row,rest,list,roll,owner,growth);
     if(!choices.length)choices.push({sel:[],left:rest.length,pts:0,ss:0,hand:{wildIndices:[]}});
@@ -40,17 +40,19 @@ function keeps(row,free,list,roll,owner,growth){
     const h=r.hand;
     let add=0,mul=1;
     for(const c of recipes){
-      // Live G.oppDice is rebuilt each throw. G.pool retains committed player dice.
-      const hitFirst=sel.includes(owner==='o'?free[0]:row[0]);
+      // The same physical lane remains leftmost after a keep.
+      const hitFirst=sel.includes(row[0]);
       const jadePattern=h.patterns.some(p=>['kind','straight'].includes(p.type)&&p.indices.some(i=>sel[i].mat.startsWith('jade')));
       const grown=sel.reduce((a,d)=>a+(growth[d.lane]||0),0);
       const a=R.plan(R.recipes[c.id],{source:c.id,mine:true,tier:c.tier,parameters:defs[c.id],
         facts:{grown:!!grown,growth:grown,jadePattern,rollCount:roll,hitFirst}});
       add+=a.add;mul*=a.multiply;
     }
+    if(row.some(d=>d.mat==='finnicks_palm'||d.mat==='whispers_fang'))
+      for(const hit of R.relics(row,sel,X._dieEffect))add+=hit.op.amount;
     let pts=Math.round(r.pts*mul)+add;
     const ss=X._starstonePay(sel);
-    out.push({sel,pts,ss,hand:h,left:n-sel.length,isTriple:h.isTriple,isStraight:h.isStraight,runLen:h.runLen,
+    out.push({sel,pts,raw:r.pts,mul,add,ss,hand:h,left:n-sel.length,isTriple:h.isTriple,isStraight:h.isStraight,runLen:h.runLen,
       splitsGroup:counts.some((v,i)=>v>=3&&sel.filter(d=>d.val===i).length<v)});
   }
   return out.sort((a,b)=>b.pts-a.pts);
@@ -99,8 +101,9 @@ function match(s,rung,seal,pol,key,stat){
   const g={rung,houseRule,_random:{seed:X._seedText(key)},pPts:0,oPts:0,turnNum:0,oppTurnCount:0,pTurns:0,oTurns:0,_isBoss:boss,
     turnCap:houseRule?X._houseTurns(houseRule,boss):boss?X.TURN_CAP_BOSS:X.TURN_CAP_PATRON,
     target:rung.target+(X.famOwnTier('high_table')?500:0),_sealRule:seal,_tell:boss?rung.tell:null,_tellState:{lastNpcBank:0},
-    matchDice:s.run.dice.slice(),matchOppDice:rung.dice.slice(),_enchArr:s.run.dieEnch.slice(),pCards:s.run.cards.filter(Boolean),oCards,
+    matchDice:s.run.dice.slice(),matchOppDice:rung.dice.slice(),_enchArr:s.run.dieEnch.slice(),_oEnchArr:V.deck(rung,rung.dice,m=>X.getDie(m)?.bornEnch),pCards:s.run.cards.filter(Boolean),oCards,
     pF:X._famInit(),oF:X._famInitOpp(rung),npcCardState:{usedOnce:{},playerOnce:{}},growth:{p:[],o:[]}};
+  g._cultArr=g.growth.p;g._oCultArr=g.growth.o;
   X._recordMatch?.(g);X.set(s,g);
   g.special=g.oCards.map(id=>({id,name:id,cap:X._useCap(id),...X.getNpcCard(id).effect}));
   for(const e of g.special)if(e.type==='start_bonus')g.oPts+=e.amount;
@@ -122,28 +125,69 @@ function match(s,rung,seal,pol,key,stat){
     const canUse=id=>p&&pol.act&&!blocked&&charges>0&&trophy?.id===id;
     const spend=()=>{charges--;inc(stat,'used.'+trophy.id)};
     if(p){
-      g._wardArmed=false;g._castEnch=[];g._qsUsed=[];
+      g._wardArmed=false;g._castEnch=[];g._qsUsed=[];g._deathDouble=false;
       if(g._loanRemaining>0){g._loanRemaining--;g.pPts=Math.max(0,g.pPts-200)}
       if(canUse('loan')&&(g.target-g.pPts<=2500||t>=g.turnCap-2||g.oPts>=g.target*.7)){
         spend();g.pPts+=1500;g._loanRemaining=5;
       }
     }
-    if(!p)g.sleight=0;
+    if(!p){g._oSleight=0;g._oWardArmed=false;g._oCastEnch=[];g._oQsUsed=[];g._oDeathDouble=false}
     const mats=p?g.matchDice:g.matchOppDice;
-    const rd=d=>{const f=X._rollTable(d.mat,d);return f[Math.floor(die()*f.length)]};
+    const rd=d=>{const f=X._rollTable(d._originalMat||d.mat,d);return f[Math.floor(die()*f.length)]};
     const counter=who=>{const c=card(g[who+'F'],'retort'),k=who==='p'?'oPts':'pPts';if(c)g[k]=Math.max(0,g[k]-api.power(c))};
-    const redraw=d=>{const f=X._rollTable(d.mat,d).filter(v=>v!==d.val);return f.length?f[Math.floor(die()*f.length)]:rd(d)};
-    const reset=()=>mats.map((m,i)=>p?{...deal(i,m),ench:X._dealtEnchant(i)}:deal(i,m));
+    const redraw=d=>{const f=X._rollTable(d._originalMat||d.mat,d).filter(v=>v!==d.val);return f.length?f[Math.floor(die()*f.length)]:rd(d)};
+    const usedCard=id=>inc(stat,(p?'used.':'rival.')+id);
+    const marks=p?g._enchArr:g._oEnchArr;
+    let blockedSeats=[],sac=0;
+    const reset=()=>mats.map((m,i)=>({...deal(i,m),owner:side,ench:X._dealtEnchant(i,side)})).filter(d=>!blockedSeats.includes(d.lane));
+    function remove(d,fog=[],snares=[]){
+      if(mats.length<=1)return false;
+      d.gone=true;
+      const l=d.lane;
+      mats.splice(l,1);marks.splice(l,1);g.growth[side].splice(l,1);
+      if(p)V.drop(g,l);
+      else{
+        const map={};
+        for(const m of X._lmLive())if(m.lane!==l){
+          if(m.lane>l)m.lane--;
+          map[m.lane]=m;
+        }
+        g._laneMark=map;
+      }
+      for(const item of g._tradeSwaps||[]){
+        const slot=p?'lane':'oLane';
+        if(item[slot]===l){if(p)item.seatGone=true;item[slot]=-1;}
+        else if(item[slot]>l)item[slot]--;
+      }
+      for(let j=fog.length-1;j>=0;j--){
+        if(fog[j]===l)fog.splice(j,1);else if(fog[j]>l)fog[j]--;
+      }
+      for(let j=snares.length-1;j>=0;j--){
+        if(snares[j].lane===l)snares.splice(j,1);else if(snares[j].lane>l)snares[j].lane--;
+      }
+      blockedSeats=blockedSeats.filter(x=>x!==l).map(x=>x>l?x-1:x);
+      for(const other of row)if(other.lane>l)other.lane--;
+      return true;
+    }
+    function write(d,v,opt={}){
+      if(opt.copy){d._originalMat??=d.mat;d.mat=opt.copy}
+      else if(!opt.number&&d._originalMat){d.mat=d._originalMat;delete d._originalMat}
+      d.val=v;d.ench=opt.naturalOne?null:X._dealtEnchant(d.lane,side);
+    }
     let pinch=false;
     if(!p){
       const flip=play('double_or_nothing');
       if(flip&&g.pPts-g.oPts>=1000){flip.state.armed=true;flip.charges--}
-      const sleight=play('sleight');
-      if(sleight&&g.pPts-g.oPts>=800&&!g.sleight){g.sleight=1+Math.floor(ai()*g.matchDice.length);sleight.charges--}
+      for(const name of ['tar_pit','sleight']){
+        const c=play(name),kind=name==='tar_pit'?'tar':'sleight';
+        if(c&&g.pPts-g.oPts>=(kind==='tar'?0:800)&&V.arm(g,kind,V.target(g,kind))){c.charges--;usedCard(c.id)}
+      }
       if(play('ill_omen')&&g._pLastRolls>=3){const c=play('ill_omen');g.omen=api.power(c);c.charges--}
     }
     if(p){
       inc(stat,'turns');
+      const omen=play('ill_omen');
+      if(omen&&t>1&&(!g._oLastBank||g._oLastBank>=400)){g.oOmen=api.power(omen);omen.charges--}
       for(const e of g.special){
         const used=book.usedOnce[e.id]||0;
         if(e.mechanic==='reduce_first_roll'&&fx()<e.chance&&mats.length>5)pinch=true;
@@ -164,36 +208,42 @@ function match(s,rung,seal,pol,key,stat){
         }
       }
     }
-    let row=reset(),free=row.slice(),base=0,kept=[],roll=0,first=0,hot=0,peek=null,burn=false;
-    if(pinch){free.pop();row=free.slice();counter('p')}
     const saved=g[side+'Saved'];g[side+'Saved']=null;
-    if(saved&&p){
+    if(p){
+      V.receive(g,L.cuts,mats.length);
+      blockedSeats=g._pCuts.slice();
+      if(g._pStuck.some(m=>m.kind==='tar'))counter('p');
+      for(const name of ['tar_pit','sleight']){
+        const c=play(name),kind=name==='tar_pit'?'_tar':'_sleight';
+        if(!c||X._lmLive(kind).length)continue;
+        const open=g.matchOppDice.map((mat,lane)=>({mat,lane})).filter(m=>!X._lmOccupied(m.lane)&&g.oSaved?.lane!==m.lane);
+        const index=(open.find(m=>m.mat!=='bone')||open[0])?.lane;
+        if(index!=null&&(kind!=='_tar'||open.length>=2)&&X._lmArm(kind,index,1)){c.charges--;usedCard(c.id)}
+      }
+    }else{
+      const available=mats.map((_,i)=>i).filter(i=>saved?.lane!==i);
+      const tar=X._lmDueList('_tar');
+      blockedSeats=L.cuts(available,[...X._lmDueList('_snuff'),...tar]);
+      if(tar.some(m=>blockedSeats.includes(m.lane)))counter('o');
+      X._lmSpend('_snuff');X._lmSpend('_tar');
+    }
+    if(p)g._famPreserve=null;else g._ovDie=null;
+    let row=reset(),free=row.slice(),base=0,kept=[],roll=0,first=0,hot=0,peek=null,burn=false;
+    if(pinch&&free.length>5){free.pop();row=free.slice();counter('p')}
+    if(saved){
       const d=free.find(d=>d.lane===saved.lane&&d.mat===saved.mat);
       if(d){d.val=saved.val;d.saved=true}
-    }else if(saved&&free.length>1){
-      const d=free.find(d=>d.lane===saved.lane&&d.mat===saved.mat);
-      if(d){
-        d.val=saved.val;free=free.filter(v=>v!==d);
-        base=d.val===1?100:50;
-        kept.push({pts:base,dice:[d],ss:X._starstonePay([d]),vals:[d.val]});
-      }
-    }
-    if(!p){
-      const available=free.map(d=>d.lane);
-      const cuts=L.cuts(available,X._lmDueList('_snuff'));
-      if(cuts.length)free=free.filter(d=>!cuts.includes(d.lane));
-      X._lmSpend('_snuff');
     }
     // The rival reads newly kept dice before those held from earlier
     // throws. A hot sweep clears this view but preserves the score ledger.
     let honey,held=kept.flatMap(k=>k.dice);
-    const onTable=()=>kept.at(-1).dice.concat(held);
+    const onTable=()=>kept.at(-1).dice.concat(held).filter(d=>!d.cast);
     function preserve(){
       const c=play('preserve');
       if(!c||t>=g.turnCap)return;
       const keptHere=p?row.filter(d=>kept.some(k=>k.dice.includes(d))):onTable();
       const d=keptHere.find(d=>d.val===1&&!d.cast)||keptHere.find(d=>d.val===5&&!d.cast);
-      if(d){c.charges--;g[side+'Saved']={...d}}
+      if(d){c.charges--;g[side+'Saved']={...d};if(p)g._famPreserve=g.pSaved;else g._ovDie=g.oSaved}
     }
     const cook=has('slow_cook');if(cook)cook.state.acc=0;
     const input=(a=base,ks=kept)=>({actor:side,base:a,rolls:roll,keeps:ks,first,free:free.length});
@@ -203,6 +253,7 @@ function match(s,rung,seal,pol,key,stat){
       Object.assign(g,v.patch);
       for(const ch of v.changes)Object.assign(ch.card.state,ch.state);
       const amt=v.status==='banked'?v.total:0;
+      g._endDeferred=amt&&sac&&g[mine]-sac<g.target&&g[mine]>=g.target;
       if(p){
         g._lastBankAmount=g._pTurnBanked=amt;g._featMaxBank=Math.max(amt,g._featMaxBank||0);
         if(amt>=1500)inc(stat,'big');if(amt>=3000)inc(stat,'jackpot');
@@ -212,51 +263,48 @@ function match(s,rung,seal,pol,key,stat){
         inc(stat,'paid',amt);
       }else{g._oLastBank=amt;if(amt)g._tellState.lastNpcBank=amt}
     };
-    let fromCard=false,excludeHeld=false,stitch=false;
+    let excludeHeld=false,stitch=false;
     for(let guard=0;guard<90;guard++){
-      const reroll=fromCard;fromCard=false;
       roll++;
       if(p)g._pLastRolls=roll;
       if(p){
         inc(stat,'rolls');
-        if(!reroll&&rule('first_strike')){const fee=R.rollToll(s.run.gold,tells.first_strike.perRoll);s.run.gold-=fee;inc(stat,'toll',fee)}
+        if(rule('first_strike')){const fee=R.rollToll(s.run.gold,tells.first_strike.perRoll);s.run.gold-=fee;inc(stat,'toll',fee)}
         g._tellState.bonus=100*(roll-1);
       }
       if(cook&&roll>=3)cook.state.acc+=api.power(cook);
-      if(!p&&!reroll&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1)free.pop();
+      if(!p&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1)free.pop();
       let broken=0;
       for(const d of free){
         if(d.saved||d._frozen){d.saved=false;continue}
-        d.val=peek?.get(d)??(excludeHeld?redraw(d):rd(d));const e=X._dieEffect(d);
-        if(!reroll&&e?.mechanic==='shatter_bonus'&&fx()<e.chance&&mats.length>1){
+        write(d,peek?.get(d)??(excludeHeld?redraw(d):rd(d)));const e=X._dieEffect(d);
+        if(e?.mechanic==='shatter_bonus'&&fx()<e.chance&&mats.length>1){
           d.gone=true;base+=e.amount;broken+=e.amount;if(p)inc(stat,'shatters');
-          const removed=d.lane;
-          mats.splice(removed,1);
-          if(p)g._enchArr.splice(removed,1);
-          for(const other of row)if(other.lane>removed)other.lane--;
+          remove(d);
         }
       }
       excludeHeld=false;
       if(broken){free=free.filter(d=>!d.gone);row=row.filter(d=>!d.gone)}
       if(honey&&free.length){free[0].val=honey;honey=null}
       peek=null;
-      const fog=p?[]:L.cuts(free.map(d=>d.lane),X._lmDueList('_fog'));
-      const snares=p?[]:X._lmDueList('_snare');
+      const fog=L.cuts(free.filter(d=>roll>1||d.lane!==saved?.lane).map(d=>d.lane),p?g._pMist:X._lmDueList('_fog'));
+      const snares=p?g._pSnares:X._lmDueList('_snare').map(m=>({...m}));
+      if(p)g._pMist=g._pSnares=[];
       if(!p){X._lmSpend('_fog');X._lmSpend('_snare')}
       const price=()=>{
         const seen=fog.length?free.filter(d=>!fog.includes(d.lane)):free;
         const choices=keeps(row,seen,list,roll,side,g.growth[side]);
         for(const k of choices){
           if(fog.length)k.left+=fog.length;
-          if(snares.length)k.pts=L.snare(k.pts,k.sel,snares).points;
+          if(snares.length&&k.raw)k.pts=L.snare(k.raw,k.scoring||k.sel,snares).points*k.mul+k.add;
         }
-        return choices;
+        return snares.length?choices.sort((a,b)=>b.pts-a.pts):choices;
       };
-      if(p&&!reroll&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1){
+      if(p&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1){
         const victim=palmTarget(free,fx);
         if(victim){free=free.filter(v=>v!==victim);row=row.filter(v=>v!==victim)}
       }
-      if(!reroll&&p&&t>=2&&kept.length)for(const e of g.special){
+      if(p&&t>=2&&kept.length)for(const e of g.special){
         if(e.mechanic!=='reroll_all_kept'||book.usedOnce[e.id])continue;
         book.usedOnce[e.id]=1;
         for(const k of kept)if(k.dice){
@@ -269,24 +317,92 @@ function match(s,rung,seal,pol,key,stat){
         counter('p');
       }
       let options=price();
-      if(p&&g.sleight){
-        const marked=options[0]?.sel.find(d=>d.lane===g.sleight-1&&!X._dieIsIcon(d));
-        if(marked){marked.val=rd(marked);counter('p');inc(stat,'sleights');options=price();g.sleight=0}
+      const visible=()=>free.filter(d=>!fog.includes(d.lane));
+      const qs=p?g._qsUsed:g._oQsUsed;
+      while(options.length&&(!p||pol.act)&&marks.some(e=>e?.t==='quicksilver'&&!qs.includes(e))){
+        const d=visible().find(d=>V.loose(d)&&!options[0].sel.includes(d)&&d.ench?.t==='quicksilver'&&!qs.includes(d.ench));
+        if(d&&g[mine]+base+options[0].pts<g.target){
+          qs.push(d.ench);inc(stat,(p?'cast.':'rivalCast.')+'quicksilver');
+          write(d,rd(d));options=price();
+        }else break;
       }
-      if(!reroll&&p&&t>=2&&options.length)for(const e of g.special){
+      let wagerBust=false;
+      function countThrow(){
+        roll++;if(p){g._pLastRolls=roll;inc(stat,'rolls')}
+        if(cook&&roll>=3)cook.state.acc+=api.power(cook);
+      }
+      // A player can follow up a card before committing the keep. Compare this with the rival’s faster single-play pacing.
+      for(let action=0;action<(p?pol.actions??1:1)&&options.length&&!blocked&&(!p||pol.act)&&list.some(c=>c.charges>0&&V.changes.has(c.id));action++){
+        const current=options[0],limit=rule('drill_order')&&roll>=tells.drill_order.maxRolls;
+        const plan=V.choose({cards:list,free:visible(),hidden:free.filter(d=>fog.includes(d.lane)),keep:current.sel,score:current.pts,bank:base,roll,capped:limit,
+          gap:g[theirs]-g[mine],need:g.target-g[mine],size:mats.length,first:!kept.length,held:row.filter(d=>d.committed),turnsLeft:g.turnCap-t+1,
+          doubled:p?g._deathDouble:g._oDeathDouble,icon:X._dieIsIcon,trail:R.trail});
+        if(plan&&p&&pol.target&&plan.card.id==='steady_hand'){
+          const aimed=steadyTarget(visible(),current,true);
+          if(aimed&&V.loose(aimed))plan.dice=[aimed];
+        }
+        if(!plan)break;
+        const out=V.execute(plan,{roll:rd,other:redraw,draw:fx,face:die,collision:R.collision,write,remove:d=>remove(d,fog,snares),
+          scores:d=>price().some(k=>k.sel.includes(d)),evaluate:(dice,faces)=>{
+            const trio=visible().map(d=>{
+              const i=dice.indexOf(d);return i<0?d:{...d,mat:d._originalMat||d.mat,val:faces[i]};
+            });
+            return (keeps(trio,trio,list,roll,side,g.growth[side])[0]?.pts??-1)>current.pts;
+          }});
+        if(!out)break;
+        {
+          plan.card.charges--;usedCard(out.id);
+          if(out.id==='sacrifice'){
+            sac=api.power(plan.card);base+=sac;
+            row=row.filter(d=>!d.gone);free=free.filter(d=>!d.gone);
+          }
+          if(p&&out.id==='transmute')inc(stat,'transmuted');
+          if(p&&out.id==='steady_hand')inc(stat,'rerolls');
+          if(out.throw){
+            if(out.id==='powder_keg'){
+              base=Math.max(0,base-kept.reduce((sum,k)=>sum+k.pts,0));
+              held=[];kept=[];first=0;
+              free=row.slice();
+              for(const d of row)d.committed=d.cast=false;
+            }
+            snares.length=fog.length=0;countThrow();
+          }
+          if(out.face===1)g[p?'_deathDouble':'_oDeathDouble']=true;
+          wagerBust=out.face===6;
+          options=wagerBust?[]:price();
+        }
+      }
+      const trap=p?g._oSleight-1:X._lmDueList('_sleight')[0]?.lane;
+      if(options.length&&(!p||pol.act)&&!rule('still_waters')){
+        const slide=V.slide(row,visible(),options[0].sel,{
+          vanguard:has('vanguard_f')?api.power(has('vanguard_f')):0,snares,sleight:trap,icon:X._dieIsIcon});
+        if(slide){
+          V.applySlide(slide,mats,marks,g.growth[side],g._tradeSwaps,p?'lane':'oLane');
+          const bySeat=(a,b)=>a.lane-b.lane;
+          free.sort(bySeat);row.sort(bySeat);options=price();inc(stat,p?'slides':'oppSlides');
+        }
+      }
+      if(Number.isInteger(trap)&&trap>=0){
+        const marked=options[0]?.sel.find(d=>d.lane===trap&&!X._dieIsIcon(d));
+        if(marked){
+          write(marked,rd(marked));counter(side);inc(stat,'sleights');options=price();
+          if(p)g._oSleight=0;else X._lmSpend('_sleight');
+        }
+      }
+      if(p&&t>=2&&options.length)for(const e of g.special){
         if(e.mechanic!=='swap_best_to_3'||(book.usedOnce[e.id]||0)>=e.cap)continue;
         const victims=free.filter(d=>[1,5].includes(d.val)&&!d._frozen&&!X._dieIsIcon(d)).sort((a,b)=>a.val-b.val).slice(0,e.swapN);
         if(victims.length){for(const d of victims)d.val=e.swapTo||3;inc(book.usedOnce,e.id);counter('p');options=price()}
       }
-      if(!options.length&&!broken){
-        if(!p&&!reroll&&play('encore')){play('encore').charges--;fromCard=true;continue}
-        const last=p&&free.length===1&&play('last_chance');
-        if(last){last.charges--;free[0].val=rd(free[0]);options=price()}
-        const fg=!options.length&&p&&play('fools_gold_f');
-        if(fg&&!burn){
-          fg.charges--;burn=true;roll++;g._pLastRolls=roll;inc(stat,'rolls');
-          if(cook&&roll>=3)cook.state.acc+=api.power(cook);
-          for(const d of free)d.val=rd(d);
+      if(!options.length&&!broken&&!wagerBust){
+        const last=free.length===1&&V.loose(free[0])&&play('last_chance');
+        if(last){last.charges--;usedCard(last.id);write(free[0],rd(free[0]));options=price()}
+        const loose=visible().filter(V.loose);
+        const fg=!options.length&&loose.length&&play('fools_gold_f');
+        if(fg&&!burn&&(p||loose.length>=2||base<=300||g.oPts<g.pPts||t>=g.turnCap)){
+          fg.charges--;usedCard(fg.id);burn=true;countThrow();
+          snares.length=fog.length=0;
+          for(const d of free.filter(V.loose))write(d,rd(d));
           options=price();if(options.length)burn=false;
         }
       }
@@ -294,7 +410,7 @@ function match(s,rung,seal,pol,key,stat){
       if(!options.length){
         if(broken){credit();return}
         const rescue=phase=>Z.choose(g,{actor:side,amount:base,turn:t,capped:cap,phase,brinksmen:0,secondWind:stitch,special:p?[]:g.special});
-        const a=rescue('dead');
+        const a=!wagerBust&&rescue('dead');
         if(a){Z.apply(g,a);base=a.points;if(a.bankOnly){credit();return}continue}
         const b=rescue('bust');
         if(b){
@@ -305,39 +421,31 @@ function match(s,rung,seal,pol,key,stat){
           }else g[mine]+=b.points;
         }
         if(p)X._lmBustDisarm();
+        else{g._againstPlayer=g._againstPlayer?.filter(m=>m.turn!==t);g._oSleight=0}
         Z.expireBet(g,side);
         const consequence=Z.consequences(g,side,base,api);Object.assign(g,consequence.patch);
         counter(side);
         if(burn)g[mine]=Math.max(0,g[mine]-base);
+        if(!rule('still_waters')&&kept.some(k=>k.dice.some(d=>d.mat==='whispers_fang')))g[mine]=Math.max(0,g[mine]-200);
+        if(!b)g[mine]-=Z.brassLoss(g[mine],mats,X.getDie);
         if(p){inc(stat,'bust');inc(stat,'lost',base);if(base>=1000)inc(stat,'lostThousand');if(hot)inc(stat,'hotLost')}
-        else g._oLastBank=0;
+        else{g._oLastBank=0;inc(stat,'oppBust')}
         return;
       }
       const value=k=>k.pts+k.ss;
       if(p){
-        if(has('vanguard_f')&&free.includes(row[0])&&!options[0].sel.includes(row[0])){
-          // Slide the first Vagabond aside, or bring a scoring one to the front.
-          const slots=row.filter(d=>free.includes(d));
-          const to=slots[0].mat==='vagabond'&&options[0].sel.includes(slots[1])?1:0;
-          const from=to?0:slots.findIndex(d=>d.mat==='vagabond'&&options[0].sel.includes(d));
-          if(from>=0){
-            slots.splice(to,0,slots.splice(from,1)[0]);
-            row=row.map(d=>free.includes(d)?slots.shift():d);
-            options=price();
-          }
-        }
         // Each trophy has its own timing. These strategies only use visible
         // faces, e.g. Flask cannot redraw any die in a possible scoring set.
         if(canUse('grogs_flask')){
           const used=new Set(options.flatMap(k=>k.sel));
-          const blanks=free.filter(d=>!used.has(d)).slice(0,2);
+          const blanks=visible().filter(d=>!used.has(d)).slice(0,2);
           if(blanks.length){spend();for(const d of blanks)d.val=redraw(d);options=price()}
         }
         if(canUse('alchemists_chisel')){
           const order=priorities(pol,s.run);
-          const left=free.find(d=>!options[0].sel.includes(d)&&free.some(o=>o.lane>d.lane&&order.indexOf(o.mat)-order.indexOf(d.mat)>=3));
+          const left=visible().find(d=>!options[0].sel.includes(d)&&visible().some(o=>o.lane>d.lane&&order.indexOf(o.mat)-order.indexOf(d.mat)>=3));
           if(left){
-            const right=free.filter(d=>d.lane>left.lane).sort((a,b)=>order.indexOf(b.mat)-order.indexOf(a.mat))[0];
+            const right=visible().filter(d=>d.lane>left.lane).sort((a,b)=>order.indexOf(b.mat)-order.indexOf(a.mat))[0];
             spend();s.run._chiselUsed=true;
             left.mat=mats[left.lane]=right.mat;options=price();
           }
@@ -349,33 +457,6 @@ function match(s,rung,seal,pol,key,stat){
         if(canUse('gamblers_eye')&&!cap&&free.length>=3&&options[0].sel.length<free.length){
           spend();for(const d of options[0].sel)d._frozen=true;
           excludeHeld=true;continue;
-        }
-        if(g._enchArr.some(e=>e?.t==='quicksilver')){
-          g.pool=row;
-          for(let d=X._quickTarget();d&&!options[0].sel.includes(d);d=X._quickTarget()){
-            g._qsUsed.push(d.ench);inc(stat,'cast.quicksilver');d.val=rd(d);options=price();
-          }
-        }
-        const trans=play('transmute');
-        if(trans&&free.length>=3){
-          // Don't risk the sole scoring keep. Try to complete an unused pair.
-          const loose=free.filter(d=>!d._frozen&&!options[0].sel.includes(d));
-          const pair=loose.find(d=>loose.some(o=>o!==d&&o.val===d.val));
-          const single=pair&&loose.find(d=>d.val!==pair.val);
-          if(single){
-            const hit=R.collision(single,pair,fx);
-            hit.receiver.val=hit.val;trans.charges--;inc(stat,'transmuted');options=price();
-          }
-        }
-        if(play('steady_hand')){
-          const d=steadyTarget(free,options[0],pol.target);
-          if(d&&!d._frozen){inc(stat,'rerolls');d.val=redraw(d);play('steady_hand').charges--;options=price()}
-        }
-        if(options[0].pts<=100&&free.length>=4&&play('encore')){
-          play('encore').charges--;fromCard=true;continue;
-        }
-        if(options[0].pts<=100&&base<=150&&play('powder_keg')){
-          play('powder_keg').charges--;fromCard=true;row=reset();free=row.slice();base=0;kept=[];continue;
         }
       }
       let k;
@@ -391,26 +472,41 @@ function match(s,rung,seal,pol,key,stat){
             final:t>=g.turnCap,urgent:g.pPts>=g.target*.85&&g.oPts<g.pPts,gap:g.oPts-g.pPts,
             lastPlayer:g._pTurnBanked||0,lastBust:t>1&&g._oLastBank===0,
             ones:(candidate||k).sel.filter(d=>d.val===1).length,triple:(candidate||k).isTriple,straight:(candidate||k).isStraight}):null;
-          return habit?.bank??X.oppShouldBank(rung,stake,left,g.oPts,g.pPts,g.target,replay(),free.filter(d=>!(candidate||k).sel.includes(d)));
+          return habit?.bank??X.oppShouldBank(rung,stake,left,g.oPts,g.pPts,g.target,replay(),visible().filter(d=>!(candidate||k).sel.includes(d)));
         });return bank;
       }
       if(p){
         k=options.sort((a,b)=>value(b)-value(a))[0];
-        if(play('sacrifice')&&mats.length>=5&&free.length>k.sel.length&&base+value(k)+g.pPts<g.target){
-          const d=free.find(d=>!k.sel.includes(d)&&d.mat==='bone');
-          if(d){const c=play('sacrifice');base+=api.power(c);c.charges--;mats.splice(d.lane,1);g._enchArr.splice(d.lane,1);for(const o of row)if(o.lane>d.lane)o.lane--;free=free.filter(v=>v!==d);row=row.filter(v=>v!==d);k.left--}
-        }
       }else{
-        k=X._npcDecide(free,options[0].pts,base,{candidates:options,rung,patron:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
+        k=X._npcDecide(visible(),options[0].pts,base,{candidates:options,rung,patron:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
           evTable:forecast(mats,g),bankFn:consider}).pick;
       }
       if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,50);
-      if(k.icons)for(const icon of k.icons){
-        inc(stat,'cast.'+icon.ench.t);X._iconFire(icon,'p');icon.cast=true;
+      if(k.icons?.length){
+        const open=()=>visible().filter(d=>!k.sel.includes(d)&&!d.gone);
+        if(!p)g.oppDice=open();
+        let bonus=0;
+        for(const icon of k.icons){
+          inc(stat,(p?'cast.':'rivalCast.')+icon.ench.t);
+          bonus+=X._iconFire(icon,side,d=>{
+            if(!remove(d,fog,snares))return false;
+            g.oppDice=open();return true;
+          });
+          icon.cast=true;
+        }
+        if(p)for(const {src} of g._breakPending||[]){
+          const victim=V.victim(open(),src);
+          if(victim&&remove(victim,fog,snares))bonus+=R.breakPoints;
+        }
+        g._breakPending=[];
+        if(bonus){
+          base+=bonus;free=free.filter(d=>!d.gone);row=row.filter(d=>!d.gone);
+          k.left=free.filter(d=>!k.sel.includes(d)).length;
+        }
       }
       const scored=k.scoring||k.sel;
       const receipt={pts:k.pts,ss:k.ss,dice:scored,vals:scored.map(d=>d.val)};
-      kept.push(receipt);base+=k.pts;if(roll===1)first=k.sel.length;
+      kept.push(receipt);base+=k.pts;if(roll===1)first=scored.length;
       if(!p){
         let stop=consider(base,k.left);
         if(!stop&&k.left&&!need&&play('stargazer')){
@@ -428,7 +524,7 @@ function match(s,rung,seal,pol,key,stat){
       }else{
         const q=B.plan(g,input(),api,()=>1);
         const safe=q.status==='banked'&&(!g.bestBank||q.net>0),points=q.net;
-        const win=g.pPts+points>=g.target;
+        const win=g.pPts+points-sac>=g.target;
         const answer=g._finalAnswerUsed||t>=g.turnCap&&g.oTurns>=g.turnCap;
         let stop=win||cap&&k.left>0||answer&&g.pPts+points>g.oPts||
           (!answer&&(points>=pol.threshold||k.left>0&&k.left<=pol.left)&&(!pol.push||k.left||points>=2000));
@@ -444,9 +540,14 @@ function match(s,rung,seal,pol,key,stat){
           preserve();
           credit();return;
         }
+        if(k.left&&play('honeytrap')){
+          const vals=row.filter(d=>(d.committed||k.sel.includes(d))&&!d.cast).map(d=>d.val);
+          honey=vals.find((v,i)=>vals.lastIndexOf(v)>i);
+          if(honey)play('honeytrap').charges--;
+        }
         if(canUse('second_wind')&&base>=250&&k.left>0&&k.left<=3){spend();stitch=true}
         if(canUse('frozen_die')&&k.left>=3){
-          const pool=free.filter(d=>!k.sel.includes(d)&&!d._frozen);
+          const pool=visible().filter(d=>!k.sel.includes(d)&&!d._frozen);
           const pair=pool.filter(d=>pool.some(o=>o!==d&&o.val===d.val));
           if(pair.length>=2&&charges>=2){
             for(const d of pair.filter(d=>d.val===pair[0].val).slice(0,2)){spend();d._frozen=true}
@@ -457,7 +558,7 @@ function match(s,rung,seal,pol,key,stat){
       free=free.filter(d=>!k.sel.includes(d));
       if(!free.length){
         row=reset();free=row.slice();hot++;base+=X._hotReward();
-        if(p){g._featHotDiceCount=(g._featHotDiceCount||0)+1;if(k.sel.length===6)inc(stat,'clean');inc(stat,'hot');if(hot===2)inc(stat,'doubleHot')}
+        if(p){g._featHotDiceCount=(g._featHotDiceCount||0)+1;if(k.sel.length===6)inc(stat,'clean');inc(stat,'hot');if(hot===2)inc(stat,'doubleHot')}else inc(stat,'oppHot');
       }
     }
     throw Error('Unfinished turn '+key+' '+side);
@@ -468,14 +569,19 @@ function match(s,rung,seal,pol,key,stat){
       g._pTurnBanked=0;
       g._featMaxDeficit=Math.max(g._featMaxDeficit||0,g.oPts-g.pPts);
     }
-    turn(side);
+    g._endDeferred=false;turn(side);
     if(side==='p'&&g.omen){
       if(g._pTurnBanked)g.pPts+=g.omen[1];
       else{const take=Math.min(g.pPts,g.omen[0]);g.pPts-=take;g.oPts+=take;if(take)card(g.pF,'retort')&&(g.oPts=Math.max(0,g.oPts-api.power(card(g.pF,'retort'))))}
       g.omen=null;
     }
-    if(side==='p')g.pTurns++;else g.oTurns++;
-    if(g.pPts>=g.target||g.oPts>=g.target){g.win=g.pPts>=g.target;return g}
+    if(side==='o'&&g.oOmen){
+      if(g._oLastBank)g.oPts+=g.oOmen[1];
+      else{const take=Math.min(g.oPts,g.oOmen[0]);g.oPts-=take;g.pPts+=take;if(take&&card(g.oF,'retort'))g.pPts=Math.max(0,g.pPts-api.power(card(g.oF,'retort')))}
+      g.oOmen=null;
+    }
+    if(side==='p'){g.pTurns++;g._oSleight=0}else{g.oTurns++;X._lmSpend('_sleight')}
+    if(!g._endDeferred&&(g.pPts>=g.target||g.oPts>=g.target)){g.win=g.pPts>=g.target;return g}
     if(side==='p'){
       if(g._fExtraTurn){g._fExtraTurn=false;continue}
       if(g._finalAnswerUsed&&g.pTurns>=g.turnCap&&g.oTurns>=g.turnCap&&g.pPts!==g.oPts){g.win=g.pPts>g.oPts;g.cap=true;return g}
@@ -490,7 +596,9 @@ function match(s,rung,seal,pol,key,stat){
 }
 function scorePossible(ds){return X.score.best(ds.map(d=>d.val),[],0,{},ds.map(d=>d.mat),ds.map(()=>null)).total>0}
 
-const prefs={pickpocket:9,falling_star:8,retort:8,transmute:9,reprisal:7,short_fuse:5,steady_hand:5,slow_cook:7,
+const prefs={pickpocket:9,falling_star:8,retort:8,transmute:6,
+  newtons_cradle:6,magnet:5,lucky_dip:7,domino:5,juggler:6,counterfeit:7,dead_mans_wager:4,tar_pit:6,
+  honeytrap:5,sleight:5,ill_omen:6,sacrifice:5,last_chance:5,reprisal:7,short_fuse:5,steady_hand:5,slow_cook:7,
   stargazer:5,preserve:4,encore:5,tamper:7,vanguard_f:8,double_or_nothing:6,fools_gold_f:6,powder_keg:5};
 function worth(c,s){
   if(['cultivate','bloom'].includes(c.id)&&s.run.dice.some(m=>m.startsWith('jade')))return 7+c.tier;
@@ -506,7 +614,7 @@ function priorities(pol,run){
 }
 function draft(s,g,st,pol){
   const order=priorities(pol,s.run);
-  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>worth(c,s)+(pol.favorites?.includes(c.id)?4:0)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
+  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>(pol.varied&&prefs[c.id]?6+1.3*c.tier:worth(c,s))+(pol.favorites?.includes(c.id)?4:0)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
   for(const c of choices)if(c.epic)inc(st,'offered.'+c.id);
   // Measure the visible choices independently of the bot's fixed card rankings.
@@ -642,6 +750,14 @@ function start(i,chosen){
 }
 function campaign(i,pol,result){
   const s=start(i,pol.starter),r=s.run,starter=r.starter;
+  if(pol.varied){
+    // An independent stream assigns a different preference to each run. This
+    // keeps the comparison from assuming everyone hunts for the same passive.
+    const style=stream('style/'+i);
+    const draft=Object.keys(prefs).filter(id=>X.famDef(id).fam!=='tavern');
+    const choice=draft.map(id=>[style(),id]).sort((a,b)=>a[0]-b[0]);
+    pol={...pol,favorites:choice.slice(0,3).map(o=>o[1])};
+  }
   if(pol.house){
     s.totalWins=1;r.houseRule=pol.house;
     if(X._houseRule(s).id!==pol.house)throw Error('Unknown house rule');
@@ -765,8 +881,11 @@ function campaign(i,pol,result){
 }
 const general=['quicksilver','ward','snuff','fog','snare'];
 const policies={
+  varied:{varied:true,actions:2,enchants:general},variedPush:{varied:true,actions:2,enchants:general,push:true,threshold:800,left:1},
+  variedGuard:{varied:true,actions:2,enchants:general,threshold:300,left:3},
+  variedTrophies:{varied:true,actions:2,enchants:general,trophies:true,chooseDie:true},
   enchanted:{enchants:general},trophies:{trophies:true},
-  builder:{prefer:'amber',favorites:['transmute','bloom','steady_hand'],enchants:general,trophies:true,
+  builder:{actions:2,prefer:'amber',favorites:['transmute','bloom','steady_hand'],enchants:general,trophies:true,
     trophyList:['grogs_flask','gamblers_eye','frozen_die','double_down'],chooseDie:true,scout:true},
   dash:{prefer:'starstone',favorites:['falling_star','short_fuse','slow_cook'],enchants:['quicksilver','ward','snuff'],
     trophies:true,trophyList:['grogs_flask','second_wind','double_down'],push:true,threshold:800,left:1,chooseDie:true},

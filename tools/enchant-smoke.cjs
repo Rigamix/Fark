@@ -1,0 +1,170 @@
+'use strict';
+// Uses an isolated save, purchases the real offers, then exercises projected
+// animation on live 3D dice. SCREEN_DIR opts into reference frames.
+const assert=require('node:assert/strict');
+const {chromium,webkit}=require('playwright');
+const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
+const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,'sign-'+(process.env.WEBKIT?'wk-':'')+name+'.png')});
+(async()=>{
+  const browser=process.env.WEBKIT?await webkit.launch({headless:true}):await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true,
+    args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
+  try{
+    const errors=[];
+    const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+    p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
+    p.on('console',e=>{if(e.type()==='error'){console.log(e.text());errors.push(e.text().slice(0,160))}});
+    p.setDefaultTimeout(15000);
+    const wait=t=>p.waitForTimeout(t);
+    await p.goto(url,{waitUntil:'domcontentloaded'});
+    await p.waitForFunction(()=>typeof launchBossMatch==='function'&&typeof S!=='undefined'&&!!S);
+    await wait(850);
+    const signs=await p.evaluate(()=>{
+      _getS();S.settings.music=false;S.settings.ambience=false;S.pendingMatch=null;
+      S.run=_freshRun();S.run.dice=Array(6).fill('bone');S.run.fcards=[];S.run.gold=8000;S.run.dieEnch=Array(6).fill(null);
+      _ensureNight();save();_gbShopTab='ench';showScreen('shop');
+      return Object.keys(FK_ENCH_ICONS);
+    });
+    await wait(900);assert.equal(signs.length,8);
+    await p.waitForFunction(()=>[...document.querySelectorAll('.stEnchIcon')].filter(im=>im.naturalWidth===320).length===8);
+    await pic(p,'shop');
+    for(let i=0;i<signs.length;i++){
+      const id=signs[i],slot=i%6;
+      if(i===6)await p.evaluate(()=>{S.run.dieEnch=Array(6).fill(null);_gbShop(false)});
+      await p.locator('.stEnch[data-enchant="'+id+'"]').tap();
+      await p.waitForFunction(id=>window.FarkSigns?.get(id)?.naturalWidth===320&&document.getElementById('stEnchPickIcon')?.naturalWidth===320,id);
+      await p.locator('.stPickDie[data-i="'+slot+'"]').tap();
+      if(id==='ward'||id==='break'){await wait(430);await pic(p,'offer-'+id)}
+      await p.locator('#stEnchBuy').tap();
+      if(id==='ward'){await wait(260);await pic(p,'apply')}
+      await p.waitForFunction(()=>document.getElementById('stEnchPickPrice').textContent.startsWith('Die '));
+      const result=await p.evaluate(slot=>[S.run.dieEnch[slot].t,document.querySelectorAll('#stEnchPick canvas').length],slot);
+      assert.deepEqual(result,[id,0]);
+      if(i===5||i===7)await pic(p,'bought-'+id);
+      await p.locator('#stEnchPickCancel').tap();
+      assert.deepEqual(errors,[]);
+    }
+    console.log('All eight offers loaded and inscribed.');
+    await p.evaluate(()=>{
+      S.run=_freshRun();S.run.inGauntlet=true;S.run.points=2;S.pendingMatch=null;
+      S.run._p12CardsConverted=true;S.run.fcards=[{id:'steady_hand',tier:1}];
+      S.run.dice=Array(6).fill('bone');S.run.dieEnch=['tithe','ward','snare','break','snuff',null].map(t=>t&&({t,face:1}));
+      _randomSeed=()=>107735;launchBossMatch();
+    });
+    await p.waitForFunction(()=>G?.phase==='idle'&&_playerCanAct('roll'));
+    await wait(600);
+    await p.evaluate(()=>{_diceRandom=()=>0;});
+    await p.locator('#btnRoll').tap();
+    await p.waitForFunction(()=>G?.phase==='choosing'&&_playerCanAct('die')&&G.pool.length===6);
+    await wait(540);await pic(p,'rolled');
+    await p.evaluate(()=>{
+      window.paintLog=[];
+      const ink=FarkMarks.inlays.paint;
+      FarkMarks.inlays.paint=(ctx,item,surface)=>{
+        const drew=ink(ctx,item,surface);
+        if(drew&&item.t>0)paintLog.push(item.kind);
+        return drew;
+      };
+    });
+    const play=async (name,ids,actor='p')=>{
+      const kinds=await p.evaluate(({ids,actor})=>{
+        for(const [lane,t] of ids.entries()){
+          if(!t)continue;
+          const opts={enchant:true,actor,duration:1250,
+            trade:t==='trade'?{mine:'bone',theirs:'jade'}:null};
+          FarkMarks.play(FarkMarks.brands[t],G.pool[lane].el,opts);
+        }
+        return ids.filter(Boolean).map(t=>FarkMarks.brands[t]);
+      },{ids,actor});
+      await wait(440);await pic(p,name+'-lift');await wait(275);await pic(p,name+'-settle');
+      await wait(820);
+      const painted=await p.evaluate(()=>[...new Set(paintLog.splice(0))]);
+      console.log(name,painted);
+      for(const kind of kinds)assert(painted.includes(kind),'Missing '+kind);
+      assert.deepEqual(errors,[]);
+    };
+    await play('row1',['tithe','ward','snare','break','snuff']);
+    await p.evaluate(()=>{
+      for(const [i,t] of ['fog','ward','quicksilver'].entries()){
+        const d=G.pool[i],chip=d.el;
+        d.ench=G._enchArr[i]=t==='quicksilver'?{t}:{t,face:1};
+        chip._ench=chip._d3.ench=d.ench;
+        D3X._rebrand(D3X._dieOfChip(chip));
+      }
+    });
+    await wait(450);
+    await pic(p,'rolled2');
+    await play('row2',['fog','trade','quicksilver']);
+    await play('rival-trade',[null,null,null,'trade'],'o');
+    await wait(580);
+    assert.equal(await p.evaluate(()=>document.querySelectorAll('#tableMarks').length),0,'Lingering marks');
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await play('quiet',['fog','trade','quicksilver']);
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    const viewport=()=>p.evaluate(()=>{
+      const root=document.querySelector('#screen-match');
+      return {root:[root.scrollLeft,root.scrollTop],body:[document.body.scrollLeft,document.body.scrollTop],
+        document:[scrollX,scrollY],zoom:visualViewport.scale,
+        offsets:[visualViewport.offsetLeft,visualViewport.offsetTop],
+        shifted:[...document.querySelectorAll('#screen-match,#screen-match *')].filter(n=>n.scrollTop||n.scrollLeft).map(n=>[n.id||n.className,n.scrollTop,n.scrollLeft])};
+    });
+    const before=await viewport();
+    await p.evaluate(()=>{
+      for(const i of [0,5]){
+        const d=G.pool[i],chip=d.el;
+        d.ench=G._enchArr[i]={t:'quicksilver'};
+        chip._ench=chip._d3.ench=d.ench;
+        D3X._rebrand(D3X._dieOfChip(chip));
+      }
+      G._pSnares=[{lane:5,kind:'snare'}];
+      _iconFire(G.pool[1],'p');
+      _paintQuick();
+    });
+    await wait(530);await pic(p,'wings');
+    const wing='.fp-pin.wing';
+    assert.equal(await p.locator(wing+':visible').count(),3);
+    await p.locator(wing+'[data-lane="5"]').tap();
+    await p.waitForFunction(()=>G.phase==='choosing'&&G._qsUsed.length===1&&_playerCanAct('die'));
+    assert.deepEqual(await p.evaluate(()=>G._qsUsed.map(e=>G._enchArr.indexOf(e))),[5]);
+    await p.waitForFunction(()=>document.querySelectorAll('.fp-pin.wing').length===2);
+    await p.locator(wing+'[data-lane="0"]').tap();
+    await p.waitForFunction(()=>G.phase==='choosing'&&G._qsUsed.length===2&&_playerCanAct('die'));
+    assert.deepEqual(await p.evaluate(()=>G._qsUsed.map(e=>G._enchArr.indexOf(e))),[5,0]);
+    await wait(420);await pic(p,'wing');
+    const after=await viewport();
+    assert.deepEqual(after,before,'Reroll moved the board '+JSON.stringify({before,after}));
+    // Commit four symbols through the real roll button. The dedicated
+    // inlay probes above cover the illustrations but cannot prove the
+    // marks survive an actual throw or that only one coin was paid.
+    const bank=await p.evaluate(()=>{
+      G._wardArmed=false;G._castEnch=[];G._pSnares=[];FarkTable.unpin();
+      const stamps=['tithe','ward','snare','fog',null,'quicksilver'];
+      for(const d of G.pool){
+        const chip=d.el, t=stamps[d.lane];
+        d.ench=G._enchArr[d.lane]=t?t==='quicksilver'?{t}:{t,face:d.val}:null;
+        chip._ench=chip._d3.ench=d.ench;chip.classList.remove('brand-spent');
+        D3X._rebrand(D3X._dieOfChip(chip));
+        if(d.sel)toggleDie(d);
+      }
+      for(const d of G.pool.filter(d=>d.lane<5))toggleDie(d);
+      paintLog.length=0;
+      return S.run.gold;
+    });
+    await wait(300);await pic(p,'targets');
+    await p.locator('#btnRoll').tap();
+    await wait(360);await pic(p,'committed');
+    assert.equal(await p.locator('.fp-pin.preview').count(),0,'Stale selections during the next throw');
+    await p.waitForFunction(()=>G.phase==='choosing'&&G.turnRollCount===2&&_playerCanAct('die'));
+    const cast=await p.evaluate(()=>({paid:S.run.gold,ward:G._wardArmed,used:G._castEnch.map(e=>e.t).sort(),
+      seen:[...new Set(paintLog)],lanes:_lmLive().map(m=>[m.t,m.lane])}));
+    console.log('Real keep',cast);
+    assert.equal(cast.paid,bank+20);assert(cast.ward);
+    assert.deepEqual(cast.used,['fog','snare','tithe','ward']);
+    assert.deepEqual(cast.lanes,[['_snare',2],['_fog',3]]);
+    for(const kind of ['rope','mist','coin','shield'])assert(cast.seen.includes(kind),kind+' did not animate on keep');
+    await wait(400);await pic(p,'held');
+    await p.evaluate(()=>{showScreen('gauntlet')});await wait(450);
+    assert.equal(await p.locator('#tableMarks,.fp-rail .fp-pin').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('Projected prints, reduced motion and cleanup passed.');
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e.stack);process.exitCode=1});

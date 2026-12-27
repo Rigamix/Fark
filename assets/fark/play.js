@@ -27,8 +27,12 @@ function reason(c){
   if(trapType[id]){
     if(!['choosing','idle'].includes(G.phase))return 'WAIT FOR YOUR TURN';
     if(_lmLive(trapType[id]).length)return 'ALREADY SET';
-    const open=lanes().filter(x=>!x.blocked);
-    if(!open.length||id==='tar_pit'&&open.length+_lmLive('_snare').length+_lmLive('_fog').length<2)return 'NO OPEN LANE';
+    const seats=lanes();
+    if(!seats.some(x=>!x.blocked))return 'NO OPEN LANE';
+    if(id==='tar_pit'){
+      const cuts=_lmLive().filter(m=>m.t==='_tar'||m.t==='_snuff');
+      if(seats.filter(x=>x.lane!==G._ovDie?.lane&&!cuts.some(m=>m.lane===x.lane)).length<2)return 'NO OPEN LANE';
+    }
     return '';
   }
   if(G.phase!=='choosing')return 'ROLL FIRST';
@@ -43,15 +47,13 @@ function install(fx,hints){
   Object.assign(hints,prompts);
   for(const id of [...aimed,'dead_mans_wager',...Object.keys(trapType)]){
     fx[id]={reason,canUse(c,actor){
-      if(actor==='o')return id==='sleight'&&!G._oSleight&&!!G.matchDice?.length;
+      if(actor==='o')return !!trapType[id]&&FarkRivals.target(G,id==='sleight'?'sleight':'tar')>=0;
       return !!G&&!reason(c);
     },use(c,actor,d){
       if(actor==='o'){
-        if(id!=='sleight')return false;
-        const choices=G.matchDice.map((m,i)=>i).filter(i=>G.matchDice[i]!=='bone');
-        // Store one-based to keep zero the unarmed sentinel.
-        G._oSleight=1+(choices.length?choices[Math.floor(_matchRandom('ai')*choices.length)]:Math.floor(_matchRandom('ai')*G.matchDice.length));
-        return true;
+        if(!trapType[id])return false;
+        const kind=id==='sleight'?'sleight':'tar';
+        return FarkRivals.arm(G,kind,FarkRivals.target(G,kind));
       }
       if(trapType[id])trap(c);
       else if(id==='dead_mans_wager')wager(c);
@@ -110,20 +112,25 @@ function between(a,b,style){
 }
 // Two dice can be far apart. Move up out of the line of play before
 // converging, make contact at the midpoint and return to each original lane.
+function impact(a,b,rival=false){
+  if(_quietMotion())return 0;
+  const u=center(a.el),v=center(b.el),sign=rival?1:-1;
+  if(u&&v){
+    const reach=Math.max(0,Math.abs(u.x-v.x)-(u.w+v.w)*.48)/2;
+    for(const [die,p,q] of [[a,u,v],[b,v,u]]){
+      const dx=Math.sign(q.x-p.x)*reach,dy=(q.y-p.y)/2+sign*Math.min(72,reach*.58+12);
+      bump(die,[{o:0},{o:.15,dx:-Math.sign(q.x-p.x)*5,dy:8*sign,sc:1.08,e:'ease-in'},
+        {o:.43,dx,dy,sc:1.12},{o:.61,dx:dx*.7,dy:dy+7*sign},{o:1,t:570}]);
+    }
+  }
+  return 248;
+}
 function collide(c,a,b){
   if(!distinct(a,b)||!pay(c))return;
   const hit=FarkRules.collision(a,b,()=>_matchRandom('effects'));
   const {receiver:d,from,val}=hit,src=FarkTable.source(c.id);
   lock();
-  const u=center(a.el),v=center(b.el),delay=_quietMotion()?0:248;
-  if(u&&v){
-    const reach=Math.max(0,Math.abs(u.x-v.x)-(u.w+v.w)*.48)/2;
-    for(const [die,p,q] of [[a,u,v],[b,v,u]]){
-      const dx=Math.sign(q.x-p.x)*reach,dy=(q.y-p.y)/2-Math.min(72,reach*.58+12);
-      bump(die,[{o:0},{o:.15,dx:-Math.sign(q.x-p.x)*5,dy:-8,sc:1.08,e:'ease-in'},
-        {o:.43,dx,dy,sc:1.12},{o:.61,dx:dx*.7,dy:dy-7},{o:1,t:570}]);
-    }
-  }
+  const delay=impact(a,b);
   _turnLater(_activeTurn(G),()=>{
     Haptic.tap();SFX.pop?.();
     JADE_MAGIC.turnDice([a.el,b.el],'transmute');
@@ -166,7 +173,7 @@ function material(d,mat){
   if(!el)return;
   el._trueMat=mat;
   el.classList.replace('dtype-'+prev,'dtype-'+mat);
-  if(el._d3){el._d3.mat=mat;D3._paint(el._d3);}
+  if(el._d3){el._d3.mat=el._d3.matKey=mat;D3._paint(el._d3);}
   if(window.D3X?.ready){
     const m=D3X._dieOfChip(el);
     if(m){m.mat=mat;D3X._rebrand(m);}
@@ -499,10 +506,10 @@ function spring(selection){
   settle();return true;
 }
 function rival(free,used,again){
-  const mark=_lmDueList('_sleight')[0],d=mark&&free.find((x,i)=>used[i]&&x.lane===mark.lane);
+  const mark=_lmDueList('_sleight')[0],d=mark&&free.find((x,i)=>used[i]&&x.lane===mark.lane&&!_dieIsIcon(x));
   if(!d)return false;
   _lmHit(mark.lane);_lmSpend('_sleight');
-  d.val=rollFace(d.mat);reDrawDieFace(d,{tableReroll:true,fromRest:true});
+  FarkOpponent.set(d,_rollD(d));
   famFire('cardHit',{actor:'o',src:'sleight'});
   FarkRegulars.used(G,'p','sleight');FarkMarks.card('p','sleight');
   _cardRead('p','sleight','Lane '+(d.lane+1)+' sprung. Their die rolls again.');
@@ -586,7 +593,7 @@ function paint(){
     }
     let rail=screen.querySelector('.fp-rail');
     if(!rail){rail=document.createElement('div');rail.className='fp-rail';screen.append(rail);}
-    const pins=[];
+    const pins=[],last=new Map(Array.from(rail.children,node=>[node.dataset.key,node]));
     const rect=screen.getBoundingClientRect(),r=row.getBoundingClientRect();
     if(!rect.width||!r.width)return;
     const rivalRow=G.phase==='opp'?document.getElementById('oppDiceRow')?.getBoundingClientRect():null;
@@ -595,25 +602,72 @@ function paint(){
       const target=el&&center(el);
       const x=(target?.x??(line.left+line.width*(lane+.5)/n))-rect.left;
       const y=(target?target.y-target.h*.68:line.top-Math.min(46,r.width*.11))-rect.top-11;
-      const node=document.createElement('i');node.className='fp-pin '+type;
+      const key=lane+' '+type;
+      const node=last.get(key)||document.createElement(type==='wing'?'button':'i');
+      node.className='fp-pin '+type;node.dataset.key=key;node.dataset.lane=lane;
+      last.delete(key);
       node.title=label;node.setAttribute('aria-label',label);
       node.style.left=x+'px';node.style.top=y+'px';pins.push(node);
     };
     if(live||G.phase==='opp'){
-      if(G.phase==='opp'&&G._tarSeat!=null){
-        const seat=G._tarSeat;
-        pin(seat,'_tar vacant','Tar Pit · lane '+(seat+1));
+      if(G.phase==='opp')for(const d of G.oppDice||[]){
+        if(!d._fogged||!d.el)continue;
+        pin(d.lane,'_fog veiled','Fog · unavailable this roll',G.matchOppDice.length,d.el);
+        const box=center(d.el);
+        if(box)pins.at(-1).style.top=box.y-rect.top+'px';
+      }
+      if(G.phase==='opp')for(const seat of G._oSnuffLanes||[]){
+        const tar=seat===G._tarSeat;
+        pin(seat,tar?'_tar vacant':'_snuff vacant',(tar?'Tar Pit':'Snuff')+' · lane '+(seat+1));
         pins.at(-1).style.top=line.top-rect.top+line.height/2+'px';
       }
       for(const m of _lmLive()){
+        if(G.phase==='opp'&&m.t==='_snuff'&&G._oSnuffLanes?.includes(m.lane))continue;
         pin(m.lane,m.t,'Lane '+(m.lane+1)+' '+m.t.slice(1));
+      }
+      if(live){
+        const ours=document.getElementById('playerDiceRow')?.getBoundingClientRect();
+        for(const m of [...G._pStuck||[],...G._pSnares||[],...G._pMist||[]]){
+          const d=G.pool.find(d=>d.lane===m.lane);
+          const stuck=m.kind==='snuff'||m.kind==='tar';
+          pin(m.lane,'_'+m.kind+' hostile'+(stuck?' vacant':''),'Lane '+(m.lane+1)+' '+m.kind,G.matchDice.length,d?.el);
+          const node=pins.at(-1);
+          if(ours?.width&&!d){
+            node.style.left=ours.left-rect.left+ours.width*(m.lane+.5)/G.matchDice.length+'px';
+            node.style.top=ours.top-rect.top+ours.height/2+'px';
+          }
+          if(m.kind==='snare')node.dataset.mat=m.x2?'¼':'½';
+        }
+        for(const d of G.pool){
+          if(!d._fogged||!d.el)continue;
+          pin(d.lane,'_fog hostile veiled','Fog · unavailable this roll',G.matchDice.length,d.el);
+          const box=center(d.el);
+          if(box)pins.at(-1).style.top=box.y-rect.top+'px';
+        }
       }
       if(live&&Number.isInteger(G._oSleight)&&G._oSleight>0){
         const lane=G._oSleight-1;
         pin(lane,'_sleight hostile','Rival trick',G.matchDice.length,G.pool?.find(d=>d.lane===lane)?.el);
       }
       if(turn)for(const d of G.pool){
-        if(!d.el||!_freeForCard(d)||_lmOccupied(d.lane)||G._oSleight===d.lane+1)continue;
+        if(!d.el||!_freeForCard(d))continue;
+        if(d.ench?.t==='quicksilver'&&_quickTarget(d.lane)===d&&!_dieChoice&&!G._rollLocked){
+          const lane=d.lane;
+          pin(lane,'wing','Reroll die '+(lane+1)+' for free',G.matchDice.length,d.el);
+          const wing=pins.at(-1),box=center(d.el);
+          wing.type='button';
+          wing.textContent='Reroll';
+          wing.onclick=ev=>{
+            ev.stopPropagation();
+            if(G.pool.includes(d)&&d.lane===lane&&!_dieChoice)famQuicksilver(lane);
+          };
+          if(box){
+            const half=Math.max(21,rect.width*.066);
+            wing.style.left=Math.min(rect.width-half,Math.max(half,box.x-rect.left))+'px';
+            wing.style.top=box.y-box.h*.5-rect.top-half-rect.width*.025+'px';
+          }
+        }
+        if(_lmOccupied(d.lane)||G._oSleight===d.lane+1||G._pSnares?.some(m=>m.lane===d.lane))continue;
         if(d.sel&&_dieIsIcon(d)&&(_LM_OCCUPYING[d.ench.t]||d.ench.t==='trade')&&G.matchOppDice[d.lane]){
           const name=_dieShortName(G.matchOppDice[d.lane]);
           pin(d.lane,'_'+d.ench.t+' preview','Targets '+name,G.matchOppDice.length,d.el);
@@ -626,9 +680,21 @@ function paint(){
         }
       }
     }
-    rail.replaceChildren(...pins);
+    // The actual rolled centre can differ from the lane centre. Keep its
+    // action directly over the die. Move any passive tell clear of the tap.
+    for(const wing of pins.filter(n=>n.classList.contains('wing'))){
+      const y=parseFloat(wing.style.top),x=parseFloat(wing.style.left);
+      const gap=Math.max(39,rect.width*.115);
+      for(const other of pins){
+        if(other===wing||other.classList.contains('wing')||other.classList.contains('vacant'))continue;
+        if(Math.abs(parseFloat(other.style.left)-x)<gap&&Math.abs(parseFloat(other.style.top)-y)<gap)
+          other.style.top=(y-gap)+'px';
+      }
+    }
+    for(const node of last.values())node.remove();
+    for(const node of pins)if(!node.parentNode)rail.appendChild(node);
   });
 }
 window.addEventListener('resize',paint);
-return {install,targets,aimed,paint,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,pull,sweep,clearCopy};
+return {install,targets,aimed,paint,peekAgain,hold,offerGold,coin,rival,spring,linkPair,between,bump,impact,pull,sweep,material,clearCopy};
 })();

@@ -104,7 +104,7 @@ function counter(g,scope){
 }
 
 // Save game data only. Never persist a live gesture, renderer, timer or DOM reference.
-const fields=`_otRounds _finalAnswerUsed _pLastRolls _lastBankAmount _prevBankAmt oppTurnCount
+const fields=`_otRounds _finalAnswerUsed _pLastRolls _lastBankAmount _prevBankAmt _oPrevBankAmt _oTithe oppTurnCount
 _lastCallDrop _npcDeferredStartBonuses _oTarPit _npcHexArmed _stakesRisingNext _ovDie
 _featMaxBank _saidMoves _lastCallTurn _callCount _oExtraTurn _fExtraTurn _extraTurn _ghostDieNext _oLastBank _featHotDiceCount _famTarPit
 _consecutiveBusts _oGritUses _arrearsPot _loBankCount _bdBanks _cbInterest _ciMult
@@ -116,7 +116,7 @@ _gritUses _isUsed _thickSkinUsed _bankCount _beggarsBowlUsed _turncoatArmed _oBe
 _oAbTypes _abTypes _oCompoundMult _playerWritArmed _silverTongueUsed _badRepUsed _bbHits
 _bountyBustLastTurn _hotStreakReady _oHotStreakReady _oLoBankCount _oBbHits _oTurncoatArmed _oMartyrUsed _oIsUsed _oThickSkinUsed
 _oStakesRisingNext _oGrudgeStack _grudgeStack _rsBankStreak _rsOppStreak _rsMultiplier _rsOppMultiplier
-_firstStrikeOpen _bossFirstEnc _pTurnPts _oGhostDieNext _oEnchArr
+_firstStrikeOpen _bossFirstEnc _pTurnPts _oGhostDieNext _oEnchArr _againstPlayer _oSleight _pCuts _pStuck _pSnares _pMist
 _pTurnBanked _pTurnBankedTurn _lastBankForDlg _bustSavedThisTurn _bankHeldNow _turnScoreBase _bankFlipReceipt`.split(/\s+/);
 function copy(from,to){
   for(const k of fields)if(Object.prototype.hasOwnProperty.call(from,k)&&from[k]!==undefined)

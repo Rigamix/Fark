@@ -22,6 +22,18 @@ const cook=fam('slow_cook',0,{acc:150});
 const lift=fam('pickpocket',100);
 const pay=(s,amt,a=api,side='p',roll=1)=>Bank.plan(s,input(amt,side),a,()=>roll);
 const quoted=(s,amt,a=api)=>Bank.quote(s,input(amt),a);
+// Both seats can use the boss dice. Still Waters also silences both bonuses.
+for(const side of ['p','o']){
+  const prev=side==='p'?'_prevBankAmt':'_oPrevBankAmt';
+  const dice=side==='p'?'matchDice':'matchOppDice';
+  const g=state({[prev]:200,[dice]:['ambrose_weight','corvus_ledger_d']});
+  const result=pay(g,300,api,side);
+  assert.equal(result.total,800);assert.equal(result.patch[prev],800);
+  assert.equal(side==='p'?result.gold:result.patch._oTithe,5);
+  const hushed=pay(g,300,{...api,rule:id=>id==='still_waters'},side);
+  assert.equal(hushed.total,300);assert.equal(hushed.gold,0);
+  assert.equal(hushed.patch._oTithe,undefined);
+}
 // Comparing both sides of a wager must not arm the card or consume a charge.
 for(const power of [.5,1/3,.25]){
   const bet={...fam('double_or_nothing',power),charges:1};

@@ -5,7 +5,7 @@ const FarkRules=(()=>{
 // Read the actual numbered lanes. Empty, banked and frozen seats stop a chain.
 function trail(pool,start,step=1){
   if(!start||!Number.isInteger(start.lane)||Math.abs(step)!==1)return [];
-  const at=new Map(pool.filter(d=>!d.committed&&!d._shattered&&!d._frozen).map(d=>[d.lane,d]));
+  const at=new Map(pool.filter(d=>!d.committed&&!d._shattered&&!d._frozen&&!d._fogged).map(d=>[d.lane,d]));
   const row=[];
   for(let n=start.lane;at.has(n);n+=step)row.push(at.get(n));
   return row;
@@ -93,7 +93,8 @@ function relics(row,dice,effect){
   for(const [i,d] of row.entries()){
     const e=effect(d);
     if(!e||!['palm_adjacent','fang'].includes(e.mechanic))continue;
-    const neighbors=[row[i-1],row[i+1]].filter(x=>x&&dice.includes(x)).length;
+    const neighbors=[row[i-1],row[i+1]].filter(x=>x&&dice.includes(x)&&
+      (!Number.isInteger(d.lane)||!Number.isInteger(x.lane)||Math.abs(x.lane-d.lane)===1)).length;
     const facts={kept:dice.includes(d),adjacent:neighbors>0,palmPoints:neighbors*(e.amount??100)};
     for(const op of plan(recipes[e.mechanic],{source:d.mat,mine:true,facts}).operations)
       hits.push({op,die:d});
@@ -230,7 +231,8 @@ function prizeSwaps(run,pat,keeps=false){
   const cost=p=>(run.dieEnch?.[p.slot]?100:0)+(p.grade<0?4:p.grade);
   slots.sort((a,b)=>cost(a)-cost(b));
   // A marked copy can replace even the same material. Never overwrite an enchant.
-  if(special&&materials.includes(special.mat)&&pat.dice.includes(special.mat)){
+  const duplicateWard=special?.t==='ward'&&[...(run.dieEnch||[]),...(run.dieEnchInv||[])].some(e=>e?.t==='ward');
+  if(special&&!duplicateWard&&materials.includes(special.mat)&&pat.dice.includes(special.mat)){
     const {mat,t,face}=special;
     for(const {slot,out} of slots){
       if(!run.dieEnch?.[slot])offers.push({mat,slot,out,mark:face?{t,face}:{t}});

@@ -32,7 +32,8 @@ function choose(s,{actor,amount,turn,capped,phase,brinksmen,special,secondWind})
     return null;
   }
   if(phase!=='bust')throw Error('Unknown rescue phase');
-  if(p&&s._wardArmed)return save('ward','WARD','state','_wardArmed',false,'ward',Math.floor(amount*(s._wardBoost?2/3:1/2)));
+  const ward=key('_wardArmed','_oWardArmed');
+  if(s[ward])return save('ward','WARD','state',ward,false,'ward',Math.floor(amount*(s[key('_wardBoost','_oWardBoost')]?2/3:1/2)));
   if(secondWind)return save('second_wind','SECOND WIND',null,null,null,'roll',0);
   if(p&&s.activeCardState?.stitchActive)return save('mabels_stitch','STITCH',null,null,null,'fresh');
   const thick=key('_thickSkinUsed','_oThickSkinUsed'),half=Math.floor(amount/2);
@@ -76,6 +77,15 @@ function expireBet(s,actor){
   }
   return spent;
 }
+// Risk belongs to the hand that busted, including hands obtained by Trade.
+function brassLoss(score,mats,getDie){
+  let pct=0;
+  for(const mat of mats||[]){
+    const e=getDie(mat)?.effect;
+    if(e?.mechanic==='reckless')pct+=e.penaltyPct;
+  }
+  return Math.min(score,Math.floor(score*pct));
+}
 function consequences(s,actor,lost,api){
   const p=actor==='p',counter=p?'playerBustCount':'oppBustCount',side=p?'o':'p';
   const n=s.npcCardState||{},book=p?'usedOnce':'playerOnce',once={...n[book]};
@@ -116,6 +126,6 @@ function consequences(s,actor,lost,api){
   }
   return {patch,effects};
 }
-return Object.freeze({choose,apply,halve,blocked,expireBet,consequences});
+return Object.freeze({choose,apply,halve,blocked,expireBet,brassLoss,consequences});
 })();
 if(typeof module!=='undefined')module.exports=FarkRescues;

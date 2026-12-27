@@ -17,9 +17,25 @@ Use the game checkout that matches the audit tool. Run `node tools/run-audit.cjs
 | dash | Favour Starstone, longer turns, aggressive banking and Hot Dice |
 | guard | Favour Silver, interference, short turns and insurance |
 
-All strategies can receive marked dice through normal rewards and marked shop stock. Enchant buyers use the live price and drawn face. The simulation records gold staked, stakes lost, mark purchases, marked prizes and activations separately. Cards, trophies and target selection are scripted strategies. A player may make different choices about protecting marks, changing builds and passing on an offer. The model excludes manual Trade and Break purchases, timing and input mistakes, and progression across runs. The figures below predate Collision. The current simulator chooses a pair for Transmute and excludes the starting face on Steady Hand. It approximates rival Sleight and does not play every new active card. None of these simulations measures how enjoyable a run feels.
+All strategies can receive marked dice through normal rewards and marked shop stock. Enchant buyers use the live price and drawn face. The simulation records gold staked, stakes lost, mark purchases, marked prizes and activations separately. Cards, trophies and target selection are scripted strategies. A player may make different choices about protecting marks, changing builds and passing on an offer. The model excludes manual Trade and Break purchases, timing and input mistakes, and progression across runs. The current simulator chooses a pair for Transmute and excludes the starting face on Steady Hand. Both sides use the same lane logic and the same visible targets for the 12 active cards in `FarkRivals.choose`. It models one discretionary hand play per rival decision. Additional Reroll enchants, rescues and triggered effects can fire independently. The strategy scripts approximate judgment calls, including when to accept risks. None of these simulations measures how enjoyable a run feels.
 
-## Current balance check
+## Rival actions and enchant check
+
+Run `node tools/run-audit.cjs steady 520 steady.json 165500` for each strategy in the table. The 4,160 runs covered 116,086 matches. Rivals activated all eight enchants through normal play. These counts measure how often the strategies used them, including repeat uses in a match.
+
+| Strategy | push | dash | steady | trophies | enchanted | cautious | guard | builder |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clears out of 520 | 203 | 160 | 102 | 90 | 82 | 74 | 43 | 21 |
+
+| Rival enchant | Reroll | Fog | Break | Snuff | Gold | Snare | Ward | Trade |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Activations | 3,120 | 1,522 | 1,503 | 1,490 | 1,466 | 1,439 | 993 | 828 |
+
+Among runs that reached each boss, the player won the first attempt 60%, 64%, 68%, 64%, 52%, 54%, 63% and 36% of the time in table order. The sample shrinks from 4,146 attempts against Grog to 1,199 against Ambrose. These are conditional rates. A strong preference for Pickpocket is common to several strategies. The `varied`, `variedPush`, `variedGuard` and `variedTrophies` policies assign three favourites per run to check how sensitive the results are to the hand.
+
+For matched single-card comparisons, run `node tools/card-impact.cjs 950 1 cards.json o 33100`. Switch `o` to `p` for the player and change the tier to 2 or 3 for upgrades. Each card and the empty hand start from the same deals. The two seats have different banking policies and different activation choices.
+
+## Earlier balance check before Collision
 
 240 runs per strategy with seed offset 873425. The mixed builder prioritises Jade after two Amber dice and caps enchant purchases at two. The noShop player can take prizes but skips the shop.
 

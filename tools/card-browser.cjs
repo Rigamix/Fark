@@ -106,7 +106,14 @@ module.exports=async function checkCards(page){
     eq(on('commit','p',{scoredJade:[{lane:1}]})._delta,0,'other lane');
     reset(['tamper']);G.oF=[inst('slow_cook'),inst('reprisal',3)];
     famUse(0);eq(G.oF[1].broken,true,'tamper');
-    reset(['encore'],3,'o');G.oppDice[0].kept=true;famUse(0,'o');
+    reset(['encore'],3,'o');G.oppDice[0].kept=true;
+    const loose=G.oppDice.slice(1);
+    FarkOpponent.clearSpent();
+    // Rival row actions commit on the turn ticket, never through a player's picker.
+    let encore;
+    eq(FarkOpponent.play({free:loose,keep:[loose[1],loose[4]],score:100,bank:0,
+      roll:1,capped:false,done:out=>encore=out}),true,'encore accepted');
+    eq(!!encore?.throw,true,'encore counts as a throw');eq(G.oF[0].charges,2,'encore spent once');
     eq(G.oppDice[0].val,5,'encore kept');eq(G.oppDice[1].val,1,'encore new');
 
     for(const c of NPC_CARDS){

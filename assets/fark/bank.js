@@ -320,13 +320,15 @@ function plan(s,input,api,draw){
   for(const c of list)if(c.id==='slow_cook'&&c.state?.acc>0){
     add(c.id,c.state.acc);changes.push({card:c,state:{acc:0}});
   }
+  if(p?s._deathDouble:s._oDeathDouble)add('dead_mans_wager',total);
+  const previous=seat('_prevBankAmt','_oPrevBankAmt');
+  const powers=!api.rule('still_waters',actor);
+  if(powers&&materials.includes('ambrose_weight')&&s[previous]>0&&total>s[previous])add('ambrose_weight',500);
   if(p){
-    if(s._deathDouble)add('dead_mans_wager',total);
-    if(materials.includes('ambrose_weight')&&s._prevBankAmt>0&&total>s._prevBankAmt)add('ambrose_weight',500);
     patch._famBankCount=read('_famBankCount')+1;
     if(patch._famBankCount===1&&api.dog){add('hair_of_the_dog',total);consumedDog=true;}
-    if(materials.includes('corvus_ledger_d'))gold=5;
-  }
+    if(powers&&materials.includes('corvus_ledger_d'))gold=5;
+  }else if(powers&&materials.includes('corvus_ledger_d'))patch._oTithe=read('_oTithe')+5;
   const pot=total,trailing=opp-own>=1000;
   for(const id of rival){
     const e=api.npc(id)?.effect;
@@ -353,8 +355,8 @@ function plan(s,input,api,draw){
     const take=Math.min(Math.max(0,opp),c.id==='pickpocket'?power:c.id==='reprisal'&&trailing?Math.round(total*power):0);
     if(take>0){opp-=take;saved(c.id,take,actor);retort(other);}
   }
+  patch[previous]=total;
   if(p){
-    patch._prevBankAmt=total;
     patch._famMinBank=patch._famBankCount===1?total:Math.min(s._famMinBank??total,total);
   }
   return result('banked');

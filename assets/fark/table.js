@@ -102,10 +102,19 @@ const FarkTable=(()=>{
   const host=()=>document.getElementById('screen-match');
   const quiet=()=>_quietMotion();
   function unpin(){document.getElementById('wardPin')?.remove();}
+  function ward(actor,boosted){
+    unpin();
+    const pin=document.createElement('div');pin.id='wardPin';
+    pin.classList.toggle('rival',actor==='o');
+    pin.textContent=boosted?'⅔':'½';
+    pin.setAttribute('aria-label',(actor==='o'?'Rival':'Your')+' Ward saves '+(boosted?'two thirds':'half')+' on a bust.');
+    document.getElementById('raceWrap')?.appendChild(pin);
+  }
   function clear(){
     if(window._transDie)_gbModalClose();
     if(G){purses.delete(G);saves.delete(G);}
     _cues.clear();unpin();
+    host()?.querySelector('.fp-rail')?.replaceChildren();
     window._fkAmberChip=window._fkAmberWrap=null;
   }
   function clip(owner,node,duration,paint){
@@ -205,12 +214,7 @@ const FarkTable=(()=>{
     if(e.kind==='transmute')return trick(game,e,anchor);
     if(e.kind==='hot'&&Ferrand.active)window.DLG?.hide();
     if(e.kind==='tithe')tithe(game,e,anchor);
-    if(e.kind==='ward'){
-      unpin();
-      const pin=document.createElement('div');pin.id='wardPin';
-      pin.textContent=e.data.boosted?'⅔':'½';
-      document.getElementById('raceWrap').appendChild(pin);
-    }
+    if(e.kind==='ward')ward(e.actor,e.data.boosted);
     if(e.kind==='saved')saved(game,e);
 
   }
@@ -305,5 +309,5 @@ const FarkTable=(()=>{
       }
     });
   }
-  return Object.freeze({start,snapshot,record,die,groups,source,transmute,turnModel,clear,unpin,outcome});
+  return Object.freeze({start,snapshot,record,die,groups,source,transmute,turnModel,clear,unpin,ward,outcome});
 })();
