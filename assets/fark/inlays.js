@@ -19,18 +19,56 @@ const FarkInlays=(()=>{
     if(!face)return;
     const [u,v,n]=face;
     const pos=(x,y,z=.5)=>screen(...n.map((a,i)=>a*z+u[i]*x-v[i]*y));
+    const hull=sys._hullOf(d,rect,1).map(([x,y])=>[(x/rect.width-b.x)*k,(y/rect.height-b.y)*k*rect.height/rect.width]);
+    return localSurface(d.chip,value,pos,hull,b,sys.PIP);
+  }
+  // CSS dice are orthographic. Project the same local axes used by the six
+  // face transforms before fitting the effect. The host can include jitter.
+  function fallback(sys,chip,b,root){
+    const d=chip?._d3;
+    if(!d||d._d3xOwned||d.group!=='match'||!sys?.rotv||!b?.w)return;
+    const r=d.die.getBoundingClientRect(),area=root.getBoundingClientRect();
+    const value=d.result||chip._trueVal,face=sys.PLACE.find(f=>f.img+1===value);
+    if(!face||!area.width||!r.width)return;
+    const k=48/(b.w*area.width);
+    const cx=(r.left+r.width/2-area.left-b.x*area.width)*k;
+    const cy=(r.top+r.height/2-area.top-b.y*area.height)*k;
+    const pos=(x,y,z=.5)=>{
+      const pt=sys.rotv([x,y,z],face.rx,face.ry,0,0,0);
+      const [u,v]=sys.rotv(pt,d.pitch,d.yaw,d.spin,d.turn,d.tilt);
+      return [cx+u*r.width*k,cy+v*r.height*k];
+    };
+    const pts=[];
+    for(const x of [-.5,.5])for(const y of [-.5,.5])for(const z of [-.5,.5])pts.push(pos(x,y,z));
+    pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    function chain(points){
+      const h=[];
+      for(const p of points){
+        while(h.length>1){
+          const a=h[h.length-2],b=h[h.length-1];
+          if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>1e-5)break;
+          h.pop();
+        }
+        h.push(p);
+      }
+      h.pop();
+      return h;
+    }
+    const hull=chain(pts).concat(chain(pts.reverse()));
+    return localSurface(chip,value,pos,hull,b,window.D3X.PIP);
+  }
+  function localSurface(chip,value,pos,hull,b,P){
     const o=pos(0,0),right=pos(.5,0),down=pos(0,.5);
     const axes=[(right[0]-o[0])/24,(right[1]-o[1])/24,(down[0]-o[0])/24,(down[1]-o[1])/24];
     const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>pos(.44*x,.44*y));
     let j=0;
     for(let i=1;i<4;i++)if(corners[i][1]+corners[(i+1)%4][1]>corners[j][1]+corners[(j+1)%4][1])j=i;
     const edge=[corners[j],corners[(j+1)%4]].sort((a,b)=>a[0]-b[0]);
-    const hull=sys._hullOf(d,rect,1).map(([x,y])=>[(x/rect.width-b.x)*k,(y/rect.height-b.y)*k*rect.height/rect.width]);
-    const wing=d.chip?._ench?.t==='quicksilver'&&typeof FarkBone!=='undefined';
-    const pip=i=>(sys.PIP.GRID[i]-.5)*(221/256)/.96875;
-    const pips=wing?FarkBone.layout(sys.PIP,value,true).pips.map(([u,v])=>pos((u-.5)/.96875,(v-.5)/.96875)):
-      (sys.PIP.LAY[value]||[]).map(([x,y])=>pos(pip(x),pip(y)));
-    const room=Math.min(b.x,1-b.x)*k;
+    const wing=chip?._ench?.t==='quicksilver'&&typeof FarkBone!=='undefined';
+    const pip=i=>(P.GRID[i]-.5)*(221/256)/.96875;
+    const pips=wing?FarkBone.layout(P,value,true).pips.map(([u,v])=>pos((u-.5)/.96875,(v-.5)/.96875)):
+      (P.LAY[value]||[]).map(([x,y])=>pos(pip(x),pip(y)));
+    const room=Math.min(b.x,1-b.x)*48/b.w;
     return {o,edge,hull,pips,axes,corners,value,room};
   }
   // A bank retires the actual row immediately. Retain the final WebGL pixels
@@ -659,5 +697,5 @@ const FarkInlays=(()=>{
     }
     return {icon,paint,artwork};
   }
-  return {create,project,bank,wardRim};
+  return {create,project,fallback,bank,wardRim};
 })();

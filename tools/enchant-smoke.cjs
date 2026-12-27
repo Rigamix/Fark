@@ -3,16 +3,18 @@
 // animation on live 3D dice. SCREEN_DIR opts into reference frames.
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
+const fallback=process.env.NO_GL==='1';
 const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
-const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,'sign-'+(process.env.WEBKIT?'wk-':'')+name+'.png')});
+const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,'sign-'+(fallback?'css-':process.env.WEBKIT?'wk-':'')+name+'.png')});
 (async()=>{
   const browser=process.env.WEBKIT?await webkit.launch({headless:true}):await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true,
-    args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
+    args:[fallback?'--disable-webgl':'--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
   try{
     const errors=[];
     const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
-    p.on('console',e=>{if(e.type()==='error'){console.log(e.text());errors.push(e.text().slice(0,160))}});
+    p.on('console',e=>{if(fallback&&e.text()==='THREE.WebGLRenderer: Error creating WebGL context.')return;
+      if(e.type()==='error'){console.log(e.text());errors.push(e.text().slice(0,160))}});
     p.setDefaultTimeout(15000);
     const wait=t=>p.waitForTimeout(t);
     await p.goto(url,{waitUntil:'domcontentloaded'});
@@ -103,12 +105,40 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       assert.deepEqual(errors,[]);
     };
     await play('row1',['tithe','ward','snare','break','snuff']);
+    if(fallback){
+      const stamps=await p.evaluate(()=>G.pool.map(({el})=>{
+        if(el._d3._d3xOwned)throw Error('Expected CSS die');
+        return el._d3.faces.flatMap((f,i)=>f.el.classList.contains('d3-ench')?[D3.PLACE[i].img+1]:[]);
+      }));
+      assert.deepEqual(stamps,[[1],[1],[1],[1],[1],[]]);
+      const placement=await p.evaluate(()=>G.pool.map(({el},i)=>{
+        const original=el._ench;
+        el._ench={t:'snuff',face:i+1};D3._paint(el._d3);
+        const bare=FarkBone.cssFaces('bone',getDie('bone')?.faces,D3X.PIP,D3X.MATCOL.bone);
+        const changed=el._d3.faces.flatMap((f,j)=>{
+          const n=D3.PLACE[j].img;
+          const stamped=f.el.classList.contains('d3-ench');
+          const numbered=f.el.style.backgroundImage.includes(bare[n]);
+          if(stamped===numbered)throw Error('Bad face backing '+n);
+          return stamped?[n+1]:[];
+        });
+        el._ench=original;D3._paint(el._d3);
+        return changed;
+      }));
+      assert.deepEqual(placement,[[1],[2],[3],[4],[5],[6]]);
+      await p.evaluate(()=>{G._pMist=[{lane:1,kind:'fog'}];paintLog.length=0;FarkOpponent.fog()});
+      await wait(560);await pic(p,'veiled');
+      assert(await p.evaluate(()=>paintLog.includes('mist')&&document.querySelectorAll('.fp-pin._fog.veiled').length===1));
+      await p.evaluate(()=>{FarkOpponent.clearFog();FarkPlay.paint()});
+      await wait(480);
+    }
     await p.evaluate(()=>{
       for(const [i,t] of ['fog','ward','quicksilver'].entries()){
         const d=G.pool[i],chip=d.el;
         d.ench=G._enchArr[i]=t==='quicksilver'?{t}:{t,face:1};
         chip._ench=chip._d3.ench=d.ench;
-        D3X._rebrand(D3X._dieOfChip(chip));
+        if(chip._d3._d3xOwned)D3X._rebrand(D3X._dieOfChip(chip));
+        else D3._paint(chip._d3);
       }
     });
     await wait(450);
@@ -133,7 +163,8 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         const d=G.pool[i],chip=d.el;
         d.ench=G._enchArr[i]={t:'quicksilver'};
         chip._ench=chip._d3.ench=d.ench;
-        D3X._rebrand(D3X._dieOfChip(chip));
+        if(chip._d3._d3xOwned)D3X._rebrand(D3X._dieOfChip(chip));
+        else D3._paint(chip._d3);
       }
       G._pSnares=[{lane:5,kind:'snare'}];
       _iconFire(G.pool[1],'p');
@@ -142,9 +173,11 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     await wait(530);await pic(p,'wings');
     const wing='.fp-pin.wing';
     assert.equal(await p.locator(wing+':visible').count(),3);
+    await p.evaluate(()=>{paintLog.length=0});
     await p.locator(wing+'[data-lane="5"]').tap();
     await p.waitForFunction(()=>G.phase==='choosing'&&G._qsUsed.length===1&&_playerCanAct('die'));
     assert.deepEqual(await p.evaluate(()=>G._qsUsed.map(e=>G._enchArr.indexOf(e))),[5]);
+    assert(await p.evaluate(()=>paintLog.includes('mercury')),'Reroll missed its painted wings');
     await p.waitForFunction(()=>document.querySelectorAll('.fp-pin.wing').length===2);
     await p.locator(wing+'[data-lane="0"]').tap();
     await p.waitForFunction(()=>G.phase==='choosing'&&G._qsUsed.length===2&&_playerCanAct('die'));
@@ -162,7 +195,8 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         const chip=d.el, t=stamps[d.lane];
         d.ench=G._enchArr[d.lane]=t?t==='quicksilver'?{t}:{t,face:d.val}:null;
         chip._ench=chip._d3.ench=d.ench;chip.classList.remove('brand-spent');
-        D3X._rebrand(D3X._dieOfChip(chip));
+        if(chip._d3._d3xOwned)D3X._rebrand(D3X._dieOfChip(chip));
+        else D3._paint(chip._d3);
         if(d.sel)toggleDie(d);
       }
       for(const d of G.pool.filter(d=>d.lane<5))toggleDie(d);

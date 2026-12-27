@@ -186,14 +186,19 @@ const FarkBone=(()=>{
   }
 
   const fallback=new Map();
-  function cssFaces(mat,faces,P,tint,wing=null){
-    const key=mat+'|'+(faces||[]).join('')+(wing?'|wing':'');
+  function cssFaces(mat,faces,P,tint,wing=null,blank=0){
+    const base=mat+'|'+(faces||[]).join('')+(wing?'|wing':'');
+    const key=base+(blank?'|blank'+blank:'');
     if(!fallback.has(key)){
+      // Share every unchanged texture across all inscriptions on this die.
+      const original=blank?cssFaces(mat,faces,P,tint,wing):null;
       const c=document.createElement('canvas');c.width=c.height=144;
       const ctx=c.getContext('2d');
       fallback.set(key,Array.from({length:6},(_,i)=>{
+        if(original&&blank!==i+1)return original[i];
         ctx.fillStyle='#e9d4b6';ctx.fillRect(0,0,144,144);
-        face(ctx,0,0,144,144,i+1,i,P,mat,tint,(!faces||faces.includes(i+1))&&!(i===5&&/^jade\d?$/.test(mat)),wing);
+        const numbered=(!faces||faces.includes(i+1))&&!(i===5&&/^jade\d?$/.test(mat));
+        face(ctx,0,0,144,144,i+1,i,P,mat,tint,original?null:numbered,wing);
         return c.toDataURL();
       }));
     }
@@ -331,6 +336,7 @@ const FarkBone=(()=>{
     }
     // Keep flat dots inside the flatter part of the rounded face.
     c.fillStyle=colour?'#4420240a':'#5336222c';c.fillRect(0,0,256,256);
+    if(has===null){c.restore();return;} // A separate printed layer fills this face.
     const faceInk=layout(P,value,!!wing);
     if(wing){
       const [u,v,d]=faceInk.wing;

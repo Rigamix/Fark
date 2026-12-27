@@ -1112,8 +1112,12 @@ const FarkMarks=(()=>{
   function icon(c,id){
     return !!(ready()&&inlays&&brands[id]&&inlays.icon(c,brands[id]));
   }
-  function surface(d,b){
-    if(d&&inlays)try{return FarkInlays.project(window.D3X,d,b);}catch(e){return null;}
+  function surface(d,b,host,root){
+    if(!inlays)return;
+    try{
+      if(d)return FarkInlays.project(window.D3X,d,b);
+      if(host)return FarkInlays.fallback(window.D3,host,b,root);
+    }catch(e){return null;}
   }
   function bankExit(){
     try{
@@ -1247,6 +1251,9 @@ const FarkMarks=(()=>{
         const b=anchor===item.chip?item.b:d&&box(item.chip,root);
         const pose=b&&surface(d,b);
         if(pose){item.surface=pose;item.b=b;}
+      }else if(item.surface&&!item.chip&&item.host?._d3&&!item.still){
+        const pose=surface(null,item.b,item.host,root);
+        if(pose)item.surface=pose;
       }
       if(!repose&&(item.t==null||!item.still)){
         if(item.sound){
@@ -1408,7 +1415,7 @@ const FarkMarks=(()=>{
       // its captured bank tile. Trade immediately replaces its original.
       const host=!opts.reply&&!opts.card&&!opts.fracture&&!opts.fragments&&el.matches?.('.die,.d3chip')?(opts.replacement||el):null;
       const d=host&&window.D3X?._dieOfChip?.(host);
-      const chip=d?.chip,pose=surface(d,origin);
+      const chip=d?.chip,pose=surface(d,origin,opts.enchant||kind==='mercury'?host:null,root);
       if(typeof window!=='undefined')window.DLG?.action?.(end-_cues.now());
       active.add({kind,reply:opts.reply,host,chip,info,
         sound:opts.silent||opts.info?.impact||opts.fracture||opts.fragments?null:
