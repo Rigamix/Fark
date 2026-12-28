@@ -717,11 +717,11 @@
     [1.18, -.072, .042,1.49, -4.2],
     [2.35, -.028, .018,.878, -1.7],
     [3.05, -.008, .005,.584,  3],
-    [3.66,  .026, .022,.39,  23],
-    [4.48,  .046, .056,.158, 42],
-    [5.03,  .030, .056,.048, 45],
-    [5.72, -.017, .052,-.038, 9],
-    [6.51, -.069, .051,-.16,-31],
+    [3.66,  .026, .022,.39,  28],
+    [4.48,  .046, .056,.158, 41],
+    [5.19,  .027, .056,.031, 48],
+    [5.85, -.023, .052,-.055,13],
+    [6.56, -.071, .051,-.17,-30],
     [7.04, -.09, .049,-.296,-36],
     [7.92, -.093, .049,-.595,-24],
     [8.88, -.065, .060,-.80,-32],
@@ -749,7 +749,8 @@
   }
   function render(t){
     const [x,y,z,yaw]=travel(t),land=ease(.52,1.45,camera.aspect);
-    const half=.412+.043*ease(2.6,3.8,t)+.006*ease(13.65,15.55,t)-.038*land*(1-ease(13.8,16,t))+.042*land*ease(13.9,16,t);
+    const shop=ease(2.93,4.16,t)*(1-ease(5.2,6.58,t));
+    const half=.412-.048*shop+.043*ease(2.6,3.8,t)+.006*ease(13.65,15.55,t)-.038*land*(1-ease(13.8,16,t))+.042*land*ease(13.9,16,t);
     const opening=Math.min(.399,.465/camera.aspect);
     camera.fov=2*Math.atan(opening+(half-opening)*ease(.92,2.85,t))*180/Math.PI;
     camera.position.set(x,y-.003*land*ease(14,16,t),z);
@@ -766,12 +767,15 @@
       const depth=(z-pos.z)*Math.cos(yaw)+(x-pos.x)*Math.sin(yaw);
       const near=1-ease(.20,.42,depth);
       const view=Math.atan2(x-pos.x,z-pos.z)-s.angle;
-      const distanceShade=1-.36*near-.48*ease(.88,2.75,depth);
+      // Let the player glimpse a silhouette across the room. Reveal the
+      // host's eyes in candlelight only on the final turn into his alcove.
+      const shadow=s===final?1-ease(14.12,14.86,t):0;
+      const distanceShade=(1-.36*near-.48*ease(.88,2.75,depth))*(1-.68*shadow);
       // Furniture never turns. Faces follow the viewer by a few degrees
       // around each actor's resting elbow, independent of camera panning.
       for(const {o,defocus,turn} of s.layers){
         o.rotation.y=turn*Math.tanh(view);
-        defocus.value=3.05*near+.84*ease(1.12,2.8,depth);
+        defocus.value=3.05*near+.84*ease(1.12,2.8,depth)+1.12*shadow;
         o.material.color.setScalar(distanceShade);
       }
     }
@@ -786,8 +790,8 @@
     dust.visible=t>1.66;
     dust.material.opacity=.54*ease(1.66,2.65,t);
     logo.style.opacity=1-ease(.49,1.39,t);
-    [[-.246,2.39],[2.39,3.95],[3.95,6.25],[6.25,9.65]].forEach(([start,b],j)=>{
-      const fade=Math.min(.29,(b-start)*.132);
+    [[-.246,2.12],[2.12,3.63],[3.63,5.73],[5.73,9.65]].forEach(([start,b],j)=>{
+      const fade=Math.min(.24,(b-start)*.102);
       const k=ease(start,start+fade,t);
       captions[j].style.opacity=k*(1-ease(b-fade,b,t));
       captions[j].style.transform='translateY('+(1-k)*9+'px)';
@@ -807,6 +811,15 @@
 
     render(elapsed);
   }
+  // Only real playback crosses these contacts. Resize redraws, pausing,
+  // background time and skipping must never replay or queue them.
+  const contacts=[[.56,'latch'],[7.81+.236,'flick'],[7.81+.236+1.117,'palm']];
+  for(const side of [-1,1]){
+    const landing=14.52+.138+side*.049+.458;
+    contacts.push([landing,'land'],[landing+.23,'bounce']);
+  }
+  contacts.sort((a,b)=>a[0]-b[0]);
+  let nextContact=0;
   function tick(now){
     elapsed=Math.min(duration,elapsed+(last?Math.min((now-last)/1000,.12):0));
     last=now;
@@ -815,6 +828,12 @@
       else if(now-pulse>1000){pulse=now;parent.postMessage('fark:intro-playing','*');}
     }
     try{render(elapsed);}catch(e){console.error(e);enter();return;}
+    if(embedded&&!document.hidden){
+      while(nextContact<contacts.length&&contacts[nextContact][0]<=elapsed){
+        const [at,name]=contacts[nextContact++];
+        if(elapsed-at<.1)parent.postMessage('fark:intro-sfx:'+name,'*');
+      }
+    }
     if(elapsed<duration)frame=requestAnimationFrame(tick);
     else finish();
   }

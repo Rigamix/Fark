@@ -13,15 +13,16 @@ const duration=wav.readUInt32LE(40)/wav.readUInt32LE(28);
 async function check(mode){
   const fallback=mode==='legacy',urls=[];
   let time=0;
-  const hits=[],settings={sfx:true},doc={addEventListener(){},hidden:false};
+  const hits=[],voices=[];let dense=false;
+  const settings={sfx:true},doc={addEventListener(){},hidden:false};
   class Node{
-    gain={setValueAtTime(){},linearRampToValueAtTime(){}};
+    gain={setValueAtTime(v){this.value=v},cancelScheduledValues(){},linearRampToValueAtTime(){}};
     frequency={};playbackRate={};threshold={};knee={};ratio={};attack={};release={};
-    connect(){} disconnect(){}
+    connect(n){this.output=n} disconnect(){} stop(t){this.stopTime=t;}
     start(t,offset,length){
       // Check outside the engine, which isolates playback errors.
       hits.push({offset,length,duration:this.buffer.duration,rate:this.playbackRate.value,legacy:this.buffer.legacy,details:this.buffer.details});
-      this.onended();
+      if(dense)voices.push(this);else this.onended();
     }
   }
   class AudioContext{
@@ -172,6 +173,31 @@ async function check(mode){
     hits.length=0;
   }
   time+=11000;
+  for(const id of ['latch','flick','palm','land','bounce'])beat(()=>api.intro(id),'intro '+id,1,1);
+  time+=2100;dense=true;hits.length=0;
+  for(let i=0;i<26;i++)api.sand();
+  assert.equal(voices.length,16);
+  api._ctx.currentTime+=.08;
+  api.select(3);api.bank(2200);api.hotDice();api.win();
+  assert.equal(voices.length,20);
+  assert.equal(voices[16].output.gain.value,.175+.009*2);
+  assert.equal(voices[17].output.gain.value,.215);
+  assert.ok(voices.slice(0,16).every(o=>o.stopTime>.08&&o.stopTime<.16));
+  assert.ok(voices.slice(16).every(o=>o.stopTime===undefined));
+  for(const v of voices)v.onended();
+  hits.length=0;dense=false;
+  const old=api._ctx;
+  old.state='closed';
+  api.sync();
+  assert.notEqual(api._ctx,old);
+  api.select(1);assert.equal(hits.length,1);
+  const active=api._ctx;
+  let retries=0;
+  active.state='suspended';active.resume=()=>{retries++;return new Promise(()=>{});};
+  for(let i=0;i<6;i++)api.select(i+1);
+  api._resume(true);assert.equal(retries,1);
+  time+=400;api._resume(true);assert.equal(retries,2);
+  hits.length=0;
   settings.sfx=false;api.sync();api.speak('Grog',{target:5000},'BIG_BANK',4500);api.select(2);api.win();api.cardFire('encore');api.accent('coin');
   assert.equal(hits.length,0);
 }

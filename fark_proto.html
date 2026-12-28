@@ -11335,7 +11335,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/offline.js?v=4"></script>
 <script src="assets/fark/glass.js?v=6"></script>
 <script src="assets/fark/table-sounds.js?v=2"></script>
-<script src="assets/fark/foley.js?v=21"></script>
+<script src="assets/fark/foley.js?v=22"></script>
 <script src="assets/fark/score.js?v=3"></script>
 <script src="assets/fark/rules.js?v=20"></script>
 <script src="assets/fark/regulars.js?v=20"></script>
@@ -12712,6 +12712,15 @@ featState:{
   S.pendingMatch=JSON.parse(JSON.stringify(S.pendingMatch));
   save();
 }
+// The stake, spent seat, armed cards and actual deal must survive closing
+// the game even before the entrance animation and the first turn save.
+function _queueMatchStart(deal){
+  const credit=deal.isBoss?S.npcState?.[deal.rung.key]?.carryover||0:0;
+  S.pendingMatch=JSON.parse(JSON.stringify({...deal,starting:true,dealSeed:_randomSeed(),
+    openingCredit:credit,rungName:deal.rung.name,target:deal.rung.target,pPts:credit,turnNum:1}));
+  save();
+  resumeMatch();
+}
 var _queuedResume=null;
 function resumeMatch(){
   const pending=S&&S.pendingMatch;if(!pending||pending===_queuedResume)return;
@@ -12725,13 +12734,21 @@ function resumeMatch(){
      Boot, Settings, banner and both launch redirects all pass here. */
   try{
     if(snap.isBoss)_stampSeatIdentity(null,null,null,null,snap.rung);/* P818 */
-    else _stampSeatIdentity(snap.rung,(snap.seatIdx!=null)?snap.seatIdx:0,!!snap.sealRule,null);
+    else _stampSeatIdentity(snap.rung,(snap.seatIdx!=null)?snap.seatIdx:0,!!snap.sealRule,S.run?.night);
   }catch(e){}
   SFX.nav();
   setTimeout(function(){
     if(_queuedResume!==pending)return;
     _queuedResume=null;
     if(S.pendingMatch!==pending)return;
+    if(snap.starting){
+      showScreen('match',snap);
+      if(!snap.isBoss){
+        if(snap.sealRule&&famOwnTier('marked_table')>0)SFX.cardFire('marked_table',false,true);
+        _rsFire('matchArmed',{plays:{double_stakes:!!snap.rung._doubleStakes,for_keeps:!!snap.rung._forKeeps}});
+      }
+      return;
+    }
     showScreen('match',{
     rungId:snap.rungId,rung:snap.rung||null,
     isBoss:!!snap.isBoss,isGauntlet:!!snap.isGauntlet,handicap:snap.handicap||null,
@@ -14720,7 +14737,7 @@ const DICE_TYPES=[
   {id:'vagabond',name:'VAGABOND',icon:'🦊',cost:150,
    faces:[1,2,3,4,5,6],
    effect:{type:'movement',mechanic:'drag_reorder'},
-   desc:'After rolling, drag this die to a different spot.'},
+   desc:'Drag this die left or right to shift the others.'},
 ];
 /* Tooltip number style: numerals are reserved for die faces (1–6) and point values.
    Counts like "one use", "two dice", "three turns" should stay as words.
@@ -15766,7 +15783,7 @@ function _lastLaugh(){
   // The stake has already been paid. Persist the seat and opening loadout
   // in the same save as the spent card, before the glass or the next deal.
   const again={...LO,rung:JSON.parse(JSON.stringify(G.rung)),freeRematch:true};
-  delete again._resumeData;
+  delete again._resumeData;delete again.starting;delete again.dealSeed;delete again.openingCredit;
   G._endMatchFired=true;
   S.pendingMatch=again;
   _consumeRare(card);
@@ -17081,7 +17098,7 @@ function famOwnTier(id){
   return best;
 }
 /* CONSUMABLE RULE (brief §3): a burned card visibly leaves — log + empty slot */
-function famBurn(id){
+function famBurn(id,deferSave=false){
   _getS();
   var rm=function(arr){for(var i=0;i<(arr||[]).length;i++)if(arr[i]&&arr[i].id===id){arr.splice(i,1);return true;}return false;};
   const at=S.run.fcards?.findIndex(c=>c?.id===id);
@@ -17089,7 +17106,7 @@ function famBurn(id){
   if(rm(S.run.fcards)||rm(S.run.finv)){
     var d=famDef(id);
     famLog((d?d.name.toUpperCase():id)+' IS SPENT — CRUMPLED AND TOSSED TO THE INNKEEP');
-    save();
+    if(!deferSave)save();
   }
 }
 /* RUB OUT N CIRCLES. The chalk board is TWO structures - S.run.points is the
@@ -17204,7 +17221,7 @@ function _rsArmed(key){_getS();return !!S.run[key];}
 /* spend it: returns whether it was armed, and disarms in the same breath */
 function _rsTake(key){
   _getS();var was=!!S.run[key];
-  if(was){S.run[key]=false;try{save();}catch(e){}}
+  if(was)S.run[key]=false; // Both stakes are committed with the deal in _queueMatchStart.
   return was;
 }
 /* THE TARGET A SEAT WILL ACTUALLY BE PLAYED AT, for display.
@@ -20932,7 +20949,11 @@ function _hsBeginRun(){
   let paused=false;
   function wake(){if(!paused)arm(6000);}
   function receive(event){
-    if(event.source!==film.contentWindow)return;
+    if(event.source!==film.contentWindow||ended)return;
+    if(typeof event.data==='string'&&event.data.startsWith('fark:intro-sfx:')){
+      if(!paused)SFX.intro(event.data.slice('fark:intro-sfx:'.length));
+      return;
+    }
     switch(event.data){
       case 'fark:intro-paused':paused=true;clearTimeout(timer);break;
       case 'fark:intro-ready':
@@ -20945,7 +20966,7 @@ function _hsBeginRun(){
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('message',receive);
   film.onerror=finish;
-  film.src='Fark_Intro.html?v=deal3#in-game';
+  film.src='Fark_Intro.html?v=deal4#in-game';
   document.body.appendChild(film);
   film.focus();
 }
@@ -21063,10 +21084,15 @@ function _gbAbandon(){
 /* P690: _gbShelf removed - see the patch header. */
 /* ── BARRED / RUN WON (flow spec 13/14) ── */
 // Both endings use the same pennants, button positions and run counters.
-// Only hand the score to the immediate result view. An abandoned match
-// or a later loss at a different seat must never inherit these numbers.
+// Keep the match score only until its heart or run summary is dismissed.
+function _pendingRecap(run){
+  const note=run?._recap;
+  return note&&note.tier===run.tier&&note.matches===run._matchesThisRun&&
+    (run._died||run.tier===TIERS.length)&&!S.pendingMatch?note:null;
+}
 function _bossScore(result){
-  if(!result||result.tier!==S.run.tier||!TIERS[result.tier])return '';
+  if(!result||result.tier!==S.run.tier||!TIERS[result.tier]||
+     !Number.isFinite(result.player)||!Number.isFinite(result.boss))return '';
   const boss=toTitleCase(TIERS[result.tier].boss.name);
   return 'You '+result.player.toLocaleString()+' – '+result.boss.toLocaleString()+' '+boss;
 }
@@ -21074,6 +21100,8 @@ function initGameOverScreen(data){
   _getS();
   const r=S.run||{},won=r.tier>=TIERS.length,host=document.getElementById('gbBarred');
   const art=FK_ART.gameOver;
+  const recap=_pendingRecap(r);
+  if(recap&&!data)data=recap;
   const num=value=>(value||0).toLocaleString('en-US');
   const stats=[['Bosses',Math.min(TIERS.length,r.tier||0)+'/'+TIERS.length],['Matches',r._matchesThisRun],
     ['Peak gold',Math.max(r.gold||0,r._peakGold||0)],['Feats',r._featsThisRun]];
@@ -21109,7 +21137,11 @@ function initGameOverScreen(data){
   if(won)SFX.champion?.();
   const [again,menu]=host.querySelectorAll('button');
   again.onclick=()=>{if(_currentScreen!=='gameover'||again.disabled)return;again.disabled=true;SFX.nav();startNewRun();showScreen('gauntlet');};
-  menu.onclick=()=>{SFX.nav();showScreen('menu');};
+  menu.onclick=()=>{
+    if(_currentScreen!=='gameover'||S.run!==r)return;
+    if(recap){delete r._recap;save();}
+    SFX.nav();showScreen('menu');
+  };
 }
 /* ═══ PAINTED ROOM (P22) — main-screen mockup wired to live state ═══ */
 var PT_A=FK_ART.mockups;
@@ -24133,11 +24165,11 @@ D3.start=function(){
    casts a shadow reads it from here: the pool, the prop shadows and the dice
    shadows drifted apart once the pool was moved and nothing else was. */
 window.FK_LIGHT={cx:0.50, cy:0.52};
-function _mLightCalc(){
+function _mLightCalc(tableRect){
   var sc=document.getElementById('screen-match');
   var pl=document.getElementById('matchPlate');
   if(!sc||!pl||pl.style.display==='none'){window._mLight={on:false};return;}
-  var r=sc.getBoundingClientRect();
+  var r=tableRect||sc.getBoundingClientRect();
   if(r.width<10||r.height<10){window._mLight={on:false};return;}
   const image=window._tblImg=FarkProps.frameImage(pl,r);
   const w=image.naturalWidth||image.width||1080,h=image.naturalHeight||image.height||2011;
@@ -24340,12 +24372,12 @@ function _dsClear(){
    Same mark-dirty idiom the shadow tick already runs on; calling it twice
    costs one boolean write. */
 function _dsDirty(){try{if(window.D3X)D3X._shDirty=true;}catch(e){}}
-function _drawDiceShadows(tSec){
+function _drawDiceShadows(tSec,tableRect){
   var cv=document.getElementById('dsCanvas'),ml=window._mLight;
   if(!cv){_dsClear();return;}
   if(!ml||!ml.on){_dsClear();return;}
   var scEl=document.getElementById('screen-match');
-  var sc=scEl.getBoundingClientRect();
+  var sc=tableRect||scEl.getBoundingClientRect();
   var W=sc.width,H=sc.height;if(W<10){_dsClear();return;}
   var dpr=Math.min(window.devicePixelRatio||1,1.5);
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){
@@ -27442,7 +27474,7 @@ var D3X={
        animation's duration. translate is a separate property, so the two
        compose instead of fighting. */
     const shift=d.tx.toFixed(1)+'px '+d.ty.toFixed(1)+'px';
-    if(d.chip.style.translate!==shift)d.chip.style.translate=shift;
+    d._pendingShift=shift;
   },
   /* P881: which die is this chip? FKFX is handed a DOM element and has to
      know whether D3X owns it, because what is safe to animate depends
@@ -30007,15 +30039,15 @@ var D3X={
     this.cam.updateMatrixWorld(true);
     var vp=this._fitVP||(this._fitVP=new THREE.Matrix4());vp.multiplyMatrices(this.cam.projectionMatrix,this.cam.matrixWorldInverse);
     var self=this,pad=10,bx=1-2*pad/mr.width,by=1-2*pad/mr.height;
+    const p=this._fitCorner||(this._fitCorner=new THREE.Vector4());
     this.dice.forEach(function(d){
       if(!d.match||!d.obj.visible||(!d.roll&&!d.phys))return;
       var root=d.obj.parent;if(!root||root===self.scene)return;
       d.obj.updateWorldMatrix(true,false);
-      var edge=.5*(d.obj.userData.outScale||1)+(self.OUT_WEIGHT||0),v=new THREE.Vector3();
+      var edge=.5*(d.obj.userData.outScale||1)+(self.OUT_WEIGHT||0);
       var lx=-Infinity,hx=Infinity,ly=-Infinity,hy=Infinity;
       for(var x=-1;x<=1;x+=2)for(var y=-1;y<=1;y+=2)for(var z=-1;z<=1;z+=2){
-        v.set(x*edge,y*edge,z*edge).applyMatrix4(d.obj.matrixWorld);
-        var p=new THREE.Vector4(v.x,v.y,v.z,1).applyMatrix4(vp);
+        p.set(x*edge,y*edge,z*edge,1).applyMatrix4(d.obj.matrixWorld).applyMatrix4(vp);
         lx=Math.max(lx,(-bx*p.w-p.x)/vp.elements[0]);hx=Math.min(hx,(bx*p.w-p.x)/vp.elements[0]);
         ly=Math.max(ly,(-by*p.w-p.y)/vp.elements[5]);hy=Math.min(hy,(by*p.w-p.y)/vp.elements[5]);
       }
@@ -30677,12 +30709,20 @@ var D3X={
   _movingShadow:function(){
     return this.dice.some(d=>d.roll||d.kick||d.nudge||d.drop||d.burst||d.pulseOn);
   },
-  _surfaceEffects:function(){
+  _surfaceEffects:function(tableRect){
     if(this._shDirty||this._movingShadow()){
       this._shDirty=false;
-      try{_mLightCalc();_drawDiceShadows(performance.now()/1000);
+      try{_mLightCalc(tableRect);_drawDiceShadows(performance.now()/1000,tableRect);
         if(!window._candleOn)_candleLoop();
       }catch(e){}
+    }
+    // Commit all hit areas together after the shadow canvas has read
+    // paint styles. Marks and tap effects see the new positions this frame.
+    for(const d of this.dice){
+      const shift=d._pendingShift;
+      if(shift===undefined)continue;
+      d._pendingShift=undefined;
+      if(d.chip.style.translate!==shift)d.chip.style.translate=shift;
     }
     try{this._drawGlow();}catch(e){}
     try{this._drawStates();}catch(e){}
@@ -31335,7 +31375,8 @@ var D3X={
     this._fitTables(now,mr);
     r.render(this.scene,this.cam);
     this._commitMotion();
-    this._surfaceEffects();
+    // Project the light and the shadows in the same bounds as the dice.
+    this._surfaceEffects(this.mount.id==='screen-match'?mr:null);
 
   }
 };
@@ -32575,6 +32616,9 @@ function _seatDie(row,die,seat){
    z-order cannot say. Capture phase, so it lands before the box that would
    otherwise have eaten it. */
 function _dieTapRouter(e){
+  // Consume only the click synthesized by this drag. A fresh touch or
+  // pointer down clears the guard even if the player taps immediately.
+  if(performance.now()<_vgBlockClickUntil){e.preventDefault();e.stopPropagation();return;}
   /* a drag that just finished ends with a click; the row must not act on it */
   if(window._dragEndedAt&&Date.now()-window._dragEndedAt<400)return;
   var row=e.currentTarget;
@@ -34820,6 +34864,11 @@ function handleRoll(){
     }
     const cards=effectiveCards(),plan=_planKeep(_sp,'p',cards),selVals=plan.values,_rollResolved=plan.result;
     if(!plan.legal){SFX.err();setStatusMsg('NO SCORE — TRY AGAIN','red');return;}
+    // Keep the chosen lanes and the random streams from just before this
+    // throw. A reload during flight continues it, including a Hot Dice refill.
+    // Only the player's legal press can be replayed. Internal continuations
+    // after a rescue, break or a spent hold already have their own owner.
+    if(!_activeTurn(G)?.refilling&&!G._geExclude)_saveSettledHand('reroll');
     if(FarkPlay.spring(selDice))return;
     let pts=_commitKeep(plan,cards);
     /* THE UNIVERSAL RULE: each icon banks nothing and fires instead. Fired
@@ -35480,6 +35529,9 @@ function _afterRollImpl(){
         _releaseHoney(saved.el);FarkMarks.action('p','preserve',[saved],{release:true});
         refreshSelUI();
       }else{_labelHand();updHUD();}
+      // Replace a throw in progress with its dealt faces before another
+      // action can spend an enchant or select a different keep.
+      _saveSettledHand('dealt');
     }
     if(!_maybeFireCutpurse(offer))offer();
   }
@@ -39095,7 +39147,8 @@ function _saveSettledHand(reason){
     });
     // JSON discards shared object identity. Remember charges by current lane.
     const usedLanes=list=>(G._enchArr||[]).flatMap((e,i)=>e&&list?.includes(e)?[i]:[]);
-    const hand={v:1,data,marks:usedLanes(G._castEnch),wings:usedLanes(G._qsUsed),jade:scope.jadeTries||0,hosts,poses,gold:S.run.gold,hotd:S.run._hotdNext,history:_bsHistorySnapshot(),log:FarkTable.snapshot(G)};
+    const hand={v:1,data,reroll:reason==='reroll',lastDie:!!scope.roll?.lastDie,lastChance:!!scope.roll?.lastChance,
+      marks:usedLanes(G._castEnch),wings:usedLanes(G._qsUsed),jade:scope.jadeTries||0,hosts,poses,gold:S.run.gold,hotd:S.run._hotdNext,history:_bsHistorySnapshot(),log:FarkTable.snapshot(G)};
     pending.hand=JSON.parse(JSON.stringify(hand,(k,v)=>k==='el'||v instanceof Node?undefined:v));
     save();return true;
   }catch(err){console.warn('Hand save skipped',err);}
@@ -39134,7 +39187,8 @@ function _restoreSettledHand(hand){
   G.pBankHistory=_bsHistoryCopy(hand.history.p);G.oBankHistory=_bsHistoryCopy(hand.history.o);
   FarkTable.start(G,hand.log);
   if(G._wardArmed)FarkTable.ward('p',G._wardBoost);
-  const scope=_beginTurn(G,'p');scope.jadeTries=hand.jade;scope.roll={number:G.turnRollCount,claimed:true};
+  const scope=_beginTurn(G,'p');scope.jadeTries=hand.jade;
+  scope.roll={number:G.turnRollCount,claimed:true,lastDie:!!hand.lastDie,lastChance:!!hand.lastChance};
   G.pool.forEach((d,i)=>{
     const el=d.el=mkDie(d.val,d.mat,null,true,d.ench);
     el._fromHand=true;el.classList.toggle('brand-spent',_brandSpent(d));
@@ -39155,6 +39209,16 @@ function _restoreSettledHand(hand){
   if(G._famHoneyVal)_honeyMarks(G._famHoneyVal,false);
   _layoutTable();_turnLater(scope,_layoutTable,360,false);_turnLater(scope,_layoutTable,1000,false);
   _dlgIdleFired=false;_dlgIdleHook();_dlgIdleArm();
+  if(hand.reroll===true&&G.pool.some(d=>d.sel&&!d.committed)){
+    // Wait for the saved dice to exist before a toss. Keep input closed on
+    // the intermediate hand so no second press can race the continuation.
+    G._rollLocked=true;setBtns(false,false);
+    _afterRowSettle('#playerDiceRow',75,()=>{
+      G._rollLocked=false;
+      handleRoll();
+      if(G.phase==='choosing'&&!G._rollLocked){refreshSelUI();_saveSettledHand();}
+    });
+  }
 }
 window.addEventListener('pagehide',_saveSettledHand);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)_saveSettledHand();});
@@ -39316,6 +39380,14 @@ function _settleEndRoute(route){
     }
     _markSeatResult(route);
     _checkNightFail();
+  }
+  if(!route.isGauntlet){
+    const run=S.run;
+    if(run._died||run.tier===TIERS.length){
+      run._recap={tier:run.tier,matches:run._matchesThisRun,defeat:route.defeat};
+    }else if(run._lastOrders&&route.defeat){
+      run._lastDefeat=route.defeat;
+    }
   }
   save();
   return route;
@@ -41250,7 +41322,8 @@ function initMatchScreen(data){
      ended on. */
   try{_dlgResetGroups();}catch(e){}
   if(typeof _setDeadAir==='function')_setDeadAir(false);
-  if(S?.pendingMatch&&!data?._resumeData&&!(data?.freeRematch&&S.pendingMatch.freeRematch)){
+  if(S?.pendingMatch&&!data?._resumeData&&!(data?.freeRematch&&S.pendingMatch.freeRematch)
+    &&!(data?.starting&&S.pendingMatch.starting&&data.dealSeed===S.pendingMatch.dealSeed)){
     /* Starting a NEW match while an unfinished BOSS match is pending = walking
        away from the boss table. Charge the heart the abandon would cost —
        otherwise "force-close mid-boss-loss, then start a patron match" dodged
@@ -41298,7 +41371,7 @@ function initMatchScreen(data){
   }
   G=newG(rung,pCards,params.oCards||[],params.pStake,params.oStake);
   var _savedRandom=_copyMatchRandom(params._resumeData&&params._resumeData.randomState);
-  G._random=_savedRandom||_newMatchRandom();
+  G._random=_savedRandom||_newMatchRandom(params.starting?params.dealSeed:undefined);
   // Only the six opening faces are authored. Both subsequent streams keep the live seed.
   if(Ferrand.active){
     G._opening=_newMatchRandom(Ferrand.seed).streams.playerDice;
@@ -41400,10 +41473,11 @@ function initMatchScreen(data){
   if(pCards.includes('blood_debt'))G.pPts=-100;
   /* Apply score carryover from close loss vs same NPC — AFTER blood_debt so it stacks */
   var _coKey=FarkRegulars.identity(G)?'':rung.key||'';
-  if(_coKey&&S.npcState&&S.npcState[_coKey]&&S.npcState[_coKey].carryover>0){
-    G.pPts+=S.npcState[_coKey].carryover;
-    G._headStart=S.npcState[_coKey].carryover;
-    S.npcState[_coKey].carryover=0;save();
+  const credit=params.starting?params.openingCredit:S.npcState?.[_coKey]?.carryover;
+  if(_coKey&&credit>0&&!params._resumeData){
+    G.pPts+=credit;
+    G._headStart=credit;
+    if(S.npcState?.[_coKey]?.carryover){S.npcState[_coKey].carryover=0;save();}
   }
 
   /* Reset bank-summary history for a fresh match */
@@ -44109,7 +44183,13 @@ function initTierScreen(data){
   /* safety net: a run can arrive here already stuck (all seats spent,
      short of the boss) via stale state — settle it on sight */
   try{_checkNightFail();}catch(e){}
-  if(S.run._lastOrders){delete S.run._lastOrders;save();setTimeout(()=>{if(_currentScreen==='gauntlet')_showLastOrders(data?.defeat);},150);}
+  if(S.run._lastOrders){
+    const owner=S.run;
+    setTimeout(()=>{
+      if(_currentScreen==='gauntlet'&&S.run===owner&&owner._lastOrders&&!document.querySelector('.lo-screen'))
+        _showLastOrders(data?.defeat||owner._lastDefeat);
+    },150);
+  }
   _getS();
   /* Run already ended (e.g. final heart lost via match abandon) — route to
      the death summary instead of showing a tier screen for a dead run. */
@@ -45261,8 +45341,10 @@ function _showLastOrders(defeat){
     },still?120:676);
     setTimeout(()=>shards.forEach(x=>x.remove()),still?130:1110);
   }
+  const lostRun=S.run;
   document.getElementById('loNext').onclick=function(){
-    if(leaving)return;leaving=true;
+    if(leaving||S.run!==lostRun)return;leaving=true;
+    delete lostRun._lastOrders;delete lostRun._lastDefeat;save();
     SFX.nav();_resultMusic(false);
     const slots=Array.from(document.querySelectorAll('#ptHearts img'));
     // The new room is already mounted behind the sign. Fly to its real HUD
@@ -45486,11 +45568,10 @@ function launchSeat(seatIdx){
   patron._doubleStakes=_dsPlay;patron._forKeeps=_fkPlay;
   const stake=isSealed&&!_fkPlay?_seatUpgrade(patron,true):null;
   if(stake?.curse)patron._cursePrize=stake;
-  if(_fkPlay)famBurn('for_keeps');/* consumable: burns on use, win or lose */
+  if(_fkPlay)famBurn('for_keeps',true);/* consumable: burns on use, win or lose */
   FarkRegulars.sit(S,patron);
   night.seatsPlayed[seatIdx]=true;
   night.results[seatIdx]='lost';
-  save();
   var pCards=(S.run.cards||[]).filter(function(c){return !!c;});
   var oCards=_patronNpcHand(night.roster[seatIdx]);
   patron._dealtCards=oCards.slice();
@@ -45508,24 +45589,10 @@ function launchSeat(seatIdx){
     patron._mirrorPlayerDice=_pDice;
     patron._mirrorOppDice=_tmpD;
   }
-  SFX.nav();
-  setTimeout(function(){
-    showScreen('match',{
-      rung:patron,
-      pCards:pCards,
-      oCards:oCards,
-      pStake:[],oStake:null,buyIn:buy,effectiveWager:false,
-      isBoss:false,isGauntlet:false,
-      handicap:handicap,
-      sealRule:sealRule,
-      seatIdx:seatIdx
-    });
-    /* THE matchArmed SEAM. G has just been built; each run-scoped card
-       stamps its flag and says so. Three consecutive lines with nothing
-       between them was the whole test for whether this is one moment. */
-    if(sealRule&&famOwnTier('marked_table')>0)SFX.cardFire('marked_table',false,true);
-    _rsFire('matchArmed',{plays:{double_stakes:_dsPlay,for_keeps:_fkPlay}});
-  },80);
+  _queueMatchStart({
+    rung:patron,pCards,oCards,pStake:[],oStake:null,buyIn:buy,effectiveWager:false,
+    isBoss:false,isGauntlet:false,handicap,sealRule,seatIdx
+  });
 }
 /* legacy entry (debug paths) — delegates to the first open seat */
 function launchPatronMatch(isHandicap){
@@ -45542,21 +45609,18 @@ function launchBossMatch(){
      P818: the stamp moved below the boss lookup so the trait rides in. */
   var tier=TIERS[S.run.tier]||TIERS[0];
   var boss=_bossFor(tier);
+  // Runs saved before bossHands existed draw a family hand here. Freeze
+  // that draw in the opening save too, before the first turn snapshot.
+  if(!boss.bossHand)boss.bossHand=_famInitOpp(boss).map(({id,tier})=>({id,tier}));
   _stampSeatIdentity(null,null,null,null,boss);
   var pCards=(S.run.cards||[]).filter(function(c){return !!c;});
   const specials=S.run.bossSpecials??={};
-  if(!specials[boss.key]){specials[boss.key]=generateOppCards(boss,pCards.length);save();}
+  if(!specials[boss.key]){specials[boss.key]=generateOppCards(boss,pCards.length);}
   var oCards=specials[boss.key].slice();
-  SFX.nav();
-  setTimeout(function(){
-    showScreen('match',{
-      rung:boss,
-      pCards:pCards,
-      oCards:oCards,
-      pStake:[],oStake:null,buyIn:0,effectiveWager:false,
-      isBoss:true,isGauntlet:false
-    });
-  },80);
+  _queueMatchStart({
+    rung:boss,pCards,oCards,pStake:[],oStake:null,buyIn:0,effectiveWager:false,
+    isBoss:true,isGauntlet:false
+  });
 }
 
 /* ═══════ THE INNKEEP'S BOOK — chalkboard wager on boss fights ═══════
@@ -45675,8 +45739,8 @@ function initSettingsUI(){
     var snap=S&&S.pendingMatch;
     resumeDiv.style.display=snap?'':'none';
     if(snap&&resumeLabel){
-      resumeLabel.textContent='MATCH IN PROGRESS — '+snap.rungName.toUpperCase()+
-        ' · YOU '+snap.pPts.toLocaleString()+' / '+snap.target.toLocaleString()+' (TURN '+snap.turnNum+')';
+      resumeLabel.textContent='MATCH IN PROGRESS — '+(snap.rungName||snap.rung?.name||'Match').toUpperCase()+
+        ' · YOU '+(snap.pPts||0).toLocaleString()+' / '+(snap.target||snap.rung?.target||0).toLocaleString()+' (TURN '+(snap.turnNum||1)+')';
     }
   }
 }
@@ -45754,13 +45818,14 @@ function _bgWants(track){
     S?.settings?.music!==false&&track===_musicTrack();
 }
 function _bgLoad(track){
-  if(track.source||track.loading||track.retry||document.hidden)return;
-  track.loading=true;
+  const ctx=BG_CTX;
+  if(!ctx||ctx.state==='closed'||track.source||track.loading||track.retry||document.hidden)return;
+  track.loading=ctx;
   fetch(track.url).then(r=>{
     if(!r.ok)throw Error('Audio unavailable');
     return r.arrayBuffer();
-  }).then(bytes=>BG_CTX.decodeAudioData(bytes)).then(buffer=>{
-    if(!_bgWants(track))return;
+  }).then(bytes=>ctx.decodeAudioData(bytes)).then(buffer=>{
+    if(ctx!==BG_CTX||ctx.state==='closed'||document.hidden||!_bgWants(track))return;
     const source=BG_CTX.createBufferSource();
     source.buffer=buffer;source.loop=true;
     if(track===BG_AMB)source.loopStart=_roomLoop(buffer);
@@ -45776,12 +45841,13 @@ function _bgLoad(track){
     if(track===BG_AMB)_ambienceSync();
     else _mixMusic((track===BG_BOSS?BG_TAVERN:BG_BOSS).source?BG_FADE_MS:220);
   }).catch(()=>{
+    if(ctx!==BG_CTX||ctx.state==='closed')return;
     // An unavailable new track must leave the outgoing one audible.
     track.retry=setTimeout(()=>{
       track.retry=null;
       if(_bgWants(track)&&!document.hidden)_bgLoad(track);
     },12000);
-  }).finally(()=>{track.loading=false;});
+  }).finally(()=>{if(track.loading===ctx)track.loading=null;});
 }
 function _bgRetire(track,ms){
   if(!track.source||track.retiring)return;
@@ -45934,17 +46000,46 @@ function updateAudioUI(){
 /* Visibility, pageshow and focus often arrive together. Resume the shared
    clock without rebuilding any sources or rewinding either soundtrack. */
 (function(){
-  let resuming=false,check,retry,lastRetry=-Infinity,lastRecovery=-Infinity;
+  let check,retry,lastRetry=-Infinity,lastRecovery=-Infinity;
   function resume(gesture=false){
-    const ctx=BG_CTX||SFX._ctx;
-    if(!ctx||document.hidden||ctx.state==='running'||ctx.state==='closed'||(resuming&&!gesture))return;
-    resuming=true;
-    try{Promise.resolve(ctx.resume()).catch(()=>{}).finally(()=>{resuming=false;});}
-    catch(e){resuming=false;}
+    if(!document.hidden)SFX._resume(gesture);
+  }
+  // A closed context can never be resumed. Preserve the loop's playhead,
+  // detach the old graph and ignore late decodes from that context.
+  function connect(){
+    if(BG_CTX?.state==='closed'){
+      clearTimeout(check);clearTimeout(retry);
+      for(const track of [BG_TAVERN,BG_BOSS,BG_AMB]){
+        clearTimeout(track.retry);clearTimeout(track.retiring);
+        if(track.source){
+          track.offset=((track.offset||0)+Math.max(0,BG_CTX.currentTime-track.started))%track.source.buffer.duration;
+          track.source.disconnect();
+        }
+        track.gain?.disconnect?.();
+        track.source=track.gain=track.retry=track.retiring=track.loading=track.target=null;
+      }
+      BG_CTX=null;
+    }
+    if(BG_CTX)return;
+    const ctx=BG_CTX=SFX._get();
+    if(!ctx)return;
+    // A previous unlock may have used the media-element fallback.
+    if(location.protocol!=='file:')for(const track of [BG_TAVERN,BG_BOSS,BG_AMB]){
+      if(!track.preview)continue;
+      track.preview.pause();track.preview=null;
+    }
+    ctx.addEventListener('statechange',()=>{
+      if(ctx!==BG_CTX)return;
+      clearTimeout(retry);
+      // Retry a transient interruption once, then wait for user input.
+      if(!document.hidden&&['suspended','interrupted'].includes(ctx.state)&&performance.now()-lastRetry>2000)
+        retry=setTimeout(()=>{lastRetry=performance.now();resume();},320);
+    });
   }
   function wake(){
     clearTimeout(check);clearTimeout(retry);
     if(document.hidden||!_bgStarted)return;
+    if(BG_CTX?.state==='closed')connect();
     resume();
     _bgMusicSync();_ambienceSync();
     const ctx=BG_CTX;
@@ -45953,31 +46048,23 @@ function updateAudioUI(){
     // frozen. One recovery per return, only on a confirmed stopped clock.
     const before=ctx.currentTime;
     check=setTimeout(()=>{
-      if(document.hidden)return;
+      if(document.hidden||ctx!==BG_CTX)return;
       if(ctx.state!=='running'){resume();return;}
       // Several focus events can arrive while iOS is still handing back
       // audio. Confirm a stall twice and never repeatedly suspend the mixer.
       if(ctx.currentTime!==before||performance.now()-lastRecovery<8000)return;
       check=setTimeout(()=>{
-        if(document.hidden||ctx.state!=='running'||ctx.currentTime!==before)return;
+        if(document.hidden||ctx!==BG_CTX||ctx.state!=='running'||ctx.currentTime!==before)return;
         lastRecovery=performance.now();
-        ctx.suspend().then(()=>resume(true)).catch(()=>{});
+        ctx.suspend().then(()=>{if(ctx===BG_CTX)resume(true);}).catch(()=>{});
       },400);
     },1100);
   }
   function kick(){
     if(document.hidden)return;
-    if(!_bgStarted){
-      _bgStarted=true;
-      BG_CTX=SFX._get();
-      if(BG_CTX)BG_CTX.addEventListener('statechange',()=>{
-        clearTimeout(retry);
-        // Bound automatic retries if the operating system still owns
-        // the audio session. A foreground event or gesture always wins.
-        if(!document.hidden&&['suspended','interrupted'].includes(BG_CTX.state)&&performance.now()-lastRetry>2000)
-          retry=setTimeout(()=>{lastRetry=performance.now();resume();},320);
-      });
-    }else resume(true);
+    _bgStarted=true;
+    if(!BG_CTX||BG_CTX.state==='closed')connect();
+    else resume(true);
     if(!BG_CTX||location.protocol==='file:'){_bgMusicSync();_ambienceSync();return;}
     if(!_musicTrack().source)_bgMusicSync();
     if(!BG_AMB.source)_ambienceSync();
@@ -46139,6 +46226,7 @@ function _fireDiePress(die){
   try{SFX.pop&&SFX.pop();}catch(e){}
   try{_haptic(12);}catch(e){}
 }
+var _vgBlockClickUntil=0;
 function setupDiceLongPress(){
   if(document._longPressBound)return; document._longPressBound=true;
   let timer=null,startX=0,startY=0,activeDie=null,lastTouchAt=0;
@@ -46152,10 +46240,23 @@ function setupDiceLongPress(){
       timer=null;activeDie=null;
     },LONG_PRESS_MS);
   }
-  function checkMove(x,y){
-    if(!timer)return;
-    if(Math.hypot(x-startX,y-startY)>LONG_PRESS_CANCEL_PX)cancel();
+  function checkMove(e,x,y){
+    if(!timer||!activeDie)return;
+    const dx=Math.abs(x-startX),dy=Math.abs(y-startY);
+    if(dx>10&&dx>dy&&_canDragDie(activeDie)){
+      const host=activeDie;cancel();
+      _startVagabondDrag(host,e);
+      return;
+    }
+    if(Math.hypot(dx,dy)>LONG_PRESS_CANCEL_PX)cancel();
   }
+  // A second finger, focus loss or a cancelled hold must never lift a
+  // die later on, after the next screen or turn has begun.
+  const fresh=()=>{_vgBlockClickUntil=0;cancel();};
+  document.addEventListener('pointerdown',fresh,{passive:true,capture:true});
+  document.addEventListener('touchstart',fresh,{passive:true,capture:true});
+  for(const event of ['blur','pagehide'])window.addEventListener(event,cancel);
+  document.addEventListener('visibilitychange',cancel);
   /* Touch path (primary on mobile). `e.target` inside a touchstart on iOS is
      the element under the finger at touch time — closest('.die') catches pips.
      We DO NOT preventDefault; the existing onclick/toggleDie still fires on
@@ -46171,8 +46272,8 @@ function setupDiceLongPress(){
   },{passive:true,capture:true});
   document.addEventListener('touchmove',function(e){
     if(!e.touches||!e.touches[0])return;
-    const t=e.touches[0];checkMove(t.clientX,t.clientY);
-  },{passive:true,capture:true});
+    const t=e.touches[0];checkMove(e,t.clientX,t.clientY);
+  },{passive:false,capture:true});
   document.addEventListener('touchend',cancel,{passive:true,capture:true});
   document.addEventListener('touchcancel',cancel,{passive:true,capture:true});
   /* Pointer path (desktop/mouse) — skipped on touch devices via pointerType check
@@ -46186,8 +46287,8 @@ function setupDiceLongPress(){
   },{passive:true});
   document.addEventListener('pointermove',function(e){
     if(e.pointerType==='touch')return;
-    checkMove(e.clientX,e.clientY);
-  },{passive:true});
+    checkMove(e,e.clientX,e.clientY);
+  },{passive:false});
   document.addEventListener('pointerup',cancel,{passive:true});
   document.addEventListener('pointercancel',cancel,{passive:true});
 }
@@ -46235,7 +46336,7 @@ function _vgRowInfo(){
   return {dice:mine,mid:D3X._rowMid(key),sz:sz,
           mount:D3X.mount?D3X.mount.getBoundingClientRect():null};
 }
-function _startVagabondDrag(die){
+function _startVagabondDrag(die,firstMove){
   if(_dieChoice||window._transDie||_vgDragState||_famDrag||!_turns.canAct('die')||G.phase!=='choosing'||_diceRowInMotion('#playerDiceRow'))return;
   var info=_vgRowInfo();if(!info)return;
   var me=null;
@@ -46304,6 +46405,7 @@ function _startVagabondDrag(die){
     if(_vgDragState!==drag)return;
     if(!_turnCurrent(scope,false)||G.phase!=='choosing'||e.touches?.length||
         drag.order.some(d=>!G.pool.some(p=>p.el===d.chip&&!p.committed&&!p._frozen)))return cancel();
+    _vgBlockClickUntil=performance.now()+550;
     window._dragEndedAt=Date.now();
     _commitVagabondDrag();
   }
@@ -46312,6 +46414,7 @@ function _startVagabondDrag(die){
   for(const type of ['pointercancel','touchcancel','visibilitychange'])document.addEventListener(type,cancel,{signal});
   document.addEventListener('touchstart',e=>{if(e.touches.length>1)cancel();},{signal});
   for(const type of ['blur','resize','pagehide'])window.addEventListener(type,cancel,{signal});
+  if(firstMove)onMove(firstMove);
 }
 /* P835b: THE ONE CANCELLER. Three activation paths carried identical
    copies nulling the state through clone/srcEl - fields this drag
@@ -46320,6 +46423,7 @@ function _startVagabondDrag(die){
 function _vgDragCancel(){
   var _st=(typeof _vgDragState!=='undefined')?_vgDragState:null;
   if(!_st)return;
+  _vgBlockClickUntil=performance.now()+550;
   _vgDragState=null;_st.controller?.abort();
   try{
     if(_st.raf)cancelAnimationFrame(_st.raf);
@@ -46477,7 +46581,7 @@ function _commitVagabondDrag(){
      lanes inside _fairTrade and _tradeSwaps, and until now wrote none of it -
      a quit after a drag lost the whole rearrangement and both lane carries
      with it. It never touches the rival's board, so no alsoOpp. */
-  try{_snapDiceOnly();}catch(e){}
+  try{if(!_saveSettledHand())_snapDiceOnly();}catch(e){}
   /* P844: the floats follow their dice to the new seats - once now,
      once after the glide settles. */
   try{_famRefloatGhosts();}catch(e){}
@@ -46486,8 +46590,7 @@ function _commitVagabondDrag(){
   try{_haptic(20);}catch(e){}
   // Moving the first die changes Vanguard.
   refreshSelUI();
-  setStatusMsg('REARRANGED','active');
-  setTimeout(function(){if(G&&G.phase==='choosing')setStatusMsg('','');},900);
+
 }
 
 /* ═══════ DEBUG URL TRIGGERS ═══════
@@ -46531,7 +46634,8 @@ document.addEventListener('DOMContentLoaded', function(){
   const root=document.documentElement,fromFilm=root.classList.contains('from-tavern');
   if(fromFilm)try{history.replaceState(history.state,'',location.href.split('#')[0]);}catch(e){}
   try{
-    if(fromFilm&&!Ferrand.active&&!S.pendingMatch&&S.run?._famFirstDraft&&!S.run._died)showScreen('gauntlet');
+    if(!fromFilm&&!Ferrand.active&&_pendingRecap(S.run))showScreen('gameover',S.run._recap);
+    else if(fromFilm&&!Ferrand.active&&!S.pendingMatch&&S.run?._famFirstDraft&&!S.run._died)showScreen('gauntlet');
     else if(fromFilm&&!Ferrand.active&&!S.pendingMatch&&!_hasLiveRun()){startNewRun();showScreen('gauntlet');}
     else showScreen('menu');
   }catch(e){console.error('showScreen failed:',e);}

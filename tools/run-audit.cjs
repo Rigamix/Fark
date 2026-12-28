@@ -531,6 +531,9 @@ function match(s,rung,seal,pol,key,stat){
         const answer=g._finalAnswerUsed||t>=g.turnCap&&g.oTurns>=g.turnCap;
         let stop=win||cap&&k.left>0||answer&&g.pPts+points>g.oPts||
           (!answer&&(points>=pol.threshold||k.left>0&&k.left<=pol.left)&&(!pol.push||k.left||points>=2000));
+        // A pilot who knows there is partial insurance can press an
+        // extra throw. Never risk a winning bank or lose a final answer.
+        if(pol.trustWard&&g._wardArmed&&!win&&!cap&&!answer&&k.left!==1&&points<1400)stop=false;
         if(!need&&safe&&!win&&!cap&&!answer&&(!stop||k.left<=2)&&play('stargazer')&&k.left>0&&k.left<=4){
           play('stargazer').charges--;
           const next=free.filter(d=>!k.sel.includes(d));
@@ -614,9 +617,15 @@ function priorities(pol,run){
   if(pol.mix&&run.dice.filter(m=>m===pol.prefer).length>=2)return [...order.filter(m=>m!=='jade'&&m!==pol.prefer),pol.prefer,'jade'];
   return pol.prefer?[...order.filter(m=>m!==pol.prefer),pol.prefer]:order;
 }
+// A committed player can still change their mind if they sell the die
+// their build depended on. Keep the fixed rankings as an explicit control.
+function cardWeight(c,s,pol){
+  if(pol.pivot&&c.id==='vanguard_f'&&!s.run.dice.some(m=>m==='vagabond'||m==='finnicks_palm'))return 6+1.3*c.tier;
+  return pol.varied&&prefs[c.id]?6+1.3*c.tier:worth(c,s);
+}
 function draft(s,g,st,pol){
   const order=priorities(pol,s.run);
-  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>(pol.varied&&prefs[c.id]?6+1.3*c.tier:worth(c,s))+(pol.favorites?.includes(c.id)?4:0)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
+  const r=s.run,choices=X.famOffer(false,g.oF,g.rung._visit?.rematchCard,g._sealRule&&g.rung._cursePrize),rank=c=>cardWeight(c,s,pol)+(pol.favorites?.includes(c.id)?4:0)+((pol.loyal||pol.keepCard)&&c.id===X.FARK_STARTERS[r.starter]?.card?5:0);
   inc(st,'offers');
   for(const c of choices)if(c.epic)inc(st,'offered.'+c.id);
   // Measure the visible choices independently of the bot's fixed card rankings.
@@ -794,6 +803,11 @@ function campaign(i,pol,result){
       const n=r.night,gate=r.points>=need;
       const key=root+(gate?'/boss/'+b++:'/seat/'+a++);
       X.Math.random=stream(key+'/shop');
+      if(gate&&b===1&&pol.probe?.shop){
+        const random=X.Math.random;
+        pol.probe.shop(s,ti,pol,key);
+        X.set(s,null);X.Math.random=random;
+      }
       if(count>1)shop(r,st,pol);
       if(r.coins===1&&!last){last=true;inc(result,'lastHeart')}
       let idx=n.seatsPlayed.findIndex((v,j)=>!v&&j!==n.handicapSeat);
@@ -830,7 +844,7 @@ function campaign(i,pol,result){
         r.gold-=buy;P.sit(s,pat);n.seatsPlayed[idx]=true}
       // Replay from an independent copy, with the same turn and dice streams.
       // Restore the original state before the campaign plays its real match.
-      if(gate&&b===1&&pol.probe){
+      if(gate&&b===1&&typeof pol.probe==='function'){
         pol.probe(s,ti,pol,key);
         X.set(s,null);
       }
@@ -932,6 +946,14 @@ for(const id of ['classic','generous','closing','vulture','high','deep','bone','
 // Hold the shopping list fixed when comparing how far each build pushes.
 policies.pairPress={...policies.pairBuilder,threshold:800,left:1,push:true};
 policies.guardPress={...policies.guard,threshold:800,left:1,push:true};
+policies.pivot={...policies.push,pivot:true};
+policies.pivotKeep={...policies.push,pivot:true,keepDie:true};
+policies.pivotPair={...policies.pairPress,pivot:true};
+policies.pivotMarks={...policies.pressEnchants,pivot:true};
+policies.pivotGuard={...policies.guardPress,pivot:true};
+policies.deepVaried={...policies.variedPush,house:'deep'};
+policies.deepGuard={...policies.guardPress,house:'deep'};
+policies.deepAmber={...policies.pairPress,house:'deep'};
 policies.dashSafe={...policies.dash,threshold:350,left:3,push:false};
 function run(n,name,offset=0,starter,probe){
   if(starter&&!Object.hasOwn(X.FARK_STARTERS,starter))throw Error(starter);

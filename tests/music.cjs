@@ -23,7 +23,8 @@ const ctx=Object.assign(new EventTarget(),{
   createGain(){return {gain:{value:0,cancelScheduledValues(){},setValueAtTime(v){this.value=v;},linearRampToValueAtTime(v){this.value=v;}},connect(){}};}
 });
 const document=new EventTarget(),window=new EventTarget(),settings={};
-const game={S:{settings},SFX:{_get:()=>ctx,_ctx:ctx},document,window,location:{protocol:'https:'},
+let mixer=ctx;
+const game={S:{settings},SFX:{_get:()=>mixer,_resume(){if(['suspended','interrupted'].includes(mixer.state))mixer.resume()}},document,window,location:{protocol:'https:'},
   performance:{now:()=>now},setTimeout:alarm,clearTimeout:key=>timers.delete(key),
   async fetch(url){requests.push(url);return {ok:true,arrayBuffer:()=>new ArrayBuffer(8)};}};
 vm.runInNewContext(code,game);
@@ -82,5 +83,28 @@ const send=(target,event)=>target.dispatchEvent(new Event(event));
   assert.equal(resumes,beforeRecovery+1);
   send(window,'focus');await stalled(1100);await stalled(500);
   assert.equal(resumes,beforeRecovery+1);assert.equal(t.source,playing);
-  console.log('Shared loops, six background returns, interruption, mute, duck and rapid layer reversal passed');
+  // A late boss decoder may finish after the browser has discarded the
+  // current audio session. It must not attach to the replacement context.
+  let late;
+  const decode=ctx.decodeAudioData;
+  ctx.decodeAudioData=()=>new Promise(resolve=>{late=resolve});
+  game._setMusicLayer('boss');await advance(1);
+  assert(!b.source&&late);
+  mixer=Object.assign(new EventTarget(),ctx,{currentTime:0,state:'running',decodeAudioData:decode});
+  const before=started;
+  ctx.state='closed';send(window,'focus');await advance(10);
+  assert.equal(game.BG_CTX,mixer);
+  assert(b.source&&a.source&&!t.source);
+  assert.equal(started,before+2);
+  const current=b.source;
+  late(await decode());await advance(1);
+  assert.equal(b.source,current);
+  assert.equal(started,before+2);
+  game._setMusicLayer('tavern');document.hidden=true;send(document,'visibilitychange');
+  await advance(100);
+  assert(!t.source,'no decoder may start a voice behind another app');
+  document.hidden=false;send(document,'visibilitychange');await advance(10);
+  assert(t.source&&t.offset>0);
+  assert.equal(started,before+3);
+  console.log('Shared loops, six background returns, interruption, closure, hidden decode, mute, duck and layer reversal passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

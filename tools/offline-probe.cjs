@@ -245,8 +245,9 @@ check('score feedback',picked.at(-1)===6&&rows===1,[picked,rows]);
 SFX.commitAt=pickup;SFX.complete=finish;
 const total=_bankQuote().amount;handleBank();check('paid',total===G.pPts&&total>1000,[total,G.pPts]);
 const pace=FarkMarks.pace(q('#pScore'),G.pPts);check('beat',!!pace);witnesses.pace=pace;
-check('net',G.pPts===2100&&G.oPts===2100,[G.pPts,G.oPts]);
-check('transfer',q('#statusBot').textContent==='You took 100 · Pickpocket',q('#statusBot').textContent);
+// The player banks 2,000 and takes 75 from the rival's 2,200 at tier I.
+check('net',G.pPts===2075&&G.oPts===2125,[G.pPts,G.oPts]);
+check('transfer',q('#statusBot').textContent==='You took 75 · Pickpocket',q('#statusBot').textContent);
 check('single',G.pBankHistory.length===1);
 check('clean',await until(()=>!q('#tableMarks')&&!q('.live-print'),8500));
 check('correct',q('#pScore').textContent===G.pPts.toLocaleString(),[G.pPts,q('#pScore').textContent]);
