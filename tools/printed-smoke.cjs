@@ -230,6 +230,104 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       console.log(width,'minimum edge or die clearance',clearance);
       assert(clearance>0);
     }
+    // Exercise both extremes on the shortest supported portrait. A
+    // Quicksilver tap and an opposing lane name must fit above the die
+    // without hitting a hand, the rule or the total. Anchor the trap
+    // with the same camera as the visible mesh after a resize.
+    await p.evaluate(()=>{
+      G.matchOppDice=['starstone','silver','starstone','obsidian','vagabond','amber'];
+      for(const [i,d] of G.pool.entries()){
+        if(i%2&&d.sel)toggleDie(d);
+        const e=G._enchArr[d.lane]=i%2?{t:'quicksilver'}:{t:i===2?'fog':'snare',face:d.val};
+        _tradePaint(d,'bone',e);
+      }
+      FarkPlay.paint();
+    });
+    await wait(350);
+    for(const [width,height] of [[375,613],[360,560],[320,480]]){
+      await p.setViewportSize({width,height});await wait(340);
+      for(const z of [-.93,.93]){
+        await p.evaluate(z=>{
+          const rect=D3X.mount.getBoundingClientRect(),up=new THREE.Vector3(0,1,0);
+          for(const [i,d] of G.pool.entries()){
+            const m=D3X._dieOfChip(d.el),size=m.w0*D3X.MSCALE;
+            const inv=size*2*Math.tan(D3X.FOV_MATCH*Math.PI/360)/rect.height;
+            const mid=D3X._rowMid(D3X._rowKey(m));
+            m.phys.z=z;m.phys.x=D3X._landingX((m.hx-mid)/size,0,z,inv);
+            m.phys.q.setFromUnitVectors(new THREE.Vector3(...D3X.FACE[d.val][2]),up)
+              .premultiply(new THREE.Quaternion().setFromAxisAngle(up,(i%2?40:-40)*Math.PI/180));
+          }
+          D3X.frame();_layoutTable();
+        },z);
+        await wait(370);
+        const room=await p.evaluate(()=>{
+          const rect=s=>document.querySelector(s).getBoundingClientRect();
+          const controls=[...document.querySelectorAll('.fp-pin.wing,.fp-pin.aim-away')];
+          const upper=rect('#famRowO').bottom;
+          const gap=controls.map(e=>{
+            const b=e.getBoundingClientRect();
+            if(e.matches('.wing'))return b.top-upper;
+            const label=getComputedStyle(e,'::after');
+            return b.bottom-parseFloat(label.bottom)-parseFloat(label.height)-upper;
+          });
+          const miss=G.pool.map(d=>{
+            const m=D3X._dieOfChip(d.el),r=D3X.mount.getBoundingClientRect();
+            const v=m.obj.getWorldPosition(new THREE.Vector3()).project(D3X.cam);
+            const home=D3X._mistHome(d.el,true);
+            return Math.hypot(home.x-r.left-(1+v.x)*r.width/2,home.y-r.top-(1-v.y)*r.height/2);
+          });
+          return {controls:controls.length,above:Math.min(...gap),
+            below:rect('#famRowP').top-rect('#keptTotal').bottom,
+            score:rect('#keptTotal').top-rect('.selTag').bottom,miss:Math.max(...miss)};
+        });
+        console.log(height,z,room);
+        assert.equal(room.controls,6);
+        assert(room.above>=0&&room.below>0&&room.score>0&&room.miss<1,JSON.stringify(room));
+        if(width===320)await shot(z<0?'far':'near');
+        if(width===320&&z<0){
+          await p.evaluate(()=>{
+            G._tell={id:'last_call',name:'FULL PLATE',minBank:500};
+            G._sealRule='last_call';G._isBoss=false;_initTellHUD();
+            DLG.say('There now. Everyone loses a hand now and then, dear. Sit a while, have something warm.');
+            clearTimeout(DLG.hideTimer);
+          });
+          await wait(580);await shot('busy');
+          const show=await p.evaluate(()=>{
+            const line=document.querySelector('.fp-pin.aim-away[data-lane="0"]');
+            const info=getComputedStyle(line,'::after');
+            const textY=line.getBoundingClientRect().bottom-parseFloat(info.bottom)-parseFloat(info.height);
+            const rule=document.querySelector('#tellBadge').getBoundingClientRect();
+            const speech=document.querySelector('#dlgScroll').getBoundingClientRect();
+            return {rule:textY-rule.bottom,bubble:textY-speech.bottom};
+          });
+          console.log('Preview headroom',show);
+          assert(show.rule>0&&show.bubble>0);
+          await p.evaluate(()=>DLG.hide());
+        }
+      }
+    }
+    // Undo the full preview, then put points in the existing pot. Ward
+    // and a nonzero running total must both fit below the Reroll control.
+    await p.evaluate(()=>{
+      for(const d of G.pool)if(d.sel)toggleDie(d);
+      const label=document.getElementById('keptTotal');
+      if(label.textContent!==(G.turnPts?G.turnPts.toLocaleString():''))throw Error('Stale preview after deselect');
+      G._turnBonusPot=100;refreshSelUI();
+      if(label.textContent!=='100')throw Error('Lost the bonus on deselect');
+      setStatusMsg('WARD — HALF SAFE','gold');
+      FarkPlay.paint();
+    });
+    await wait(350);
+    await shot('ward');
+    assert(await p.evaluate(()=>{
+      const box=s=>document.querySelector(s).getBoundingClientRect();
+      const message=box('#statusBot');
+      return message.top>Math.max(...G.pool.map(d=>_effectBounds(d.el).bottom))&&
+        message.bottom<box('#keptZone .turn-tally').top;
+    }),'Lane buttons hid the Ward message');
+    await p.locator('.fp-pin.wing[data-lane="3"]').tap();
+    await p.waitForFunction(()=>G.phase==='choosing'&&G._qsUsed?.length===1&&_playerCanAct('die'));
+    assert.deepEqual(await p.evaluate(()=>G._qsUsed.map(e=>G._enchArr.indexOf(e))),[3]);
     assert.deepEqual(errors,[]);
   }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

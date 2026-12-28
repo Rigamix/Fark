@@ -1030,7 +1030,7 @@ function paint(){
           if(box){
             const half=Math.max(21,rect.width*.066);
             wing.style.left=Math.min(rect.width-half,Math.max(half,box.x-rect.left))+'px';
-            wing.style.top=box.y-box.h*.5-rect.top-half-rect.width*.025+'px';
+            wing.style.top=box.y-box.h*.5-rect.top-half-rect.width*(rect.height<rect.width*1.75?.012:.025)+'px';
           }
         }
         if(_lmOccupied(d.lane)||G._oSleight===d.lane+1||G._pSnares?.some(m=>m.lane===d.lane))continue;
@@ -1064,6 +1064,7 @@ function paint(){
     }
     for(const node of last.values())clearPin(node);
     for(const node of pins)if(!node.parentNode)rail.appendChild(node);
+    if(turn&&screen.querySelector('#statusBot:not(:empty),#cardNotice:not([hidden])'))_placeTurnText();
     const pending=cast.get(G);
     if(pending){
       cast.delete(G);

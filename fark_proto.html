@@ -2298,15 +2298,7 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
   transform:translateY(-6%);text-shadow:0 2px 0 rgba(16,9,3,.85)}
 .stNavBtn:active{transform:scale(.96)}
 /* ═══ MATCH DRESSING (FARK_MATCH_BRIEF pass 1) ═══ */
-/* kept pile: persistent dice cluster + one chalk TURN tag (brief §9) */
-#screen-match #keptTray .kept-die+.kept-die{margin-left:-1.6cqw}
-#screen-match #keptTray .kept-pts{font-family:'JMH Beda',serif;font-size:3.6cqw;color:#f0e3c6;
-  letter-spacing:.06em;text-shadow:0 2px 0 rgba(16,9,3,.75);background:none;border:none;padding:0 0 0 1.6cqw}
-#keptTray.bust-wipe .die:not(.d3on){filter:grayscale(1) brightness(.6)}
-/* NB the kept dice are drawn on the WebGL canvas, so a filter here would
-   reach nothing - D3X reads this class and pushes the tint instead */
 .kept-total.bust-wipe{animation:keptWipe .45s ease-in forwards}
-#keptTray.bust-wipe .kept-pts{animation:keptWipe .45s ease-in forwards}
 @keyframes keptWipe{to{opacity:0;transform:translateY(4px) scale(.8)}}
 /* concept scoring tags: medieval numbers under the selected dice */
 #screen-match .dice-area{position:relative}
@@ -3165,9 +3157,6 @@ html.fk3d #nrDice .d3die{visibility:hidden}
    silhouette. Every DOM selection decoration is switched off for a 3D die -
    a ring or halo on the host can only ever be an upright box, which is what
    was reading as a second outline. */
-/* the kept-tray preview above the row duplicated the running total that
-   already sits under the row */
-html.fk3d #screen-match #keptTray{display:none !important}
 /* premium materials paint a coloured halo on their wrapper (vagabond's is
    red). It is drawn at the DOM slot, not where the die actually landed, and
    3D dice have their own selection glow - so it goes for match dice. */
@@ -4780,27 +4769,6 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
 .dc{width:100%;height:100%}
 .dc.dot{border-radius:0;background:var(--dpip);width:70%;height:70%;margin:15%}
 
-/* ─── KEPT TRAY ─── */
-/* Row-layout: sits inline to the LEFT of the gold preview score in the
-   above-dice-info row, so the previously-kept dice no longer stack on
-   top of the gold score (which used to push the kept tray up into the
-   Tell title and overlap it). The whole [kept-tray][gold-score] group
-   is centered by the parent — as the gold score grows wider with more
-   selected dice, the kept-tray naturally gets pushed further left. */
-.kept-tray{
-  display:none;align-items:center;gap:4px;
-  padding:0 4px;flex-wrap:nowrap;flex-shrink:0;
-  pointer-events:none;z-index:5;
-}
-.kept-tray.has-items{display:flex}
-.kept-tray .die{width:20px!important;height:20px!important;box-shadow:none!important;border-color:rgba(80,60,40,.5)!important}
-.kept-tray .die:not(.d3on){opacity:.65;filter:brightness(.8)}
-.kept-tray .die::after{display:none}
-/* Above-dice score numbers (kept-pts green + status-msg gold) — bright,
-   solid colors with a dark-brown drop shadow for contrast against the
-   lighter wood background. */
-.kept-pts{font-family:var(--font-ui);font-size:12px;color:#7ec888;align-self:center;margin-right:4px;text-shadow:0 1px 0 rgba(20,12,4,.85),0 0 6px rgba(20,12,4,.7)}
-
 /* ─── STATUS STRIPS ───
    Placed off the throwing line by _placeTurnText rather than left in the
    flow: a long message must never move the line it is describing. */
@@ -4810,15 +4778,6 @@ body.crit-dilate{animation:critDilate .55s ease-out both}
   padding:0 8px;pointer-events:none;z-index:6;
 }
 .player-zone{position:relative;flex-shrink:0;width:100%;display:flex;flex-direction:column;align-items:center;}
-/* Sizes to its content. The 28px floor was reserved for a kept tray that has
-   been empty since kept dice started staying on the throwing line, and it was
-   holding 34px of air between the rival's words and the dice they describe.
-   If anything is ever put back in the tray, this grows again by itself. */
-.above-dice-info{
-  display:flex;flex-direction:row;align-items:center;justify-content:center;width:100%;
-  min-height:0;gap:4px;
-}
-.above-dice-info:not(:empty):has(.die){margin-bottom:6px}
 /* The table's own hand, at a size that reads at arm's length - it used to be
    12px of pixel font parked under the dialogue box, which is neither. */
 .status-msg{
@@ -7633,8 +7592,6 @@ body::before,body::after{display:none!important}
   .dlg-portrait{width:60px;height:60px}
   .dlg-scroll{max-width:calc(100vw - 80px);padding:8px 22px}
   .dlg-text{font-size:clamp(12px,3.2vw,14px)}
-  /* ── Compact above-dice info ── */
-  .kept-tray{padding:0 3px}
   /* ── Compact controls ── */
   .controls{padding:6px 10px calc(10px + var(--fk-bottom))}
   .match-btn{min-height:44px}
@@ -10559,8 +10516,13 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
   #screen-match:has(#tellBadge) #dlgBox .dlg-inner{padding-left:16.5cqw;padding-right:1.8cqw}
   #screen-match:has(#tellBadge) #dlgScroll{min-width:32cqw}
 }
-@container (min-aspect-ratio: 5/8) {
-  #screen-match #diceArea{--sp-after:.62}
+/* The two hands share the table with the lane signs and the total on
+   short phones. Anchor the row above the player's fan so changes in
+   the available flex space never put the total behind a card. */
+@container (min-aspect-ratio: 7/12) {
+  #screen-match #playerZone{position:absolute;left:0;right:0;top:calc(100% - 15.25cqh - 32.6cqw)}
+  #screen-match .kept-zone{padding-top:10cqw}
+  #screen-match #famRowO{top:calc(env(safe-area-inset-top,0px) + 8px + 24cqw)}
 }
 
 /* Shared reading surfaces */
@@ -10961,10 +10923,8 @@ body.reduced-motion .sheenTxt{display:none}
     <div class="status-strip" id="botStrip">
       <div class="status-msg" id="statusBot"></div>
     </div>
-    <!-- Kept tray (fixed height to prevent shifts) -->
-    <div class="above-dice-info" id="aboveDiceInfo">
-      <div class="kept-tray" id="keptTray"></div>
-    </div>
+    <!-- Legacy instrument anchors. Kept dice stay in their lanes. -->
+    <div id="aboveDiceInfo" hidden><div id="keptTray" hidden></div></div>
     <!-- ONE THROWING LINE. Both rows share this grid cell, so whoever is
          rolling puts their dice in the same place, at the same size, through
          the same solver. The turns alternate, so only one is ever full. -->
@@ -11367,9 +11327,9 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=20"></script>
 <script src="assets/fark/rivals.js?v=6"></script>
-<script src="assets/fark/play.js?v=20"></script>
+<script src="assets/fark/play.js?v=21"></script>
 <script src="assets/fark/opponent.js?v=11"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=12">
+<link rel="stylesheet" href="assets/fark/play.css?v=13">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
 <link rel="stylesheet" href="assets/fark/kit.css?v=4">
@@ -23948,7 +23908,6 @@ D3.draw=function(d){
     d._dim=_hcl?((_hcl.contains('bust')||_hcl.contains('scatter')||_hcl.contains('opp-scatter'))?2:((_hcl.contains('committed')||_hcl.contains('stdim'))?1:0)):0;
     if(!d._dim&&d.slot.closest){
       if(d.slot.closest('.bust-wipe'))d._dim=2;
-      else if(d.slot.closest('.kept-tray,#keptTray'))d._dim=1;
     }
   }catch(e){d._selGlow=false;d._dim=0;}
   var _dm=d._dim===2?' saturate(.25) brightness(.55)':(d._dim===1?' saturate(.6) brightness(.62)':'');
@@ -27179,6 +27138,19 @@ var D3X={
     const row=this._rowMid(this._rowKey(d)),home=this._homeOf(d);
     return this._mistPoint(row,home.y,d.w0*this.MSCALE,end);
   },
+  // Short tables have less wood between the two hands. Move the
+  // landing within the lane, keeping its projected X and the die's
+  // physical dimensions. Never write this adjustment into the save.
+  _tablePlace:function(p,mr,size,landZ=p.z){
+    if(mr.height>=mr.width*1.75)return p;
+    const tight=Math.min(1,(1.75-mr.height/mr.width)/.19);
+    const dz=(.13-landZ*.81)*tight;
+    const a=this.TABLE.tilt*Math.PI/180,c=Math.cos(a);
+    const dist=mr.height*.5/Math.tan(this.FOV_MATCH*Math.PI/360);
+    p.x*=1-dz*c*size/(dist-(p.y*Math.sin(a)+p.z*c)*size);
+    p.z+=dz;
+    return p;
+  },
   _mistPoint:function(mx,my,size,end){
     if(!this.PHYS.on||this.fail)return null;
     // Same off-centre projection as frame(). Before the first throw
@@ -27188,6 +27160,7 @@ var D3X={
     const a=this.TABLE.tilt*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const distance=mr.height*.5/Math.tan(this.FOV_MATCH*Math.PI/360);
     const eye=mr.height*.5-distance*Math.tan(this.RISE_MATCH*Math.PI/180);
+    end=this._tablePlace({...end},mr,size,end.landZ);
     const depth=(end.y*s+end.z*c)*size,scale=distance/(distance-depth);
     const x=mr.width*.5+(mx+end.x*size-mr.width*.5)*scale;
     const y=eye+(my+(end.z*s-end.y*c)*size-eye)*scale;
@@ -29847,7 +29820,7 @@ var D3X={
     if(R.accent&&!R.accent.landed&&at>=R.sol.contact[i]){
       R.accent.landed=true;
       R.accent.touchdown=_cues.now();
-      R.accent.contact={x:f.x,y:f.y,z:f.z};
+      R.accent.contact={x:f.x,y:f.y,z:f.z,landZ:R.sol.frames[last][i].z};
     }
     const mist=d.chip?._mistDrop,trap=mist||d.chip?._snareDrop;
     if(trap&&!trap.landed){
@@ -30936,6 +30909,15 @@ var D3X={
              below still wins when a burst is running. */
           d.obj.scale.setScalar(1+(pose.lightHeight==null?0:D3X.PHYS.airSwell*D3X._airRamp(pose.lightHeight)));
           d.obj.position.set(pose.x,pose.y,pose.z);
+          if(mr.height<mr.width*1.75){
+            const roll=d.roll;
+            let landZ=roll?roll.sol.frames.at(-1)[roll.i].z:pose.z;
+            if(roll?.launch&&roll.sol.onTable&&pose.frame<roll.sol.contact[roll.i]){
+              const u=pose.frame/roll.sol.contact[roll.i];
+              landZ=roll.launch.z+(landZ-roll.launch.z)*u;
+            }
+            D3X._tablePlace(d.obj.position,mr,sz2,landZ);
+          }
           d.obj.quaternion.copy(pose.q);
           D3X._airTint(d,pose.lightHeight??pose.y);
           D3X._faceLight(d);
@@ -30957,6 +30939,7 @@ var D3X={
           d.obj.visible=true;d.obj.scale.setScalar(1);
           if(d._airK)D3X._airTint(d,0);
           d.obj.position.set(d.phys.x,d.phys.y,d.phys.z);
+          D3X._tablePlace(d.obj.position,mr,sz3);
           d.obj.quaternion.copy(d.phys.q);
           if(d.kick)D3X._kickPose(d,_cues.now());
           /* P881: the nudge rides on top of the kick, same as the kick rides
@@ -32853,6 +32836,14 @@ function _placeTurnText(){
   }
   // Neither speaking nor playing a card should resize the opponent's hand.
   if(hand)floor=Math.max(floor,hand.bottom);
+  // Never write an effect across a lane action. When the strip can't
+  // clear the controls, use the free space on our side of the line.
+  if(G?.phase==='choosing'&&!nearNotice){
+    for(const pin of document.querySelectorAll('#screen-match .fp-pin:is(.wing,.preview)')){
+      const head=pin.matches('.preview')?_mw*.052:0;
+      limit=Math.min(limit,pin.getBoundingClientRect().top-head-gap);
+    }
+  }
   const target=_rowTop-_mw*.285-gap;
   let baseline=Math.max(floor+tall+gap,Math.min(target,limit));
   if(speech?.classList.contains('show')&&bubble){
@@ -32863,9 +32854,21 @@ function _placeTurnText(){
   // Prefer the rival side for their messages. If very tight, place the
   // receipt below the line rather than shrinking and shifting their cards.
   if(!nearNotice&&baseline>limit){
-    const below=rr.bottom+gap+tall+_mw*.06;
-    const fan=document.getElementById('famRowP');
-    if(below+gap<(fan?.offsetHeight?fan.getBoundingClientRect().top:clip?.bottom||zr.bottom))baseline=below;
+    const selected=document.querySelector('#screen-match .selTag');
+    const choosing=G?.phase==='choosing';
+    // A settled silhouette is stable. At 320px the throw line's outer
+    // padding alone would consume the last spare line above the score.
+    let lower=rr.bottom+_mw*.06;
+    if(choosing){
+      lower=rr.bottom;
+      for(const d of G.pool)lower=Math.max(lower,_effectBounds(d.el)?.bottom||0);
+    }
+    const inset=choosing?3:gap;
+    const start=Math.max(lower,selected?.getBoundingClientRect().bottom||0)+inset;
+    const fan=document.getElementById('famRowP'),tally=document.querySelector('#keptZone .turn-tally');
+    let end=fan?.offsetHeight?fan.getBoundingClientRect().top:clip?.bottom||zr.bottom;
+    if(tally?.offsetHeight&&tally.textContent.trim())end=Math.min(end,tally.getBoundingClientRect().top);
+    if(start+tall+inset<=end)baseline=start+tall;
   }
   if(nearNotice){
     // Anchor personal effects to the hand. Fit in the larger of the
@@ -33057,44 +33060,13 @@ function updHUD(){
     if(oPct>=0.5&&G.oPts>G.pPts*2&&!G._dlgWinBad){G._dlgWinBad=true;DLG.trigger('WINNING_BADLY');}
   }
 }
+// Kept dice stay in the same six lanes in both renderers. Never
+// duplicate them above a roll, or let the score move the throw line.
 function refreshKeptTray(){
-  const t=document.getElementById('keptTray');t.querySelectorAll('.die,.kept-pts').forEach(e=>e.remove());
-  /* The running total under the kept line, kept in step with G.kept - cards
-     can add to it mid-turn (Anchor, the bonus paths) without any dice moving,
-     and the number has to follow. Left alone while a die is on its way down,
-     because _flySelTotal owns it for that half second. */
-  const _kt=document.getElementById('keptTotal');
-  if(_kt&&_kt.style.visibility!=='hidden')
-    _kt.textContent=(G&&G.turnPts&&(document.querySelector('#keptRow .die')||(G._turnBonusPot||0)>0))
-      ?G.turnPts.toLocaleString():'';
-  /* the hidden preview is fully replaced by #keptRow under the 3D layer;
-     building it anyway made a throwaway 3D die per kept die, every refresh */
-  if(document.documentElement.classList.contains('fk3d')){
-    t.classList.remove('has-items');return;
-  }
-  /* brief §9: every kept die is a persistent object — own material and
-     readable face in the pile, never one anonymous die per group */
-  G.kept.forEach(k=>{
-    (k.dice||k.vals.map(function(v){return{val:v,mat:k.mat};})).forEach(function(dd){
-      /* P560: FIFTH ARGUMENT IS THE ENCHANT. Four arguments left it
-         undefined, so a branded kept die was drawn with no brand even
-         though dd.ench sits right there whenever the group carries real
-         dice entries. Same omission P559 fixed in the preserve restore.
-         The `k.vals.map` fallback above genuinely has no brand to pass -
-         vals carries no per-die data - so `dd.ench` is simply undefined
-         there, which is the honest answer rather than a loss. */
-      const el=mkDie(dd.val,dd.mat,'sm',true,dd.ench||null);el.style.cursor='default';el.classList.add('kept-die');
-      t.appendChild(el);
-    });
-  });
-  if(G.kept.length){
-    const lbl=document.createElement('div');lbl.className='kept-pts';
-    lbl.textContent=(G.turnPts||0)+' TURN';t.appendChild(lbl);
-  }
-  t.classList.toggle('has-items',G.kept.length>0);
-  /* still chips draw before they enter the tray — re-draw so the
-     kept-pile dim applies */
-  try{t.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});}catch(e){}
+  const el=document.getElementById('keptTotal');
+  if(!el||el.style.visibility==='hidden')return;
+  const text=G&&G.turnPts&&G.phase!=='opp'?G.turnPts.toLocaleString():'';
+  if(el.textContent!==text)el.textContent=text;
 }
 // Resolve by owner and slot at playback. A card row can be rebuilt on every spend.
 function _liveCard(actor,id,slot){
@@ -34005,13 +33977,6 @@ function _playBust(lost=0){
       if(_kr)_kr.classList.add('bust-wipe');
       var _ktt=document.getElementById('keptTotal');
       if(_ktt)_ktt.classList.add('bust-wipe');}catch(e){}
-    try{var _kt=document.getElementById('keptTray');
-      if(_kt){_kt.classList.add('bust-wipe');
-        _kt.querySelectorAll('.die').forEach(function(el){if(el._d3)D3.draw(el._d3);});
-    _cues.play({duration:900,cleanup(){
-      _kt.classList.remove('bust-wipe');
-      _kt.querySelectorAll('.die').forEach(el=>{if(el._d3)D3.draw(el._d3);});
-    }});}}catch(e){}
     _bustImpact();
     if(window.DLG)DLG.trigger('PLAYER_BUST');
 }
@@ -35696,17 +35661,13 @@ function refreshSelUI(tap){
   const selD=G.pool.filter(d=>d.sel&&!d.committed);
   const _pvSplit=_splitIcons(selD),_scoreD=_pvSplit.rest;
   const selV=_scoreD.map(d=>d.val),locked=G.kept.reduce((a,k)=>a+k.pts,0),cards=effectiveCards();
-  if(!selV.length){G._keepSources=[];G.turnPts=locked+(G._turnBonusPot||0);updHUD();setBtns(false,locked>0||(G._turnBonusPot||0)>0);_openingRollStatus();_renderSelTags([],0,true);_clearDieEffects();return;}
+  if(!selV.length){G._keepSources=[];G.turnPts=locked+(G._turnBonusPot||0);refreshKeptTray();updHUD();setBtns(false,locked>0||(G._turnBonusPot||0)>0);_openingRollStatus();_renderSelTags([],0,true);_clearDieEffects();return;}
   const plan=_planKeep(_pvSplit,'p',cards,locked),_sr=plan.result,ok=plan.legal;
   let pts=plan.pts;
   const contributors=[];
   if(ok&&pts>0)pts=_applyCommitBonuses(_scoreD,pts,cards,_sr,true,'p',contributors);
   G.turnPts=locked+(pts>0?pts:0)+(G._turnBonusPot||0);updHUD();FarkPlay.paint();
-  /* P683: the bottom gold number IS the live turn total now - written here
-     because this line already computes it. visibility cleared so it shows
-     before the first keep too. */
-  try{var _kt=document.getElementById('keptTotal');
-    if(_kt){_kt.textContent=G.turnPts?G.turnPts.toLocaleString():'';if(G.turnPts)_kt.style.visibility='';}}catch(e){}
+  refreshKeptTray();
   /* Die effect visuals */
   _clearDieEffects();
   if(ok&&_sr.effects&&_sr.effects.length){_showDieEffects(_scoreD,_sr.effects);}
@@ -39554,7 +39515,10 @@ function dlgBubblePaint(scrollEl, textEl, seed) {
       // Reserve the lead animation's full height even at a tie. On short
       // screens the rule already has its own column beside the parchment.
       const grow=Math.max(0,parseFloat(style.getPropertyValue('--lead-s'))-1)||0;
-      const score=rect.bottom+rect.height*grow;
+      // The flag grows around a point 35% down its own height. A
+      // shallow table needs the remaining room for the lane controls.
+      const shallow=compact&&getComputedStyle(scrollEl).getPropertyValue('--shallow-speech').trim()==='1';
+      const score=rect.bottom+rect.height*grow*(shallow?.66:1);
       const floor=compact?score:Math.max(score,badge?.getBoundingClientRect().bottom||0);
       speech.style.setProperty('--speech-top',Math.ceil(floor-h.top-tip[1]+5)+'px');
     }

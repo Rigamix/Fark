@@ -21,7 +21,9 @@ The shop, purchase view, lane markers and moving effects use unnumbered artwork.
 
 Use FarkSigns.faces for a loaded die and FarkSigns.url without a face for a sign. Both dice renderers use the same worn surface before and after a mark is applied. On the table, a quarter turn about the face normal makes the number readable while preserving every corner of the landed cube. A tray uses a common angle for all six dice. Replacing the finish must preserve the throw, scale, lane and touch area.
 
-Run tools/printed-smoke.cjs against the game to compare the projected bounds with and without ink, test all 726 poses, inspect tight lanes on two phone sizes, and exercise a deferred image load, a tray reopening, a save reload and the limit on retained textures.
+Short screens use a shallower landing area for every material. The camera projects lane effects at the same adjusted point as the cube. A mark may show the name of the opposing die. Where space is tight, the numbered illustration on the die does double duty and only the target name sits above it. Kept dice stay in their lanes in both renderers.
+
+Run tools/printed-smoke.cjs against the game to compare the projected bounds with and without ink, test 726 poses, inspect the edges of each lane, and check a deferred image load, a tray reopening, a save reload and the limit on retained textures. It also tests the shallowest rolls on 320 × 480, 360 × 560 and 375 × 613 screens, including a live Reroll tap and the score after deselection. Run tools/enchant-smoke.cjs with NO_GL=1 to check that fallback dice hold the line through a scoring keep.
 
 ## Image generation prompts
 

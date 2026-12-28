@@ -291,6 +291,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       if(!plan.legal||plan.pts!==1100)throw Error('Expected a triple and two 5s, got '+plan.pts);
       return S.run.gold;
     });
+    const lineBefore=await p.evaluate(()=>document.getElementById('throwLine').getBoundingClientRect().top);
     await wait(300);await pic(p,'targets');
     const previews=await p.locator('.fp-pin.preview.aim-away').evaluateAll(nodes=>
       nodes.map(n=>[n.dataset.lane,n.dataset.mat,n.getAttribute('aria-label')]));
@@ -308,6 +309,16 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.deepEqual(cast.lanes,[['_snare',2],['_fog',3]]);
     for(const kind of ['rope','mist','coin','shield'])assert(cast.seen.includes(kind),kind+' did not animate on keep');
     await wait(400);await pic(p,'held');
+    // Check the rendered row after committing. The fallback used to
+    // insert a second pile and push this turn's points behind the hand.
+    const layout=await p.evaluate(()=>{
+      const rect=id=>document.getElementById(id).getBoundingClientRect();
+      return {row:rect('throwLine').top,score:document.getElementById('keptTotal').textContent,
+        expected:G.turnPts.toLocaleString(),gap:rect('famRowP').top-rect('keptTotal').bottom,
+        duplicate:document.querySelectorAll('#keptTray .die').length};
+    });
+    assert(Math.abs(layout.row-lineBefore)<1&&layout.gap>0&&!layout.duplicate,JSON.stringify(layout));
+    assert.equal(layout.score,layout.expected);
     const tell=await p.evaluate(()=>{
       const mist=document.querySelector('.fp-pin._fog:not(.preview,.veiled)');
       return [+mist.dataset.lane,getComputedStyle(mist,'::before').animationName,getComputedStyle(mist,'::after').animationName];
