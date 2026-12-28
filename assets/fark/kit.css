@@ -1,6 +1,7 @@
 /* Keep the shelf and its controls together on short phones. Only the painted
    backdrop stretches to fill the extra width. Buttons retain square art. */
 #gbLoadout{
+  overflow:clip;
   --shelf-width:min(100cqw,53.8cqh);
   --shelf-lift:calc(var(--fk-bottom) + max(4.25cqh,44px - 2.25cqh))
 }
@@ -9,6 +10,9 @@
 #loStage .shelf-foot{
   position:absolute;inset:91% 0 calc(-1 * var(--shelf-lift));
   background-position:center bottom;background-size:100% 1111.11%;pointer-events:none}
+/* Size the focus shade to the viewport. Oversizing the old scrim let
+   WebKit scroll the shelf when the close button received focus. */
+#gbLoadout #loFocusScrim{inset:auto auto calc(-1 * var(--shelf-lift)) calc(50% - 50cqw);width:100cqw;height:100cqh}
 #loStage .shelf-note:empty{display:none}
 #loStage .shelf-note{
   left:4%;width:92%;height:17%;
@@ -29,11 +33,28 @@
   transform:translateY(-2%) scale(1.06);
   filter:drop-shadow(0 0 1px #ffd286) drop-shadow(0 0 4px #f9b74d99)
 }
-/* Keep the tabletop angle proportional to the shelf. A fixed camera
-   distance made the last slots of larger hands flare out past the rim. */
-#loCardPlane:not(.flat){transform:perspective(calc(var(--shelf-width) * 2)) rotateX(31deg)}
+/* Tilt just the row of prints, not a screen-sized plane. The shorter
+   surface also keeps WebKit's hit boxes on top of the painted cards. */
+#loCardPlane{transform:perspective(calc(var(--shelf-width) * 2)) rotateX(31deg)}
+#loCardPlane > *{top:0}
+#loStage:has(.loCard.kit-lift) .case-hint{opacity:0}
 #loStage .loDie{top:83.5%}
-#loStage :is(.loDie,.loCard){touch-action:manipulation}
+#loStage :is(.loDie,.loCard){
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab
+}
+#loStage :is(.loDie,.loCard) *{pointer-events:none;-webkit-user-drag:none}
+#loStage .kit-lift{cursor:grabbing;z-index:5}
+#loStage .loCard.kit-lift{filter:drop-shadow(0 6px 5px #1c0a02ab)}
+#loStage .kit-target::before{
+  border-radius:10%;box-shadow:0 0 7px 3px #ffc361ab,inset 0 0 7px #ffc361a1
+}
+#loStage .kit-target::after{
+  content:"";position:absolute;pointer-events:none;left:50%;top:93%;z-index:6;transform:translate(-50%,-50%);
+  background:center / contain no-repeat url('../../Art/Assets/Panels/optimized/SitDown_diamond_opt.webp');
+  width:calc(var(--shelf-width)*.05);aspect-ratio:1;filter:drop-shadow(0 1px 2px #3a1505)
+}
+#loStage .loDie.kit-target::after{top:124%}
+#loStage .kit-notice{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none}
 #loStage :is(.loDie,.loCard)::before{content:"";position:absolute;inset:-4% -1.5%}
 #gbLoadout #loBack{
   left:50%;bottom:calc(var(--fk-bottom) + 5cqh);

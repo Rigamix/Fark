@@ -64,7 +64,10 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         r.fcards=cards.map(id=>({id,tier:1}));
         r.dice=['silver','jade','iron','amber','obsidian','vagabond'];r.starter='amber';
         r.dieEnch=[null,null,{t:'tithe',face:1},null,null,null];
-        if(mode==='fan')r.cards[0]='grogs_flask';
+        if(mode==='fan'||mode==='open'){
+          r.cards[0]='grogs_flask';
+          r.trophyAt=mode==='fan'?1:0;
+        }
         _ensureNight();
         const n=r.night,i=n.handicapSeat===0?1:0,pat=n.roster[i];
         pat._art='Twill';pat.fcards=[{id:'retort',tier:1}];pat.dice=['flint','bone','bone','bone','bone','bone'];
@@ -88,6 +91,11 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         assert.equal(await ctl(source+' .fcv').getAttribute('data-cid'),'retort');
         const card=await p.evaluate(()=>({id:_famOffer[0].id,tier:_famOffer[0].tier}));
         if(mode==='fan'){
+          assert.deepEqual(await ctl('.fo-deck .fcv').evaluateAll(nodes=>nodes.map(el=>el.dataset.cid)),
+            ['steady_hand','grogs_flask','bloom','short_fuse']);
+          await tap('.fo-slot[data-ci="1"]');
+          assert.match(await ctl('#inspectCard').innerText(),/Bloom/i);
+          await tap('#inspectCard button');
           await drag(source,hand(0),{outside:true});await unchanged();
           await drag(source,'.fo-trophy',{hover:false});await unchanged();
           assert.equal(await ctl('.reward-read').count(),0);
@@ -151,6 +159,12 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       }
       await p.waitForFunction(()=>!G);
       assert.deepEqual(await loadout(),expected,mode);
+      if(mode==='open'||mode==='fan'){
+        assert.equal(await p.evaluate(()=>S.run.trophyAt),1);
+        const held=expected.cards.map(c=>c.id);
+        held.splice(1,0,'grogs_flask');
+        assert.deepEqual(await p.evaluate(()=>_showHandCards(S.run.fcards,S.run.cards).map(c=>c.id)),held);
+      }
       assert.deepEqual(errors,[]);console.log(mode,'passed');
     }
   }finally{await browser.close()}

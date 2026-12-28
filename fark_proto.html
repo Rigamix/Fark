@@ -2029,9 +2029,7 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
    drift apart. A value left here could only ever be a wrong one waiting to be
    believed - an inline style always wins - and famLoadoutShow is the only
    thing that builds this element. */
-#loCardPlane{position:absolute;inset:0;pointer-events:none;
-  transform:perspective(371px) rotateX(35deg);
-  transition:transform .55s cubic-bezier(.3,1.35,.35,1)}
+#loCardPlane{position:absolute;inset:70.5% 0 auto;pointer-events:none}
 .loCard{position:absolute;width:21.5%;transform:translate(-50%,-50%);cursor:pointer;pointer-events:auto}
 /* P638: THE EMPTY SLOT, DRAWN RATHER THAN PAINTED. Denis repainted the shelf
    without its three marked places so these could be generated from the card's
@@ -11381,9 +11379,10 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <link rel="stylesheet" href="assets/fark/play.css?v=11">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
-<link rel="stylesheet" href="assets/fark/kit.css?v=2">
+<link rel="stylesheet" href="assets/fark/kit.css?v=3">
+<script src="assets/fark/kit.js?v=1"></script>
 <link rel="stylesheet" href="assets/fark/table.css?v=11">
-<link rel="stylesheet" href="assets/fark/rewards.css?v=8">
+<link rel="stylesheet" href="assets/fark/rewards.css?v=9">
 <script src="assets/fark/reward-heads.js"></script>
 <script src="assets/fark/rewards.js?v=9"></script>
 <link rel="stylesheet" href="assets/fark/focus.css?v=2">
@@ -15647,6 +15646,7 @@ function _consumeRare(inst,replacement){
   const slot=S.run.fcards.findIndex(c=>c.id===inst.id),index=G.pF.indexOf(inst);
   if(slot<0||index<0)return false;
   const swap=replacement?[{id:replacement.id,tier:replacement.tier}]:[];
+  if(!replacement&&slot<S.run.trophyAt)S.run.trophyAt--;
   S.run.fcards.splice(slot,1,...swap);
   const fresh=swap.map(c=>({...c,state:{},charges:famDef(c.id).charges?.[c.tier-1]||0}));
   G.pF.splice(index,1,...fresh);
@@ -16100,7 +16100,7 @@ function famRenderRow(){
   var hostA=document.getElementById('famAux');
   if(!hostA){hostA=document.createElement('div');hostA.id='famAux';ms.appendChild(hostA);}
   /* player: the painted cards, worn at your table edge */
-  var hp='',slots=[];
+  var hp=[],slots=[];
   (G&&G.pF||[]).forEach(function(inst,i){
     var d=famDef(inst.id);if(!d)return;
     if(d.fam==='tavern'||inst.id==='for_keeps')return;/* run-domain cards: nothing to track at the table (brief §3) */
@@ -16117,15 +16117,15 @@ function famRenderRow(){
       ||(inst.id==='tar_pit'&&_lmLive('_tar').length)||(inst.id==='sleight'&&G&&(!!G._famSleight||_lmLive('_sleight').length));/* P830: the rival's armed sleight already shows - the player's now does too */
     var cls=(inst.broken?' broken':'')+(spent&&!inst.state.armed?' spent':'')+((inst.state.armed||_live)?' armed':'');
     slots.push(i);
-    hp+=famCardArt(inst.id,inst.tier,{cls:cls.trim(),onclick:'famCardTap('+i+')',
+    hp[i]=famCardArt(inst.id,inst.tier,{cls:cls.trim(),onclick:'famCardTap('+i+')',
       uses:(d.kind==='active'&&inst.charges>0)?inst.charges:undefined});/* P727 */
   });
   for(const id of G?.pCards||[]){
     if(!_isTrophy(id))continue;
     const uses=G.activeCardState?.usedCards?.[id]||0;
-    hp+=famCardArt(id,1,{cls:'trophy'+(uses?'':' spent'),onclick:"_bossTap('"+id+"')"});
+    hp=FarkKit.hand(S.run,hp,famCardArt(id,1,{cls:'trophy'+(uses?'':' spent'),onclick:"_bossTap('"+id+"')"}));
   }
-  hostP.innerHTML=hp;
+  hostP.innerHTML=hp.join('');
   hostP.querySelectorAll('.trophy').forEach(el=>{
     _famDragInit(el,el.dataset.cid);
     el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',getCard(el.dataset.cid).name);el.onkeydown=_tapKey;
@@ -17044,6 +17044,8 @@ function famOwnTier(id){
 function famBurn(id){
   _getS();
   var rm=function(arr){for(var i=0;i<(arr||[]).length;i++)if(arr[i]&&arr[i].id===id){arr.splice(i,1);return true;}return false;};
+  const at=S.run.fcards?.findIndex(c=>c?.id===id);
+  if(at>=0&&at<S.run.trophyAt)S.run.trophyAt--;
   if(rm(S.run.fcards)||rm(S.run.finv)){
     var d=famDef(id);
     famLog((d?d.name.toUpperCase():id)+' IS SPENT — CRUMPLED AND TOSSED TO THE INNKEEP');
@@ -17517,22 +17519,19 @@ function _foDeckHtml(pin){
     lay=_foLayout(cards.length-1).map(i=>i==null?null:i>=pin.idx?i+1:i);
     lay[pin.pos]=pin.idx;
   }
-  var h='<div class="fo-deck">';
-  for(var _s=0;_s<lay.length;_s++){
-    var _ci=lay[_s],_c=(_ci!=null)?cards[_ci]:null;
-    if(_c){
-      h+='<div class="fo-slot filled" data-pos="'+_s+'" data-ci="'+_ci+'"'
-        +' onclick="_foDeckTap('+_ci+')">'/* P697 */
-        +famCardArt(_c.id,_c.tier)+'</div>';
-    }else{
-      h+='<div class="fo-slot empty" data-pos="'+_s+'"></div>';
+  var h='<div class="fo-deck">',pos=0;
+  for(const c of FarkKit.rewards(S.run,lay)){
+    // A repositioned trophy is still outside all replacement/upgrade indices.
+    if(c?.trophy){
+      h+='<button type="button" class="fo-trophy" aria-label="'+_bsEscape(toTitleCase(getCard(c.id).name))+
+        '" onclick="FarkFocus.card(this,&quot;'+c.id+'&quot;,1,{held:true})">'+famCardArt(c.id,1,{cls:'trophy'})+'</button>';
+      continue;
     }
+    const i=lay[pos];
+    h+=c?'<div class="fo-slot filled" data-pos="'+pos+'" data-ci="'+i+'" onclick="_foDeckTap('+i+')">'+
+      famCardArt(c.id,c.tier)+'</div>':'<div class="fo-slot empty" data-pos="'+pos+'"></div>';
+    pos++;
   }
-  // A trophy travels in its own pocket. It can be inspected here, never
-  // targeted as an ordinary replacement or counted against the hand limit.
-  const trophy=S.run.cards?.find(_isTrophy);
-  if(trophy)h+='<button type="button" class="fo-trophy" aria-label="'+_bsEscape(toTitleCase(getCard(trophy).name))+
-    '" onclick="FarkFocus.card(this,&quot;'+trophy+'&quot;,1,{held:true})">'+famCardArt(trophy,1,{cls:'trophy'})+'</button>';
   return h+'</div>';
 }
 /* One acquisition writer. Preview flags on an offer cannot override current
@@ -17574,6 +17573,8 @@ function famApplyPick(o,replaceIndex,insertIndex){
   }
   if(kind==='upgrade')cards[index].tier=tier;
   else cards.splice(index,kind==='replace'?1:0,{id:o.id,tier:tier});
+  // A drop into the gap before a moved boss card keeps the old order.
+  if(kind==='acquire'&&insertIndex!=null&&index<=S.run.trophyAt)S.run.trophyAt++;
   S.run.fcards=cards;save();
   return {ok:true,index:index,kind:kind};
 }
@@ -20190,16 +20191,14 @@ function famLoadoutShow(){
   var ov=document.createElement('div');ov.id='gbLoadout';
   var BG=FK_ART.shelfBg;
   const shelf=_buildShelf(S);
-  const _LO_CARD_ROW_Y=70.5;
-  const trophy=S.run.cards?.find(_isTrophy);
-  const places=_foLayout(S.run.fcards.length),cap=places.length,nCards=cap+Number(!!trophy);
+  const places=FarkKit.layout(S.run,_foLayout(S.run.fcards.length)),nCards=places.length;
   // Match the placement in the reward fan, including the separate trophy.
   const step=90/nCards,width=Math.min(21.5,step-2.3);
   const cHtml=Array.from({length:nCards},(_,i)=>{
     const x=50+(i-(nCards-1)/2)*step;
-    const c=i===cap?{id:trophy,tier:1}:places[i]===null?null:S.run.fcards[places[i]];
-    const style='left:'+x+'%;top:'+_LO_CARD_ROW_Y+'%;width:'+width+'%';
-    return c&&(i===cap||famDef(c.id))?famCardArt(c.id,c.tier||1,{cls:i===cap?'loCard trophy':'loCard',style})
+    const c=places[i];
+    const style='left:'+x+'%;width:'+width+'%';
+    return c&&(c.trophy||famDef(c.id))?famCardArt(c.id,c.tier||1,{cls:c.trophy?'loCard trophy':'loCard',style})
       :'<div class="loSlot" style="'+style+'"></div>';
   }).join('');
   /* your six over the painted rail (the box art empties later) */
@@ -20216,10 +20215,7 @@ function famLoadoutShow(){
       +'<img class="bg" src="'+BG+'" alt="">'
       +'<div class="shelf-foot" style="background-image:url('+BG+')"></div>'
       +'<div id="loWallVig"></div>'+shelf.html
-      /* P636: the cards go inside the tilted plane. inset:0 on the plane means
-         their % placements resolve against the same box as before, so the
-         SLOTS array is untouched. */
-      +'<div id="loCardPlane" style="transform-origin:50% '+_LO_CARD_ROW_Y+'%">'+cHtml+'</div>'+dHtml
+      +'<div id="loCardPlane">'+cHtml+'</div>'+dHtml
     +'</div>'
     +'<div id="loHud"><div class="hs">'+hearts+'</div>'
       +'<div class="gd"><img class="pl" src="'+PT_A+'plate_goldCounter.png" alt="">'
@@ -20237,10 +20233,7 @@ function famLoadoutShow(){
   ov.tabIndex=-1;ov.focus({preventScroll:true});
   for(const el of ov.querySelectorAll('.loCard,.loDie')){
     el.tabIndex=0;el.setAttribute('role','button');
-    if(el.classList.contains('loDie')){
-      const name=getDie(el.dataset.mat)?.name||el.dataset.mat;
-      el.setAttribute('aria-label','Die '+(+el.dataset.slot+1)+' · '+name);
-    }else{
+    if(el.classList.contains('loCard')){
       // Use the displayed tier, including a fifth slot with Deep Pockets.
       el.onclick=()=>_loCardFocus(el,Number(el.dataset.tier)||1);
     }
@@ -20260,6 +20253,7 @@ function famLoadoutShow(){
       e.preventDefault();e.target.click();
     }
   });
+  FarkKit.bind(ov,S.run);
   shelf.bind(ov);
   S.featsPinned||={};
   for(const id of Object.keys(S.featsDone||{}))S.featsPinned[id]=1;
@@ -20417,11 +20411,8 @@ function _gbRenderSleeve(){
 }
 function famSleeveSet(id){_getS();S.run.sleeve=id;save();_gbRenderSleeve();}
 function famDieShift(i,dir){
-  _getS();_enchInit();var d=S.run.dice;var j=i+dir;
-  if(j<0||j>=d.length)return;
-  var t=d[i];d[i]=d[j];d[j]=t;
-  var e=S.run.dieEnch,te=e[i];e[i]=e[j];e[j]=te;
-  save();famLoadoutShow();
+  _getS();_enchInit();
+  if(FarkKit.swap(S.run,true,i,i+dir)){save();famLoadoutShow();}
 }
 function famDieStash(i){
   _getS();
@@ -38987,8 +38978,9 @@ function _tableTray(tray,slots,enchants){
   });
 }
 function _showHandCards(list,ids){
-  return list.filter(c=>c&&!c.broken&&famDef(c.id)&&famDef(c.id).fam!=='tavern'&&c.id!=='for_keeps')
-    .concat((ids||[]).filter(_isTrophy).map(id=>({id,tier:1,trophy:true})));
+  const id=ids?.find(_isTrophy);
+  return FarkKit.hand(S.run,list,id&&{id,tier:1,trophy:true})
+    .filter(c=>c&&!c.broken&&(c.trophy||famDef(c.id)&&famDef(c.id).fam!=='tavern'&&c.id!=='for_keeps'));
 }
 function _winningHand(host){
   const cards=_showHandCards(S.run.fcards||[],S.run.cards);
@@ -44367,7 +44359,7 @@ function _startLoadoutDieDrag(srcEl,srcIdx,initX,initY){
     document.removeEventListener('touchend',onEnd);
     document.removeEventListener('touchcancel',onEnd);
   }
-  function onEnd(){
+  function onEnd(event){
     /* Stamp the drag-end so any synthesized click/touchend can't pop the
        tooltip immediately after the swap. attachDieTooltipTap gates on
        window._dragEndedAt. */
@@ -44378,12 +44370,9 @@ function _startLoadoutDieDrag(srcEl,srcIdx,initX,initY){
     if(st.targetEl)st.targetEl.classList.remove('lo-die-drop-target');
     st.srcEl.classList.remove('lo-die-drag-origin');
     var swapped=false;
-    if(st.targetEl&&st.targetEl!==st.srcEl){
+    if(!event.type.endsWith('cancel')&&st.targetEl&&st.targetEl!==st.srcEl){
       var tgtIdx=parseInt(st.targetEl.dataset.loIdx,10);
-      if(!isNaN(tgtIdx)&&S&&S.run&&Array.isArray(S.run.dice)&&tgtIdx!==st.srcIdx){
-        var tmp=S.run.dice[st.srcIdx];
-        S.run.dice[st.srcIdx]=S.run.dice[tgtIdx];
-        S.run.dice[tgtIdx]=tmp;
+      if(S?.run?.dice&&FarkKit.swap(S.run,true,st.srcIdx,tgtIdx)){
         try{save();}catch(e){}
         try{if(SFX.synergy)SFX.synergy();else if(SFX.commit)SFX.commit();}catch(e){}
         try{_haptic(30);}catch(e){}
