@@ -305,6 +305,13 @@ function purse(tier,persona,sealed,doubled,high,stake=0){
 // Compare trophies with a modest early purse or a full late enchant.
 function spoilsGold(tier=0){return [200,225,250,250,275,300,300,300][tier]||150;}
 function hotReward(){return 300;}
+// The destination is a coin toss. Only the top tier guarantees that both
+// dice will score. No random draw is consumed by the card preview.
+function luckyDip(tier,a,b,draw,roll){
+  const [one,other]=draw()<.5?[b,a]:[a,b];
+  return [[one,tier>=2?1:5,true],[other,tier>=3?(draw()<.5?1:5):roll(other),tier>=3]];
+}
+function wagerWin(face){return face===1||face===5;}
 // A draft can echo one of the player's purchases. These are existing cards,
 // with their ordinary rules, prerequisites and caps.
 const pairings=Object.freeze({
@@ -324,6 +331,19 @@ const support={
   obsidian:['double_or_nothing','falling_star'],starstone:['falling_star','steady_hand','stargazer'],
   jade:['cultivate','bloom']
 };
+// Only the first reward. Every suggestion is a normal card that also
+// works without this pairing. Keep a third slot free for a different idea.
+const openingFriends={
+  amber:['honeytrap','counterfeit','steady_hand'],
+  silver:['last_chance','slow_cook','short_fuse'],
+  jade:['cultivate','transmute','honeytrap'],
+  obsidian:['falling_star','retort','dead_mans_wager'],
+  starstone:['falling_star','preserve','steady_hand'],
+  vagabond:['domino','newtons_cradle','tar_pit']
+};
+function openingFriendsFor(mat){
+  return Object.hasOwn(openingFriends,mat)?openingFriends[mat].slice():[];
+}
 function partners(dice=[]){
   return [...new Set(dice.flatMap(m=>support[/^jade/.test(m)?'jade':m]||[]))];
 }
@@ -369,6 +389,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({trail,collision,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,partners,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({trail,collision,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerWin,partners,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

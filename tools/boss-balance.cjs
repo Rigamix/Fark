@@ -35,7 +35,7 @@ for(const policy of policies){
     if(!edit)return;
     const [,hand]=edit;
     const data=JSON.stringify(s);
-    const h=paired[boss]??={attempts:0,old:0,new:0,helped:0,hurt:0,others:[0,0]};
+    const h=paired[boss]??={attempts:0,old:0,new:0,helped:0,hurt:0,others:Array(X.BOSS_HANDS[boss].length-1).fill(0)};
     function play(j,change=false){
       const copy=JSON.parse(data);
       X.set(copy,null);

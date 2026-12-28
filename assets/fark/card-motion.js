@@ -1061,15 +1061,15 @@ const FarkCardMotion=(()=>{
         }break;
         case 'dead_mans_wager':if(target){
           const {x,y,w}=target;
-          const col=opts.value===6?'#f08d6e':opts.value===1?gold:ivory;
+          const col=opts.value===6?'#f08d6e':opts.won?gold:ivory;
           for(const dir of [-1,1]){
             const j=cl(t*1.8);
             const start=x+dir*w*.24;
             scratch(c,start,y+w*.2,19*dir*j,6*j,3*beat(j),col,23);
-            if(opts.value===1)flash(c,start+dir*6,y-w*.15,t,gold,11);
+            if(opts.won)flash(c,start+dir*6,y-w*.15,t,gold,11);
           }
           if(opts.value===6)stamp(c,10,x+w*.28,y-w*.17-9*t,26*beat(t)**.47,.13);
-          else if(opts.value===1)rays(c,x,y-w*.26,t,gold,17);
+          else if(opts.won)rays(c,x,y-w*.26,t,gold,17);
         }break;
         case 'frozen_die':case 'gamblers_eye':ps.forEach((d,i)=>hold(c,d,t,i,id==='gamblers_eye',root));break;
         case 'alchemists_chisel':chisel(c,p,q,t,root);break;

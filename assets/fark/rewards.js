@@ -268,6 +268,79 @@ const FarkRewards=(()=>{
     sheet.querySelectorAll('.trade-compare [data-for]').forEach(el=>el.setAttribute('aria-hidden',String(+el.dataset.for!==index)));
     sheet.querySelector('.trade-choices button:last-child').disabled=index==null||sheet.hasAttribute('data-lifting');
   }
+  // The match is already settled. Keep only the inputs the result screen
+  // needs. Neither the live game nor an offer's _run link belongs in a save.
+  function prepare(game,run,how){
+    const route=game._endRoute;
+    const boss=route.isBoss,keeps=!boss&&route._forKeeps,pat=game.rung;
+    const rung={id:pat.id,key:pat.key,name:pat.name,_art:pat._art,target:pat.target,
+      dice:pat.dice?.slice()||[],_visit:pat._visit?.prizeMark?{prizeMark:{...pat._visit.prizeMark}}:{},
+      tell:pat.tell?{id:pat.tell.id}:null};
+    const offer=keeps?[]:famOffer(false,game.oF,pat._visit?.rematchCard,!boss&&game._sealRule&&pat._cursePrize);
+    const card=boss?CARDS.find(c=>c.type==='active'&&c.npc===_bossKey(pat))?.id:null;
+    const receipt={version:1,tier:run.tier,matches:run._matchesThisRun,
+      stage:boss?'spoils':keeps?'keeps':'prizes',route:{...route},how,
+      game:{rung,pPts:game.pPts,oPts:game.oPts,_metRegular:!!game._metRegular,
+        _featMaxRolls:game._featMaxRolls,_featBusts:game._featBusts,
+        _featMaxBank:game._featMaxBank,_featMaxDeficit:game._featMaxDeficit},
+      card,purse:boss?FarkRules.spoilsGold(pat.id):0,offer:offer.map(o=>({...o}))};
+    run._unclaimed=game._prizeRecord=receipt;
+    return receipt;
+  }
+  function waiting(){
+    const run=S?.run,r=run?._unclaimed;
+    if(!r||r.version!==1||run._died||S.pendingMatch||r.matches!==run._matchesThisRun||
+       r.tier!==run.tier||r.tier>=TIERS.length||!r.route?.win||!r.route._settled||
+       r.route.practice||r.route.isGauntlet||!Array.isArray(r.game?.rung?.dice)||!Array.isArray(r.offer))return false;
+    return r.stage==='prizes'||(r.stage==='spoils'&&r.route.isBoss&&Number.isSafeInteger(r.purse))||
+      (r.stage==='keeps'&&r.route._forKeeps&&!r.route.isBoss);
+  }
+  function present(r){
+    if(!r||G?._prizeRecord!==r||S.run._unclaimed!==r)return;
+    const rc=document.getElementById('resCard');
+    document.getElementById('end-btns').style.display='none';
+    rc.inert=false;rc.className='res-card';
+    _famReplaceContext=null;window._famReplaceOffer=null;
+    _famResolvedOffer=_famOffer;
+    window._spoils=null;window._prizeFoc=null;
+    if(r.stage==='spoils'){
+      window._spoils={owner:G,run:S.run,card:r.card,tell:r.game.rung.tell?.id,purse:r.purse};
+      _showBossPrize(window._spoils,rc);
+    }else if(r.stage==='keeps'){
+      _keepsPrize(G,S.run,rc);
+    }else{
+      // Filter a retired card on version changes. Gold still works even
+      // when the entire draft was retired or the collection is complete.
+      _famOffer=r.offer.filter(o=>o&&famDef(o.id)&&Number.isInteger(o.tier)&&o.tier>0&&
+        o.tier<=famMaxTier(famDef(o.id))).map(o=>({...o}));
+      _famOffer._run=S.run;
+      show(rc,_famOffer,r.message);
+    }
+  }
+  function resume(){
+    const r=S.run._unclaimed;
+    LO=null;
+    G={...newG(r.game.rung,[],[],0,0),...r.game,_endMatchFired:true,phase:'over',
+      _endRoute:r.route,_isBoss:r.route.isBoss,_forKeeps:r.route._forKeeps,_prizeRecord:r};
+    _endScreenPhase='animating';
+    const ov=document.getElementById('end-ov');
+    ov.classList.remove('loss-art-on','trading','fo-focus');
+    ov.classList.add('show','win-art-on');
+    document.getElementById('resHow').textContent=r.how||'';
+    _winBoard(G.pPts,r.route.isBoss,r.tier,r.route.pointsEarned);
+    const gold=document.getElementById('wbGoldNum'),amount=S.run._lastWinGold||0;
+    gold.textContent='+'+amount.toLocaleString();
+    gold.parentElement.classList.toggle('large-purse',amount>=1000);
+    _resultMusic(true);
+    present(r);
+  }
+  function claim(){
+    if(G?._prizeRecord&&S.run?._unclaimed===G._prizeRecord){
+      delete S.run._unclaimed;
+      delete G._prizeRecord;
+    }
+    save();
+  }
   function finish(delay=480){
     const game=G,run=S.run,ov=document.getElementById('end-ov');
     if(!game||game._leavingPrize)return;
@@ -279,5 +352,5 @@ const FarkRewards=(()=>{
       if(G===game&&S.run===run&&ov.classList.contains('show'))exitMatch();
     },_quietMotion()?100:delay);
   }
-  return {show,compare,inspect,finish,dragPrize};
+  return {show,compare,inspect,finish,dragPrize,prepare,waiting,present,resume,claim};
 })();

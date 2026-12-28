@@ -22,7 +22,7 @@ function cue(c){
 }
 function wagerText(){
   const v=G._oWagerFace;
-  return v===6?'6 · They bust!':v===1?'1 · Their bank doubles this turn.':v+' · Their turn continues.';
+  return v===6?'6 · They bust!':FarkRules.wagerWin(v)?v+' · Their bank doubles this turn.':v+' · Their turn continues.';
 }
 function remove(d,id,source){
   if(!d||!G.oppDice.includes(d)||_oRemoveOppDieAt(d.lane)===null)return false;
@@ -156,9 +156,10 @@ function resolve(plan,free,bank,context,done){
   }
   if(outcome.face){
     G._oWagerFace=outcome.face;
-    if(outcome.face===1)G._oDeathDouble=true;
+    if(FarkRules.wagerWin(outcome.face))G._oDeathDouble=true;
     FarkPlay.bonus('o',outcome.face);
   }
+  if(c.id==='counterfeit')outcome.add=famDef(c.id).p[c.tier-1];
   if(c.id==='sacrifice'){
     outcome.add=famDef(c.id).p[c.tier-1];
     G._oSacPot+=outcome.add;

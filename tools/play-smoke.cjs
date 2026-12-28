@@ -51,6 +51,9 @@ async function exercise(p,mode){
   assert((await vals()).slice(0,2).includes(5));
   await hand('lucky_dip',0,2);await tap('.fp-seat:nth-child(2)');await ready();await spent();
   assert((await vals()).slice(0,2).includes(1));
+  await hand('lucky_dip',0,3);await tap('.fp-seat:nth-child(2)');await ready();await spent();
+  const pair=(await vals()).slice(0,2);
+  assert(pair.includes(1)&&pair.every(v=>v===1||v===5));
   await hand('counterfeit',0);
   await p.evaluate(()=>{G.pool[1].mat='amber'});
   await tap('.fp-seat:nth-child(2)');await ready();await spent();
@@ -62,6 +65,10 @@ async function exercise(p,mode){
     const d=G.pool[0],old=d._originalMat,skin=d.el._trueMat;
     _setDieVal(d,4);G.pool[1].mat='bone';return [skin,d.mat===old,d.el._trueMat===old];
   }),['amber',true,true]);
+  await hand('counterfeit',0,3);
+  const before=await p.evaluate(()=>G._turnBonusPot||0);
+  await tap('.fp-seat:nth-child(2)');await ready();await spent();
+  assert.equal(await p.evaluate(()=>G._turnBonusPot),before+200);
   await hand('domino',0);await ready();await spent();
   await hand('juggler',0);await tap('.fp-seat:nth-child(2)');await tap('.fp-seat:nth-child(3)');await pic('trio');
   await spent();await tap('.fk-actions button:first-child');assert.deepEqual(await vals(),[3,2,3,4,5,1]);

@@ -58,16 +58,51 @@ for(const tier of [1,2,3]){
     assert.equal(pay(flip,1200).net,[600,800,900][tier-1]);
     assert.equal(pay(fam('slow_cook',{acc:150}),400).net,550);
     for(const id of ['pickpocket','reprisal']){
-      const c=fam(id),amt=id==='pickpocket'?[75,100,125][tier-1]:[250,400,600][tier-1];
+      const c=fam(id),amt=id==='pickpocket'?[75,100,125][tier-1]:[250,350,500][tier-1];
       const result=pay(c);
       assert.equal(result.net,1000+amt,id);
       assert.equal(result.patch[other+'Pts'],3400-amt);
       assert.equal(pay(c,1000,1,{[other+'F']:[fam('retort')]}).net,1000+amt-[400,700,1000][tier-1]);
     }
-    const star=fam('falling_star'),threshold=[1500,1200,1000][tier-1],key=side==='p'?'_fExtraTurn':'_oExtraTurn';
+    const star=fam('falling_star'),threshold=[1500,1300,1150][tier-1],key=side==='p'?'_fExtraTurn':'_oExtraTurn';
     assert.equal(pay(star,threshold).patch[key],true);
     assert(!pay(star,threshold-1).patch[key]);
   }
+}
+// Ill Omen is a bet on the actual bank, after the toss and before the
+// victory check. Quoting a bank cannot settle the bet or count a Retort.
+for(const actor of ['p','o']){
+  const key=actor==='p'?'_oIllOmen':'_famIllOmen',rival=actor==='p'?'o':'p';
+  const bet={[key]:{tier:1},pPts:1000,oPts:1000};
+  for(const amount of [50,499,500,1500]){
+    const result=bank(bet,amount,actor);
+    const hits=amount<500;
+    assert.equal(result.omen.hit,hits);
+    assert.equal(result.net,amount+(hits?-600:150));
+    assert.equal(result.patch[rival+'Pts'],hits?1600:1000);
+    assert.equal(result.patch[key],null);
+    assert.deepEqual(bet[key],{tier:1});
+  }
+  const c=id=>({id,tier:1,state:{armed:true}});
+  const answer=bank({...bet,[actor+'F']:[c('retort')]},400,actor);
+  assert.equal(answer.patch[rival+'Pts'],1200);
+  const flip={...bet,[actor+'F']:[c('double_or_nothing')]};
+  assert.equal(bank(flip,400,actor,0).net,950);
+  assert.equal(bank(flip,400,actor,1).net,-400);
+  const little=bank({...bet,[actor+'Pts']:0},50,actor);
+  assert.equal(little.net,0);
+  assert.equal(little.patch[rival+'Pts'],1050);
+  assert.equal(bank({...bet,[actor==='p'?'_deathDouble':'_oDeathDouble']:true},250,actor).net,650);
+}
+const dice=[{lane:0},{lane:1}];
+for(let v=1;v<=6;v++)assert.equal(X.FarkRules.wagerWin(v),v===1||v===5);
+for(let t=1;t<=3;t++)for(const first of [0,.9])for(const second of [0,.9]){
+  const tape=[first,second],draw=()=>tape.shift();
+  const out=X.FarkRules.luckyDip(t,...dice,draw,()=>3);
+  assert.equal(out[0][0],dice[first===0?1:0]);
+  assert.notEqual(out[0][0],out[1][0]);
+  assert.deepEqual(out.map(x=>x[1]),[t===1?5:1,t<3?3:second===0?1:5]);
+  assert.deepEqual(out.map(x=>x[2]),[true,t===3]);
 }
 assert.equal(bank({},500,'p',1,{dog:true}).net,1000);
 assert.equal(bank({_famBankCount:1},500,'p',1,{dog:true}).net,500);

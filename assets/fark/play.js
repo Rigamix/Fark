@@ -13,7 +13,7 @@ const trapType={sleight:'_sleight',tar_pit:'_tar'};
 const rollable=()=>G.pool.filter(_freeForCard);
 const distinct=(a,b)=>a!==b&&a.val!==b.val;
 function targets(id){
-  const free=rollable();
+  const free=['transmute','counterfeit'].includes(id)?rollable().filter(d=>!_dieIsIcon(d)):rollable();
   if(id==='transmute')return free.filter(d=>free.some(o=>distinct(d,o)));
   if(id==='counterfeit')return free.filter(d=>free.some(o=>distinct(d,o)||o.mat!==d.mat&&G.pF?.some(c=>c.id===id&&c.tier>=2)));
   return free;
@@ -219,6 +219,7 @@ function copy(c,d,other){
   _turnLater(_activeTurn(G),()=>{
     if(c.tier>=2){d._originalMat??=d.mat;material(d,other.mat);}
     edit(d,other.val,false);
+    G._turnBonusPot=(G._turnBonusPot||0)+famDef(c.id).p[c.tier-1];
     settle();
   },travel?325:0,false);
 }
@@ -381,9 +382,9 @@ function pick(c,first){
     if(name==='lucky_dip'){
       if(!pay(c))return;
       lock();
-      if(_matchRandom('effects')<.5)picked.reverse();
-      FarkMarks.action('p',c.id,picked);
-      edit(picked[0],c.tier>=2?1:5,true,true);edit(picked[1],_rollD(picked[1]));
+      const result=FarkRules.luckyDip(c.tier,picked[0],picked[1],()=>_matchRandom('effects'),_rollD);
+      FarkMarks.action('p',c.id,result.map(([die])=>die));
+      for(const [die,value,plain] of result)edit(die,value,true,plain);
       settle();
     }
     if(name==='juggler')juggle(c,picked);
@@ -566,7 +567,7 @@ function bonus(actor,v){
     if(!touched&&t>=hit){
       touched=true;
       SFX.land(0,1,far,true,group,11,1);
-      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v});
+      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v,won:FarkRules.wagerWin(v)});
     }
     if(quiet)return;
     const f=Math.min(1,t/hit),k=Math.min(1,Math.max(0,(t-hit)/130));
@@ -582,7 +583,7 @@ function bonus(actor,v){
   return hit;
 }
 function wager(c){
-  const p=panel('Dead Man’s Hand','1 doubles your bank. 6 busts you.',['Cancel'],['Roll',roll]);
+  const p=panel('Dead Man’s Hand','1 or 5 doubles your bank. 6 busts you.',['Cancel'],['Roll',roll]);
   const die=button('');die.className='fp-bonus';die.setAttribute('aria-label','Roll the bonus die');
   p.body.append(die);
   displayModel({mat:'obsidian',val:6},die,p.clean);
@@ -592,10 +593,10 @@ function wager(c){
     const v=1+Math.floor(_diceRandom()*6);
     lock();
     const delay=bonus('p',v);
-    _cardRead('p',c.id,v===1?'1 · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.',delay);
+    _cardRead('p',c.id,FarkRules.wagerWin(v)?v+' · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.',delay);
     _turnLater(_activeTurn(G),()=>{
       if(v===6)return doBust();
-      if(v===1)G._deathDouble=true;
+      if(FarkRules.wagerWin(v))G._deathDouble=true;
       settle();
     },_quietMotion()?240:820,false);
   }

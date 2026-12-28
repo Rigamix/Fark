@@ -13,7 +13,24 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     p.on('pageerror',e=>errors.push(e.message));
     p.setDefaultTimeout(13000);
     const tap=async selector=>{await p.locator(selector).tap();await p.waitForTimeout(430)};
-    for(const mode of ['take','swap','upgrade','die','gold','loss','boss']){
+    async function recover(){
+      const snapshot=()=>p.evaluate(()=>JSON.parse(JSON.stringify({
+        gold:S.run.gold,tier:S.run.tier,points:S.run.points,hearts:S.run.coins,matches:S.run._matchesThisRun,
+        owed:S.run._unclaimed,ledger:S.npcLedger,cards:S.run.cards,renown:S.renown
+      })));
+      const before=await snapshot();
+      assert(before.owed,'Missing reward save');
+      assert(await p.evaluate(()=>!S.pendingMatch&&!!JSON.parse(localStorage.getItem(FK_SAVE_KEY)).run._unclaimed));
+      await p.reload({waitUntil:'domcontentloaded'});
+      await p.waitForFunction(()=>typeof _hsContinueTap==='function'&&typeof FarkRewards!=='undefined'&&S?.run?._unclaimed);
+      await p.waitForTimeout(680);
+      assert(await p.evaluate(()=>_hasLiveRun()&&FarkRewards.waiting()));
+      await p.evaluate(()=>_hsContinueTap());
+      await p.waitForFunction(()=>G?._endMatchFired&&document.querySelector('#end-ov.show .res-card.show'));
+      assert.deepEqual(await snapshot(),before,'A reload modified the payout or the draft');
+      if(before.owed.stage==='prizes')assert.deepEqual(await p.evaluate(()=>_famOffer.map(o=>({...o}))),before.owed.offer);
+    }
+    for(const mode of (process.env.CASES?.split(',')||['take','swap','upgrade','die','gold','loss','boss'])){
       const small=mode==='swap'||mode==='die'||mode==='boss';
       await p.setViewportSize(small?{width:320,height:568}:{width:390,height:844});
       await p.goto(url,{waitUntil:'domcontentloaded'});
@@ -40,6 +57,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       await p.evaluate(win=>{
         G[win?'pPts':'oPts']=G.target;G.oF=[{id:'retort',tier:1}];endMatch(win);
       },mode!=='loss');
+      if(process.env.RELOAD&&mode!=='loss')await recover();
       await p.waitForTimeout(2550);
       assert.equal(await p.locator('#resDlg').count(),0);
       if(mode!=='loss'){
@@ -50,6 +68,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       }
       if(mode==='boss'){
         await tap('[data-pick=card]');
+        if(process.env.RELOAD){await recover();await p.waitForTimeout(1250);}
         assert.equal(await p.locator('.fo-deck .fo-slot').count(),3);
         await tap('.fo-deck .fo-trophy');
         assert.match(await p.locator('#inspectCard .inspect-name').innerText(),/Grog.s Flask/i);
@@ -114,6 +133,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         await tap('.reward-read .trade-choices button:last-child');
       }
       await p.waitForFunction(()=>!G);
+      assert(await p.evaluate(()=>!S.run._unclaimed&&!JSON.parse(localStorage.getItem(FK_SAVE_KEY)).run._unclaimed),'Result paid twice');
       const final=await p.evaluate(()=>({hand:S.run.fcards,dice:S.run.dice,gold:S.run.gold,trophy:S.run.cards?.[0]}));
       if(mode==='gold')assert.equal(final.gold,before.gold+before.bonus);
       else if(mode==='die')assert.equal(final.dice[2],before.mat);

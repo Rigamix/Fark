@@ -72,6 +72,15 @@ function facts(keeps){
   if(triples.size)types.add('triple');
   return {used,stars,types,triples:triples.size,fullStraight};
 }
+// A held or refused score is a blank turn. A paid bank is judged after
+// multipliers and before any saved-score transfer can decide the match.
+function omen(s,actor,banked,api,available=s[actor+'Pts']){
+  const key=actor==='p'?'_oIllOmen':'_famIllOmen',card=s[key];
+  if(!card)return null;
+  const [limit,risk]=api.power({id:'ill_omen',tier:card.tier||1});
+  const hit=banked<500;
+  return {key,hit,amount:hit?Math.min(limit,Math.max(0,available)):risk};
+}
 function plan(s,input,api,draw){
   const {actor,base,rolls,keeps,first}=input, p=actor==='p', other=p?'o':'p';
   const seat=(a,b)=>p?a:b, mine=actor+'Pts', theirs=other+'Pts';
@@ -355,11 +364,25 @@ function plan(s,input,api,draw){
     const take=Math.min(Math.max(0,opp),c.id==='pickpocket'?power:c.id==='reprisal'&&trailing?Math.round(total*power):0);
     if(take>0){opp-=take;saved(c.id,take,actor);retort(other);}
   }
+  const prediction=omen(s,actor,total,api,own);
+  if(prediction){
+    const {key,amount,hit}=prediction;
+    patch[key]=null;
+    if(hit){
+      saved('ill_omen',-amount);opp+=amount;
+      if(amount){
+        if(!p)patch._featOmenTrue=true;
+        retort(actor);
+      }
+    }else saved('ill_omen',amount);
+  }
   patch[previous]=total;
   if(p){
     patch._famMinBank=patch._famBankCount===1?total:Math.min(s._famMinBank??total,total);
   }
-  return result('banked');
+  const paid=result('banked');
+  if(prediction)paid.omen=prediction;
+  return paid;
 }
 // Read an unplayed coin from a copy. Let the same two settlement plans
 // apply rounding, rival effects and any post-flip transfers.
@@ -381,7 +404,7 @@ function quote(s,input,api){
   const projection=exact&&lo.status==='banked'&&lo.net>0?
     {player:lo.patch.pPts,rival:lo.patch.oPts,extraTurn:!!(lo.patch._fExtraTurn||s._fExtraTurn||s._extraTurn>0)}:null;
   return {projection,amount:held?lo.total:exact?lo.net:bankTotal,net:exact?lo.net:null,min,max,held,heldAmount:held?lo.total:0,
-    bankTotal,exact,status:exact?lo.status:null,blocked:false,refused:lo.status==='refused',note:exact?lo.note:'Double or Nothing',
+    bankTotal,exact,omen:exact?lo.omen:null,status:exact?lo.status:null,blocked:false,refused:lo.status==='refused',note:exact?lo.note:'Double or Nothing',
     wouldWin:lo.status==='banked'&&s.pPts+min-(s._sacPot||0)>=s.target,
     parts:exact?lo.parts:lo.parts.slice(0,lo.parts.findIndex(x=>x.source==='double_or_nothing'))};
 }
@@ -401,6 +424,6 @@ function hotStreak(row,draw){
   }
   return changes;
 }
-return Object.freeze({plan,quote,wager,facts,recipes,hotStreak});
+return Object.freeze({plan,quote,wager,omen,facts,recipes,hotStreak});
 })();
 if(typeof module!=='undefined')module.exports=FarkBank;

@@ -53,10 +53,11 @@ state._tell=null;
 for(const tier of [1,2,3]){
   const plan=(id,facts)=>R.plan(R.recipes[id],{tier,mine:true,parameters:X.famDef(id),facts});
   assert.equal(plan('vanguard_f',{hitFirst:false,hitLast:true}).add,0);
-  assert.equal(plan('vanguard_f',{hitFirst:true,hitLast:true}).add,75*(tier+1));
+  assert.equal(plan('vanguard_f',{hitFirst:true,hitLast:true}).add,100+50*tier);
   assert.equal(plan('short_fuse',{rollCount:2}).multiply,1);
   assert.equal(plan('short_fuse',{rollCount:3}).multiply,tier+1);
-  for(const id of ['preserve','sleight','honeytrap','powder_keg'])assert.equal(X.famDef(id).charges[tier-1],tier);
+  assert.equal(X.famDef('preserve').charges[tier-1],tier+1);
+  for(const id of ['sleight','honeytrap','powder_keg'])assert.equal(X.famDef(id).charges[tier-1],tier);
 }
 let count=0,peak=0,blank=0;
 for(let n=0;n<6**6;n++){

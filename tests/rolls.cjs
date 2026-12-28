@@ -91,6 +91,8 @@ function outlook(base,s={},rules=api){
 const victory=outlook(425,{oCards:['opening_shot']});
 assert(victory.win);assert(R.decide(victory,{sweep:true},fail));
 assert(!R.decide(victory,{mending:true},fail));
+assert(!outlook(1600,{_oSacPot:1600}).win);
+assert(outlook(2100,{_oSacPot:1600}).win);
 const held=outlook(500,{_tabArmedVsOpp:true});
 assert(held.payable&&held.held&&!held.win);
 const denied=outlook(450,{}, {...api,rule:id=>id==='last_call'});

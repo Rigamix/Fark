@@ -2,6 +2,7 @@
 // Decisions never receive an RNG. Draw only after a legal play is committed.
 const FarkRivals=(()=>{
 'use strict';
+const rules=typeof module!=='undefined'&&module.exports?require('./rules.js'):FarkRules;
 const changes=new Set(['transmute','newtons_cradle','magnet','domino','lucky_dip',
   'counterfeit','juggler','steady_hand','dead_mans_wager','sacrifice','powder_keg','encore']);
 const loose=d=>!d.kept&&!d.committed&&!d._frozen&&!d._fogged&&!d._shattered;
@@ -204,8 +205,7 @@ function execute(plan,{roll,other,draw,face,collision,write,scores,evaluate,remo
     case 'counterfeit':update(a,b.val,card.tier>=2?{copy:b.mat}:{number:true});result.source=b;break;
     case 'steady_hand':update(a,other(a));break;
     case 'lucky_dip':{
-      const [one,rnd]=draw()<.5?[b,a]:[a,b];
-      update(one,card.tier>=2?1:5,{naturalOne:true});update(rnd,roll(rnd));
+      for(const [die,value,plain] of rules.luckyDip(card.tier,a,b,draw,roll))update(die,value,plain?{naturalOne:true}:{});
       break;
     }
     case 'juggler':{

@@ -23,7 +23,7 @@ for(const [id,patron,boss,hot] of [['classic',8,10,300],['generous',8,10,600],['
   assert.equal(X._hotReward(classic),300);
 }
 for(let tier=0;tier<8;tier++){
-  for(let hand=0;hand<3;hand++){
+  for(let hand=0;hand<X.BOSS_HANDS[X._bossKey(X.TIERS[tier].boss)].length;hand++){
     const s=start(tier,'bone'),r=s.run;r.houseRule='bone';s.totalWins=1;r.tier=tier;
     X.Math.random=stream('dry/'+tier+'/'+hand);
     r.bossHands={[X._bossKey(X.TIERS[tier].boss)]:hand};

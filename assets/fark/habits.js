@@ -93,28 +93,36 @@ function signature(name,s){
   const has=id=>s.cards.some(c=>c.id===id&&!c.broken);
   switch(name){
     case 'grog':
+      if(has('dead_mans_wager')&&s.pot>=650&&s.roll>=2)return stop('That’ll buy the whole round!','I’m keeping this one!');
       if(has('slow_cook')&&s.roll===2&&s.pot<600)return push('Give it another stir!','Not done yet. Roll!');
       break;
     case 'mabel':
+      if(has('steady_hand')&&s.roll===1&&s.pot<500)return push('Just a pinch more.','Let me fix that, dear.');
       if(has('preserve')&&s.pot>=500)return stop('Enough for two plates.','I’ll save the rest for later.');
       if(has('slow_cook')&&s.pot<650)return push('Needs a pinch more.','Let it simmer, dear.');
       break;
     case 'finnick':
+      if(has('counterfeit')&&s.pair&&s.pot>=400)return stop('Well, fancy that. Twins!','A lovely pair. Mine.');
       if(has('pickpocket')&&s.pot>=300)return stop('A little off the top.','Into my pocket it goes.');
       break;
     case 'corvus':
+      if(has('tar_pit')&&s.gap>=0&&s.pot>=450)return stop('My fee. I’ll leave you the bill.','Paid in full. Your turn.');
       if(has('preserve')&&s.pot>=450&&s.gap>=0)return stop('Carry the rest forward.','A profit is a profit.');
       break;
     case 'brutus':
+      if(has('powder_keg')&&s.roll===1&&s.pot<=500)return push('Reload!','Ready the next volley!');
       if(has('short_fuse')&&s.roll===2&&s.pot<700)return push('Light the fuse!','One more volley!');
       break;
     case 'aldric':
+      if(has('steady_hand')&&s.roll>=2&&s.pot>=550)return stop('Enough. The field is mine.','Steady wins the day.');
       if(has('vanguard_f')&&s.pot>=500&&s.gap>=0)return stop('First across the line.','I’ll hold the lead.');
       break;
     case 'whisper':
-      if(has('slow_cook')&&!s.pair&&s.pot<700)return push('Let’s keep it simmering.','One more, quietly.');
+      if(has('counterfeit')&&s.pair&&s.pot>=300)return stop('Two of a kind. How odd.','Keep this between us.');
+      if(has('honeytrap')&&!s.pair&&s.pot<600)return push('Something sweet. One more.','One more, quietly.');
       break;
     case 'ambrose':
+      if(has('transmute')&&s.triple&&s.pot>=650)return stop('Three witnesses. Enough.','A set. Match it.');
       if(has('falling_star')&&s.left>=4&&s.pot>=700)return push('One star is missing.','I reach a little higher.');
       break;
   }

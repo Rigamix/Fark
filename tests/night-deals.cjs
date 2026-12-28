@@ -16,6 +16,9 @@ for(let i=0;i<1000;i++){
     assert.deepEqual(boss,X._bossFor(t,JSON.parse(JSON.stringify(r))));
     assert.equal(boss.dice.length,6);
     assert(boss.dice.every(m=>X.DICE_STORE.some(d=>d.mat===m)));
+    const marks=X.FarkRivals.deck(boss);
+    if(k==='whisper')assert.equal(marks.filter(Boolean).length,1);
+    marks.forEach((e,i)=>{if(e&&e.t!=='quicksilver')assert(X._iconFaces(boss.dice[i]).includes(e.face));});
     const cards=X._famInitOpp(boss);
     assert.equal(cards.length,tier<3?1:tier<6?2:3);
     for(const c of cards){
@@ -41,7 +44,7 @@ for(let i=0;i<1000;i++){
 }
 assert(rare>200&&rare<300);
 assert.equal(seen.size,8);
-for(const v of seen.values())assert.equal(v.size,3);
+for(const [key,v] of seen)assert.equal(v.size,X.BOSS_HANDS[key].length);
 assert.equal(original,JSON.stringify(X.TIERS));
 for(const mat in X.FARK_STARTERS){
   for(const houseRule of ['collector','enchanted']){
@@ -53,7 +56,8 @@ for(const mat in X.FARK_STARTERS){
       assert(Object.values(run.diceStock).every(n=>n>=0));
     }else{
       assert.equal(new Set(run.dieEnch.map(e=>e.t)).size,6);
-      run.dieEnch.forEach((e,i)=>assert(X._iconFaces(run.dice[i]).includes(e.face)));
+      assert(run.dieEnch.some(e=>e.t==='quicksilver'&&e.face==null));
+      run.dieEnch.forEach((e,i)=>{if(e.t!=='quicksilver')assert.equal(e.face,X._iconFaceRoll(run.dice[i]));});
     }
   }
 }
@@ -67,7 +71,7 @@ r.houseRule='high';
 for(const id of ['retort','reprisal','ill_omen','pickpocket'])assert(!X._famDraftable(X.famDef(id)));
 for(const [i,t] of X.TIERS.entries()){
   r.tier=i;
-  for(let j=0;j<3;j++){
+  for(let j=0;j<X.BOSS_HANDS[X._bossKey(t.boss)].length;j++){
     r.bossHands[X._bossKey(t.boss)]=j;
     const boss=X._bossFor(t,r),hand=X._famInitOpp(boss);
     assert.equal(new Set(hand.map(c=>c.id)).size,boss.bossHand.length);
@@ -97,4 +101,4 @@ for(const side of ['p','o']){
   assert.equal(plan(1500).net,500);
   assert.equal(plan(1500).patch[side+'Pts'],1500);
 }
-console.log('24 boss hands, 1,000 runs, '+rare+' rare offers and house rule checks passed');
+console.log([...seen.values()].reduce((n,v)=>n+v.size,0)+' boss hands, 1,000 runs, '+rare+' rare offers and house rule checks passed');

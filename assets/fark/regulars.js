@@ -495,6 +495,7 @@ function news(g,won){
   const a=identity(g);
   if(!a)return null;
   const gap=Math.abs(g.pPts-g.oPts);
+  if(g._sixOfAKind)return {a,kind:'six'};
   if(g._featShatterBanked)return {a,kind:'stone'};
   if(won&&g._featMaxDeficit>=1000)return {a,kind:'comeback'};
   if(gap>0&&gap<=100)return {a,kind:'close',gap,won};
@@ -506,6 +507,11 @@ function overheard(name,n){
   if(!n||!known(n.a)||n.a===name||name==='Golgoth')return;
   const a=n.a;
   switch(n.kind){
+    case 'six':
+      if(name==='Fenn')return "All six alike? I’d like a look at those dice.";
+      if(name==='Corbin')return "Six of a kind! I’ve never had to write that down.";
+      if(name==='Squib')return a+" swears you rolled six alike. Is that a bluff?";
+      return a+" saw you get six of a kind. So did half the room.";
     case 'stone':
       return name==='Fenn'?"I heard a die crack. How’d you still bank that roll?":
         "I found a chip of obsidian under "+a+"’s chair. Yours?";
@@ -564,36 +570,41 @@ function table(a,seed,visit){
   return pair?'patron_'+({b:'bread_and_ale',s:'supper',t:'traveller',w:'wine',m:'merchant',l:'late_cup'})[pair[seed%3===0?1:0]]:null;
 }
 function paid(pat){return !!(pat?._visit?.treat||pat?._visit?.invite?.hosted);}
-// Reserve one inexpensive seat at the deal. Price the others from the live offer.
-function priceRoom(night){
-  const values={iron:1,flint:2,lead:2,silver:3,vagabond:3,obsidian:4,amber:5,jade:6,starstone:7};
+// Price only rewards the player can take, and only the best one. A
+// marked die, a lesson and a second die are alternatives, never a bundle.
+function priceValue({choices=[],card}){
+  const value={iron:1,flint:2,vagabond:3,silver:3,lead:4,obsidian:5,amber:6,jade:9,starstone:12};
+  let best=card?([0,1,5,9][card.tier]||1)+(card.upgrade?1:0):0;
+  for(const die of choices)best=Math.max(best,(value[die.mat]||0)+(die.mark?3:0));
+  return best;
+}
+// Reserve the lowest-value ordinary seat when the room is dealt. It
+// doesn't jump to a different regular after buying a die or taking a card.
+function priceRoom(night,offers){
   const seats=night.roster.map((pat,i)=>{
-    const best=[...new Set(pat.dice.map(m=>values[m]||0))].sort((a,b)=>b-a);
-    const cards=pat.fcards.reduce((n,c)=>n+2*(c.tier-1),0);
     const v=pat._visit;
-    const quality=(best[0]||0)+.5*(best[1]||0)+cards+(v.prizeMark?6:0);
-    return {v,quality,i};
+    const reward=offers?.[i]||{choices:pat.dice.map(mat=>({mat,mark:mat===v.prizeMark?.mat})),
+      card:pat.fcards.slice().sort((a,b)=>b.tier-a.tier)[0]};
+    return {v,i,quality:priceValue(reward),free:paid(pat)};
   }).sort((a,b)=>a.quality-b.quality||(a.v.cap||100)-(b.v.cap||100));
-  const easy=seats.find(p=>p.i!==night.handicapSeat&&!p.v.prizeMark);
-  for(const p of seats){
-    p.v.budgetSeat=p===easy;
-  }
+  const easy=seats.find(p=>p.i!==night.handicapSeat&&!p.v.prizeMark&&!p.free);
+  for(const p of seats)p.v.budgetSeat=p===easy;
 }
 function stake(pat,limit,gold,double,offer){
   if(paid(pat))return 0;
   const v=pat?._visit,base=Math.min(limit,v?.cap||limit);
   let price=v?.buyIn??base;
   if(offer&&v){
-    const {choices,card,tier}=offer;
-    // Old saves already have one seat at base. Keep it cheap on resume.
-    const budget=v.budgetSeat??(price===base);
-    const level=[3,6,10,16,24,36,52,65][tier]||0;
-    const value={iron:1,flint:2,vagabond:3,silver:3,lead:4,obsidian:5,amber:6,jade:9,starstone:12};
-    let loot=0;
-    for(const die of choices)loot=Math.max(loot,(value[die.mat]||0)+(die.mark?3:0));
-    const lesson=card?([0,1,5,9][card.tier]||1)+(card.upgrade?1:0):0;
-    const best=Math.max(lesson,loot);
-    price=budget||!best?base:5*Math.round((base+level*best)/5);
+    const level=[3,6,10,16,24,36,52,65][offer.tier]||0;
+    const best=priceValue(offer);
+    // Low-tier loot keeps the old low stake. A rich bargain costs half
+    // the usual premium at most, capped independently of the player’s wallet.
+    if(v.budgetSeat){
+      const extra=best<4?0:5*Math.round(level*best/10);
+      price=Math.min(base+extra,limit*2);
+    }else if(v.budgetSeat===undefined&&price===base){
+      price=base; // Older deals already quoted a low price.
+    }else price=best?5*Math.round((base+level*best)/5):base;
   }
   return Math.min(Math.max(0,gold),price*(double?2:1));
 }
@@ -717,6 +728,40 @@ function houseRound(roster){
   if(guest)guest._visit.round=25;
 }
 function bonus(pat){return (pat?._visit?.stake||0)+(pat?._visit?.round||0)+(pat?._visit?.treat||0);}
+// Only the opening throw of a return visit. The same late-turn, win and
+// short-hand safety checks apply as for an ordinary decision.
+const answering={
+  Corbin:[true,"I’ll enter this before you catch up."],
+  Dunstan:[false,"A hotter forge this time. Again!"],
+  Eira:[true,"Last time was close. I’ll sign here."],
+  Golgoth:[false,"A glove slips the dice back in."],
+  Krox:[false,"A tight one last time. Stretch it!"],
+  Mudge:[true,"Too close last time. I’ll tie up."],
+  Nebb:[false,"A longer letter this time. Again!"],
+  Nell:[false,"One more, love. I remember last time."],
+  Nix:[false,"Too close. I want a clear lead."],
+  Osgood:[true,"My knee won’t take another finish like that."],
+  Pell:[false,"A hair between us. Another shot."],
+  Poll:[true,"This lot goes back in my hat."],
+  Rask:[true,"I’ll guard every point this time."],
+  Regis:[false,"A resounding win this time! Roll on!"],
+  Remny:[true,"I’ll put these somewhere safe."],
+  Rilla:[true,"Close again? I’ll take my pick."],
+  Roan:[false,"One more barrel for luck."],
+  Sil:[true,"No more close shaves. I’ll stop."],
+  Sparr:[true,"A quick delivery this time."],
+  Squib:[false,"Nell’s watching. I’ll risk it!"],
+  Thorne:[false,"One more shot while I’ve got you."],
+  Tuck:[true,"Just done. No burnt edges this time."],
+  Twill:[true,"Too close last time. Tips away."],
+  Vess:[true,"I’ll take a narrow profit."],
+  Odo:[false,"Too close to call. One more cast!"],
+  Ollis:[true,"Every point counts. I’m keeping it."],
+  Peck:[true,"I see another close one. I’ll stop."],
+  Ferrand:[false,"No half measures this time. Again!"],
+  Fenn:[false,"Hear that click? One more."],
+  Tam:[false,"I’ll go back for seconds this time."]
+};
 function rematch(name,v,s){
   if(!v||s.roll!==1||s.left<3||s.pot<250||s.pot>550)return null;
   if(v.stake&&name==='Twill')return {bank:true,line:"This bit goes straight in my apron."};
@@ -726,6 +771,10 @@ function rematch(name,v,s){
     if(name==='Regis')return {bank:false,line:"Hot Dice, was it? Observe."};
     if(name==='Twill')return {bank:true,line:"I’ll take the tips. You chase Hot Dice."};
     if(name==='Remny')return {bank:true,line:"I saw that streak. I’m saving mine."};
+  }
+  if(v.close&&s.turn===1&&s.left>=4&&Object.hasOwn(answering,name)){
+    const [bank,line]=answering[name];
+    return {bank,line};
   }
   if(!v.claim&&!v.round)return null;
   if(name==='Dunstan'&&s.triple)return {bank:true,line:"A better set this time. Bank it."};
@@ -786,7 +835,13 @@ function finish(s,g,route,buy,limit){
   // Keep one table story across runs. Only retire it once the patron speaks.
   if(a!=='Golgoth'){
     const amount=p.bank.toLocaleString('en-US');
-    if(g._bestHotChain>=2)p.storyBeat={
+    if(g._sixOfAKind)p.storyBeat={
+      Fenn:"Six of a kind. I’ve been carving you a set ever since.",
+      Regis:"Six of a kind! I lost my voice announcing that.",
+      Twill:"I had a tray in each hand when you got six alike.",
+      Dunstan:"Six of a kind. Never heard the forge go that quiet."
+    }[a]||"Six of a kind. They still ask where I was sitting.";
+    else if(g._bestHotChain>=2)p.storyBeat={
       Twill:"You cleared the table twice. That’s my job!",
       Mudge:"Hot Dice twice running. Nearly rocked the boat.",
       Regis:"Two rounds of Hot Dice! I called for a fan."

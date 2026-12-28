@@ -133,6 +133,8 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     }
     const double=await play('dead_mans_wager',{faces:[1,1,1,2,3,4],more:[1]});
     assert.equal(double.oPts,double.bank*2);
+    const five=await play('dead_mans_wager',{faces:[1,1,1,2,3,4],more:[5]});
+    assert.equal(five.oPts,five.bank*2);
     const bust=await play('dead_mans_wager',{faces:[1,1,1,2,3,4],more:[6]});
     assert.equal(bust.oPts,0);
     }

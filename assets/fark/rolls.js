@@ -68,8 +68,10 @@ function outlook(state,input,api,settle){
       }));
     }
   }
-  const win=outcomes.every(r=>r.status==='banked'&&state.oPts+r.net>=state.target);
+  const win=outcomes.every(r=>r.status==='banked'&&state.oPts+r.net-(state._oSacPot||0)>=state.target);
   const payable=outcomes.some(r=>r.status==='held'||(r.status==='banked'&&(state.houseRule?.id==='high'?r.net:r.total)>0));
+  // A known hit costs the whole gain. A compulsory bank still takes priority.
+  if(!win&&outcomes.every(r=>r.omen?.hit&&r.net<=0))return {win,payable:false,stake:low.total,held:false};
   return {win,payable,stake:low.flips[0]?.base??low.total,held:low.status==='held'};
 }
 // The forced roll and cap take precedence over strategies. A held pot has

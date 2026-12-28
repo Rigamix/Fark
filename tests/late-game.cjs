@@ -29,25 +29,41 @@ function setup(kindred){
   }
 }
 {
-  // A full tray beats an affordability message. An empty wallet shouldn't
-  // suggest that saving up will allow a second enchant on the same die.
+  // A player can change their mind about a paid enchant, even on a full set.
   const {s,buy}=setup(false);
   s.run.gold=85;
   assert.equal(X._enchantOffer('ward').reason,'Need 40 more gold');
   s.run.gold=1300;
   buy('ward',2);
   assert.equal(X._enchantOffer('ward').reason,'One Ward per set');
-  assert.deepEqual(X._enchantOffer('tithe').eligible,[true,true,false,true,true,true]);
+  assert.deepEqual(X._enchantOffer('tithe').eligible,[true,true,true,true,true,true]);
   [0,1,3,4,5].forEach(i=>buy('quicksilver',i));
   assert.equal(X._enchantOffer('tithe').eligible[5],true);
   assert.equal(X._enchantOffer('quicksilver').reason,'Need 75 more gold');
   s.run.gold=250;buy('quicksilver',5);
   assert.equal(s.run.gold,0);
-  for(const k of ['tithe','quicksilver','ward','fog','break','snare','snuff','trade']){
-    const {eligible,reason}=X._enchantOffer(k);
-    assert.equal(reason,'All dice enchanted');
-    assert.equal(eligible.some(Boolean),false);
-  }
+  assert.equal(X._enchantOffer('tithe').reason,'Need 100 more gold');
+  assert.equal(X._enchantOffer('ward').reason,'One Ward per set');
+  s.run.gold=800;
+  const offer=X._enchantOffer('fog',true);
+  assert(offer.eligible.every(Boolean));
+  assert.equal(X._enchantOffer('quicksilver').eligible.filter(Boolean).length,1);
+  const apply=(q)=>X._gbEnchantApply('fog',2,5,null,true,q);
+  assert(!apply(null));
+  s.run.dieEnch[2].face=5;
+  assert(!apply(offer.quote),'Changed since inspection');
+  s.run.dieEnch[2].born=true;
+  assert.equal(X._enchantOffer('fog').eligible[2],false);
+  assert(!apply(X._enchantOffer('fog',true).quote));
+  assert.equal(s.run.gold,800);
+  delete s.run.dieEnch[2].born;
+  const q=X._enchantOffer('fog',true).quote;
+  assert(apply(q));
+  assert(!apply(q));
+  assert.equal(s.run.gold,700);
+  assert.deepEqual(s.run.dieEnch[2],{t:'fog',face:5});
+  assert.equal(X._enchantOffer('ward').reason,'');
+  assert.equal(X._enchantOffer('fog').eligible[2],false);
 }
 for(const boosted of [false,true]){
   const {s,g,buy,keep}=setup(boosted);

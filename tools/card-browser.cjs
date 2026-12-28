@@ -38,16 +38,16 @@ module.exports=async function checkCards(page){
         const commit=()=>on('commit',side,{isTriple:true,jade:[{}],hitFirst:true,preview:true});
         _countThrow(side,2);eq(commit()._mul,1,'early fuse');
         _countThrow(side,3);eq(commit()._mul,t+1,'fuse '+side);
-        eq(commit()._delta,[500,900,1400][t-1],'bloom and vanguard');
-        eq(G[side+'F'][1].state.acc,[150,250,400][t-1],'cook '+side);
+        eq(commit()._delta,[450,800,1250][t-1],'bloom and vanguard');
+        eq(G[side+'F'][1].state.acc,[200,350,500][t-1],'cook '+side);
         on('bust',side);eq(G[side+'F'][1].state.acc,0,'cook reset');
         reset(['retort'],t,side);on('cardHit',side);
         eq(G[side==='p'?'oPts':'pPts'],3000-[400,700,1000][t-1],'retort');
-        for(const pts of [0,500]){
+        for(const pts of [0,499,500,950]){
           reset(['ill_omen'],t,side);famUse(0,side);on('rivalTurn',side,{pts});on('rivalTurn',side,{pts});
-          const take=[800,1200,1600][t-1],risk=[400,400,300][t-1];
-          eq(G[side+'Pts'],pts?3000:3000+take,'omen');
-          eq(G[side==='p'?'oPts':'pPts'],pts?3000+risk:3000-take,'omen rival');
+          const take=[600,900,1200][t-1],risk=150;
+          eq(G[side+'Pts'],pts>=500?3000:3000+take,'omen');
+          eq(G[side==='p'?'oPts':'pPts'],pts>=500?3000+risk:3000-take,'omen rival');
         }
         for(const id of ['double_or_nothing','sleight','preserve','honeytrap','stargazer']){
           const item=reset([id],t,side),p=side==='p';
@@ -71,7 +71,7 @@ module.exports=async function checkCards(page){
         G._famHoneyVal=5;G._famPeekVals=[{lane:4,val:6}];
         famUse(0);
         eq(c.charges,t-1,id);eq(G.turnRollCount,3,id+' rolls');
-        eq(G.pF[1].state.acc,[150,250,400][t-1],id+' cook');
+        eq(G.pF[1].state.acc,[100,175,250][t-1],id+' cook');
         eq(G.pool[0].val,5,id+' honey');eq(G.pool[4].val,6,id+' forecast');
         eq(G._famPeekVals,null,'consumed forecast');
         eq(G.pool[1].val,id==='powder_keg'?1:3,id+' frozen');
@@ -98,11 +98,11 @@ module.exports=async function checkCards(page){
       eq(G.pool[1].val,5,'transmute');eq(card.charges,t-1,'transmute cost');
       for(const d of G.pool)d.el.remove();
       card=reset(['sacrifice'],t);famUse(0,'p',G.pool[1]);
-      eq(G.matchDice.length,5,'sacrifice');eq(G._sacPot,[800,1200,2000][t-1],'sacrifice bonus');
+      eq(G.matchDice.length,5,'sacrifice');eq(G._sacPot,[800,1200,1600][t-1],'sacrifice bonus');
     }
     reset(['cultivate']);const jade={lane:3};
     on('commit','p',{scoredJade:[jade],wildJade:[jade]});
-    eq(on('commit','p',{scoredJade:[jade]})._delta,50,'cultivate');
+    eq(on('commit','p',{scoredJade:[jade]})._delta,150,'cultivate');
     eq(on('commit','p',{scoredJade:[{lane:1}]})._delta,0,'other lane');
     reset(['tamper']);G.oF=[inst('slow_cook'),inst('reprisal',3)];
     famUse(0);eq(G.oF[1].broken,true,'tamper');
@@ -186,12 +186,12 @@ module.exports=async function checkCards(page){
     for(const d of G.pool)d.el.remove();
     eq(dead,4,'changing the last scoring die');
     const bonusRandom=_diceRandom;
-    for(const face of [1,4,6]){
+    for(const face of [1,2,3,4,5,6]){
       const wager=reset(['dead_mans_wager']);G.turnPts=500;
       _diceRandom=()=>(face-.5)/6;
       famUse(0);confirm();
       eq(wager.charges,0,'wager spends once');
-      eq(!!G._deathDouble,face===1,'only a one doubles');
+      eq(!!G._deathDouble,face===1||face===5,'only 1 and 5 double');
     }
     _diceRandom=bonusRandom;eq(dead,5,'bonus six busts');
     reset();G._oSleight=3;

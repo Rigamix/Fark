@@ -9,7 +9,7 @@ if(!['p','o'].includes(seat)||![1,2,3].includes(+tier)||!(+n>0))throw Error('n t
 const include=pick.length?ids.filter(id=>pick.includes(id)):ids;
 if(!include.length)throw Error('No cards');
 const results=Object.fromEntries(['empty',...include].map(id=>[id,{wins:0,turned:0,lost:0,plays:0,spent:0,pts:0,bust:0,hot:0,turns:0,peak:0}]));
-const pol={act:true,threshold:500,left:2};
+const pol=process.env.FARK_PUSH==='2'?{act:true,threshold:1150,left:0,push:true}:process.env.FARK_PUSH==='1'?{act:true,threshold:800,left:1,push:true}:{act:true,threshold:500,left:2};
 for(let i=+offset;i<+offset+(+n);i++){
   const key='paired/'+i;
   const level=1+i%4;
@@ -39,7 +39,7 @@ for(let i=+offset;i<+offset+(+n);i++){
     stat.peak=Math.max(stat.peak,st.peak||0);
   }
 }
-if(file)fs.writeFileSync(file,JSON.stringify({n:+n,tier:+tier,offset:+offset,seat,results}));
+if(file)fs.writeFileSync(file,JSON.stringify({n:+n,tier:+tier,offset:+offset,seat,pol,results}));
 const ratio=v=>(v*100/n).toFixed(1);
 for(const [id,s] of Object.entries(results).sort((a,b)=>b[1].wins-a[1].wins)){
   console.log(id.padEnd(18),ratio(s.wins),ratio(s.turned-s.lost),ratio(s.plays),(s.spent/n).toFixed(2));

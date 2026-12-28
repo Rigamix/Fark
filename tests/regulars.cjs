@@ -32,6 +32,35 @@ assert.equal(pool.length,30);
   api.heard(s,again,memory);
   assert.notEqual(api.line(s,again,'MATCH_START'),memory);
 }
+{
+  const s=state(),g=guest(s,'Fenn');
+  g._sixOfAKind=true;g._bestHotChain=2;
+  settle(s,g,true);
+  assert.equal(s.run.night.news.kind,'six');
+  s.run={tier:0};
+  const again=guest(s,'Fenn');
+  const memory=api.line(s,again,'MATCH_START');
+  assert.match(memory,/Six of a kind/);
+  assert.equal(api.line(s,again,'MATCH_START'),memory);
+  api.heard(s,again,memory);
+  assert(!s.regulars.people.Fenn.storyBeat);
+}
+{
+  const answers=new Set(),modes=new Set();
+  for(const a of pool){
+    const s=state(),g=guest(s,a);
+    g.oPts=g.pPts-100;
+    settle(s,g,true);
+    const v=guest(s,a).rung._visit,t={turn:1,roll:1,left:4,pot:350};
+    const reply=api.rematch(a,v,t);
+    assert(reply?.line&&!answers.has(reply.line),a);
+    answers.add(reply.line);modes.add(reply.bank);
+    assert(!api.rematch(a,v,{...t,turn:2}));
+    assert(!api.rematch(a,v,{...t,left:2}));
+    assert(!api.rematch(a,{...v,close:false},t));
+  }
+  assert.equal(modes.size,2);
+}
 const lines=new Set(),results=new Set(),signatures=new Set();
 for(const a of pool){
   const s=state(),g=guest(s,a);

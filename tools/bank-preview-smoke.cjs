@@ -30,6 +30,15 @@ async function play(p,scenario){
   const light=()=>p.evaluate(()=>[document.getElementById('labVig').dataset.risk,document.querySelector('#btnRoll .btn-inner').dataset.bonus]);
   assert.deepEqual(await light(),['2',undefined]);
   await pic('bank-seal');
+  if(scenario==='omen'){
+    await p.evaluate(()=>{Object.assign(G,{pPts:6600,_turnScoreBase:6600,oCards:[],_oIllOmen:{tier:1}});refreshSelUI()});
+    assert.deepEqual((await get()).slice(0,7),[500,650,'banked',true,'+650','+150 on bank','BANK TO WIN']);
+    await die(3);await die(2);
+    const res=await get();
+    assert.deepEqual(res.slice(0,7),[50,-550,'banked',true,'−550','Ill Omen · Bank 500+','BANK']);
+    assert.equal(await p.evaluate(()=>G._oIllOmen?.tier),1);
+    await die(2);await die(3);
+  }
   if(scenario==='bonus'){
     await die(5);
     assert.deepEqual(await light(),['1',undefined]);
@@ -49,13 +58,14 @@ async function play(p,scenario){
   }
   await tap('#btnBank');
   assert.deepEqual(await light(),['',undefined]);
-  if(scenario==='bonus')await p.waitForFunction(()=>G.pPts===7300&&G._endMatchFired,null,{timeout:7000});
+  if(scenario==='omen')await p.waitForFunction(()=>G.pPts===7250&&!G._oIllOmen&&G._endMatchFired,null,{timeout:7000});
+  else if(scenario==='bonus')await p.waitForFunction(()=>G.pPts===7300&&G._endMatchFired,null,{timeout:7000});
   else await p.waitForFunction(()=>G.oPts===500&&G.pPts===0&&G.npcCardState.usedOnce.the_lords_seal===1,null,{timeout:7000});
 }
 (async()=>{
   const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio','--autoplay-policy=no-user-gesture-required']});
   try{
-    for(const [scenario,width,height] of [['stolen',390,844],['bonus',320,568]]){
+    for(const [scenario,width,height] of [['stolen',390,844],['bonus',320,568],['omen',390,844]]){
       const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:'block'});
       const errors=[];p.on('pageerror',e=>errors.push(e.message));
       await play(p,scenario);

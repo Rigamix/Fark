@@ -23,6 +23,21 @@ for(const invalid of [[],['jade','jade','amber'],['old','silver','amber'],'bad']
 }
 let drafts=0;
 for(const starter of keys){
+  const friends=rules.openingFriendsFor(starter);
+  assert.equal(new Set(friends).size,3);
+  let total=0;
+  for(let i=0;i<240;i++){
+    start(i,starter);
+    X.Math.random=stream('suggestion/'+i);
+    const list=X.famOffer(false,[{id:'reprisal'}]);
+    assert.equal(list[0].id,'reprisal');
+    assert.equal(list.length,3);
+    assert(list.every(c=>!X.famDef(c.id).epic));
+    if(list.some(c=>friends.includes(c.id)))total++;
+  }
+  assert(total>=105&&total<=212,starter+' '+total);
+}
+for(const starter of keys){
   const {card}=X.FARK_STARTERS[starter];
   const r=start(0,starter).run;
   assert(r.dice.includes(starter));
@@ -66,7 +81,7 @@ for(const d of X.FAM_CARDS.filter(d=>X._famDraftable(d))){
     assert.doesNotMatch(label,/undefined|NaN/);
   }
 }
-assert.equal(X.famUpgradeLabel(X.famDef('falling_star'),2),'Bank needed  1500 → 1200');
+assert.equal(X.famUpgradeLabel(X.famDef('falling_star'),2),'Bank needed  1500 → 1300');
 assert.equal(X.famUpgradeLabel(X.famDef('steady_hand'),3),'Uses per match  3 → 4');
 assert.equal(X.famUpgradeLabel(X.famDef('double_or_nothing'),3),'Loss  1/3 → 1/4');
 
