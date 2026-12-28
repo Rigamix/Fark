@@ -1,5 +1,5 @@
 // A reward belongs to one settled match. Looking through the fan never deals
-// again. Only the final confirmation calls the existing acquisition writers.
+// again. A deliberate drop and a confirmed tap use the same acquisition writers.
 const FarkRewards=(()=>{
   const lines={
     Grog:'Another round?', Mabel:'Mind the gravy!', Finnick:'Check your gold.',
@@ -30,6 +30,125 @@ const FarkRewards=(()=>{
     return '<button type="button" class="fo-card" onclick="_foOfferTap('+i+')">'+
       '<span class="offer-print">'+famCardArt(o.id,o.tier)+head(o)+'</span>'+
       '<span class="offer-name">'+_bsEscape(d.name)+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</button>';
+  }
+  // Keep the original painted surface under the pointer, including live glass,
+  // enchant marks and canvas dice. Only the print moves, never the layout.
+  function dragPrize(root,source,art,{slots,valid,current,preview,drop}){
+    let dragged=false;
+    source.addEventListener('dragstart',e=>e.preventDefault());
+    source.addEventListener('click',e=>{
+      if(!dragged||e.detail===0)return;
+      dragged=false;e.preventDefault();e.stopImmediatePropagation();
+    },true);
+    source.addEventListener('pointerdown',e=>{
+      if(!e.isPrimary||e.button!==0||!current()||root.hasAttribute('data-lifting'))return;
+      dragged=false;
+      const id=e.pointerId,startX=e.clientX,startY=e.clientY;
+      const watch=new AbortController(),opts={signal:watch.signal};
+      let home,targets,hot=null;
+      source.setPointerCapture(id);
+      function start(){
+        dragged=true;
+        root.setAttribute('data-lifting','');
+        source.classList.add('prize-source');
+        art.classList.add('prize-lift');
+        // Finish any remaining deal-in motion before measuring. The row then
+        // stays still for hit testing even when the selected item lifts up.
+        for(const el of new Set([source,art]))for(const a of el.getAnimations()){
+          if(a.effect?.getTiming().iterations!==Infinity)a.finish();
+        }
+        preview(null);
+        home=art.getBoundingClientRect();
+        targets=slots.map((el,i)=>{
+          const r=el.getBoundingClientRect();
+          const print=el.querySelector('.fcv')||el;
+          return {el,i,r,legal:valid(i),x:r.left+r.width/2,size:print.offsetWidth};
+        });
+        for(const t of targets)t.el.classList.toggle('prize-legal',t.legal);
+      }
+      function hit(e){
+        const x=e.clientX,y=e.clientY;
+        let best=null;
+        for(const t of targets){
+          const r=t.r;
+          if(!r.width||x<r.left-3||x>r.right+3||y<r.top-5||y>r.bottom+5)continue;
+          if(!best||Math.abs(t.x-x)<Math.abs(best.x-x))best=t;
+        }
+        return best?.legal?best:null;
+      }
+      function move(e){
+        if(e.pointerId!==id)return;
+        if(!source.isConnected){cancel();return;}
+        const dx=e.clientX-startX,dy=e.clientY-startY;
+        if(!dragged&&Math.hypot(dx,dy)<9)return;
+        if(!dragged)start();
+        const to=hit(e);
+        if(hot!==to){
+          hot?.el.classList.remove('prize-target');hot=to;
+          hot?.el.classList.add('prize-target');
+          preview(hot?.i??null);
+        }
+        const t=Math.max(0,Math.min(1,dy/Math.max(1,targets[0].r.top-startY)));
+        const k=t*t*(3-2*t),size=(hot||targets[0]).size;
+        const scale=1+k*(size/home.width-1);
+        const x=dx+k*(startX-home.left-home.width/2);
+        const lift=Math.min(24,home.height*scale*.32);
+        const y=dy+k*(startY-home.top-home.height/2-lift);
+        art.style.translate=x+'px '+y+'px';
+        art.style.scale=String(scale);
+        e.preventDefault();
+      }
+      function cancel(){end();}
+      function end(e){
+        if(e&&e.pointerId!==id)return;
+        watch.abort();
+        if(source.hasPointerCapture(id))source.releasePointerCapture(id);
+        if(!dragged)return;
+        const to=e?.type==='pointerup'&&current()&&hit(e);
+        const from=art.getBoundingClientRect();
+        art.style.removeProperty('translate');art.style.removeProperty('scale');
+        source.classList.remove('prize-source');art.classList.remove('prize-lift');
+        root.removeAttribute('data-lifting');
+        for(const {el} of targets)el.classList.remove('prize-target','prize-legal');
+        preview(undefined);
+        if(to&&drop(to.i,from))return;
+        _tradeFlight(from,art,215);
+      }
+      source.addEventListener('pointermove',move,opts);
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])source.addEventListener(type,end,opts);
+      window.addEventListener('blur',cancel,opts);
+      window.addEventListener('resize',cancel,opts);
+      document.addEventListener('visibilitychange',cancel,opts);
+    });
+  }
+  function cardDrag(root,source,art,o,current,ctx){
+    const held=S.run.fcards,stamp=JSON.stringify(held),layout=_foLayout(held.length);
+    const full=held.length===_handLimit(),caption=root.querySelector(ctx?'.reward-hand':'.prize-title');
+    const normal=ctx?caption.textContent:'Pick a card';
+    const slots=Array.from(root.querySelectorAll(ctx?'.trade-slots > *':'.fo-slot'));
+    const match=held.findIndex(c=>c.id===o.id);
+    // A new card fills a gap first. An upgrade belongs only on its own
+    // print. The separate boss trophy is never in this list.
+    function valid(pos){
+      const i=layout[pos];
+      return o.upgrade?match>=0&&i===match:full?i!==null:i===null;
+    }
+    if(!slots.some((_,pos)=>valid(pos)))return;
+    dragPrize(root,source,art,{
+      slots,valid,
+      current:()=>current()&&!document.getElementById('inspectCard')&&JSON.stringify(S.run.fcards)===stamp,
+      preview(pos){
+        const i=layout[pos];
+        const action=o.upgrade?'Upgrade':full?'Replace':'Add to hand';
+        caption.textContent=pos===undefined?normal:pos===null?
+          (o.upgrade?'Drop on the matching card':full?'Choose a card to replace':'Drop in an empty slot'):
+          action+(i==null?'':' '+famDef(held[i].id).name);
+        if(ctx?.swap)highlight(ctx,pos===undefined?ctx.index:i);
+      },
+      drop(pos,from){
+        return _takeRewardCard(o,layout[pos],from,pos);
+      }
+    });
   }
   function show(rc,offer,message=''){
     const game=G,run=S.run;
@@ -85,7 +204,10 @@ const FarkRewards=(()=>{
         _openDiePrize(game,run,()=>game===G&&run===S.run&&_famOffer===offer&&_famOfferPending()&&root.isConnected,()=>{_famResolvedOffer=offer});
       };
     }
-    _foFocusPrep();_foInstallDrag();
+    _foFocusPrep();
+    root.querySelectorAll('.fo-card').forEach((b,i)=>{
+      cardDrag(root,b,b.querySelector('.offer-print'),offer[i],()=>current()&&root.dataset.step==='cards');
+    });
   }
   function compare(o,origin){
     if(_famReplaceContext||!_famOfferPending(o)||!famDef(o.id)||document.querySelector('#end-ov.fo-focus'))return;
@@ -130,6 +252,8 @@ const FarkRewards=(()=>{
       _tradeFlight(start[0],stage.querySelector('.prize-printing'),350);
       for(const b of stage.querySelectorAll('[data-index]'))_tradeFlight(start[+b.dataset.index+1],b.firstChild,370);
     }
+    const print=stage.querySelector('.prize-printing');
+    cardDrag(stage,print,print,o,()=>_tradeCurrent()===ctx,ctx);
     window._rewardFocus=stage;_idlePrint(stage,'_rewardFocus');
   }
   function inspect(ctx,index){
@@ -140,9 +264,13 @@ const FarkRewards=(()=>{
       return;
     }
     ctx.index=index;
+    highlight(ctx,index);
+  }
+  function highlight(ctx,index){
+    const sheet=ctx.stage;
     sheet.querySelectorAll('.trade-slots button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.index===index)));
     sheet.querySelectorAll('.trade-compare [data-for]').forEach(el=>el.setAttribute('aria-hidden',String(+el.dataset.for!==index)));
-    sheet.querySelector('.trade-choices button:last-child').disabled=false;
+    sheet.querySelector('.trade-choices button:last-child').disabled=index==null||sheet.hasAttribute('data-lifting');
   }
   function finish(delay=480){
     const game=G,run=S.run,ov=document.getElementById('end-ov');
@@ -155,5 +283,5 @@ const FarkRewards=(()=>{
       if(G===game&&S.run===run&&ov.classList.contains('show'))exitMatch();
     },_quietMotion()?100:delay);
   }
-  return {show,compare,inspect,finish};
+  return {show,compare,inspect,finish,dragPrize};
 })();

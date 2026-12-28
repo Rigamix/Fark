@@ -95,6 +95,17 @@ const FarkFocus=(()=>{
       '<img class="pcoin" src="Art/Assets/Icons/optimized/coin_opt.webp" alt="">'+
       gold.toLocaleString()+' <span aria-hidden="true">→</span> '+remaining.toLocaleString()+'</span>';
   }
+  // An enchant and the last Jade supporting a card both need explicit
+  // confirmation, whether the new die was bought or won.
+  function dieLosses(run,out,mat,i,mark){
+    const losses=[];
+    if(mark)losses.push('Lose '+(_enchDef(mark.t)?.name||'this')+' enchant');
+    if(/^jade/.test(out)&&!/^jade/.test(mat)&&!run.dice.some((m,j)=>j!==i&&/^jade/.test(m))){
+      const needs=run.fcards?.filter(c=>famDef(c.id)?.needs?.includes('jade'));
+      if(needs?.length)losses.push((needs.length===1?famDef(needs[0].id).name+' needs':'Cards need')+' Jade');
+    }
+    return losses;
+  }
   // Tap to preview. A deliberate drop buys unless the outgoing die carries
   // a mark or powers a card that would be stranded. Both paths use one quote.
   function trade(gb,stand,quote){
@@ -107,12 +118,7 @@ const FarkFocus=(()=>{
     const labels=dice.map((mt,i)=>{
       const name=_dieShortName(mt);
       if(same(i))return 'Already equipped';
-      const losses=[];
-      if(ench[i])losses.push('Lose '+(_enchDef(ench[i].t)?.name||'enchant'));
-      if(/^jade/.test(mt)&&!/^jade/.test(mat)&&!dice.some((m,j)=>j!==i&&/^jade/.test(m))){
-        const needs=quote.run.fcards?.filter(c=>famDef(c.id)?.needs?.includes('jade'));
-        if(needs?.length)losses.push((needs.length===1?famDef(needs[0].id).name+' needs':'Cards need')+' Jade');
-      }
+      const losses=dieLosses(quote.run,mt,mat,i,ench[i]);
       if(losses.length)protectedSlots.add(i);
       return 'Replace '+name+' · '+(losses.length?losses.join(' · '):'Die '+(i+1));
     });
@@ -236,5 +242,5 @@ const FarkFocus=(()=>{
       last.style.transition='';
     }
   }
-  return {settle,card,menuCard,menuDie,close,die,trade,shopBalance};
+  return {settle,card,menuCard,menuDie,close,die,trade,dieLosses,shopBalance};
 })();

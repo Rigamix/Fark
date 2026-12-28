@@ -5567,15 +5567,6 @@ body.reduced-motion .hot-word .beat-letter{background-position:50% 100%}
 .fo-wrap.taken .fo-card.picked{opacity:0;scale:.55;
   transition:opacity .35s ease,scale .35s ease;pointer-events:none}
 .fo-card:active{transform:translateY(1px) scale(.985)}
-/* P645: the card in hand. No transition while dragging - the transform is
-   being set every pointermove and an easing curve on it lags the finger. */
-.fo-card.fo-dragging{transition:none;z-index:9;pointer-events:none;
-  filter:drop-shadow(0 6px 10px rgba(0,0,0,.55))}
-/* the slot under the finger, in the same gold the slots are drawn in */
-#end-ov .fo-slot.drop-hover{border-color:rgba(255,216,120,.95);
-  background:rgba(255,216,120,.16);
-  box-shadow:0 0 10px rgba(255,216,120,.35)}
-
 /* ── YOUR DECK, AS A HAND ── three full-size dashed boxes in a row read as a
    second offer competing with the real one. Overlapped, tilted and smaller
    they read as what they are: the cards you already hold, shown so you can see
@@ -11392,11 +11383,11 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
 <link rel="stylesheet" href="assets/fark/table.css?v=11">
-<link rel="stylesheet" href="assets/fark/rewards.css?v=7">
+<link rel="stylesheet" href="assets/fark/rewards.css?v=8">
 <script src="assets/fark/reward-heads.js"></script>
-<script src="assets/fark/rewards.js?v=8"></script>
+<script src="assets/fark/rewards.js?v=9"></script>
 <link rel="stylesheet" href="assets/fark/focus.css?v=2">
-<script src="assets/fark/focus.js?v=5"></script>
+<script src="assets/fark/focus.js?v=6"></script>
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/fark/props.js?v=6"></script>
@@ -17522,10 +17513,9 @@ function _foDeckHtml(pin){
   _getS();S.run.fcards=S.run.fcards||[];
   var cards=S.run.fcards,lay=_foLayout(cards.length);
   if(pin&&pin.pos!=null&&pin.idx!=null){
-    /* the pinned card takes its slot and the rest fill the others in order */
-    var rest=[];for(var r=0;r<cards.length;r++)if(r!==pin.idx)rest.push(r);
-    lay.fill(null);lay[pin.pos]=pin.idx;
-    for(var p=0,q=0;p<lay.length&&q<rest.length;p++)if(lay[p]===null)lay[p]=rest[q++];
+    // Keep the original cards in place while the new one lands in the gap.
+    lay=_foLayout(cards.length-1).map(i=>i==null?null:i>=pin.idx?i+1:i);
+    lay[pin.pos]=pin.idx;
   }
   var h='<div class="fo-deck">';
   for(var _s=0;_s<lay.length;_s++){
@@ -17545,81 +17535,9 @@ function _foDeckHtml(pin){
     '" onclick="FarkFocus.card(this,&quot;'+trophy+'&quot;,1,{held:true})">'+famCardArt(trophy,1,{cls:'trophy'})+'</button>';
   return h+'</div>';
 }
-var _FO_DRAG_MIN=8;
-function _foInstallDrag(){
-  var offer=document.querySelector('#end-ov .fo-offer');if(!offer)return;
-  if(offer._foDrag)return;offer._foDrag=1;
-  var st=null;
-  function slotAt(x,y){
-    var el=document.elementFromPoint(x,y);
-    return el&&el.closest?el.closest('#end-ov .fo-slot'):null;
-  }
-  function clearHover(){
-    document.querySelectorAll('#end-ov .fo-slot.drop-hover')
-      .forEach(function(e){e.classList.remove('drop-hover');});
-  }
-  offer.addEventListener('pointerdown',function(ev){
-    /* P697b: no drag out from under an open focus */
-    try{if(document.getElementById('end-ov').classList.contains('fo-focus'))return;}catch(e){}
-    var card=ev.target.closest&&ev.target.closest('.fo-card');if(!card)return;
-    var idx=[].indexOf.call(offer.children,card);if(idx<0)return;
-    st={card:card,idx:idx,x0:ev.clientX,y0:ev.clientY,live:false};
-  });
-  offer.addEventListener('pointermove',function(ev){
-    if(!st)return;
-    var dx=ev.clientX-st.x0,dy=ev.clientY-st.y0;
-    if(!st.live&&Math.hypot(dx,dy)<_FO_DRAG_MIN)return;
-    if(!st.live){st.live=true;st.card.classList.add('fo-dragging');
-      try{st.card.setPointerCapture(ev.pointerId);}catch(e){}}
-    st.card.style.transform='translate('+dx+'px,'+dy+'px) scale(1.04)';
-    clearHover();
-    var sl=slotAt(ev.clientX,ev.clientY);if(sl)sl.classList.add('drop-hover');
-    ev.preventDefault();
-  });
-  function end(ev){
-    if(!st)return;var s0=st;st=null;
-    s0.card.classList.remove('fo-dragging');s0.card.style.transform='';
-    clearHover();
-    if(!s0.live)return;/* it was a tap - let the onclick through */
-    /* swallow exactly one click, the one this release is about to produce */
-    var eat=function(e){e.stopPropagation();e.preventDefault();};
-    document.addEventListener('click',eat,{capture:true,once:true});
-    setTimeout(function(){document.removeEventListener('click',eat,true);},300);
-    var sl=slotAt(ev.clientX,ev.clientY);if(!sl)return;
-    _foDropOn(s0.idx,sl);
-  }
-  offer.addEventListener('pointerup',end);
-  offer.addEventListener('pointercancel',function(){
-    if(st){st.card.classList.remove('fo-dragging');st.card.style.transform='';st=null;clearHover();}
-  });
-}
-/* Placement supplies replacement intent; ownership decides whether this is
-   an upgrade. All gestures use famApplyPick before changing presentation. */
-function _foDropOn(offerIdx,slotEl){
-  if(_famReplaceContext)return;
-  var o=_famOffer&&_famOffer[offerIdx];if(!_famOfferPending(o)||!o||!slotEl)return;
-  var pos=+slotEl.getAttribute('data-pos'),ci=slotEl.getAttribute('data-ci');
-  if(!Number.isInteger(pos)||pos<0||pos>=_handLimit())return;
-  // Dropping over a held card is not consent to discard it.
-  if(!o.upgrade&&S.run.fcards.length===_handLimit()){
-    FarkRewards.compare(o);
-    if(ci!=null&&ci!=='')_tradeSelect(+ci);
-    return;
-  }
-  var result=famApplyPick(o);
-  if(!result.ok){if(result.reason==='replacement-required')_famReplacePick(o);return;}
-  try{SFX.cardFlip();}catch(e){}
-  if(result.stored||ci!=null)_famDraftDone(o);else _foDraftDoneAt(o,pos,result.index);
-}
-// Keep the new card where it landed for the trip back to the tavern.
-function _foDraftDoneAt(o,pos,idx){
-  var pick=-1;
-  try{for(var i=0;i<(_famOffer||[]).length;i++)if(_famOffer[i]===o)pick=i;}catch(e){}
-  _foFinish(pick,{pos:pos,idx:idx});
-}
 /* One acquisition writer. Preview flags on an offer cannot override current
    ownership. Invalid, stale or repeated requests do not write or save. */
-function famApplyPick(o,replaceIndex){
+function famApplyPick(o,replaceIndex,insertIndex){
   _getS();
   var d=o&&famDef(o.id),tier=o&&o.tier;
   /* For Keeps uses the existing explicit late-draft exception to unique cards. */
@@ -17649,11 +17567,13 @@ function famApplyPick(o,replaceIndex){
       index=replaceIndex;kind='replace';
     }else{
       if(cards.length>=_handLimit())return {ok:false,reason:'replacement-required'};
-      index=cards.length;kind='acquire';
+      if(insertIndex!==undefined&&(!Number.isInteger(insertIndex)||insertIndex<0||insertIndex>cards.length))
+        return {ok:false,reason:'invalid-position'};
+      index=insertIndex??cards.length;kind='acquire';
     }
   }
   if(kind==='upgrade')cards[index].tier=tier;
-  else cards[index]={id:o.id,tier:tier};
+  else cards.splice(index,kind==='replace'?1:0,{id:o.id,tier:tier});
   S.run.fcards=cards;save();
   return {ok:true,index:index,kind:kind};
 }
@@ -17764,16 +17684,30 @@ function _famReplaceCancel(committed=false){
     _tradePrints(ctx).forEach((p,i)=>_tradeFlight(from[i],p,315));
   }
 }
+// Both gestures pass through the same guarded acquisition and one exit.
+function _takeRewardCard(o,index,start,pos){
+  const ctx=_famReplaceContext;
+  if(!_famOfferPending(o)||G?._leavingPrize||(ctx&&(_tradeCurrent()!==ctx||ctx.offer!==o)))return false;
+  const swap=!o.upgrade&&S.run.fcards.length===_handLimit();
+  if(swap&&!Number.isInteger(index))return false;
+  // Preserve the visual order on the next table without storing blank cards.
+  const insert=pos!=null&&!swap&&!o.upgrade
+    ?_foLayout(S.run.fcards.length).slice(0,pos).filter(i=>i!=null).length:undefined;
+  const result=famApplyPick(o,swap?index:undefined,insert);
+  if(!result.ok)return false;
+  if(ctx)_famReplaceCancel(true);
+  const pin=result.kind==='acquire'&&pos!=null?{pos,idx:result.index}:null;
+  _foFinish(_famOffer.indexOf(o),pin);
+  SFX.cardFlip();
+  _tradeFlight(start,document.querySelector('#end-ov .fo-slot[data-ci="'+result.index+'"] .fcv'),280);
+  return true;
+}
 function _famReplaceDo(){
   const ctx=_tradeCurrent();
   if(!ctx){_famReplaceCancel();return;}
-  if(ctx.swap&&!Number.isInteger(ctx.index))return;
-  const result=famApplyPick(ctx.offer,ctx.swap?ctx.index:undefined);
-  if(!result.ok){_famReplaceCancel();return;}
+  if(ctx.stage.hasAttribute('data-lifting')||(ctx.swap&&!Number.isInteger(ctx.index)))return;
   const start=ctx.stage.querySelector('.take .fcv').getBoundingClientRect();
-  _famReplaceCancel(true);
-  SFX.cardFlip();_famDraftDone(ctx.offer);
-  _tradeFlight(start,document.querySelector('#end-ov .fo-slot[data-ci="'+result.index+'"] .fcv'),360);
+  if(!_takeRewardCard(ctx.offer,ctx.index,start))_famReplaceCancel();
 }
 /* P840: _famFeats is DELETED - its two grants are FEATS rows now and
    evaluateFeats writes the per-run stat. The side-channel was the whole
@@ -17875,10 +17809,10 @@ function _openDiePrize(owner,run,current,resolve,first){
   const choices=FarkRules.prizeSwaps(run,owner.rung,keeps);
   const mats=[...new Set(choices.map(p=>p.mat))];
   if(!mats.length)return;
-  const marks=JSON.stringify(run.dieEnch);
+  const marks=JSON.stringify(run.dieEnch),dice=run.dice.slice();
 
   pan.innerHTML='<div class="die-trade"><strong></strong><div class="trade-offer"></div>'
-    +'<div class="trade-rule"></div><div class="trade-label">Choose a die to replace</div>'
+    +'<div class="trade-rule"></div><div class="trade-label">Drag or tap to replace</div>'
     +'<div class="mm-tray"></div><div class="trade-cost" role="status"></div>'
     +'<div class="trade-choices"><button type="button" data-die-back>Back</button>'
     +'<button type="button" data-die-claim>Take die</button></div></div>';
@@ -17886,6 +17820,11 @@ function _openDiePrize(owner,run,current,resolve,first){
   const claim=box.querySelector('[data-die-claim]'),cost=box.querySelector('.trade-cost');
   box.querySelector('[data-die-back]').onclick=_foUnfocus;
   _tableTray(tray,run.dice.map(mat=>({mat})),run.dieEnch||[]);
+  const label=box.querySelector('.trade-label'),normal=label.textContent;
+  const live=()=>current()&&box.isConnected&&ov.classList.contains('fo-focus')&&!owner._leavingPrize
+    &&marks===JSON.stringify(run.dieEnch)&&dice.every((m,i)=>run.dice[i]===m);
+  const losses=p=>FarkFocus.dieLosses(run,p.out,p.mat,p.slot,p.loss);
+  const summary=p=>p?[_dieShortName(p.out)+' → '+_dieShortName(p.mat),...losses(p)].join(' · '):'';
   let pick,offered;
   const slots=run.dice.map((m,i)=>{
     const die=tray.querySelectorAll('.mm-die')[i];
@@ -17894,16 +17833,21 @@ function _openDiePrize(owner,run,current,resolve,first){
     btn.onclick=()=>select(offered,i);
     die.appendChild(btn);return btn;
   });
+  // Each material has one description. The selected die stays put when
+  // previewing another offer, and a cancelled drag restores it exactly.
+  function describe(mat){
+    const {mark}=choices.find(c=>c.mat===mat);
+    const sign=mark&&_enchDef(mark.t);
+    box.querySelector('strong').textContent=_dieShortName(mat)+(sign?' · '+sign.name+(mark.face?' on '+mark.face:''):'');
+    box.querySelector('.trade-rule').innerHTML=_accG((getDie(mat).desc||'Standard die.')+(sign?' '+sign.desc:''));
+  }
   function select(mat,i){
     const legal=choices.filter(c=>c.mat===mat);
     if(!legal.length)return;
     offered=mat;
     // Only preselect a plain Bone. Never choose a player's special die for them.
     pick=i==null?legal.find(c=>c.out==='bone'&&!c.loss):legal.find(c=>c.slot===i);
-    const sign=legal[0].mark&&_enchDef(legal[0].mark.t);
-    box.querySelector('strong').textContent=_dieShortName(mat)+(sign?' · '+sign.name+(legal[0].mark.face?' on '+legal[0].mark.face:''):'');
-    box.querySelector('.trade-rule').innerHTML=_accG(getDie(mat).desc+(sign?' '+sign.desc:''));
-
+    describe(mat);
     for(const b of row.children)b.setAttribute('aria-pressed',b.dataset.mat===mat);
     slots.forEach((b,j)=>{
       b.disabled=!legal.some(c=>c.slot===j);
@@ -17911,16 +17855,9 @@ function _openDiePrize(owner,run,current,resolve,first){
     });
     claim.disabled=!pick;
     claim.textContent=(pick&&pick.out!=='bone')||pick?.loss?'Swap die':'Take die';
-    if(!pick){cost.textContent='';return;}
-    const warnings=[];
-    if(pick.loss)warnings.push('Lose '+(_enchDef(pick.loss.t)?.name||'this')+' enchant');
-    if(/^jade/.test(pick.out)&&!/^jade/.test(mat)&&!run.dice.some((m,j)=>j!==pick.slot&&/^jade/.test(m))){
-      const needs=run.fcards?.filter(c=>famDef(c.id)?.needs?.includes('jade'));
-      if(needs?.length)warnings.push((needs.length===1?famDef(needs[0].id).name+' needs':'Cards need')+' Jade');
-    }
-    cost.textContent=[_dieShortName(pick.out)+' → '+_dieShortName(mat),...warnings].join(' · ');
+    cost.textContent=summary(pick);
   }
-  _prizeRow(row,mats,mat=>select(mat));
+  _prizeRow(row,mats,mat=>{if(mat!==offered)select(mat)});
   if(choices[0]?.mark){
     const icon=document.createElement('img');icon.alt=_enchDef(choices[0].mark.t).name;
     icon.src=_signArt(choices[0].mark.t);icon.style='position:absolute;bottom:0;right:0;width:34%;pointer-events:none';
@@ -17928,8 +17865,28 @@ function _openDiePrize(owner,run,current,resolve,first){
   }
   select(first||mats[0]);
   ov.classList.add('fo-focus');
-  claim.onclick=()=>{
-    if(!pick||run.dice[pick.slot]!==pick.out||claim.disabled||!current()||!claim.isConnected||!ov.classList.contains('fo-focus')||marks!==JSON.stringify(run.dieEnch))return;
+  for(const source of row.children){
+    const mat=source.dataset.mat;
+    const option=i=>choices.find(c=>c.mat===mat&&c.slot===i);
+    FarkRewards.dragPrize(box,source,source,{
+      slots:slots.map(btn=>btn.parentElement),valid:i=>!!option(i),current:live,
+      preview(i){
+        if(mat!==offered&&i==null)describe(i===undefined?offered:mat);
+        const p=option(i);
+        label.textContent=p?'Replace '+_dieShortName(p.out)+' · Die '+(i+1):normal;
+        cost.textContent=i===undefined?summary(pick):p?losses(p).join(' · '):'';
+        claim.disabled=i!==undefined||!pick;
+      },
+      drop(i){
+        select(mat,i);
+        if(!pick||losses(pick).length)return false;
+        return equip();
+      }
+    });
+  }
+  claim.onclick=equip;
+  function equip(){
+    if(!pick||claim.disabled||!live()||box.hasAttribute('data-lifting'))return false;
     if(keeps){
       if(!owner._forKeeps||!FarkRules.prizeSwaps(run,owner.rung,true).some(p=>p.slot===pick.slot&&p.mat===pick.mat&&p.out===pick.out))return;
       run.dice[pick.slot]=pick.mat;
@@ -17943,7 +17900,8 @@ function _openDiePrize(owner,run,current,resolve,first){
     const rc=document.getElementById('resCard');
     rc.innerHTML='<div class="prize-paid">'+_prizeCanvas(0)+_dieShortName(pick.mat)+' equipped in slot '+(pick.slot+1)+'</div>';
     _paintMenuDice(rc,[pick],[]);SFX.nav();
-  };
+    return true;
+  }
 }
 function famDraftDecline(){
   _getS();if(_famReplaceContext||!_famOfferPending())return;
