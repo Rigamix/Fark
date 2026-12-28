@@ -151,7 +151,7 @@ const FarkBone=(()=>{
     const profile=glass[mat];
     const m=new T.MeshLambertMaterial({map,color:new T.Color(map?0xffffff:col),transparent:!!profile});
     let missing=0;
-    for(let i=1;i<=6;i++)if((faces&&!faces.includes(i))||(i===6&&/^jade\d?$/.test(mat)))missing|=1<<(i-1);
+    for(let i=1;i<=6;i++)if((faces&&!faces.includes(i))||(i===6&&wild(mat)))missing|=1<<(i-1);
     const ink={value:0};
     m.userData=m.userData||{};
     m.userData.fkBrand=ink;
@@ -186,6 +186,18 @@ const FarkBone=(()=>{
   }
 
   const fallback=new Map();
+  // Keep each rollable number in its canonical cell so the physics and
+  // inscriptions can address it by value. Fill unused cells with the die's
+  // extra 1s, 5s, etc. Only an actual wild face gets a question mark.
+  const wild=mat=>/^jade\d?$/.test(mat)||mat==='aldrics_square';
+  function faceValues(mat,faces){
+    const printed=[1,2,3,4,5,6];
+    if(faces?.length===6){
+      const extra=faces.filter((n,i)=>faces.indexOf(n)!==i);
+      for(let i=0;i<6;i++)if(!faces.includes(i+1))printed[i]=extra.shift()||i+1;
+    }
+    return printed.map(n=>n===6&&wild(mat)?0:n);
+  }
   function cssFaces(mat,faces,P,tint,wing=null,blank=0){
     const base=mat+'|'+(faces||[]).join('')+(wing?'|wing':'');
     const key=base+(blank?'|blank'+blank:'');
@@ -194,11 +206,11 @@ const FarkBone=(()=>{
       const original=blank?cssFaces(mat,faces,P,tint,wing):null;
       const c=document.createElement('canvas');c.width=c.height=144;
       const ctx=c.getContext('2d');
+      const values=faceValues(mat,faces);
       fallback.set(key,Array.from({length:6},(_,i)=>{
-        if(original&&blank!==i+1)return original[i];
+        if(original&&blank!==values[i])return original[i];
         ctx.fillStyle='#e9d4b6';ctx.fillRect(0,0,144,144);
-        const numbered=(!faces||faces.includes(i+1))&&!(i===5&&/^jade\d?$/.test(mat));
-        face(ctx,0,0,144,144,i+1,i,P,mat,tint,original?null:numbered,wing);
+        face(ctx,0,0,144,144,values[i]||6,i,P,mat,tint,original?null:!!values[i],wing);
         return c.toDataURL();
       }));
     }
@@ -348,6 +360,6 @@ const FarkBone=(()=>{
     }else for(const [u,v] of faceInk.pips)pip(c,u*256,v*256,256*faceInk.r,(rand()-.5)*.47,light);
     c.restore();
   }
-  return {geometry,face,layout,rounded,material,dye,cssFaces,update,poolLight,glass};
+  return {geometry,face,wild,faceValues,layout,rounded,material,dye,cssFaces,update,poolLight,glass};
 })();
 if(typeof module!=='undefined')module.exports=FarkBone;

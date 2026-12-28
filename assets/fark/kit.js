@@ -48,14 +48,14 @@ const FarkKit=(()=>{
     return true;
   }
 
-  function bind(root,run){
-    const stage=root.querySelector('#loStage');
+  function bind(root,run,lanes){
+    const stage=lanes?root:root.querySelector('#loStage');
     const notice=document.createElement('div');
     notice.className='kit-notice';
     notice.setAttribute('role','status');
     stage.append(notice);
     let active=null,blockClick=false;
-    const current=()=>root.isConnected&&S.run===run&&!root.classList.contains('lo-focus')&&!document.getElementById('inspectCard');
+    const current=()=>root.isConnected&&S.run===run&&!root.classList.contains('lo-focus')&&!document.getElementById('inspectCard')&&(!lanes||lanes.current());
     const row=dice=>Array.from(stage.querySelectorAll(dice?'.loDie':'.loCard'));
     function label(el,i){
       const die=el.classList.contains('loDie');
@@ -80,6 +80,7 @@ const FarkKit=(()=>{
       to.style.left=x;
       from.replaceWith(anchor);to.replaceWith(from);anchor.replaceWith(to);
       label(from,b);label(to,a);
+      lanes?.changed();
       if(keyboard){
         from.focus({preventScroll:true});
         notice.textContent=from.getAttribute('aria-label');
@@ -110,10 +111,7 @@ const FarkKit=(()=>{
       blockClick=false;
     },true);
     root.addEventListener('keydown',e=>{
-      if(active){
-        if(e.key==='Escape'||e.key==='Tab')active.abort();
-        e.preventDefault();e.stopImmediatePropagation();return;
-      }
+      if(active){e.preventDefault();e.stopImmediatePropagation();return;}
       if(!current()||!e.target.matches('.loDie,.loCard')||e.altKey||e.metaKey||e.ctrlKey)return;
       if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
       e.preventDefault();e.stopImmediatePropagation();
@@ -139,11 +137,12 @@ const FarkKit=(()=>{
       const id=start.pointerId,a=items.indexOf(source);
       const watch=new AbortController(),opts={signal:watch.signal};
       const boxes=items.map(el=>el.getBoundingClientRect()),home=boxes[a];
-      const lift=-home.height*1.22;
+      const lift=lanes?(lanes.rival.getBoundingClientRect().top+lanes.rival.offsetHeight/2-home.top-home.height/2)/2:-home.height*1.22;
       let moved=false,over=-1,dx=0,rise;
       function hit(e){
         const x=e.clientX,y=e.clientY;
-        if(y<home.top-6||y>home.bottom+6)return -1;
+        const room=lanes?Math.max(8,(48-home.height)/2):6;
+        if(y<home.top-room||y>home.bottom+room)return -1;
         let best=-1,distance=Infinity;
         boxes.forEach((box,i)=>{
           const d=Math.abs(x-box.left-box.width/2);
@@ -160,6 +159,7 @@ const FarkKit=(()=>{
           moved=true;
           blockClick=true;
           source.classList.add('kit-lift');
+          lanes?.aim(-1);
           // Lift out of the well without lagging behind the finger horizontally.
           if(!_quietMotion()&&source.animate)rise=source.animate([
             {transform:'translate(-50%,calc(-50% + '+(-lift)+'px))'},
@@ -173,6 +173,7 @@ const FarkKit=(()=>{
           items[over]?.classList.remove('kit-target');
           over=target;
           items[over]?.classList.add('kit-target');
+          lanes?.aim(over);
         }
         // Slide over the intended slot even when picked up by its edge.
         const center=home.left+home.width/2;
@@ -190,6 +191,7 @@ const FarkKit=(()=>{
         const distance=items[b]?items[b].offsetLeft-source.offsetLeft:0;
         items[over]?.classList.remove('kit-target');
         source.classList.remove('kit-lift');
+        lanes?.aim(null);
         const height=lift*(rise?.effect.getComputedTiming().progress??1);
         rise?.cancel();
         source.style.translate='';
@@ -202,10 +204,114 @@ const FarkKit=(()=>{
       source.setPointerCapture(id);
       source.addEventListener('pointermove',move,opts);
       for(const type of ['pointerup','pointercancel','lostpointercapture'])source.addEventListener(type,end,opts);
+      // Dragging with a mouse needn't put focus on the die.
+      window.addEventListener('keydown',e=>{
+        if(e.key!=='Escape'&&e.key!=='Tab')return;
+        e.preventDefault();e.stopImmediatePropagation();cancel();
+      },{...opts,capture:true});
       window.addEventListener('blur',cancel,opts);
       window.addEventListener('resize',cancel,opts);
       document.addEventListener('visibilitychange',cancel,opts);
     });
+    return ()=>active?.abort();
   }
-  return {hand,layout,rewards,swap,bind};
+
+  // Both scouting panels use the same die spacing. The opponent keeps their
+  // original buttons and prizes. Only the player's tray accepts a drop.
+  function seat(panel,rival,{tell,wager}={}){
+    const run=S.run;
+    panel._clearLanes?.();
+    if(S.pendingMatch||run.dice?.length!==6||rival.children.length!==6)return;
+    const root=document.createElement('div');
+    root.className='kit-matchup';
+    root.innerHTML='<button type="button" class="kit-toggle" aria-expanded="false" aria-label="Arrange my dice">'+
+      '<img class="kit-icon" src="assets/fark/bone-button.png" alt="">'+
+      '<img class="kit-back" src="Art/Assets/Icons/optimized/back_opt.webp" alt=""></button>';
+    const toggle=root.firstElementChild;
+    const against=[...rival.children];
+    rival.setAttribute('role','group');
+    rival.setAttribute('aria-label','Opponent’s dice');
+    const launch=panel.querySelector('#ptBtnSit,.bp-go');
+    panel.insertBefore(root,launch||panel.querySelector('#ptBtnClose'));
+    panel.classList.add('kit-scout');
+    const owner=panel.closest('#ptPanel,#bossPeekPanel');
+    let leaving=false;
+    const current=()=>!leaving&&owner.classList.contains('on')&&S.run===run&&!S.pendingMatch&&
+      !panel.classList.contains('pt-focus')&&!document.querySelector('#inspectCard,#gbSheet.on');
+    let tray,cancel;
+    function aim(i){
+      root.classList.toggle('kit-dragging',i!==null);
+      against.forEach((chip,index)=>chip.classList.toggle('kit-opposite',index===i));
+    }
+    function changed(){
+      if(!wager)return;
+      const risk=FarkRules.wagerRisk(run,getDie);
+      const name=_wagerName(risk);
+      wager.textContent=name;
+      tray.querySelectorAll('.loDie').forEach((chip,i)=>{
+        chip.classList.toggle('kit-risk',risk?.key==='dice'&&i===risk.slot);
+      });
+      root.querySelector('.kit-hint').textContent='At risk · '+name;
+    }
+    function close(){
+      cancel?.();cancel=null;
+      aim(null);
+      panel.classList.remove('kit-open');
+      toggle.setAttribute('aria-expanded','false');
+      toggle.setAttribute('aria-label','Arrange my dice');
+      tray?.remove();tray=null;
+    }
+    function open(){
+      _enchInit();
+      FarkFocus.settle(panel);
+      tray=document.createElement('div');
+      tray.className='kit-row';
+      tray.setAttribute('role','group');
+      tray.setAttribute('aria-label','Your dice. Drag to swap or use the left and right arrows.');
+      tray.innerHTML='<span class="kit-hint">Drag your dice to swap</span>';
+      for(const [i,mat] of run.dice.entries()){
+        const chip=document.createElement('button');
+        chip.type='button';
+        chip.className='loDie d3chip';
+        chip.dataset.mat=mat;
+        chip.dataset.iso='1';chip.dataset.shadow='1';
+        // Centre on the six opposing chips, including the gaps between them.
+        chip.style.left=(7.675+i*16.93)+'%';
+        chip.onclick=()=>{
+          if(current())FarkFocus.menuDie(chip,{mat},run.dieEnch[Number(chip.dataset.slot)],_seatDieNote(tell,mat));
+        };
+        tray.appendChild(chip);
+      }
+      root.appendChild(tray);
+      toggle.setAttribute('aria-expanded','true');
+      toggle.setAttribute('aria-label','Back to opponent details');
+      panel.classList.add('kit-open');
+      cancel=bind(tray,run,{rival,current,aim,changed});
+      changed();
+      _d3ChipScan(panel);
+      tray.addEventListener('keydown',e=>{
+        if(current()&&e.key==='Escape'){e.preventDefault();close();toggle.focus({preventScroll:true});}
+      });
+    }
+    toggle.onclick=()=>{
+      if(!current())return;
+      SFX.nav();
+      if(tray)close();else open();
+    };
+    // Freeze the controls as the sheet departs. Restoring the full width
+    // Sit Down button during the slide made it jump under the user's finger.
+    panel._clearLanes=function dispose(departing){
+      if(departing){
+        leaving=true;
+        cancel?.();
+        setTimeout(()=>{if(panel._clearLanes===dispose)dispose();},320);
+        return;
+      }
+      close();
+      root.remove();
+      panel.classList.remove('kit-scout');
+      delete panel._clearLanes;
+    };
+  }
+  return {hand,layout,rewards,swap,bind,seat};
 })();

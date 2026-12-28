@@ -7,10 +7,18 @@ const root=path.resolve(__dirname,'..'),art='Art/Assets/Backgrounds/MAIN/';
 const html=fs.readFileSync(path.join(root,'fark_proto.html'),'utf8');
 const source=html.slice(html.indexOf('function _bossScene('),html.indexOf('function _ptRoom('));
 const {scene,recover}=Function('FK_ART',source+'\nreturn {scene:_bossScene,recover:_bossArtFallback}')({bossBg:art});
-const paintings=new Set();
+const paintings=new Set(),frames=new Set();
 for(const tier of TIERS){
   const need=tier.pointsNeeded,half=Math.ceil(need/2),boss=tier.boss.name;
+  const frame=scene(tier,need).frame;
+  assert.equal(frame,'assets/fark/frames/'+boss.toLowerCase()+'.webp');
+  const pic=fs.readFileSync(path.join(root,frame));
+  assert.equal(pic.toString('ascii',8,16),'WEBPVP8X');
+  assert(pic[20]&16,'frame needs alpha');
+  assert.deepEqual([pic.readUIntLE(24,3)+1,pic.readUIntLE(27,3)+1],[752,1488]);
+  frames.add(pic.toString('base64'));
   for(const pts of [0,half-1,half,need,need+1,need-1,0]){
+    assert.equal(scene(tier,pts).frame,frame);
     const {pose,ready,fg,bg}=scene(tier,pts);
     assert.equal(pose,pts>=need?'ready':pts>=half?'curious':'idle',boss+' at '+pts);
     assert.equal(ready,pts>=need);
@@ -39,6 +47,7 @@ for(const tier of TIERS){
   }
 }
 assert.equal(paintings.size,24);
+assert.equal(frames.size,8);
 console.log('All 8 bosses have 3 distinct transparent paintings and same-host fallbacks.');
 
 const rules=require('../assets/fark/rules.js');

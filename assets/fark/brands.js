@@ -82,9 +82,9 @@ window.FarkSigns=(()=>{
       const q=soften(.145,.42,t),fall=q*q;
       const stamp=soften(.015,.13,t)*(1-soften(.42,.565,t));
       const s=bay.width,turn=id==='trade'?.78:air?.31:.145;
-      // Use the actual tilted upper face for brands. Quicksilver fills
+      // Follow the visible face for brands. Quicksilver fills
       // every face, so it arrives over the wing on the forward face.
-      let dx=0,dy=air?-.06*s:-.31*s;
+      let dx=0,dy=air?.10*s:.21*s;
       if(!air&&die?.obj&&die.top&&window.THREE){
         const normal=window.D3X.FACE[die.top][2];
         const top=new THREE.Vector3(...normal).applyQuaternion(die.obj.quaternion);
@@ -97,7 +97,7 @@ window.FarkSigns=(()=>{
         c.save();c.globalAlpha=stamp;
         c.translate(x+dx*fall+dir*arc*chord*s,y+dy-(1.17+.24*arc)*u*(1-fall));
         c.rotate(dir*(turn*arc-.1*(1-q)));
-        c.scale(squeeze,1-(air?.11:.34)*fall);
+        c.scale(squeeze,1-(air?.12:.16)*fall);
         c.drawImage(print,-size/2,-size/2,size,size);c.restore();
       }
       const p=cl((t-.42)/.44),lift=1-(1-p)**2;

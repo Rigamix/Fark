@@ -192,13 +192,9 @@ const FarkRewards=(()=>{
     confirm.lastChild.onclick=()=>{if(current()&&root.dataset.step==='gold')famDraftDecline()};
     if(die){
       if(mats.length>1)die.lastChild.textContent='Die';
-      if(choices[0].mark){
-        const icon=document.createElement('img');
-        icon.className='prize-sign';icon.src=_signArt(choices[0].mark.t);
-        icon.alt=_enchDef(choices[0].mark.t).name;
-        die.firstChild.appendChild(icon);
-      }
-      _paintMenuDice(die,[{mat:mats[0]}],[]);
+      const mark=choices[0].mark;
+      if(mark)die.setAttribute('aria-label',_dieShortName(mats[0])+' · '+_enchDef(mark.t).name);
+      _paintMenuDice(die,[{mat:mats[0]}],[mark]);
       die.onclick=()=>{
         if(!current())return;
         _openDiePrize(game,run,()=>game===G&&run===S.run&&_famOffer===offer&&_famOfferPending()&&root.isConnected,()=>{_famResolvedOffer=offer});

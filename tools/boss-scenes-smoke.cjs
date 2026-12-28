@@ -24,6 +24,28 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     });
     await wait(1000);
     const freeze=await p.addStyleTag({content:'*{transition:none!important;animation:none!important}'});
+    // A new painting may change materials and motifs only. Check the decoded
+    // cutouts, rather than WebP encodings that can vary with compression.
+    await p.evaluate(async()=>{
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+      async function alpha(src){
+        const img=new Image();img.src=src;await img.decode();
+        canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+        ctx.drawImage(img,0,0);
+        return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      }
+      const template=await alpha('assets/fark/alehouse.webp');
+      let first;
+      for(const t of TIERS){
+        const file=_bossScene(t).frame,data=await alpha(file);
+        const trayEnd=canvas.width*980*4;
+        for(let i=3;i<data.length;i+=4){
+          if(i<trayEnd&&data[i]!==template[i])throw Error(file+' differs from the original portrait or tray at '+(i>>2));
+          if(first&&data[i]!==first[i])throw Error(file+' changed shape at '+(i>>2));
+        }
+        first??=data;
+      }
+    });
     for(const [width,height] of [[390,844],[320,480],[430,932]]){
       await p.setViewportSize({width,height});await wait(200);
       const seen=new Set();
@@ -50,6 +72,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
             await Promise.all([...document.querySelectorAll('#bossPeekContent img')].filter(img=>img.src).map(img=>img.decode()));
           });
           assert.equal(await p.locator('.bp-portrait img:last-child').getAttribute('src'),art);
+          assert.equal(await p.locator('.bp-frame img:first-child').getAttribute('src'),'assets/fark/frames/'+name.toLowerCase()+'.webp');
           assert.equal(await p.locator('#ptBossName .bs').textContent(),await p.locator('#bossPeekContent .bs').textContent());
           assert.equal(await p.locator('.bp-go').count(),step===2?1:0);
           await save('detail');

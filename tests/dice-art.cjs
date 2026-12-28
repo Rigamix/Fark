@@ -95,6 +95,16 @@ for(const n of edges.values())assert.equal(n,2);
 console.log('256 fracture layouts conserve six faces and volume. Bone mesh closed, UVs and normals checked.');
 
 const allDice=Array.from(html.match(/const DICE_TYPES=\[[\s\S]*?\n\];/)[0].matchAll(/\{id:'(\w+)'/g),m=>m[1]);
+// Every visible face has a corresponding entry in the physical face list.
+for(const [mat,vals] of Object.entries({
+  bone:[1,2,3,4,5,6],lead:[1,1,2,3,4,5],iron:[1,2,4,5,5,6],brass:[1,1,5,5,3,4],
+  crystal:[1,1,2,3,5,5],grogs_tooth:[1,3,4,5,6,6],lucky:[1,2,3,4,5,5]
+})){
+  const printed=bone.faceValues(mat,vals);
+  assert.deepEqual(printed.slice().sort(),vals.slice().sort(),mat);
+  for(const val of vals)assert.equal(printed[val-1],val);
+}
+for(const mat of ['jade','jade2','jade3','aldrics_square'])assert.deepEqual(bone.faceValues(mat),[1,2,3,4,5,0]);
 const clockKeys=new Set(),programs=new Set();
 for(const mat of allDice){
   assert.ok(bone.dye(mat)[0]||mat==='bone',mat);
@@ -105,7 +115,7 @@ for(const mat of allDice){
   m.onBeforeCompile(shader);
   clockKeys.add(shader.uniforms.fkLampTime);programs.add(m.customProgramCacheKey());
   assert.match(shader.fragmentShader,/sin\(fkLampTime/);
-  assert.equal(shader.uniforms.fkMissing.value,mat==='crystal'?40:/^jade/.test(mat)?32:0);
+  assert.equal(shader.uniforms.fkMissing.value,mat==='crystal'?40:bone.wild(mat)?32:0);
   const glass=['amber','jade','jade2','jade3','ruby','vagabond','crystal','starstone'].includes(mat);
   assert.equal(m.userData.transmits,glass);
   const alpha=shader.uniforms.fkThrough.value;

@@ -70,7 +70,11 @@ const FarkTable=(()=>{
       ctx.putImageData(pixels,0,0);
     }
     const base=new T.Quaternion().setFromEuler(new T.Euler(.30,-.25,-.045));
-    const poses=Array.from({length:6},(_,i)=>base.clone().multiply(dx._isoQ(i+1,0,false)));
+    const poses=Array.from({length:6},(_,i)=>{
+      const v=i+1;
+      if(dx._inkOn(d.mat,brand,v))return base.clone().multiply(dx._isoQ(v,90,true));
+      return base.clone().multiply(dx._isoQ(v,0,false));
+    });
     let rest=poses[d.val-1],frame;
     function grab(){cancelAnimationFrame(frame);model.quaternion.copy(rest);}
     function tilt(face,amount){
