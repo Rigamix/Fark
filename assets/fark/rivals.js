@@ -124,10 +124,11 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
         break;
       }
       case 'counterfeit':{
+        const withMaterial=c.tier>=2;
         const source=safe.slice().sort((a,b)=>copyValue(b)-copyValue(a))
-          .find(d=>spare.some(o=>o.val!==d.val||o.mat!==d.mat));
+          .find(d=>spare.some(o=>o.val!==d.val||withMaterial&&o.mat!==d.mat));
         if(!source||copyValue(source)===0)break;
-        const dest=singles.find(d=>d.val!==source.val||d.mat!==source.mat);
+        const dest=singles.find(d=>d.val!==source.val||withMaterial&&d.mat!==source.mat);
         if(dest)offer(count(source)>=2?100:43,[dest,source]);
         break;
         function copyValue(d){
@@ -200,11 +201,11 @@ function execute(plan,{roll,other,draw,face,collision,write,scores,evaluate,remo
       update(hit.receiver,hit.val,{number:true});
       break;
     }
-    case 'counterfeit':update(a,b.val,{copy:b.mat});result.source=b;break;
+    case 'counterfeit':update(a,b.val,card.tier>=2?{copy:b.mat}:{number:true});result.source=b;break;
     case 'steady_hand':update(a,other(a));break;
     case 'lucky_dip':{
       const [one,rnd]=draw()<.5?[b,a]:[a,b];
-      update(one,1,{naturalOne:true});update(rnd,roll(rnd));
+      update(one,card.tier>=2?1:5,{naturalOne:true});update(rnd,roll(rnd));
       break;
     }
     case 'juggler':{

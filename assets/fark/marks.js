@@ -29,7 +29,7 @@ const FarkMarks=(()=>{
       const die=dice[e.idx];
       if(!die)continue;
       if(e.type==='triple_bonus'){
-        const ids=result.hand?.patterns?.find(p=>p.type==='kind'&&p.indices.includes(e.idx))?.indices||[e.idx];
+        const ids=result.hand?.patterns?.filter(p=>p.type==='kind').flatMap(p=>p.indices)||[e.idx];
         for(const i of ids)if(dice[i]&&effect(dice[i])?.mechanic==='triple_bonus')seen.set(dice[i],materials[dice[i].mat]||'honey');
       }else if(e.type==='single1_bonus'||e.type==='single5_bonus')seen.set(die,'prism');
     }

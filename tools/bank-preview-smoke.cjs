@@ -27,9 +27,13 @@ async function play(p,scenario){
   for(const i of [0,1,2,3])await die(i);
   assert.deepEqual(await get(),[500,0,'stolen',true,'+0','Finnick takes it','BANK','Finnick']);
   assert.equal(await p.locator('#bankGhost').isHidden(),true);
+  const light=()=>p.evaluate(()=>[document.getElementById('labVig').dataset.risk,document.querySelector('#btnRoll .btn-inner').dataset.bonus]);
+  assert.deepEqual(await light(),['2',undefined]);
   await pic('bank-seal');
   if(scenario==='bonus'){
     await die(5);
+    assert.deepEqual(await light(),['1',undefined]);
+    await pic('bank-last-die');
     assert.deepEqual((await get()).slice(0,7),[600,600,'banked',true,'+600','','BANK']);
     await die(5);
     const set=async data=>{await p.evaluate(v=>{Object.assign(G,v);refreshSelUI()},data);await wait(180);return (await get()).slice(0,7)};
@@ -44,6 +48,7 @@ async function play(p,scenario){
     await pic('bank-bonus');
   }
   await tap('#btnBank');
+  assert.deepEqual(await light(),['',undefined]);
   if(scenario==='bonus')await p.waitForFunction(()=>G.pPts===7300&&G._endMatchFired,null,{timeout:7000});
   else await p.waitForFunction(()=>G.oPts===500&&G.pPts===0&&G.npcCardState.usedOnce.the_lords_seal===1,null,{timeout:7000});
 }

@@ -2541,6 +2541,14 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
 #labVig,#labCenter{position:absolute;inset:0;z-index:0;pointer-events:none}
 #labVig{background:radial-gradient(ellipse at 50% 46%, rgba(16,10,4,0) 48%, rgba(16,10,4,.72) 100%)}
 #labCenter{mix-blend-mode:screen}
+/* One fixed pool of candlelight on the wood, beneath all playing pieces.
+   Fade on the decision, never pulse or accumulate across throws. */
+#labVig::after{content:'';position:absolute;inset:0;opacity:0;transition:opacity .55s ease-out;
+  background:radial-gradient(ellipse 74% 47% at 50% 49%,rgba(255,197,110,.065),
+  rgba(255,189,94,.036) 31%,transparent 55%,rgba(23,9,3,.12) 91%,rgba(21,8,3,.14))}
+#labVig[data-risk="2"]::after{opacity:.52}
+#labVig[data-risk="1"]::after{opacity:.88}
+@media(prefers-reduced-motion:reduce){#labVig::after{transition:none}}
 #matchProps img{position:absolute;transition:filter .12s linear}
 /* clears ROLL, which is the tall plate and now sits on this side - 29cqw
    cleared BANK but ROLL reaches 20px higher */
@@ -2778,6 +2786,9 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
 #screen-match #raceWrap .tokPImg{background:#dfa969 url('assets/fark/regulars/Player.webp') center/cover no-repeat}
 /* The painted patron moves inside the well; its frame and tally stay still. */
 #screen-match #tokOImg{overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.reduced-motion) #tokOImg .patron-face>*{transition:opacity .105s ease-out}
+}
 /* Match the brighter ink of the small reaction poses when returning to rest. */
 #tokOImg .patron-face .npc-avatar-art{filter:brightness(1.08) saturate(1.22) contrast(1.05)}
 #screen-match #tokOImg>img,.reply-bust>img{image-rendering:auto}
@@ -11324,11 +11335,11 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/offline.js?v=4"></script>
 <script src="assets/fark/glass.js?v=6"></script>
 <script src="assets/fark/table-sounds.js?v=1"></script>
-<script src="assets/fark/foley.js?v=20"></script>
-<script src="assets/fark/score.js?v=2"></script>
-<script src="assets/fark/rules.js?v=18"></script>
-<script src="assets/fark/regulars.js?v=18"></script>
-<script src="assets/fark/habits.js?v=1"></script>
+<script src="assets/fark/foley.js?v=21"></script>
+<script src="assets/fark/score.js?v=3"></script>
+<script src="assets/fark/rules.js?v=19"></script>
+<script src="assets/fark/regulars.js?v=19"></script>
+<script src="assets/fark/habits.js?v=2"></script>
 <script src="assets/fark/bank.js?v=9"></script>
 <script src="assets/fark/rescues.js?v=4"></script>
 <script src="assets/fark/turns.js?v=10"></script>
@@ -11336,14 +11347,14 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/rolls.js?v=2"></script>
 <script src="assets/fark/ink.js?v=4"></script>
 <script src="assets/fark/hearth.js?v=7"></script>
-<script src="assets/fark/score-ink.js?v=5"></script>
+<script src="assets/fark/score-ink.js?v=6"></script>
 <script src="assets/fark/cues.js?v=2"></script>
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
 <script src="assets/fark/prints.js?v=14"></script>
 <script src="assets/fark/inlays.js?v=13"></script>
 <script src="assets/fark/card-motion.js?v=2"></script>
-<script src="assets/fark/marks.js?v=34"></script>
+<script src="assets/fark/marks.js?v=35"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
 if(typeof FarkScoreInk==='undefined')window.FarkScoreInk={accent(){},tally(){},commit(){},loss(){},stake(){},milestone(){return ''},decision(){},award(){},risk(){},catchCard(){},extent(a,b,f,k){return 2*(a*k+(b-a*k)*f)}};
@@ -11359,9 +11370,9 @@ document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
 <script src="assets/fark/table.js?v=19"></script>
-<script src="assets/fark/rivals.js?v=1"></script>
-<script src="assets/fark/play.js?v=13"></script>
-<script src="assets/fark/opponent.js?v=7"></script>
+<script src="assets/fark/rivals.js?v=2"></script>
+<script src="assets/fark/play.js?v=14"></script>
+<script src="assets/fark/opponent.js?v=8"></script>
 <link rel="stylesheet" href="assets/fark/play.css?v=11">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
@@ -13309,6 +13320,11 @@ function _shopRestock(roll){
   const order=FarkRules.newStock(_shopOfferMats(),reserve,Math.random);
   // Changing the queue invalidates any quote still tied to the old display.
   run._shopRoll={version:1,tier:run.tier,order,sold:{},refreshed:true};
+  // A late restock always includes one discounted enchant if a special die remains.
+  if(run.tier>=3){
+    const mat=order.slice(0,4).find(_matFam);
+    if(mat)run._shopRoll.special={mat,mark:_shopSpecial(mat,Math.floor(Math.random()*65536))};
+  }
   run.gold-=FarkRules.restockCost;save();return true;
 }
 function _shopQuote(mat){
@@ -13344,7 +13360,7 @@ function _dicePrice(mat){
   if(!d)return 0;
   /* Renown perk: Respected → 15% off all shop prices */
   const mark=_shopMark(mat);
-  var p=d.price+(mark?Math.round(_enchDef(mark.t).price*.8):0);
+  var p=d.price+(mark?Math.round(_enchDef(mark.t).price*.5):0);
   if(S&&S.renownPerks&&S.renownPerks.shopDiscount)p=Math.max(1,Math.ceil(p*0.85));
   return p;
 }
@@ -14637,7 +14653,7 @@ const DICE_TYPES=[
   {id:'amber',name:'AMBER',icon:'🟡',cost:325,
    faces:[1,2,3,4,5,6],
    effect:{type:'scoring_boost',mechanic:'triple_bonus',double:true},
-   desc:'Three or more alike with Amber score double.'},
+   desc:'Three or more alike pay ×2 with one Amber, ×3 with two, and so on.'},
   {id:'jade',name:'JADE',icon:'🟢',cost:650,
    faces:[1,2,3,4,5,6],effect:{type:'rule_changer',mechanic:'wild_any'},
    desc:'A 6 can be any number.'},
@@ -14679,12 +14695,12 @@ const DICE_TYPES=[
    desc:'6% chance per roll to shatter for +1,500. Returns next match.'},
   {id:'starstone',name:'STARSTONE',icon:'⭐',cost:900,
    faces:[1,2,3,4,5,6],
-   effect:{type:'scoring_boost',mechanic:'starstone_bonus',amount:400},
+   effect:{type:'scoring_boost',mechanic:'starstone_bonus',amount:325},
    /* Text follows ruling B: the bonus is paid for the die's participation, so
       the old "in your loadout" wording now describes a rule the code does not
       run. An icon-face keep scores nothing and pays nothing, which is why this
       says keep AND score. */
-   desc:'Score this die for +400 when you bank.'},
+   desc:'Score this die for +325 when you bank.'},
   {id:'vagabond',name:'VAGABOND',icon:'🦊',cost:150,
    faces:[1,2,3,4,5,6],
    effect:{type:'movement',mechanic:'drag_reorder'},
@@ -14908,14 +14924,14 @@ var FAM_CARDS=[
   text:Array(3).fill('Flick a die left or right. It rerolls with every loose die it hits.')},
  {id:'magnet',fam:'silver',kind:'active',name:'The Magnet',charges:[1,2,3],
   text:Array(3).fill('Pick a die. Reroll every loose die with that number.')},
- {id:'lucky_dip',fam:'amber',kind:'active',name:'Lucky Dip',charges:[1,2,3],
-  text:Array(3).fill('Pick two dice. One becomes a 1 at random. The other rerolls.')},
+ {id:'lucky_dip',fam:'amber',kind:'active',name:'Lucky Dip',charges:[1,1,2],
+  text:[5,1,1].map(face=>'Pick two dice. One becomes a '+face+' at random. The other rerolls.')},
  {id:'domino',fam:'vagabond',kind:'active',name:'Domino Effect',charges:[1,2,3],
   text:Array(3).fill('Reroll a die. Each scoring result rerolls the next die to its right.')},
  {id:'juggler',fam:'starstone',kind:'active',name:'The Juggler',charges:[1,2,3],
   text:Array(3).fill('Toss three dice. Keep the old faces or take all three new ones.')},
- {id:'counterfeit',fam:'jade',kind:'active',name:'The Counterfeit',charges:[1,2,3],
-  text:Array(3).fill('Copy another die’s number and material until rerolled. Keep your enchant.')},
+ {id:'counterfeit',fam:'jade',kind:'active',name:'The Counterfeit',charges:[1,1,2],
+  text:['Copy another die’s number. Keep your enchant.',...Array(2).fill('Copy another die’s number and material until rerolled. Keep your enchant.')]},
  {id:'dead_mans_wager',fam:'obsidian',kind:'active',name:'Dead Man’s Hand',charges:[1,2,3],
   text:Array(3).fill('Roll a bonus die. A 1 doubles this turn’s bank. A 6 busts you.')},
  {id:'tar_pit',fam:'amber',kind:'active',name:'Tar Pit',charges:[1,2,3],
@@ -14936,7 +14952,7 @@ var FAM_CARDS=[
  {id:'fools_gold_f',fam:'jade',kind:'active',name:"Fool's Gold",charges:[1,2,3],
   text:Array(3).fill("On a bust, risk a reroll. Bust again and lose the turn total from your bank too.")},
  {id:'cultivate',fam:'jade',kind:'passive',name:'Cultivate',maxTier:1,needs:['jade'],
-  text:["Each wild Jade you score adds +50 to that die for this match."]},
+  text:["Each wild Jade you score adds +150 to that die for this match."]},
  {id:'bloom',fam:'jade',kind:'passive',name:'Bloom',needs:['jade'],p:[300,600,1000],
   text:["Score a triple or straight with Jade for +300.",
         "Score a triple or straight with Jade for +600.",
@@ -14948,10 +14964,10 @@ var FAM_CARDS=[
   text:["Choose a pair. One die will match it on your next roll.",
         "Choose a pair. One die will match it on your next roll.",
         "Choose a pair. One die will match it on your next roll."]},
- {id:'slow_cook',fam:'amber',kind:'passive',name:'Slow Cook',p:[150,250,400],
-  text:["Gain +150 per roll starting on roll 3.",
-        "Gain +250 per roll starting on roll 3.",
-        "Gain +400 per roll starting on roll 3."]},
+ {id:'slow_cook',fam:'amber',kind:'passive',name:'Slow Cook',p:[100,175,250],
+  text:["Gain +100 per roll starting on roll 2.",
+        "Gain +175 per roll starting on roll 2.",
+        "Gain +250 per roll starting on roll 2."]},
  /* SILVER */
  /* RETIRED: Ward-the-card and Insurance-the-card both did bust mitigation,
     which is now the Ward ENCHANT's job. Two systems competing to do the same
@@ -14991,14 +15007,14 @@ var FAM_CARDS=[
   text:["Reroll all dice you haven’t kept.",
         "Reroll all dice you haven’t kept.",
         "Reroll all dice you haven’t kept."]},
- {id:'stargazer',fam:'starstone',kind:'active',name:'Stargazer',charges:[1,2,3],
+ {id:'stargazer',fam:'starstone',kind:'active',name:'Stargazer',charges:[2,3,4],
   text:["See your next roll before you decide to bank.",
         "See your next roll before you decide to bank.",
         "See your next roll before you decide to bank."]},
- {id:'ill_omen',fam:'starstone',kind:'active',name:'Ill Omen',charges:[1,1,1],p:[[800,400],[1200,400],[1600,300]],
-  text:["If your rival banks nothing next turn, steal up to 800. Otherwise they gain 400.",
-        "If your rival banks nothing next turn, steal up to 1200. Otherwise they gain 400.",
-        "If your rival banks nothing next turn, steal up to 1600. Otherwise they gain 300."]},
+ {id:'ill_omen',fam:'starstone',kind:'active',name:'Ill Omen',charges:[1,1,1],p:[[1000,150],[1500,150],[2000,150]],
+  text:["If your rival banks nothing next turn, steal up to 1000. Otherwise they gain 150.",
+        "If your rival banks nothing next turn, steal up to 1500. Otherwise they gain 150.",
+        "If your rival banks nothing next turn, steal up to 2000. Otherwise they gain 150."]},
  {id:'falling_star',fam:'starstone',kind:'passive',name:'Falling Star',p:[1500,1200,1000],
   text:["Bank 1500+ in one turn to go again.",
         "Bank 1200+ in one turn to go again.",
@@ -15006,14 +15022,14 @@ var FAM_CARDS=[
  /* VAGABOND */
  {id:'sleight',fam:'vagabond',kind:'active',name:'Sleight',charges:[1,2,3],
   text:Array(3).fill('Mark a rival die. The first time they try to score it next turn, it rerolls.')},
- {id:'pickpocket',fam:'vagabond',kind:'passive',name:'Pickpocket',p:[100,150,200],
-  text:["Steal up to 100 points each time you bank.",
-        "Steal up to 150 points each time you bank.",
-        "Steal up to 200 points each time you bank."]},
+ {id:'pickpocket',fam:'vagabond',kind:'passive',name:'Pickpocket',p:[75,100,125],
+  text:["Steal up to 75 points each time you bank.",
+        "Steal up to 100 points each time you bank.",
+        "Steal up to 125 points each time you bank."]},
  {id:'tamper',fam:'vagabond',kind:'active',name:'Tamper',charges:[1],maxTier:1,unique:true,
   text:["Break your rival’s highest-tier card for this match."]},
- {id:'vanguard_f',fam:'vagabond',kind:'passive',name:'Vanguard',p:[200,300,400],
-  text:["Score the leftmost die for +200.","Score the leftmost die for +300.","Score the leftmost die for +400."]},
+ {id:'vanguard_f',fam:'vagabond',kind:'passive',name:'Vanguard',p:[150,225,300],
+  text:["Score the leftmost die for +150.","Score the leftmost die for +225.","Score the leftmost die for +300."]},
  {id:'for_keeps',fam:'vagabond',kind:'active',name:'For Keeps',charges:[1],unique:true,maxTier:1,
   text:["Bet a die against a patron. Win a die instead of a card, or lose yours."]},
  /* TAVERN — neutral, parchment-brown. Their domain is the RUN, never the
@@ -15091,6 +15107,8 @@ function famUpgradeLabel(d,tier){
   const before=tier-2,after=tier-1;
   if(d.charges?.[after]>d.charges?.[before])
     return 'Uses per match  '+d.charges[before]+' → '+d.charges[after];
+  if(d.id==='lucky_dip')return 'Guaranteed face  5 → 1';
+  if(d.id==='counterfeit')return 'Number → Number and material';
   const a=d.p?.[before],b=d.p?.[after];
   if(a==null||b==null)return '';
   switch(d.id){
@@ -15170,7 +15188,7 @@ function _dealBossHands(previous={},random=Math.random){
 function _bossFor(tier,run=S.run){
   const boss=tier.boss,key=_bossKey(boss);
   const hand=BOSS_HANDS[key]?.[run.bossHands?.[key]];
-  if(!hand)return {...boss};
+  if(!hand)return run.houseRule==='bone'?{...boss,dice:Array(6).fill('bone')}:{...boss};
   // Aldric relies on printed faces. Give his forward line a stronger
   // comeback without also raising the damage on every bust.
   const rank=hand[2]??(key==='aldric'?1:1+Math.floor((run.tier+1)/3));
@@ -15182,12 +15200,17 @@ function _bossFor(tier,run=S.run){
       if(swaps[id])ids[i]=[swaps[id],'sleight','preserve','slow_cook'].find(c=>!ids.includes(c));
     });
   }
+  if(run.houseRule==='bone'){
+    ids.forEach((id,i)=>{
+      if(famDef(id)?.needs?.length)ids[i]=['steady_hand','encore','slow_cook','vanguard_f'].find(c=>!ids.includes(c));
+    });
+  }
   const bossHand=ids.map(id=>{
     // Ambrose needs a 1,500-point bank to earn the extra turn.
     const level=(key==='ambrose'&&id==='falling_star')||(key==='corvus'&&id==='retort')?1:rank;
     return {id,tier:Math.min(famMaxTier(famDef(id)),level)};
   });
-  return {...boss,dice:hand[0].split(' '),bossHand};
+  return {...boss,dice:run.houseRule==='bone'?Array(6).fill('bone'):hand[0].split(' '),bossHand};
 }
 function _famInitOpp(rung){
   try{
@@ -15737,7 +15760,7 @@ for(const card of FAM_CARDS.filter(c=>c.epic&&c.kind==='active')){
 CFX.slow_cook={
   roll:function(ev){if(!ev.mine)return;
     var rc=(ev.rollNum!=null)?ev.rollNum:(G.turnRollCount||0);
-    if(rc>=3){ev.me.state.acc=(ev.me.state.acc||0)+ev.P;
+    if(rc>=2){ev.me.state.acc=(ev.me.state.acc||0)+ev.P;
       try{famRenderRow();}catch(e){}/* P825: the simmer chip tracks live */
     FarkRegulars.used(G,ev.owner,'slow_cook');
     if(ev.owner==='o')_revealOpponentCard('slow_cook');
@@ -16614,9 +16637,9 @@ function _rivalFamilyRule(d,tier,n,showUses=true){
     case 'pickpocket':return `Each time ${n} banks, they steal up to ${pts} points from you.`;
     case 'falling_star':return `If ${n} banks ${pts}+ in one turn, they go again.`;
     case 'bloom':return `${n} scores +${pts} for a straight or triple using a Jade die.`;
-    case 'cultivate':return `When ${n} scores a wild Jade, that die gains +50 for the match.`;
+    case 'cultivate':return `When ${n} scores a wild Jade, that die gains +150 for the match.`;
     case 'short_fuse':return `From roll 3 each turn, ${n} scores ×${pts}.`;
-    case 'slow_cook':return `${n} gets +${pts} per roll from roll 3 each turn.`;
+    case 'slow_cook':return `${n} gets +${pts} per roll from roll 2 each turn.`;
     case 'vanguard_f':return `${n} gets +${pts} when the leftmost die scores.`;
     case 'double_or_nothing':return `A coin flip doubles ${n}’s next bank or cuts it by ${['half','a third','a quarter'][i]}. A bust wastes the card.`;
     case 'ill_omen':return `If you bank nothing next turn, ${n} takes up to ${pts[0]} points from you. Otherwise you gain ${pts[1]}.`;
@@ -16626,9 +16649,9 @@ function _rivalFamilyRule(d,tier,n,showUses=true){
     case 'magnet':return `${n} picks a number and rerolls every loose die showing it.`+uses;
     case 'newtons_cradle':return `${n} rerolls a line of loose dice. A gap or a kept die stops it.`+uses;
     case 'domino':return `${n} rerolls a die. Each scorer rerolls the next die to its right.`+uses;
-    case 'lucky_dip':return `${n} picks two dice. One becomes a 1 at random. The other rerolls.`+uses;
+    case 'lucky_dip':return `${n} picks two dice. One becomes a ${i?1:5} at random. The other rerolls.`+uses;
     case 'juggler':return `${n} rerolls three dice and chooses the old trio or the new one.`+uses;
-    case 'counterfeit':return `${n} copies another die’s number and material until the next roll.`+uses;
+    case 'counterfeit':return `${n} copies another die’s number${i?' and material':''} until the next roll.`+uses;
     case 'dead_mans_wager':return `${n} rolls an extra die. A 1 doubles their bank. A 6 busts them.`+uses;
     case 'last_chance':return `If ${n} misses on the last die, it rolls again once.`+uses;
     case 'stargazer':return `${n} can peek at the next roll before deciding to bank.`+uses;
@@ -17231,6 +17254,15 @@ function _patronTrick(hand,rematch){
     if(earned)return earned;
   }
   return FarkRules.lesson(hand,lookup);
+}
+// Price the best single item still on offer. Quote and debit use the same
+// seat index, even when sitting down makes a match-only clone of the patron.
+function _seatStake(pat,i,double){
+  const run=S.run,n=run.night;
+  const keeps=!!(run._fkArmed&&famOwnTier('for_keeps'));
+  const card=_seatPrize(pat,i===n?.handicapSeat&&!!n.sealTell);
+  const choices=FarkRules.prizeSwaps(run,pat,keeps);
+  return FarkRegulars.stake(pat,NIGHT_BUYINS[run.tier]||0,run.gold||0,double,{card,choices,tier:run.tier});
 }
 function _seatPrize(pat,sealed){
   if(!pat||S.run._fkArmed&&famOwnTier('for_keeps'))return null;
@@ -17914,7 +17946,7 @@ var FARK_STARTERS={
  silver:{card:'steady_hand',hint:'Flick a die to roll a different face.'},
  obsidian:{card:'double_or_nothing',hint:'Double your next bank or lose half. A bust wastes the card.'},
  starstone:{card:'stargazer',hint:'See your next roll before you risk it.'},
- vagabond:{card:'vanguard_f',hint:'Score the leftmost die for +200.'},
+ vagabond:{card:'vanguard_f',hint:'Score the leftmost die for +150.'},
  jade:{card:'bloom',hint:'Score a triple or straight with Jade for +300.'}
 };
 // A run has one ruleset. The opening deal is the only place it can change.
@@ -17925,7 +17957,7 @@ const HOUSE_RULES=[
   {id:'vulture',name:'Vulture',text:'Bust and your rival gets half the points you lost.'},
   {id:'high',name:'High Roller',text:'Only your biggest bank counts. Same for your rival.'},
   {id:'deep',name:'Deep Pockets',text:'Carry four cards instead of three.'},
-  {id:'bone',name:'Bone Dry',text:'Only Bone dice for you. You can still enchant them.'},
+  {id:'bone',name:'Bone Dry',text:'Everyone rolls Bone dice. Enchants still work.'},
   {id:'spend',name:'Spendthrift',text:'Each boss takes your gold before paying your prize.'},
   {id:'collector',name:'The Collector',text:'Start with six different dice, including your pick.'},
   {id:'enchanted',name:'Enchanted',text:'Start with a different enchant on every die.'}
@@ -19192,9 +19224,9 @@ function _famRefloatGhosts(){
 }
 // Divine Intervention grants a natural one for this result only. Keep the
 // lane's actual enchant intact and repaint the already-mounted die in place.
-function _divineFace(d,plain){
+function _divineFace(d,plain,face=1){
   if(plain){
-    if(d.ench?.face!==1)return;
+    if(d.ench?.face!==face)return;
     d._divineOne=true;
     d.ench=null;
   }else{
@@ -19217,7 +19249,7 @@ function _setDieVal(d,v,rollOptions){
   // A stamped face is still the same throw. Only a new roll sheds the borrowed material.
   if(d._originalMat&&!rollOptions?.imprint&&(!rollOptions||rollOptions.tableReroll))FarkPlay.clearCopy(d);
   _releaseHoney(d.el);
-  if(d._divineOne||rollOptions?.naturalOne)_divineFace(d,rollOptions?.naturalOne);
+  if(d._divineOne||rollOptions?.naturalOne)_divineFace(d,rollOptions?.naturalOne,v);
   d.val=v;
   try{reDrawDieFace(d,rollOptions);}catch(e){}
   // A single face edit leaves next throw's lane forecasts intact.
@@ -19403,7 +19435,7 @@ CFX.cultivate={
     if(ev.preview)return;
     wild.forEach(function(d){
       var L=d.lane;if(!Number.isInteger(L)||L<0)return;
-      arr[L]=(arr[L]||0)+50;
+      arr[L]=(arr[L]||0)+150;
     });
     if(ev.owner==='p')G._cultArr=arr;else G._oCultArr=arr;
     if(grown>0&&ev.owner==='o')setStatusMsg('THEIR JADE GROWS — +'+grown,'red');
@@ -20438,7 +20470,7 @@ function _gbRenderRoom(tier){
   _ptRoom(host,tier);}
 /* one seat tile; compact=true for the boss-ready greed row */
 function _gbSeatTile(pat,i,n,buy,compact){
-  buy=FarkRegulars.stake(pat,NIGHT_BUYINS[S.run.tier]||0,S.run.gold||0,S.run._dsArmed);
+  buy=_seatStake(pat,i,S.run._dsArmed);
   var spent=n.seatsPlayed[i];
   var sealed=(i===n.handicapSeat&&n.sealTell);
   var word=(_PERSONA_WORDS[pat.persona]||'PATRON');
@@ -20507,7 +20539,7 @@ function _gbPeek(i){
   var sealed=(i===n.handicapSeat&&n.sealTell);
   var tellD=sealed?_tellById(n.sealTell):null;
   var ds=!!S.run._dsArmed;
-  var buy=FarkRegulars.stake(pat,NIGHT_BUYINS[S.run.tier]||0,S.run.gold||0,S.run._dsArmed);
+  var buy=_seatStake(pat,i,S.run._dsArmed);
   var reward=FarkRules.purse(S.run.tier||0,pat.persona,sealed,ds,_seatTargetRaised(),buy)+FarkRegulars.bonus(pat);
   var word=(_PERSONA_WORDS[pat.persona]||'PATRON');
   var diceChips=(pat.dice||[]).map(function(m){
@@ -20868,7 +20900,7 @@ function _hsBeginRun(){
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('message',receive);
   film.onerror=finish;
-  film.src='Fark_Intro.html?v=deal2#in-game';
+  film.src='Fark_Intro.html?v=deal3#in-game';
   document.body.appendChild(film);
   film.focus();
 }
@@ -23141,7 +23173,7 @@ function _ptRoom(host,tier){
     if(dirty)try{save();}catch(e){}
   })();
   _ptSeats=n.roster.map(function(pat,i){
-    var buy=FarkRegulars.stake(pat,NIGHT_BUYINS[S.run.tier]||0,S.run.gold||0,_ds);
+    var buy=_seatStake(pat,i,_ds);
     var sealed=(i===n.handicapSeat&&n.sealTell);
     return{i:i,pat:pat,gone:!!n.seatsPlayed[i],won:n.results[i]==='won',
       name:pat._art||'patron',art:pat._art||'Krox',
@@ -24450,7 +24482,7 @@ function _playingStyle(){
 }
 function _habitChoice(name,s){
   if(!name||G._handicap==='sudden_death'||G._handicap==='rising_stakes'||_ruleActive('reckoning','o'))return null;
-  return FarkHabits.choose(name,s,FarkRegulars.rematch(name,G.rung._visit,s));
+  return FarkHabits.choose(name,G._isBoss?{...s,cards:G.oF}:s,FarkRegulars.rematch(name,G.rung._visit,s));
 }
 // A call has to fit AFTER the last scoring label but BEFORE the next move.
 // It may use a small part of the decision beat. Never wait on a speech bubble
@@ -24961,7 +24993,7 @@ var ENCH_ICONS={
      loadout may hold only one warded die, enforced at the shop (_wardOwned),
      because a second warded die is a second CHANCE TO ARM and the save-cap
      alone does not restrict that. */
-  ward:{name:'Ward',price:200,glyph:'\u25B2',ink:'#9ab0d0',
+  ward:{name:'Ward',price:125,glyph:'\u25B2',ink:'#9ab0d0',
     desc:'Keep the shield. Save half this turn’s points if you bust.',
     boost:'Ward saves two thirds.',
     fire:function(c){
@@ -25001,7 +25033,7 @@ var ENCH_ICONS={
      mark clears either way. The original "until it fires" version tested at
      97.7% within six turns - not a bet at all. The short window is what
      makes it a wager. */
-  snare:{name:'Snare',price:150,glyph:'\u2442',ink:'#a888c0',
+  snare:{name:'Snare',price:100,glyph:'\u2442',ink:'#a888c0',
     desc:'If the die opposite scores next roll, halve that roll.',
     boost:'Snare cuts the roll to a quarter.',
     fire:function(c){
@@ -25025,7 +25057,7 @@ var ENCH_ICONS={
   /* quoted: `break` is a reserved word as an identifier but legal as a
      property name, and matching the art filename beats inventing an
      abbreviation nothing else uses. */
-  'break':{name:'Break',price:250,glyph:'\u2620',ink:'#c66058',
+  'break':{name:'Break',price:200,glyph:'\u2620',ink:'#c66058',
     desc:'Break another free die for +'+FarkRules.breakPoints+' this turn. It returns next match.',
     /* only ARMS here. Targeting cannot start inside the commit: the caller
        carries on and re-throws the row, wiping the tap handlers in the same
@@ -25054,7 +25086,7 @@ var ENCH_ICONS={
      Not a blind gamble - landing order is loadout order and the peek shows
      their dice before the match - so it is a commitment risk, not a
      hidden-information one. */
-  trade:{name:'Trade',price:200,glyph:'\u21C4',ink:'#8cb28c',
+  trade:{name:'Trade',price:150,glyph:'\u21C4',ink:'#8cb28c',
     desc:'Swap this die with the one opposite for this match.',
     fire:function(c){
       const L=c.lane,trade=FarkRivals.exchange(G,L);
@@ -25069,7 +25101,7 @@ var ENCH_ICONS={
   /* Removes the opponent's die in this lane for their NEXT TURN ONLY, then
      it returns. Pulling one die from a six-die hand drops that turn's
      average value ~36%. */
-  snuff:{name:'Snuff',price:300,glyph:'\u2716',ink:'#b09470',
+  snuff:{name:'Snuff',price:175,glyph:'\u2716',ink:'#b09470',
     desc:'Your rival loses the die opposite for one turn.',
     boost:'Snuff lasts two turns.',
     fire:function(c){
@@ -25082,7 +25114,7 @@ var ENCH_ICONS={
   /* Corrupts the INPUT to the keep/bank maths the NPC already runs, rather
      than assuming threat-assessment it does not have. (Whisper, an earlier
      concept, was cut for needing an opponent smart enough to be fooled.) */
-  fog:{name:'Fog',price:175,glyph:'\u2601',ink:'#a8b0b8',
+  fog:{name:'Fog',price:100,glyph:'\u2601',ink:'#a8b0b8',
     desc:'Your rival can’t use the die opposite on their next roll.',
     boost:'Blocks that die on the first roll of their next two turns.',
     fire:function(c){
@@ -32840,6 +32872,13 @@ function setBtns(r,b){
     G.pool.every(d=>d.committed||d.sel)&&!G._breakThenBank&&!_drillCap().blocked&&
     !G.pool.some(d=>!d.committed&&_dieIsIcon(d));
   rollBtn.classList.toggle('hot-next',!!hot);
+  const remaining=r&&b&&!hot&&G.phase==='choosing'&&!G._zeroHourEnds&&!G._breakThenBank&&
+    !_drillCap().blocked&&!rollBtn.classList.contains('roll-locked')?
+    G.pool.filter(d=>_throwable(d)&&!d.sel).length:0;
+  const short=remaining>0&&remaining<=2;
+  const light=document.getElementById('labVig');
+  if(light)light.dataset.risk=short?String(remaining):'';
+  if(!hot)rollBtn.querySelector('.btn-inner')?.removeAttribute('data-bonus');
   if(hot){
     const scored=G.pool.filter(d=>!d.committed&&d.sel).length;
     rollBtn.querySelector('.btn-inner')?.setAttribute('data-bonus',(scored===6?'All six! +':'Hot Dice +')+_hotReward());
@@ -33298,9 +33337,9 @@ function _familyCue(actor,id,slot){
     sleight:foe?'Your first keep in lane '+G._oSleight+' rerolls.':'',
     newtons_cradle:'Rerolling the dice in its path.',
     magnet:'Matching faces roll again.',
-    lucky_dip:'One die lands on 1. The other rolls.',
+    lucky_dip:'One die lands on '+(tier?1:5)+'. The other rolls.',
     domino:'Each scorer tips the next die.',
-    counterfeit:'Copied until the next throw.',
+    counterfeit:tier?'Number and material copied.':'Number copied.',
     ill_omen:foe?'Next turn, bank for +'+pts?.[1]+' or lose up to '+pts?.[0]+'.':
       'If they bank nothing, you take up to '+pts?.[0]+'. Otherwise they gain '+pts?.[1]+'.'
   })[id];
@@ -34925,6 +34964,8 @@ G.numDice=Math.min((G.matchDice?G.matchDice.length:6),(G.numDice||(G.matchDice?G
   const empty=FarkRolls.seats(G.matchDice.length,G.pool);
   const needNew=Math.max(0,G.numDice-(G.matchDice.length-empty.length));
   const thrown=freeDice.filter(d=>!d._frozen).length+needNew;
+  const riskLight=document.getElementById('labVig');
+  if(riskLight)riskLight.dataset.risk=G.turnRollCount>0&&thrown>0&&thrown<=2&&!_activeTurn(G)?.refilling?String(thrown):'';
   SFX.roll(thrown);
   try{_patronRiskCue(thrown);}catch(e){}
   const turn=_activeTurn(G);
@@ -35430,7 +35471,7 @@ function _showDieEffects(selDice,effects){
     // Determine label and color
     var label='',color='gold';
     switch(eff.type){
-      case'triple_bonus':label=eff.double?'×2':'+'+eff.bonus;color='gold';break;
+      case'triple_bonus':label=eff.multiplier?'×'+eff.multiplier:eff.double?'×2':'+'+eff.bonus;color='gold';break;
       case'single1_bonus':label='1→'+(SCORING_BASE.single1+(eff.bonus||50));color='gold';break;
       case'single5_bonus':label='5→'+(SCORING_BASE.single5+(eff.bonus||25));color='gold';break;
       case'wild_triple':label=eff.as?'WILD → '+eff.as:'WILD';color='green';break;
@@ -38610,6 +38651,9 @@ function endMatch(win){
   const score=(G.pPts||0).toLocaleString()+' – '+(G.oPts||0).toLocaleString();
   const capped=G._endReason==='cap'||(G._otRounds>3&&G.pPts===G.oPts);
   if(win&&capped)how.textContent=G.pPts===G.oPts?'You win the tie':'Won by '+(G.pPts-G.oPts).toLocaleString()+' on the last turn';
+  else if(win&&G.pPts>G.oPts&&G.pPts-G.oPts<=150)how.textContent='Won by just '+(G.pPts-G.oPts).toLocaleString();
+  else if(win&&G._bestHotChain>=2)how.textContent=G._bestHotChain+' Hot Dice in a row';
+  else if(win&&G._featMaxBank>=3000)how.textContent='Best bank · '+G._featMaxBank.toLocaleString();
   var resCard=document.getElementById('resCard');if(resCard){resCard.innerHTML='';resCard.className='res-card';}
   /* Clear leftover action row from previous match — re-populated below for wins. */
   var _eaHost=document.getElementById('endDraftActionsHost');if(_eaHost)_eaHost.innerHTML='';
@@ -39066,7 +39110,9 @@ function _settledHand(rd){
   if(rd?.boundary?.next!=='ready'||hand?.v!==1||!hand.history||!Number.isFinite(hand.gold)||d?.phase!=='choosing'||d.turnNum!==rd.turnNum||
     !Array.isArray(d.pool)||!d.pool.length||d.pool.length>12||!Array.isArray(d.kept)||!Array.isArray(d.matchDice)||
     !Array.isArray(d.pF)||!Array.isArray(d.oF)||!_copyMatchRandom(d._random)||
-    !d.pool.every(x=>Number.isInteger(x?.val)&&x.val>=1&&x.val<=6&&Number.isInteger(x.lane)&&typeof x.mat==='string')||
+    !d.pool.every(x=>Number.isInteger(x?.val)&&x.val>=1&&x.val<=6&&Number.isInteger(x.lane)&&x.lane>=0&&x.lane<d.matchDice.length&&typeof x.mat==='string')||
+    new Set(d.pool.map(x=>x.lane)).size!==d.pool.length||
+    ![hand.marks,hand.wings].every(a=>a==null||Array.isArray(a)&&a.every(i=>Number.isInteger(i)&&i>=0&&i<d.matchDice.length))||
     !d.kept.every(k=>Number.isFinite(k?.pts)&&(!k.dice||Array.isArray(k.dice))))return null;
   return hand;
 }
@@ -44998,7 +45044,7 @@ function _fitPatronHand(pat){
       const slot=cards.findIndex(c=>c.id===signature);
       if(slot>0)[cards[0],cards[slot]]=[cards[slot],cards[0]];
       cards[0]={id:signature,tier:2};
-      if(pat.persona==='ones'&&pat.dice.at(-1)==='bone')pat.dice[pat.dice.length-1]='lead';
+      if(S.run.houseRule!=='bone'&&pat.persona==='ones'&&pat.dice.at(-1)==='bone')pat.dice[pat.dice.length-1]='lead';
       if(S.run.tier>=6){
         const next=cards.slice(1).find(c=>famDef(c.id)?.kind==='passive'&&famMaxTier(famDef(c.id))>1);
         if(next)next.tier=2;
@@ -45054,6 +45100,7 @@ function _ensureNight(){
     var _apP=generatePatron(S.run.tier,S.run._artPersona[_apName]||FarkRegulars.persona(S,_apName));
     _apP._art=_apName;
     FarkRegulars.dress(S,_apP);
+    if(S.run.houseRule==='bone')_apP.dice.fill('bone');
     _fitPatronHand(_apP);
     S.run._artPersona[_apName]=_apP.persona;
     roster.push(_apP);
@@ -45070,7 +45117,7 @@ function _ensureNight(){
     results:roster.map(function(){return null;}),
     handicapSeat:Math.floor(Math.random()*n),
     sealTell:_rollSealTell(S.run.tier)};
-  FarkRegulars.bringDie(S.run.night);
+  if(S.run.houseRule!=='bone')FarkRegulars.bringDie(S.run.night);
   // The room itself seeds the prize. Viewing it never touches the roll stream.
   const run=S.run,night=run.night;
   const seed=_seedText(guests.join('/')+'/'+run.tier);
@@ -45083,7 +45130,7 @@ function _ensureNight(){
       owner._visit.prizeMark=FarkRivals.prize(mat,seed>>>9,_iconFaces(mat),_wardOwned(-1));
     }
   }
-  FarkRegulars.priceRoom(night,NIGHT_BUYINS[run.tier]);
+  FarkRegulars.priceRoom(night);
   save();
 }
 function _markSeatResult(route){
@@ -45315,7 +45362,7 @@ function _renderNightRoster(){
   var _seen={};
   var html='';
   n.roster.forEach(function(pat,i){
-    var buy=FarkRegulars.stake(pat,NIGHT_BUYINS[S.run.tier]||0,S.run.gold||0,S.run._dsArmed);
+    var buy=_seatStake(pat,i,S.run._dsArmed);
     var spent=n.seatsPlayed[i];
     _seen[pat.persona]=(_seen[pat.persona]||0);
     if(!spent)_seen[pat.persona]++;
@@ -45359,7 +45406,7 @@ function openPeek(i){
   var pat=n.roster[i];
   var isHc=(i===n.handicapSeat)&&!!S.run.handicapOffer&&S.run._handicapTier===S.run.tier;
   var offer=null;/* handicaps deleted (audit P1.3) */
-  var buy=FarkRegulars.stake(pat,NIGHT_BUYINS[S.run.tier]||0,S.run.gold||0,S.run._dsArmed);
+  var buy=_seatStake(pat,i,S.run._dsArmed);
   var reward=FarkRules.purse(S.run.tier||0,pat.persona,i===n.handicapSeat&&n.sealTell,S.run._dsArmed,_seatTargetRaised(),buy)+FarkRegulars.bonus(pat);
   sh.innerHTML='<div class="pk-grab"></div>'
     +'<span class="pk-port-wrap"><img class="pk-port" src="assets/Night_Art/char_patron_'+(pat.persona||'aggro')+'.png" alt="" onerror="this.style.display=\'none\'"></span>'
@@ -45423,7 +45470,7 @@ function launchSeat(seatIdx){
      neither refund the stake nor un-spend the seat. Result is pessimistic
      'lost' until the settle flips it — abandoning keeps the loss. */
   var _dsPlay=_rsTake('_dsArmed')&&famOwnTier('double_stakes')>0;
-  var buy=FarkRegulars.stake(patron,NIGHT_BUYINS[S.run.tier]||0,S.run.gold||0,_dsPlay);
+  var buy=_seatStake(patron,seatIdx,_dsPlay);
   S.run.gold=(S.run.gold||0)-buy;
   var _fkPlay=_rsTake('_fkArmed')&&famOwnTier('for_keeps')>0;
   // Stamp the match copy before its first snapshot, never the roster.
@@ -45878,7 +45925,7 @@ function updateAudioUI(){
 /* Visibility, pageshow and focus often arrive together. Resume the shared
    clock without rebuilding any sources or rewinding either soundtrack. */
 (function(){
-  let resuming=false,check,retry,lastRetry=-Infinity;
+  let resuming=false,check,retry,lastRetry=-Infinity,lastRecovery=-Infinity;
   function resume(gesture=false){
     const ctx=BG_CTX||SFX._ctx;
     if(!ctx||document.hidden||ctx.state==='running'||ctx.state==='closed'||(resuming&&!gesture))return;
@@ -45899,7 +45946,14 @@ function updateAudioUI(){
     check=setTimeout(()=>{
       if(document.hidden)return;
       if(ctx.state!=='running'){resume();return;}
-      if(ctx.currentTime===before)ctx.suspend().then(()=>resume()).catch(()=>{});
+      // Several focus events can arrive while iOS is still handing back
+      // audio. Confirm a stall twice and never repeatedly suspend the mixer.
+      if(ctx.currentTime!==before||performance.now()-lastRecovery<8000)return;
+      check=setTimeout(()=>{
+        if(document.hidden||ctx.state!=='running'||ctx.currentTime!==before)return;
+        lastRecovery=performance.now();
+        ctx.suspend().then(()=>resume(true)).catch(()=>{});
+      },400);
     },1100);
   }
   function kick(){
@@ -46697,7 +46751,7 @@ function _runBalanceSim(cfg){
     {key:'G0-bone',   dice:['bone','bone','bone','bone','bone','bone'], bankAdd:0},
     {key:'G1-early',  dice:['iron','iron','flint','lead','bone','bone'], bankAdd:0},
     {key:'G2-mid',    dice:['amber','amber','jade','iron','silver','flint'], bankAdd:0},
-    {key:'G3-late',   dice:['jade','lead','amber','flint','silver','starstone'], bankAdd:400},
+    {key:'G3-late',   dice:['jade','lead','amber','flint','silver','starstone'], bankAdd:325},
   ];
   /* Player policies: keep-all-scorers with a bank threshold; diceStop=2 floor
      (bank when <=2 dice remain and something is banked), rational last-licks. */
@@ -46847,7 +46901,7 @@ function _runBalanceSim(cfg){
       }
       var gain=_keptPts*(lit()?2:1);
       turn+=gain;
-      if(cs.ids.slow_cook&&rolls>2)turn+=cardP(cs,'slow_cook');
+      if(cs.ids.slow_cook&&rolls>1)turn+=cardP(cs,'slow_cook');
       if(cs.ids.bloom&&bloomHit(vals,mats,_usedMask))turn+=cardP(cs,'bloom');
       var left=[];for(var i=0;i<mats.length;i++)if(!_usedMask[i])left.push(mats[i]);
       /* P935 (brief 3.10): THE TARGET CHECK COMES FIRST. It used to sit BELOW

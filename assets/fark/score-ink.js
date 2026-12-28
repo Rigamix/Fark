@@ -102,7 +102,7 @@ const FarkScoreInk=(()=>{
     const sets=groups.filter(p=>p.type==='kind'&&p.indices.length>=3);
     const count=sets[0]?.indices.length;
     const straight=groups.find(p=>p.type==='straight'&&p.indices.length===6);
-    const doubles=result?.effects?.some(e=>e.type==='triple_bonus'&&e.double);
+    const doubles=result?.effects?.some(e=>e.type==='triple_bonus'&&(e.double||e.multiplier>1));
     const wild=groups.some(p=>p.wildIndices?.length);
     const name=sets.length===2?'Two triples':count>=4?['Four','Five','Six'][count-4]+' of a kind':
       groups.some(p=>p.type==='threePairs')?'Three pairs':straight?'Straight':

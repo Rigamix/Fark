@@ -15,7 +15,7 @@ const distinct=(a,b)=>a!==b&&a.val!==b.val;
 function targets(id){
   const free=rollable();
   if(id==='transmute')return free.filter(d=>free.some(o=>distinct(d,o)));
-  if(id==='counterfeit')return free.filter(d=>free.some(o=>distinct(d,o)||o.mat!==d.mat));
+  if(id==='counterfeit')return free.filter(d=>free.some(o=>distinct(d,o)||o.mat!==d.mat&&G.pF?.some(c=>c.id===id&&c.tier>=2)));
   return free;
 }
 function lanes(){
@@ -217,8 +217,8 @@ function copy(c,d,other){
   lock();
   const travel=FarkMarks.action('p',c.id,[other,d]);
   _turnLater(_activeTurn(G),()=>{
-    d._originalMat??=d.mat;
-    material(d,other.mat);edit(d,other.val,false);
+    if(c.tier>=2){d._originalMat??=d.mat;material(d,other.mat);}
+    edit(d,other.val,false);
     settle();
   },travel?325:0,false);
 }
@@ -383,7 +383,7 @@ function pick(c,first){
       lock();
       if(_matchRandom('effects')<.5)picked.reverse();
       FarkMarks.action('p',c.id,picked);
-      edit(picked[0],1,true,true);edit(picked[1],_rollD(picked[1]));
+      edit(picked[0],c.tier>=2?1:5,true,true);edit(picked[1],_rollD(picked[1]));
       settle();
     }
     if(name==='juggler')juggle(c,picked);
@@ -391,7 +391,7 @@ function pick(c,first){
   function accepts(d){
     if(cradle)return pathFrom(Math.sign(d.lane-first.lane)).includes(d);
     if(pair)return !first||distinct(first,d);
-    if(name==='counterfeit')return distinct(first,d)||d.mat!==first.mat;
+    if(name==='counterfeit')return distinct(first,d)||c.tier>=2&&d.mat!==first.mat;
     return true;
   }
   function pathFrom(dir){
@@ -713,7 +713,7 @@ function landed(actor,dice,honey,forecasts){
   const free=dice.filter(d=>!d.committed&&!d.kept&&!d._frozen&&!d._fogged&&!d._shattered&&d.el?.isConnected);
   const p=actor==='p';
   const pot=(p?G.pF:G.oF)?.find(card=>!card.broken&&card.id==='slow_cook');
-  if((p?G.turnRollCount:G._oRollNum)>=3&&pot){
+  if((p?G.turnRollCount:G._oRollNum)>=2&&pot){
     FarkMarks.card(actor,'slow_cook',undefined,undefined,true);
     if(free.length)FarkMarks.action(actor,'slow_cook',free);
     else SFX.cardFire('slow_cook',!p,true);

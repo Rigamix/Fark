@@ -19,7 +19,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     await wait(850);
     await p.evaluate(()=>{
       _getS();S.settings.music=false;S.settings.ambience=false;S.pendingMatch=null;
-      S.run=_freshRun();S.run.gold=1300;_ensureNight();showScreen('gauntlet');
+      S.run=_freshRun();S.run.gold=1000;_ensureNight();showScreen('gauntlet');
     });
     await wait(1100);
     await tap('#ptNav [title=shop]');

@@ -33,14 +33,14 @@ function setup(kindred){
   // suggest that saving up will allow a second enchant on the same die.
   const {s,buy}=setup(false);
   s.run.gold=85;
-  assert.equal(X._enchantOffer('ward').reason,'Need 115 more gold');
+  assert.equal(X._enchantOffer('ward').reason,'Need 40 more gold');
   s.run.gold=1300;
   buy('ward',2);
   assert.equal(X._enchantOffer('ward').reason,'One Ward per set');
   assert.deepEqual(X._enchantOffer('tithe').eligible,[true,true,false,true,true,true]);
   [0,1,3,4,5].forEach(i=>buy('quicksilver',i));
   assert.equal(X._enchantOffer('tithe').eligible[5],true);
-  assert.equal(X._enchantOffer('quicksilver').reason,'Need 150 more gold');
+  assert.equal(X._enchantOffer('quicksilver').reason,'Need 75 more gold');
   s.run.gold=250;buy('quicksilver',5);
   assert.equal(s.run.gold,0);
   for(const k of ['tithe','quicksilver','ward','fog','break','snare','snuff','trade']){

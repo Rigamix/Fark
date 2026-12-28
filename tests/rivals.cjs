@@ -5,6 +5,9 @@ const H=X.FarkHabits, Ink=require('../assets/fark/score-ink.js');
 const roster=[...X.PT_ART_POOL,...X.RUNGS.map(X._bossKey)];
 assert.deepEqual(new Set(H.names),new Set(roster));
 const base={left:4,turn:1,pot:300,target:3300,roll:1,dare:.2,gap:0,lastPlayer:350,lastOwn:800,ones:1};
+assert.equal(H.choose('finnick',{...base,cards:[{id:'pickpocket'}]}).bank,true);
+assert.equal(H.choose('finnick',{...base,cards:[{id:'pickpocket',broken:true}]}).bank,false);
+assert.equal(X.FarkRegulars.rematch('Twill',{sawSweep:true},base).bank,true);
 let cases=0;
 for(const name of roster){
   let call;

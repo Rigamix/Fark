@@ -22,6 +22,21 @@ for(const [id,patron,boss,hot] of [['classic',8,10,300],['generous',8,10,600],['
   assert.equal(X._hotReward(),hot);
   assert.equal(X._hotReward(classic),300);
 }
+for(let tier=0;tier<8;tier++){
+  for(let hand=0;hand<3;hand++){
+    const s=start(tier,'bone'),r=s.run;r.houseRule='bone';s.totalWins=1;r.tier=tier;
+    X.Math.random=stream('dry/'+tier+'/'+hand);
+    r.bossHands={[X._bossKey(X.TIERS[tier].boss)]:hand};
+    X._ensureNight();
+    for(const seat of [...r.night.roster,X._bossFor(X.TIERS[tier],r)]){
+      assert(seat.dice.length===6&&seat.dice.every(m=>m==='bone'));
+      const cards=X._famInitOpp(seat);
+      assert(cards.length);
+      for(const c of cards)assert.notEqual(X.famRecipeStatus(c.id,seat).status,'missing');
+    }
+  }
+}
+X.set(s,null);
 r.houseRule='obsolete';
 assert.equal(X._houseRule(s),classic);
 assert.equal(X._houseRule({...s,run:X._freshRun()}),classic);

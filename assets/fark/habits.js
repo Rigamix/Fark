@@ -87,9 +87,42 @@ const styles={
     s.pot>=850?stop('Let that be your mark.','Now meet that sum.'):
     s.left>=3&&s.pot<800?push('Raise the offering. Again.','A little more, I think.'):null]
 };
+// A visible hand tells the player what this boss is likely to try.
+function signature(name,s){
+  if(!s.cards||s.left<3)return null;
+  const has=id=>s.cards.some(c=>c.id===id&&!c.broken);
+  switch(name){
+    case 'grog':
+      if(has('slow_cook')&&s.roll===2&&s.pot<600)return push('Give it another stir!','Not done yet. Roll!');
+      break;
+    case 'mabel':
+      if(has('preserve')&&s.pot>=500)return stop('Enough for two plates.','I’ll save the rest for later.');
+      if(has('slow_cook')&&s.pot<650)return push('Needs a pinch more.','Let it simmer, dear.');
+      break;
+    case 'finnick':
+      if(has('pickpocket')&&s.pot>=300)return stop('A little off the top.','Into my pocket it goes.');
+      break;
+    case 'corvus':
+      if(has('preserve')&&s.pot>=450&&s.gap>=0)return stop('Carry the rest forward.','A profit is a profit.');
+      break;
+    case 'brutus':
+      if(has('short_fuse')&&s.roll===2&&s.pot<700)return push('Light the fuse!','One more volley!');
+      break;
+    case 'aldric':
+      if(has('vanguard_f')&&s.pot>=500&&s.gap>=0)return stop('First across the line.','I’ll hold the lead.');
+      break;
+    case 'whisper':
+      if(has('slow_cook')&&!s.pair&&s.pot<700)return push('Let’s keep it simmering.','One more, quietly.');
+      break;
+    case 'ambrose':
+      if(has('falling_star')&&s.left>=4&&s.pot>=700)return push('One star is missing.','I reach a little higher.');
+      break;
+  }
+  return null;
+}
 function choose(name,s,rematch){
   if(!Object.hasOwn(styles,name)||s.final||s.urgent||s.left<1||s.pot<=0||s.pot>=1200||s.gap<-.25*s.target)return null;
-  const move=rematch||styles[name][1](s);
+  const move=rematch||signature(name,s)||styles[name][1](s);
   if(!move)return null;
   // Only two daredevils get to push a short hand, at a modest stake.
   if(!move.bank&&(s.gap>.2*s.target||s.left<3&&

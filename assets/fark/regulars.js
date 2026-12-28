@@ -416,7 +416,7 @@ function dress(s,pat){
   const p=own(s,a),r=local(s,a);
   kit(pat,voices[a][0]);
   if(p?.lucky&&pat.lucky)pat.lucky.name=p.lucky;
-  pat._visit={invite:invitation(s,a),friend:!!(p?.hosted||own(s,mates[a])?.hosted),byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,
+  pat._visit={invite:invitation(s,a),friend:!!(p?.hosted||own(s,mates[a])?.hosted),byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,sawSweep:!!p?.hot,
     claim:r?.claim||null,stake:r?.stake||0,lesson:r?.lesson||
       (p?.trick&&s.run.fcards?.some(c=>c?.id===p.trick)?p.trick:null)};
   if(r?.claim){
@@ -564,8 +564,8 @@ function table(a,seed,visit){
   return pair?'patron_'+({b:'bread_and_ale',s:'supper',t:'traveller',w:'wine',m:'merchant',l:'late_cup'})[pair[seed%3===0?1:0]]:null;
 }
 function paid(pat){return !!(pat?._visit?.treat||pat?._visit?.invite?.hosted);}
-// The house prices a seat after the deal, with a cheap route through every room.
-function priceRoom(night,limit){
+// Reserve one inexpensive seat at the deal. Price the others from the live offer.
+function priceRoom(night){
   const values={iron:1,flint:2,lead:2,silver:3,vagabond:3,obsidian:4,amber:5,jade:6,starstone:7};
   const seats=night.roster.map((pat,i)=>{
     const best=[...new Set(pat.dice.map(m=>values[m]||0))].sort((a,b)=>b-a);
@@ -576,15 +576,26 @@ function priceRoom(night,limit){
   }).sort((a,b)=>a.quality-b.quality||(a.v.cap||100)-(b.v.cap||100));
   const easy=seats.find(p=>p.i!==night.handicapSeat&&!p.v.prizeMark);
   for(const p of seats){
-    const base=Math.min(limit,p.v.cap||limit);
-    const premium=[2,4,7,11,18,29,40,48][night.tier]||0;
-    const share=p.v.cap&&p.v.cap<10 ? .55 : p.v.cap&&p.v.cap<=15 ? .8 : 1;
-    p.v.buyIn=p===easy||!premium?base:Math.round((base+p.quality*share*premium)/5)*5;
+    p.v.budgetSeat=p===easy;
   }
 }
-function stake(pat,limit,gold,double){
+function stake(pat,limit,gold,double,offer){
   if(paid(pat))return 0;
-  return Math.min(Math.max(0,gold),(pat?._visit?.buyIn??Math.min(limit,pat?._visit?.cap||limit))*(double?2:1));
+  const v=pat?._visit,base=Math.min(limit,v?.cap||limit);
+  let price=v?.buyIn??base;
+  if(offer&&v){
+    const {choices,card,tier}=offer;
+    // Old saves already have one seat at base. Keep it cheap on resume.
+    const budget=v.budgetSeat??(price===base);
+    const level=[3,6,10,16,24,36,52,65][tier]||0;
+    const value={iron:1,flint:2,vagabond:3,silver:3,lead:4,obsidian:5,amber:6,jade:9,starstone:12};
+    let loot=0;
+    for(const die of choices)loot=Math.max(loot,(value[die.mat]||0)+(die.mark?3:0));
+    const lesson=card?([0,1,5,9][card.tier]||1)+(card.upgrade?1:0):0;
+    const best=Math.max(lesson,loot);
+    price=budget||!best?base:5*Math.round((base+level*best)/5);
+  }
+  return Math.min(Math.max(0,gold),price*(double?2:1));
 }
 // A second choice for each regular when two first-night seats draw the
 // same card. These are real cards the patron must be able to play.
@@ -710,7 +721,16 @@ function rematch(name,v,s){
   if(!v||s.roll!==1||s.left<3||s.pot<250||s.pot>550)return null;
   if(v.stake&&name==='Twill')return {bank:true,line:"This bit goes straight in my apron."};
   if(v.stake&&name==='Remny')return {bank:true,line:"Before I lose your coins again."};
+  if(v.sawSweep&&s.turn===1&&s.left>=4){
+    if(name==='Mudge')return {bank:false,line:"You cleared yours. My turn!"};
+    if(name==='Regis')return {bank:false,line:"Hot Dice, was it? Observe."};
+    if(name==='Twill')return {bank:true,line:"I’ll take the tips. You chase Hot Dice."};
+    if(name==='Remny')return {bank:true,line:"I saw that streak. I’m saving mine."};
+  }
   if(!v.claim&&!v.round)return null;
+  if(name==='Dunstan'&&s.triple)return {bank:true,line:"A better set this time. Bank it."};
+  if(name==='Nebb'&&s.left>=4)return {bank:false,line:"Last time was too close. Again!"};
+  if(name==='Peck'&&s.pair)return {bank:true,line:"Two in hand! I won’t risk them."};
   if(name==='Ferrand')return {bank:false,line:"I’ll give you a proper chase this time."};
   if(name==='Rask')return {bank:true,line:"This time I keep what I’ve got."};
   if(name==='Nell')return {bank:false,line:"Thought I’d stop there again, did you?"};
@@ -1138,7 +1158,7 @@ function clear(){
   if(!face)return;
   clearTimeout(face.timer);
   face.image.onload=null;
-  face.art.style.visibility='';
+  face.art.style.opacity='';
   face.layer.remove();
   face=null;
 }
@@ -1147,7 +1167,8 @@ function mount(a,node,art){
   clear();
   fitRest(a,art);
   const layer=document.createElement('span'),image=new Image();
-  layer.style.cssText='position:absolute;inset:0;pointer-events:none;display:none;background-size:300% 100%;background-repeat:no-repeat';
+  layer.style.cssText='position:absolute;inset:0;pointer-events:none;background-size:300% 100%;background-repeat:no-repeat';
+  layer.style.opacity='0';layer.style.display='block';
   node.appendChild(layer);
   const f=face={a,layer,art,image,index:-1};
   image.onload=()=>{
@@ -1165,9 +1186,11 @@ function paint(f){
     f.layer.style.transformOrigin='0 0';
     f.layer.style.transform='translate('+x+'%,'+y+'%) scale('+k+')';
   }
-  f.layer.style.backgroundPosition=(f.index*50)+'% center';
-  f.art.style.visibility=f.index<0?'':'hidden';
-  f.layer.style.display=f.index<0?'none':'block';
+  // Keep the outgoing crop fixed during the short return to rest.
+  if(f.index>=0)f.layer.style.backgroundPosition=(f.index*50)+'% center';
+  const visible=f.index>=0;
+  f.layer.style.opacity=visible?'1':'0';
+  f.art.style.opacity=visible?'0':'1';
 }
 function pose(kind){
   const f=face;

@@ -27,7 +27,7 @@ if(/^function _rivalIcon\(/m.test(html))names.push('_pCrowsForScore','_planKeep'
 if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestock','famRuleText','famUseLabel','_rivalFamilyRule');
 if(/^function _enchantOffer\(/m.test(html))names.push('_enchantOffer','_iconFaceRoll');
 if(/^function _seatUpgrade\(/m.test(html))names.push('_seatUpgrade');
-if(/^function _seatPrize\(/m.test(html))names.push('_seatPrize');
+if(/^function _seatPrize\(/m.test(html))names.push('_seatPrize','_seatStake');
 if(/^function _rematchCard\(/m.test(html))names.push('_rematchCard');
 if(/^function _tradeFloor\(/m.test(html))names.push('_tradeFloor');
 if(/^function _tradeAlternative\(/m.test(html))names.push('_tradeAlternative','_playsOnTap');

@@ -74,7 +74,7 @@ const fours=mats=>X.score.best([4,4,4],[],0,{},mats,[null,null,null]).total;
 assert.equal(fours(['bone','bone','bone']),400);
 assert.equal(fours(['bone','bone','amber']),800);
 assert.equal(fours(['amber','bone','bone']),800);
-assert.equal(fours(['amber','bone','amber']),800);
+assert.equal(fours(['amber','bone','amber']),1200);
 assert.deepEqual([...X.famDef('transmute').needs],[]);
 assert(!require('node:fs').readFileSync(require.resolve('../fark_proto.html'),'utf8').includes('FAMILIES[d.fam].name'));
 assert(!X._rivalFamilyRule(X.famDef('transmute'),2,'Nell',false).includes('times'));

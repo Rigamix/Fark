@@ -7,7 +7,7 @@ function set(d,v,opt={},defer=false){
     d._originalMat??=d.mat;
     FarkPlay.material(d,opt.copy);
   }else if(!opt.number)FarkPlay.clearCopy(d);
-  if(d._divineOne||opt.naturalOne)_divineFace(d,!!opt.naturalOne);
+  if(d._divineOne||opt.naturalOne)_divineFace(d,!!opt.naturalOne,v);
   d.val=v;
   if(!defer&&d.el)reDrawDieFace(d,{tableReroll:true,imprint:!!(opt.copy||opt.number),fromRest:true});
 }

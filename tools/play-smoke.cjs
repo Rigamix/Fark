@@ -21,14 +21,14 @@ async function exercise(p,mode){
   await p.waitForFunction(()=>G?.phase==='choosing'&&_playerCanAct('die'));
   await wait(520);
   const ready=async()=>{await p.waitForFunction(()=>_playerCanAct('die')&&G.phase==='choosing');await wait(300)};
-  const hand=async (id,lane)=>{
+  const hand=async (id,lane,tier=1)=>{
     await ready();
-    await p.evaluate(id=>{
+    await p.evaluate(([id,tier])=>{
       _cancelDieChoice();
-      G.pF=[{id,tier:1,charges:2,state:{}}];
+      G.pF=[{id,tier,charges:2,state:{}}];
       G.pool.forEach((d,i)=>{d.sel=false;_setDieVal(d,[3,2,3,4,5,1][i])});
       famRenderRow();refreshSelUI();
-    },id);
+    },[id,tier]);
     await ready();
     await p.evaluate(lane=>famUse(0,'p',G.pool[lane]),lane);
     await wait(360);
@@ -48,8 +48,14 @@ async function exercise(p,mode){
   await ready();await spent();assert.deepEqual((await vals()).slice(2),[3,4,5,1]);
   await hand('magnet',2);await ready();await spent();assert.equal((await vals())[1],2);
   await hand('lucky_dip',0);await tap('.fp-seat:nth-child(2)');await ready();await spent();
+  assert((await vals()).slice(0,2).includes(5));
+  await hand('lucky_dip',0,2);await tap('.fp-seat:nth-child(2)');await ready();await spent();
   assert((await vals()).slice(0,2).includes(1));
   await hand('counterfeit',0);
+  await p.evaluate(()=>{G.pool[1].mat='amber'});
+  await tap('.fp-seat:nth-child(2)');await ready();await spent();
+  assert.deepEqual(await p.evaluate(()=>[G.pool[0].mat,G.pool[0].val]),['bone',2]);
+  await hand('counterfeit',0,2);
   await p.evaluate(()=>{G.pool[1].mat='amber'});
   await tap('.fp-seat:nth-child(2)');await ready();await spent();assert.equal((await vals())[0],2);
   assert.deepEqual(await p.evaluate(()=>{

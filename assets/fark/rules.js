@@ -30,7 +30,7 @@ const recipes={
   triple_hunter:bonus('triple',500,'First natural triple'),
   bloom:{rules:[{when:[{fact:'jadePattern',is:true}],op:'add',amount:{parameter:'p'},reason:'Jade in a scoring pattern'}]},
   short_fuse:{rules:[{when:[{fact:'rollCount',atLeast:3}],op:'multiply',amount:{parameter:'p',fallback:2},reason:'Ignition roll reached'}]},
-  vanguard_f:bonus('hitFirst',{parameter:'p',fallback:200},'First die scores')
+  vanguard_f:bonus('hitFirst',{parameter:'p',fallback:150},'First die scores')
 };
 function _commitRecipeNumber(value,context){
   if(typeof value==='object'&&value){
@@ -320,8 +320,8 @@ function markPair(id,enchants=[]){
 }
 // Offer variety only. No matching bonus, card gate or recommended move.
 const support={
-  amber:['transmute','steady_hand'],vagabond:['vanguard_f'],silver:['slow_cook','preserve'],
-  obsidian:['double_or_nothing','falling_star'],starstone:['falling_star','steady_hand'],
+  amber:['transmute','steady_hand','counterfeit'],vagabond:['vanguard_f','pickpocket'],silver:['slow_cook','preserve','stargazer'],
+  obsidian:['double_or_nothing','falling_star'],starstone:['falling_star','steady_hand','stargazer'],
   jade:['cultivate','bloom']
 };
 function partners(dice=[]){
@@ -337,7 +337,7 @@ function rewardNote(card,tier,match){
   const bank=count(match._featMaxBank),gap=count(match._featMaxDeficit);
   switch(card.id){
     case 'short_fuse':case 'slow_cook':
-      if(rolls>=3)return 'Your longest turn lasted '+rolls+' rolls.';
+      if(rolls>=(card.id==='slow_cook'?2:3))return 'Your longest turn lasted '+rolls+' rolls.';
       break;
     case 'falling_star':
       if(bank&&bank>=card.p?.[tier-1])return 'Your best bank was '+points(bank)+'.';

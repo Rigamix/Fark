@@ -7,7 +7,7 @@ assert.equal(P.stake({},10,8,true),8);
 assert.deepEqual([0,1,2,3,50].map(n=>R.hotReward(n)),[300,300,300,300,300]);
 assert.equal(R.hotReward(0,true),300);
 assert.deepEqual([0,3,6].map(R.spoilsGold),[200,250,300]);
-assert.deepEqual(R.partners(['amber','amber','jade2']),['transmute','steady_hand','cultivate','bloom']);
+assert.deepEqual(R.partners(['amber','amber','jade2']),['transmute','steady_hand','counterfeit','cultivate','bloom']);
 const staples=new Set();
 let patrons=0,lessons=0,rounds=0;
 for(let seed=0;seed<500;seed++){

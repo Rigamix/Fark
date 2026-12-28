@@ -58,7 +58,7 @@ for(const tier of [1,2,3]){
     assert.equal(pay(flip,1200).net,[600,800,900][tier-1]);
     assert.equal(pay(fam('slow_cook',{acc:150}),400).net,550);
     for(const id of ['pickpocket','reprisal']){
-      const c=fam(id),amt=id==='pickpocket'?[100,150,200][tier-1]:[250,400,600][tier-1];
+      const c=fam(id),amt=id==='pickpocket'?[75,100,125][tier-1]:[250,400,600][tier-1];
       const result=pay(c);
       assert.equal(result.net,1000+amt,id);
       assert.equal(result.patch[other+'Pts'],3400-amt);

@@ -272,7 +272,7 @@ function match(s,rung,seal,pol,key,stat){
         if(rule('first_strike')){const fee=R.rollToll(s.run.gold,tells.first_strike.perRoll);s.run.gold-=fee;inc(stat,'toll',fee)}
         g._tellState.bonus=100*(roll-1);
       }
-      if(cook&&roll>=3)cook.state.acc+=api.power(cook);
+      if(cook&&roll>=2)cook.state.acc+=api.power(cook);
       if(!p&&rule('pickpocket')&&fx()<tells.pickpocket.chance&&free.length>1)free.pop();
       let broken=0;
       for(const d of free){
@@ -329,7 +329,7 @@ function match(s,rung,seal,pol,key,stat){
       let wagerBust=false;
       function countThrow(){
         roll++;if(p){g._pLastRolls=roll;inc(stat,'rolls')}
-        if(cook&&roll>=3)cook.state.acc+=api.power(cook);
+        if(cook&&roll>=2)cook.state.acc+=api.power(cook);
       }
       // A player can follow up a card before committing the keep. Compare this with the rival’s faster single-play pacing.
       for(let action=0;action<(p?pol.actions??1:1)&&options.length&&!blocked&&(!p||pol.act)&&list.some(c=>c.charges>0&&V.changes.has(c.id));action++){
@@ -481,7 +481,7 @@ function match(s,rung,seal,pol,key,stat){
         k=X._npcDecide(visible(),options[0].pts,base,{candidates:options,rung,patron:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
           evTable:forecast(mats,g),bankFn:consider}).pick;
       }
-      if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,50);
+      if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,150);
       if(k.icons?.length){
         const open=()=>visible().filter(d=>!k.sel.includes(d)&&!d.gone);
         if(!p)g.oppDice=open();
@@ -528,7 +528,7 @@ function match(s,rung,seal,pol,key,stat){
         const answer=g._finalAnswerUsed||t>=g.turnCap&&g.oTurns>=g.turnCap;
         let stop=win||cap&&k.left>0||answer&&g.pPts+points>g.oPts||
           (!answer&&(points>=pol.threshold||k.left>0&&k.left<=pol.left)&&(!pol.push||k.left||points>=2000));
-        if(!need&&safe&&!stop&&play('stargazer')&&k.left>0&&k.left<=4){
+        if(!need&&safe&&!win&&!cap&&!answer&&(!stop||k.left<=2)&&play('stargazer')&&k.left>0&&k.left<=4){
           play('stargazer').charges--;
           const next=free.filter(d=>!k.sel.includes(d));
           peek=new Map(next.map(d=>[d,rd(d)]));
@@ -718,7 +718,7 @@ function shop(r,st,pol){
       if(r.dieEnch.some(e=>e?.t===k))continue;
       const offer=X._enchantOffer(k);
       if(offer.reason)continue;
-      const ids=r.dice.map((m,i)=>i).filter(i=>offer.eligible[i]&&order.indexOf(r.dice[i])>=5&&(!buy||i!==low));
+      const ids=r.dice.map((m,i)=>i).filter(i=>offer.eligible[i]&&(r.houseRule==='bone'||order.indexOf(r.dice[i])>=5)&&(!buy||i!==low));
       const slot=ids.sort((i,j)=>order.indexOf(r.dice[j])-order.indexOf(r.dice[i]))[0];
       if(slot==null)continue;
       if(buy&&r.gold<X._dicePrice(buy)+X._enchDef(k).price&&r.tier<3)break;
@@ -766,7 +766,7 @@ function campaign(i,pol,result){
     r.dice.fill('bone');r.diceStock=X._initDiceStock('bone');
     if(starter==='jade')r.fcards=[{id:X.FARK_STARTERS.amber.card,tier:1}];
   }
-  if(pol.house==='collector')X._openingExtras(r,starter,stream('run/'+i+'/extras'));
+  if(pol.house==='collector'||pol.house==='enchanted')X._openingExtras(r,starter,stream('run/'+i+'/extras'));
   if(pol.rare)r.rareDeal=X._rareDeal(stream('run/'+i+'/rare'));
   if(r.rareDeal)inc(result,'eligible');
   r.bossHands=X._dealBossHands?.({},stream('run/'+i+'/hands'));
@@ -806,7 +806,7 @@ function campaign(i,pol,result){
         const stake=X._seatUpgrade(pat,true);
         if(stake?.curse)pat._cursePrize=stake;
       }
-      const buy=gate?0:P.stake(pat,X.NIGHT_BUYINS[ti],r.gold,false);
+      const buy=gate?0:X._seatStake(pat,idx,false);
       if(!gate){inc(st,'stakes',buy);if(!buy)inc(st,'noBuyIn')}
       if(!gate){
         if(pat._visit?.round)inc(st,'house');
@@ -884,7 +884,7 @@ const policies={
   varied:{varied:true,actions:2,enchants:general},variedPush:{varied:true,actions:2,enchants:general,push:true,threshold:800,left:1},
   variedGuard:{varied:true,actions:2,enchants:general,threshold:300,left:3},
   variedTrophies:{varied:true,actions:2,enchants:general,trophies:true,chooseDie:true},
-  enchanted:{enchants:general},trophies:{trophies:true},
+  markedStart:{house:'enchanted'},enchanted:{enchants:general},trophies:{trophies:true},
   builder:{actions:2,prefer:'amber',favorites:['transmute','bloom','steady_hand'],enchants:general,trophies:true,
     trophyList:['grogs_flask','gamblers_eye','frozen_die','double_down'],chooseDie:true,scout:true},
   dash:{prefer:'starstone',favorites:['falling_star','short_fuse','slow_cook'],enchants:['quicksilver','ward','snuff'],
@@ -895,12 +895,19 @@ const policies={
     trophyList:['grogs_flask','gamblers_eye','frozen_die','double_down'],chooseDie:true,scout:true},
   aim:{target:true},wager:{bet:'selective'},fold:{bet:'never'},readTable:{target:true,bet:'selective',push:true},
   pressLater:{threshold:800,left:1},sweeps:{push:true},
+  dryPush:{house:'bone',enchants:['quicksilver','ward'],push:true,threshold:800,left:1},
+  dryPlain:{house:'bone',push:true,threshold:800,left:1},
+  dryShop:{house:'bone',enchants:['quicksilver','ward']},
   bone:{house:'bone'},collector:{house:'collector'},rareOffers:{rare:true},
   generous:{house:'generous'},closing:{house:'closing'},vulture:{house:'vulture'},high:{house:'high'},deep:{house:'deep'},spend:{house:'spend'},
   flexible:{explore:1},roaming:{explore:2},keepDie:{keepDie:true},keepCard:{keepCard:true},
   ...Object.fromEntries(Object.keys(X.FARK_STARTERS).map(prefer=>['buy-'+prefer,{prefer}])),
   steady:{},chooseDie:{chooseDie:true},scout:{scout:true},loyal:{loyal:true},cautious:{threshold:300,left:3},push:{threshold:800,left:1,push:true},curse:{curse:true},
   noShop:{noShop:true},restock:{restock:true},noPrize:{noPrize:true},bare:{noShop:true,noPrize:true},noPurse:{noPurse:true},first:{first:true},passive:{act:false},single:{limit:1},noStars:{limit:0}};
+// Hold the shopping list fixed when comparing how far each build pushes.
+policies.pairPress={...policies.pairBuilder,threshold:800,left:1,push:true};
+policies.guardPress={...policies.guard,threshold:800,left:1,push:true};
+policies.dashSafe={...policies.dash,threshold:350,left:3,push:false};
 function run(n,name,offset=0,starter,probe){
   if(starter&&!Object.hasOwn(X.FARK_STARTERS,starter))throw Error(starter);
   if(!Object.hasOwn(policies,name))throw Error(name);

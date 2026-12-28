@@ -29,6 +29,7 @@
   for(const key of ['mug01','bread','pouch','bottle01','jug'])
     files[key]=art+'Match/Commoner/Props/optimized/'+key+'_opt.webp';
   const T=window.THREE;
+  const compact=matchMedia("(max-width: 600px)").matches;
   const renderer=new T.WebGLRenderer({canvas:$('canvas'),antialias:true,alpha:false});
   renderer.domElement.addEventListener('webglcontextlost',enter,{once:true});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.006,16);
@@ -52,7 +53,7 @@
   const maps={};
   async function load([name,path]){
     const im=new Image();im.src=path;await im.decode();
-    const limit=name==='exterior'?3440:name==='entry'?2450:name==='penny'?128:1800;
+    const limit=compact&&name!=="penny"?name==="exterior"?2560:name==="entry"?2048:1536:name==='exterior'?3440:name==='entry'?2450:name==='penny'?128:1800;
     const k=Math.min(1,limit/Math.max(im.width,im.height));
     if(name==='deck'){
       maps.deck=painted(640,1024,(c,w,h)=>c.drawImage(im,.22*im.width,.29*im.height,.56*im.width,.44*im.height,0,0,w,h));
@@ -64,7 +65,7 @@
   }
   // Bound simultaneous full-size decodes on phones.
   const queue=Object.entries(files);
-  await Promise.all([0,1,2].map(async()=>{while(queue.length)await load(queue.shift())}));
+  await Promise.all((compact?[0,1]:[0,1,2]).map(async()=>{while(queue.length)await load(queue.shift())}));
   await document.fonts.ready;
   const ratio=key=>maps[key].image.width/maps[key].image.height;
   const bloom=painted(128,128,(c,w,h)=>{
@@ -799,6 +800,7 @@
 
   let elapsed=0, last=0, frame=0, paused=false, pulse=0, fading=false;
   function size(){
+    if(leaving||!innerWidth||!innerHeight)return;
     const w=innerWidth,h=innerHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(2300000/(w*h))));
     renderer.setSize(w,h,false); camera.aspect=w/h;
@@ -821,13 +823,14 @@
     if(embedded&&!leaving)parent.postMessage(stop?'fark:intro-paused':'fark:intro-playing','*');
     pause.title=stop?'Resume':'Pause';pause.setAttribute('aria-label',pause.title);
     pause.toggleAttribute('data-paused',stop);
-    if(!stop&&elapsed<duration&&!document.hidden)frame=requestAnimationFrame(tick);
+    if(!leaving&&!stop&&elapsed<duration&&!document.hidden)frame=requestAnimationFrame(tick);
   }
   let leaving=false;
   function finish(){
     if(leaving)return;
     leaving=true;
     playback(true);
+    removeEventListener('resize',size);
     const skip=elapsed<duration;
     elapsed=duration;
     transport.hidden=true;
@@ -835,7 +838,12 @@
     stage.style.opacity=0;
     // Notify immediately on a natural ending, before the fully transparent
     // child frame can be suspended. The host already holds the last fade.
-    if(embedded&&!skip)enter();else setTimeout(enter,skip?230:90);
+    const done=()=>{
+      enter();
+      // Release the film's WebGL context before the first deal needs its own.
+      try{renderer.dispose();renderer.forceContextLoss();}catch{}
+    };
+    if(embedded&&!skip)done();else setTimeout(done,skip?230:90);
   }
   $('#skip').onclick=finish;
   pause.onclick=()=>playback(!paused);

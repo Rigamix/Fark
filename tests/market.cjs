@@ -4,12 +4,29 @@ const {X,start,stream}=require('../tools/run-audit.cjs');
 const R=X.FarkRules;
 let changed=0;
 {
+  const s=start(18,'bone'),r=s.run;
+  r.tier=7;r.gold=4000;
+  const p={_art:'Nell',dice:['flint','starstone','bone','bone','bone','bone'],fcards:[{id:'preserve',tier:1}],
+    _visit:{cap:25,budgetSeat:false,prizeMark:{mat:'flint',t:'fog',face:5}}};
+  r.night={roster:[p],handicapSeat:-1};
+  X.Math.random=()=>{throw Error('Pricing touched the dice')};
+  const price=()=>X._seatStake(p,0,false);
+  assert.equal(price(),805); // More valuable than the marked Flint. Never charge for both.
+  assert.equal(X._seatStake(JSON.parse(JSON.stringify(p)),0,true),1610);
+  r._prizeTier=7;assert.equal(price(),90);
+  r.fcards=[{id:'preserve',tier:2}];assert.equal(price(),675);
+  r.fcards[0].tier=3;assert.equal(price(),25);
+  r.gold=3;assert.equal(price(),3);
+  r.gold=4000;p._visit.treat=25;assert.equal(price(),0);
+  X.Math.random=stream('after pricing');
+}
+{
   const seats=['bone','iron','amber','starstone'].map(m=>({
     dice:[m,'bone'],fcards:[{tier:1}],_visit:{cap:25}
   }));
   seats[3]._visit.prizeMark={mat:'starstone',t:'fog',face:5};
   X.FarkRegulars.priceRoom({tier:6,roster:seats,handicapSeat:1},80);
-  const price=p=>X.FarkRegulars.stake(p,80,4000,false);
+  const price=p=>X.FarkRegulars.stake(p,80,4000,false,{tier:6,choices:[{mat:p.dice[0],mark:p._visit.prizeMark}]});
   assert.equal(price(seats[0]),25);
   assert(price(seats[3])>price(seats[2])&&price(seats[2])>price(seats[1]));
   assert.equal(X.FarkRegulars.stake(seats[3],80,9,true),9);

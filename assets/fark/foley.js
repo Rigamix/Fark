@@ -86,6 +86,9 @@ const SFX=(()=>{
       if(!source)return;
       const [at,length]=take||clips[key],dur=Math.min(trim,length/1000);
       const t=ctx.currentTime+delay,end=t+dur/rate;
+      // Preserve the first few attacks. Tuck dense contact tails under them,
+      // with no compressor pumping on a quiet single-die throw.
+      if(playing.size>4)v*=Math.max(.58,Math.sqrt(4/playing.size));
       const o=ctx.createBufferSource(),g=ctx.createGain();
       o.buffer=source;o.playbackRate.value=rate;
       g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,Math.max(t,end-Math.min(.075,dur*.35)));

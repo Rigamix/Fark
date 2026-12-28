@@ -14,9 +14,9 @@ assert.equal(resolve('4').valid,false);
 assert.equal(resolve('4','flint').total,100);
 assert.equal(resolve('444','flint').total,400);
 assert.equal(resolve('444','amber').total,800);
-assert.equal(resolve('444','amber','amber').total,800);
+assert.equal(resolve('444','amber','amber').total,1200);
 assert.equal(resolve('4444','amber').total,1600);
-assert.equal(resolve('111555','amber','bone','bone','amber').total,5000);
+assert.equal(resolve('111555','amber','bone','bone','amber').total,7500);
 assert.equal(resolve('222333','mabels_thimble','amber').total,5400);
 assert.equal(resolve('123456','amber').total,1500);
 assert.equal(resolve('666','obsidian').total,600);
@@ -53,17 +53,18 @@ state._tell=null;
 for(const tier of [1,2,3]){
   const plan=(id,facts)=>R.plan(R.recipes[id],{tier,mine:true,parameters:X.famDef(id),facts});
   assert.equal(plan('vanguard_f',{hitFirst:false,hitLast:true}).add,0);
-  assert.equal(plan('vanguard_f',{hitFirst:true,hitLast:true}).add,100*(tier+1));
+  assert.equal(plan('vanguard_f',{hitFirst:true,hitLast:true}).add,75*(tier+1));
   assert.equal(plan('short_fuse',{rollCount:2}).multiply,1);
   assert.equal(plan('short_fuse',{rollCount:3}).multiply,tier+1);
   for(const id of ['preserve','sleight','honeytrap','powder_keg'])assert.equal(X.famDef(id).charges[tier-1],tier);
 }
-let count=0,peak=0;
+let count=0,peak=0,blank=0;
 for(let n=0;n<6**6;n++){
   const values=Array.from({length:6},(_,i)=>1+Math.floor(n/6**i)%6);
   const hit=score.best(values,[],0,{},Array(6).fill('bone'));
   if(hit.hand.patterns.some(p=>p.type==='kind'&&p.indices.length===6))count++;
+  if(!hit.total)blank++;
   peak=Math.max(peak,hit.total);
 }
-assert.equal(count,6);assert.equal(peak,8000);
+assert.equal(blank,1080);assert.equal(count,6);assert.equal(peak,8000);
 console.log('Simple hands OK, including all 46,656 ordered Bone rolls and 1,296 Jade comparisons');

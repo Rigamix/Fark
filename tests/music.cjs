@@ -72,5 +72,15 @@ const send=(target,event)=>target.dispatchEvent(new Event(event));
   assert.equal(ctx.state,'running');
   assert.equal(t.source,playing);
   assert.equal(t.gain.gain.value,.07);
+  const beforeRecovery=resumes;
+  const clock=ctx.currentTime;
+  // Simulate a foreground clock that reports running but never advances.
+  async function stalled(ms){ctx.currentTime=clock-ms/1000;await advance(ms)}
+  send(window,'focus');await stalled(1100);
+  assert.equal(resumes,beforeRecovery);
+  await stalled(401);
+  assert.equal(resumes,beforeRecovery+1);
+  send(window,'focus');await stalled(1100);await stalled(500);
+  assert.equal(resumes,beforeRecovery+1);assert.equal(t.source,playing);
   console.log('Shared loops, six background returns, interruption, mute, duck and rapid layer reversal passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

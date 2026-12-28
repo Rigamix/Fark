@@ -201,16 +201,16 @@ function scoreFixed(vals,cards,locked,context,dieMats,dieEnchs){
   const _triplesFired=[];/* face values that produced a triple this roll (heavy_set/full_house/etc) */
   // A natural two-triple hand takes the combo path before ordinary kinds.
   function materialBonus(face,matching,base){
-    let doubled=false;
+    let copies=0;
     let bonus=0,first=-1;
     if(dieMats)for(let i=0;i<n;i++){
       if(used[i]||!matching(i))continue;
       const e=dieEff(i);
-      if(e?.mechanic!=='triple_bonus'||(e.double&&(doubled||!base)))continue;
-      if(e.double){doubled=true;bonus+=base;}else bonus+=e.amount||100;
+      if(e?.mechanic!=='triple_bonus'||(e.double&&!base))continue;
+      if(e.double){copies++;bonus+=base;}else bonus+=e.amount||100;
       if(first<0)first=i;
     }
-    if(bonus)effects.push({type:'triple_bonus',face,bonus,idx:first,...(doubled&&bonus===base?{double:true}:{})});
+    if(bonus)effects.push({type:'triple_bonus',face,bonus,idx:first,...(copies&&bonus===base*copies?{double:copies===1,multiplier:1+copies}:{})});
     return bonus;
   }
   var _comboFound=false;
@@ -221,13 +221,7 @@ function scoreFixed(vals,cards,locked,context,dieMats,dieEnchs){
     /* Two Triplets: two distinct faces each appearing 3+ (uses all 6). */
     if(_tripFaces.length>=2){
       var _ttBase=2500;
-      // Two triples share one payout. A second Amber cannot double it again.
-      let paid=false;
-      for(const face of _tripFaces){
-        const group=i=>vals[i]===face;
-        _ttBase+=materialBonus(face,group,paid?0:2500);
-        if(!paid)paid=vals.some((_,i)=>group(i)&&dieEff(i)?.double);
-      }
+      _ttBase+=materialBonus(_tripFaces[0],i=>_tripFaces.includes(vals[i]),2500);
       if(_tavernTales)_ttBase=Math.floor(_ttBase*1.25);else if(_tavernTalesPartial)_ttBase=Math.floor(_ttBase*1.10);
       pts+=_ttBase;used.fill(true);_comboFound=true;
       /* Record both triple faces so _triplesFired-based cards (Heavy Set

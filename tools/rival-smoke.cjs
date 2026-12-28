@@ -146,11 +146,11 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     const behind=await play(null,{extra:['reprisal']});
     assert.equal(behind.pPts,1075);assert.equal(behind.oPts,125);
     const theft=await play(null,{extra:['pickpocket']});
-    assert.equal(theft.pPts,1000);assert.equal(theft.oPts,200);
+    assert.equal(theft.pPts,1025);assert.equal(theft.oPts,175);
     const jade=await play(null,{faces:[6,3,3,4,2,6],mat:['jade','bone','bone','bone','bone','bone'],extra:['bloom','cultivate']});
-    assert.equal(jade.growth[0],50);assert.equal(jade.oPts,1050); // Wild 5 completes 2–6, then Bloom.
+    assert.equal(jade.growth[0],150);assert.equal(jade.oPts,1050); // Wild 5 completes 2–6, then Bloom.
     const fuse=await play(null,{extra:['short_fuse','slow_cook'],faces:[1,2,3,4,4,6],more:[1,2,3,4,6,1,3,4,6],force:'twice'});
-    assert.equal(fuse.rolls,3);assert.equal(fuse.oPts,550);
+    assert.equal(fuse.rolls,3);assert.equal(fuse.oPts,600);
     const star=await play(null,{extra:['falling_star'],faces:[1,1,1,1,2,3]});
     assert(star.extra);
     // A snared five would cut 150 to 75. Keep the clean 100 instead.
@@ -229,7 +229,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(hushed.bank,150);assert.equal(hushed.mats[0],'finnicks_palm');
     const roamer=await play(null,{extra:['vanguard_f'],faces:[2,1,3,4,6,2],
       mat:['bone','vagabond','bone','bone','bone','bone'],marks:[null,{t:'ward',face:5}]});
-    assert.equal(roamer.bank,300);assert.equal(roamer.mats[0],'vagabond');assert.equal(roamer.brands[0],'ward');
+    assert.equal(roamer.bank,250);assert.equal(roamer.mats[0],'vagabond');assert.equal(roamer.brands[0],'ward');
     const palm=await play(null,{mat:['finnicks_palm','bone','bone','bone'],faces:[4,2,1,5]});
     assert.equal(palm.bank,350);assert.equal(palm.mats[2],'finnicks_palm');
     const ward=await play(null,{marks:[{t:'ward',face:4}],faces:[4,1,2,3,6],more:[2,3,6],force:'once'});
