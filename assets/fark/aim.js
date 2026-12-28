@@ -34,10 +34,10 @@ function point(e,size,avoid){
   }
   return 'translate('+e.x+' '+(e.top+2)+') scale('+(scale*.58)+')';
 }
-function draw(root,e,id,blocked){
+function draw(root,e,id,blocked,style){
   const danger=id==='sacrifice',cool=id==='frozen_die';
-  const rim=blocked?'#ef9a75':danger?'#ffb776':cool?'#d7faff':'#ffebac';
-  const base=blocked?'#963f32':danger?'#c6532c':cool?'#4998b0':'#dc872d';
+  const rim=style==='picked'?'#a9f3ce':blocked?'#ef9a75':danger?'#ffb776':cool?'#d7faff':'#ffebac';
+  const base=style==='picked'?'#378764':blocked?'#963f32':danger?'#c6532c':cool?'#4998b0':'#dc872d';
   const ink='#382011';
   const group=el('g',{'data-lane':e.die.lane,'data-blocked':blocked});
   const edge='M'+e.hull.map(([x,y])=>{
@@ -46,8 +46,11 @@ function draw(root,e,id,blocked){
   }).join('L')+'Z';
   const path=(parent,d,fill,stroke,width)=>parent.appendChild(el('path',{d,fill,stroke,
     'stroke-linejoin':'round','stroke-linecap':'round','stroke-width':width}));
-  path(group,edge,'none',ink,4.8);
-  path(group,edge,'none',rim,2.5);
+  if(style!=='available'){
+    path(group,edge,'none',ink,4.8);
+    path(group,edge,'none',rim,2.5);
+  }
+  if(style==='outline'){root.appendChild(group);return;}
   const mark=el('g',{transform:e.pointer});
   // A squat heraldic point above the finger, with a dark edge against pale and dark tables.
   if(blocked){
@@ -59,6 +62,7 @@ function draw(root,e,id,blocked){
     path(mark,'M0 -11 L10 -14 L0 -3 Z',base,'none',0);
     path(mark,'M-3 -20 L0 -24 L3 -20 L0 -16 Z',rim,ink,1.6);
   }
+  if(style==='available')mark.setAttribute('transform',e.pointer+' scale(.72)');
   group.appendChild(mark);root.appendChild(group);
 }
 function measure(id,pool,eligible,bounds){
@@ -90,7 +94,19 @@ function measure(id,pool,eligible,bounds){
     }else draw(root,e,id,!e.legal);
     last=e;
   }
-  return {base,byDie,clear,show,at:(x,y,grip)=>nearest(entries,x,y,grip)};
+  // Draw the projected bevels, not the rectangular touch targets. Reuse
+  // the measured row for the entire gesture, including unavailable lanes.
+  function guides(svg,picked,allowed,over,arrows){
+    svg.replaceChildren();
+    for(const e of entries){
+      if(!e.legal)continue;
+      const d=e.die;
+      if(picked.includes(d))draw(svg,e,id,false,arrows?'picked':'outline');
+      else if(over===d)draw(svg,e,id,false,arrows?'target':'outline');
+      else if(arrows&&allowed(d))draw(svg,e,id,false,'available');
+    }
+  }
+  return {base,byDie,clear,show,guides,at:(x,y,grip)=>nearest(entries,x,y,grip)};
 }
 return Object.freeze({measure,nearest});
 })();

@@ -159,7 +159,9 @@ async function exercise(p,mode){
     await pick(2);
     await onHand('transmute');
     await pic('aim-compact-tapped');
-    await target(2);
+    assert.equal(await p.locator('.fp-seat[data-picked=yes]').getAttribute('data-lane'),'2');
+    await tap('[aria-label="Cancel Transmute"]');
+    assert.equal(await charges('transmute'),2);
     await drag('transmute',0);
     await target(0);
     await pic('aim-compact-drag2');
@@ -206,7 +208,7 @@ async function exercise(p,mode){
     await pic('aim-after-keep');
     await pick(4);
     await pick(5);
-    await select('transmute');
+    await onHand('transmute');
     assert.equal(await p.evaluate(()=>_dieChoice?.card?.id),'transmute');
     await pick(4);
     await wait(350);

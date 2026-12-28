@@ -106,8 +106,8 @@ for(let i=0;i<300;i++){
   assert(R.takePrize(r,next,R.prizeDie(r,next)));
   assert.equal(r.dice[2],'starstone');
   r.tier++;
-  assert(!R.prizeDie(r,{dice:['iron','flint','lucky']}));
-  r.dieEnch[5]={t:'ward'};assert(!R.prizeDie(r,{dice:['amber']}));
+  assert.equal(R.prizeDie(r,{dice:['iron','flint','lucky']}).mat,'flint');
+  r.dieEnch[5]={t:'ward'};assert.equal(R.prizeSwaps(r,{dice:['amber']}).length,6);
 }
 assert.equal(R.purse(1,'hoard',false,false,true),R.purse(1,'ones',false,false,true));
 assert.deepEqual([-1,0,1,5,10].map(g=>R.rollToll(g,5)),[0,0,1,5,5]);
@@ -117,7 +117,7 @@ assert.deepEqual([-1,0,1,5,10].map(g=>R.rollToll(g,5)),[0,0,1,5,5]);
   const pat={dice:['jade','amber','jade','silver','lucky','bone']};
   const options=R.prizeSwaps(r,pat);
   assert.deepEqual([...new Set(options.map(x=>x.mat))],['jade','amber']);
-  assert.deepEqual(options.filter(x=>x.mat==='amber').map(x=>x.slot),[2,3,4,5]);
+  assert.deepEqual(options.filter(x=>x.mat==='amber').map(x=>x.slot),[2,3,4,5,0,1]);
   assert(!R.prizeSwaps(r,pat,true).some(p=>p.mat===p.out||p.mat==='lucky'));
   const pick=options.find(p=>p.mat==='amber'&&p.slot===4);
   r.dice[4]='lead';assert(!R.takePrize(r,pat,pick));r.dice[4]='bone';
@@ -149,3 +149,24 @@ for(const d of X.FAM_CARDS.filter(c=>X.FAM_LIVE[c.id])){
   }
 }
 console.log({tiers});
+
+{
+  // Holding six special dice must not lock a player out of a new material.
+  const pat={dice:['flint']};
+  for(let i=0;i<6;i++){
+    const dice=['amber','silver','jade','starstone','obsidian','vagabond'];
+    const marks=dice.map(()=>({t:'fog',face:1}));
+    const r={dice:dice.slice(),dieEnch:marks.slice(),tier:5};
+    const swaps=R.prizeSwaps(r,pat);
+    assert.equal(swaps.length,6);
+    const slot=swaps.find(p=>p.slot===i);
+    assert.deepEqual(slot.loss,marks[i]);
+    r.dieEnch[i]={t:'ward',face:1};
+    assert(!R.takePrize(r,pat,slot));
+    r.dieEnch[i]=marks[i];
+    assert(R.takePrize(r,pat,slot));
+    dice[i]='flint';marks[i]=null;
+    assert.deepEqual(r.dice,dice);assert.deepEqual(r.dieEnch,marks);
+    assert(!R.takePrize(r,pat,slot));
+  }
+}

@@ -230,23 +230,24 @@ function prizeSwaps(run,pat,keeps=false){
   // Default to an unmarked, inexpensive die. Never silently sacrifice a mark.
   const cost=p=>(run.dieEnch?.[p.slot]?100:0)+(p.grade<0?4:p.grade);
   slots.sort((a,b)=>cost(a)-cost(b));
-  // A marked copy can replace even the same material. Never overwrite an enchant.
+  // A marked copy can improve the same material. The outgoing mark is
+  // part of the quote so an unseen enchant cannot be lost on a stale tap.
+  const loss=slot=>run.dieEnch?.[slot]?{loss:{...run.dieEnch[slot]}}:{};
   const duplicateWard=special?.t==='ward'&&[...(run.dieEnch||[]),...(run.dieEnchInv||[])].some(e=>e?.t==='ward');
   if(special&&!duplicateWard&&materials.includes(special.mat)&&pat.dice.includes(special.mat)){
     const {mat,t,face}=special;
     for(const {slot,out} of slots){
-      if(!run.dieEnch?.[slot])offers.push({mat,slot,out,mark:face?{t,face}:{t}});
+      const prev=run.dieEnch?.[slot];
+      if(out===mat&&prev?.t===t&&prev.face===face)continue;
+      offers.push({mat,slot,out,...loss(slot),mark:face?{t,face}:{t}});
     }
   }
   for(const mat of keeps?[...new Set(pat.dice||[])]:materials){
     if(mat===special?.mat)continue;
     if(!mat||mat==='lucky'||!pat.dice?.includes(mat)||!keeps&&owned.has(mat))continue;
-    const grade=ordinary.indexOf(mat);
-    for(const {slot,out,grade:old} of slots){
-      if(keeps){
-        if(mat===out)continue;
-      }else if(old<0||run.dieEnch?.[slot]||grade>=0&&old>=grade)continue;
-      offers.push({mat,slot,out});
+    // Rarity ranks suggestions, never which slot the player can choose.
+    for(const {slot,out} of slots){
+      if(mat!==out)offers.push({mat,slot,out,...loss(slot)});
     }
   }
   return offers;
@@ -254,8 +255,8 @@ function prizeSwaps(run,pat,keeps=false){
 function prizeDie(run,pat){return prizeSwaps(run,pat)[0]||null;}
 function takePrize(run,pat,pick){
   const valid=pick&&prizeSwaps(run,pat).find(p=>p.mat===pick.mat&&p.out===pick.out&&p.slot===pick.slot);
-  if(!valid)return false;
-  if(valid.mark)(run.dieEnch??=Array(run.dice.length).fill(null))[pick.slot]=valid.mark;
+  if(!valid||valid.loss?.t!==pick.loss?.t||valid.loss?.face!==pick.loss?.face)return false;
+  if(valid.mark||valid.loss)(run.dieEnch??=Array(run.dice.length).fill(null))[pick.slot]=valid.mark||null;
   run.dice[pick.slot]=pick.mat;
   run._prizeTier=run.tier;
   return true;

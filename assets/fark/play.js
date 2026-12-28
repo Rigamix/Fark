@@ -3,7 +3,7 @@
 const FarkPlay=(()=>{
 'use strict';
 const prompts={
-  steady_hand:'PICK A DIE TO FLICK',transmute:'PICK THE FIRST DIE',
+  steady_hand:'PICK A DIE TO FLICK',transmute:'PICK TWO DICE',
   magnet:'PICK A NUMBER',newtons_cradle:'PICK A DIE TO FLICK',
   lucky_dip:'PICK TWO DICE',domino:'PICK THE FIRST DIE',
   juggler:'PICK THREE DICE',counterfeit:'PICK THE DIE TO CHANGE'
@@ -59,7 +59,7 @@ function install(fx,hints){
       }
       if(trapType[id])trap(c);
       else if(id==='dead_mans_wager')wager(c);
-      else if(targets(id).includes(d)){
+      else if(id==='transmute'||targets(id).includes(d)){
         if(id==='steady_hand')flick(c,d);
         else if(id==='magnet')toss(c,rollable().filter(o=>o.val===d.val),{focus:d});
         else if(id==='domino')chain(c,d);
@@ -267,6 +267,7 @@ function gesture(el,fn,move){
   el.style.touchAction='none';
   el.onpointerdown=e=>{
     if(p||e.button!==0)return;
+    if(e.isPrimary===false)return;
     p={id:e.pointerId,x:e.clientX,y:e.clientY};
     el.setPointerCapture(e.pointerId);
   };
@@ -321,15 +322,49 @@ function flick(c,d){
 // Seat targets use the physical row. A release in a gap or off the row
 // cancels a drag, and a tap can make exactly the same choice.
 function pick(c,first){
-  const name=c.id,scope=_activeTurn(G),picked=[first],n=name==='juggler'?3:2;
+  const name=c.id,scope=_activeTurn(G),picked=first?[first]:[],n=name==='juggler'?3:2;
+  const pair=name==='transmute';
   const cradle=name==='newtons_cradle',free=targets(name),controller=new AbortController();
-  const tips={transmute:'Flick into or tap a different number',lucky_dip:'Pick a second die',counterfeit:'Pick a die to copy',juggler:'Pick two more dice'};
+  const tips={lucky_dip:'Pick a second die',counterfeit:'Pick a die to copy',juggler:'Pick two more dice'};
   const btns=[],tray=document.createElement('div');
   tray.className='fp-guides';document.body.append(tray);
-  const choice=_dieChoice={card:c,hooks:[],dispose(){controller.abort();tray.remove();}};
+  const aim=FarkAim.measure(name,G.pool,free,_effectBounds);
+  if(!aim){tray.remove();return;}
+  const ink=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  ink.setAttribute('aria-hidden','true');
+  ink.classList.add('fp-ink');
+  const choice=_dieChoice={card:c,hooks:[],dispose(){
+    controller.abort();tray.remove();bar?.remove();card?.classList.remove('fp-active');
+  }};
+  let bar,card;
+  if(pair){
+    window.DLG?.action(250);
+    _paintQuick();
+    tray.classList.add('fp-pair');
+    card=_liveCard('p',name,G.pF.indexOf(c));
+    card?.classList.add('fp-active');
+    const controls=document.getElementById('controls'),roll=document.getElementById('btnRoll');
+    bar=document.createElement('div');bar.className='fp-pair-bar';
+    bar.innerHTML='<div role="status"><strong></strong><span></span></div>';
+    const close=button('',()=>{if(_dieChoice===choice)_cancelDieChoice()});
+    close.setAttribute('aria-label','Cancel Transmute');
+    const rr=roll.getBoundingClientRect(),rc=controls.getBoundingClientRect();
+    bar.style.top=(rr.top+rr.height*.5-rc.top)+'px';
+    bar.append(close);controls.append(bar);
+  }
+  function caption(a,b){
+    if(!bar)return;
+    const title=bar.querySelector('strong'),body=bar.querySelector('span');
+    title.textContent=b?'Release to match':a?'Tap a different number':'Tap two different numbers';
+    body.textContent=b?'Both dice show '+a.val+' or '+b.val+' · 50/50':
+      a?'Each number has a 50% chance.':'Both dice will match. It’s a 50/50 chance.';
+  }
   function live(){return _dieChoice===choice&&_turnCurrent(scope,false)&&_playerCanAct('die')&&G.pF.includes(c);}
   function use(d){
     if(!live()||!targets(name).includes(d))return;
+    if(pair&&!first){
+      first=d;picked.push(d);Haptic.tap();show();return;
+    }
     if(picked.includes(d)){
       if(d===first)_cancelDieChoice();
       else{picked.splice(picked.indexOf(d),1);show();}
@@ -355,7 +390,7 @@ function pick(c,first){
   }
   function accepts(d){
     if(cradle)return pathFrom(Math.sign(d.lane-first.lane)).includes(d);
-    if(name==='transmute')return distinct(first,d);
+    if(pair)return !first||distinct(first,d);
     if(name==='counterfeit')return distinct(first,d)||d.mat!==first.mat;
     return true;
   }
@@ -370,7 +405,8 @@ function pick(c,first){
   }
   function show(){
     const text=cradle?'Flick left or right':picked.length===2?'Pick one more die':tips[name];
-    setStatusMsg(text,'gold');
+    if(pair)caption(first);else setStatusMsg(text,'gold');
+    aim.guides(ink,picked,accepts,null,pair);
     for(const {b,d} of btns){
       b.dataset.picked=picked.includes(d)?'yes':'no';
       b.disabled=!picked.includes(d)&&!accepts(d);
@@ -379,23 +415,50 @@ function pick(c,first){
     }
   }
   for(const d of free){
-    const r=center(d.el);if(!r)continue;
+    const r=aim.byDie(d);if(!r)continue;
     const b=button('');b.className='fp-seat';
     b.dataset.lane=d.lane;
     b.setAttribute('aria-label','Die '+(d.lane+1)+', '+_transLabel(d,d.val));
-    b.style.cssText='left:'+r.x+'px;top:'+r.y+'px;width:'+Math.max(40,r.w)+'px;height:'+Math.max(44,r.h)+'px';
-    btns.push({b,d,r});tray.append(b);
+    b.style.cssText='left:'+r.x+'px;top:'+r.y+'px;width:'+Math.max(42,r.width)+'px;height:'+Math.max(44,r.height)+'px';
+    btns.push({b,d});tray.append(b);
     function hover(e){
       if(!e)return;
-      return btns.find(x=>!x.b.disabled&&Math.abs(e.clientX-x.r.x)<=x.b.offsetWidth/2+2&&Math.abs(e.clientY-x.r.y)<=x.b.offsetHeight*.7);
+      const entry=aim.at(e.clientX,e.clientY);
+      return entry?.legal&&btns.find(x=>!x.b.disabled&&x.d===entry.die);
+    }
+    let marked;
+    function preview(to){
+      if(marked===to)return;
+      marked=to;
+      if(pair){
+        const source=first||d;
+        caption(source,to);
+        aim.guides(ink,[source],x=>distinct(source,x),to,true);
+      }else aim.guides(ink,picked,accepts,to,false);
     }
     gesture(b,(x,y,e)=>{
       if(Math.hypot(x,y)<10)return use(d);
       if(cradle&&d===first&&Math.abs(x)>16)return send(Math.sign(x));
       const to=hover(e);
-      if (to&&d===first&&to.d!==first)use(to.d);
-    },(e,x)=>{
-      const to=hover(e),path=cradle&&e&&Math.abs(x)>12?pathFrom(Math.sign(x)):[];
+      if(pair&&live()){
+        const source=first||d;
+        if(to&&distinct(source,to.d)&&(!first||first===d||to.d===d)){
+          if(!first){first=d;picked.push(d);}
+          use(to.d);
+        }
+        if(live())show();
+      }else if(to&&d===first&&to.d!==first)use(to.d);
+    },(e,x,y)=>{
+      if(!live())return;
+      if(!e){marked=null;show();for(const k of btns)k.b.classList.remove('over');return;}
+      const to=hover(e),path=cradle&&Math.abs(x)>12?pathFrom(Math.sign(x)):[];
+      if(pair){
+        if(Math.hypot(x,y)<10)return;
+        const source=first||d;
+        preview(to&&distinct(source,to.d)&&(!first||first===d||to.d===d)?to.d:null);
+        return;
+      }
+      preview(to?.d);
       for(const k of btns)k.b.classList.toggle('over',path.length?path.includes(k.d):to===k);
     });
     if(cradle&&d===first){
@@ -404,11 +467,11 @@ function pick(c,first){
         if(path.length<2&&pathFrom(-dir).length>1)continue;
         const a=button(dir===-1?'‹':'›',()=>send(dir));a.className='fp-arrow';
         a.style.left=Math.max(22,Math.min(innerWidth-22,r.x+dir*28))+'px';
-        a.style.top=(r.y-r.h*.65-25)+'px';a.setAttribute('aria-label',dir<0?'Flick left':'Flick right');tray.append(a);
+        a.style.top=(r.y-r.height*.65-25)+'px';a.setAttribute('aria-label',dir<0?'Flick left':'Flick right');tray.append(a);
       }
     }
   }
-  show();_pickMark(first);
+  tray.append(ink);show();
   window.addEventListener('resize',()=>{if(_dieChoice===choice)_cancelDieChoice();},{signal:controller.signal});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&_dieChoice===choice)_cancelDieChoice();},{signal:controller.signal});
 }

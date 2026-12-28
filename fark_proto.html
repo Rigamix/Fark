@@ -11351,13 +11351,13 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/table-sounds.js?v=1"></script>
 <script src="assets/fark/foley.js?v=20"></script>
 <script src="assets/fark/score.js?v=2"></script>
-<script src="assets/fark/rules.js?v=17"></script>
+<script src="assets/fark/rules.js?v=18"></script>
 <script src="assets/fark/regulars.js?v=18"></script>
 <script src="assets/fark/habits.js?v=1"></script>
 <script src="assets/fark/bank.js?v=9"></script>
 <script src="assets/fark/rescues.js?v=4"></script>
 <script src="assets/fark/turns.js?v=10"></script>
-<script src="assets/fark/aim.js?v=1"></script>
+<script src="assets/fark/aim.js?v=2"></script>
 <script src="assets/fark/rolls.js?v=2"></script>
 <script src="assets/fark/ink.js?v=4"></script>
 <script src="assets/fark/hearth.js?v=7"></script>
@@ -11385,9 +11385,9 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=18"></script>
 <script src="assets/fark/rivals.js?v=1"></script>
-<script src="assets/fark/play.js?v=12"></script>
+<script src="assets/fark/play.js?v=13"></script>
 <script src="assets/fark/opponent.js?v=7"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=10">
+<link rel="stylesheet" href="assets/fark/play.css?v=11">
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
 <link rel="stylesheet" href="assets/fark/kit.css?v=2">
@@ -14956,7 +14956,7 @@ var FAM_CARDS=[
   text:Array(3).fill('If your last die misses, reroll it once. Happens automatically.')},
  /* JADE */
  {id:'transmute',fam:'jade',kind:'active',name:'Transmute',needs:[],charges:[1,2,3],
-  text:Array(3).fill("Collide two dice. One randomly copies the other’s number.")},
+  text:Array(3).fill("Pick two dice with different numbers. Both take one of those numbers at random.")},
  {id:'fools_gold_f',fam:'jade',kind:'active',name:"Fool's Gold",charges:[1,2,3],
   text:Array(3).fill("On a bust, risk a reroll. Bust again and lose the turn total from your bank too.")},
  {id:'cultivate',fam:'jade',kind:'passive',name:'Cultivate',maxTier:1,needs:['jade'],
@@ -16309,7 +16309,7 @@ function _famCanPlay(i){
 function _famDragInit(el,i){
   if(!el||el._famDrag)return;el._famDrag=1;
   function start(e){
-    if(FarkPlay.hold(i,el,e)||!_famCanPlay(i))return;
+    if(_dieChoice?.card?.id==='transmute'||FarkPlay.hold(i,el,e)||!_famCanPlay(i))return;
     if(e&&e.button!==undefined&&e.button!==0)return;
     /* one drag at a time - a second finger must not steal an airborne card,
        the same rule P615 had to add to the legacy row */
@@ -16656,7 +16656,7 @@ function _rivalFamilyRule(d,tier,n,showUses=true){
     case 'last_chance':return `If ${n} misses on the last die, it rolls again once.`+uses;
     case 'stargazer':return `${n} can peek at the next roll before deciding to bank.`+uses;
     case 'sleight':return `${n} marks one lane. Try to score that die next turn and it rerolls.`+uses;
-    case 'transmute':return `${n} can collide two dice. One copies the other’s number at random.`+uses;
+    case 'transmute':return `${n} can match two dice. Either number can win.`+uses;
     case 'fools_gold_f':return `${n} rerolls a bust. Bust again and their bank loses the turn total.`+uses;
     case 'tar_pit':return `${n} blocks one of your dice for your next turn.`+uses;
     case 'steady_hand':return `${n} rerolls one die to a different face.`+uses;
@@ -16755,10 +16755,10 @@ function _cardFocusToggle(el,o){
     _focusAim=why?null:_aimAt(o.card.id);
     const chosen=_focusAim?.selected?.die;
     if(chosen)_focusAim.show(_focusAim.selected);
-    const direct=chosen&&({steady_hand:'Reroll die',transmute:'Collide',sacrifice:'Sacrifice die',frozen_die:'Hold die',preserve:'Save die',honeytrap:'Use pair'})[o.card.id];
+    const direct=chosen&&({steady_hand:'Reroll die',transmute:'Pick second die',sacrifice:'Sacrifice die',frozen_die:'Hold die',preserve:'Save die',honeytrap:'Use pair'})[o.card.id];
     const action=document.createElement(why?'div':'button');
     action.className=why?'cft-wait':'cft-play';
-    action.textContent=why||direct||({frozen_die:'Pick a die',stargazer:'Peek',transmute:'Collide dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Call a bust',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Start chain',lucky_dip:'Pick two',dead_mans_wager:'Risk it'}[o.card.id]||'Play card');
+    action.textContent=why||direct||({frozen_die:'Pick a die',stargazer:'Peek',transmute:'Pick two dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Call a bust',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Start chain',lucky_dip:'Pick two',dead_mans_wager:'Risk it'}[o.card.id]||'Play card');
     if(!why)action.onclick=function(e){
       e.stopPropagation();
       if(_cardFocusEl!==el||!_turnCurrent(scope,false)||!_famCanPlay(o.slot)||_playSource(o.slot)!==o.card||_whyPlay(o.slot))return;
@@ -16903,7 +16903,9 @@ function famCardTap(i){
   if(_cancelDieChoice())return;
   if(FarkPlay.peekAgain(i))return;
   const card=G?.pF?.[i];
-  if(Ferrand.active&&card?.id==='transmute'&&_famCanPlay(i)&&!_famWhyNot(card)&&!_dieChoice){famUse(i,'p');return;}
+  if(card?.id==='transmute'&&_famCanPlay(i)&&!_famWhyNot(card)&&_playerCanAct('die')){
+    _cardFocusClose();famUse(i,'p');return;
+  }
   if(!G||!G.pF||!G.pF[i])return;
   if(G.pF[i].broken){setStatusMsg('BURNED FOR THIS MATCH','red');return;}
   var inst=G.pF[i],d=famDef(inst.id);if(!d)return;
@@ -17027,7 +17029,7 @@ function famUse(i,actor,target=null){
       target??=_selectedTarget(inst.id,eligible);
       if(_aimPrompts[inst.id]){
         if(!_playerCanAct('die'))return;
-        if(!target)return _askCardTarget(i,inst,eligible);
+        if(!target&&inst.id!=='transmute')return _askCardTarget(i,inst,eligible);
       }
     }
   }
@@ -17876,41 +17878,47 @@ function _openDiePrize(owner,run,current,resolve,first){
   const marks=JSON.stringify(run.dieEnch);
 
   pan.innerHTML='<div class="die-trade"><strong></strong><div class="trade-offer"></div>'
-    +'<div class="trade-rule"></div><div class="trade-label">Replace one of yours</div>'
-    +'<div class="mm-tray"></div><div class="trade-cost"></div>'
+    +'<div class="trade-rule"></div><div class="trade-label">Choose a die to replace</div>'
+    +'<div class="mm-tray"></div><div class="trade-cost" role="status"></div>'
     +'<div class="trade-choices"><button type="button" data-die-back>Back</button>'
     +'<button type="button" data-die-claim>Take die</button></div></div>';
   const box=pan.firstChild,tray=box.querySelector('.mm-tray'),row=box.querySelector('.trade-offer');
   const claim=box.querySelector('[data-die-claim]'),cost=box.querySelector('.trade-cost');
   box.querySelector('[data-die-back]').onclick=_foUnfocus;
   _tableTray(tray,run.dice.map(mat=>({mat})),run.dieEnch||[]);
-  let pick;
+  let pick,offered;
   const slots=run.dice.map((m,i)=>{
     const die=tray.querySelectorAll('.mm-die')[i];
     const btn=document.createElement('button');btn.type='button';
-    btn.setAttribute('aria-label','Slot '+(i+1)+' · '+_dieShortName(m));
-    btn.onclick=()=>select(pick.mat,i);
+    btn.setAttribute('aria-label','Slot '+(i+1)+' · '+_dieShortName(m)+(run.dieEnch?.[i]?' · '+(_enchDef(run.dieEnch[i].t)?.name||'Enchanted'):''));
+    btn.onclick=()=>select(offered,i);
     die.appendChild(btn);return btn;
   });
   function select(mat,i){
     const legal=choices.filter(c=>c.mat===mat);
-    pick=legal.find(c=>c.slot===i)||legal[0];
-    if(!pick)return;
-    const sign=pick.mark&&_enchDef(pick.mark.t);
-    box.querySelector('strong').textContent=_dieShortName(mat)+(sign?' · '+sign.name+(pick.mark.face?' on '+pick.mark.face:''):'');
+    if(!legal.length)return;
+    offered=mat;
+    // Only preselect a plain Bone. Never choose a player's special die for them.
+    pick=i==null?legal.find(c=>c.out==='bone'&&!c.loss):legal.find(c=>c.slot===i);
+    const sign=legal[0].mark&&_enchDef(legal[0].mark.t);
+    box.querySelector('strong').textContent=_dieShortName(mat)+(sign?' · '+sign.name+(legal[0].mark.face?' on '+legal[0].mark.face:''):'');
     box.querySelector('.trade-rule').innerHTML=_accG(getDie(mat).desc+(sign?' '+sign.desc:''));
 
     for(const b of row.children)b.setAttribute('aria-pressed',b.dataset.mat===mat);
     slots.forEach((b,j)=>{
       b.disabled=!legal.some(c=>c.slot===j);
-      b.setAttribute('aria-pressed',j===pick.slot);
+      b.setAttribute('aria-pressed',j===pick?.slot);
     });
-    const mark=run.dieEnch?.[pick.slot];
-    const label='Replace '+_dieShortName(pick.out)+' in slot '+(pick.slot+1);
-    cost.textContent=label+(mark?' · Lose '+(_enchDef(mark.t)?.name||'enchant'):'');
-    claim.disabled=!!mark&&i!==pick.slot;
-    if(claim.disabled)cost.textContent='Tap a slot to give up its enchant.';
-    claim.textContent=mark?'Swap die':'Take die';
+    claim.disabled=!pick;
+    claim.textContent=(pick&&pick.out!=='bone')||pick?.loss?'Swap die':'Take die';
+    if(!pick){cost.textContent='';return;}
+    const warnings=[];
+    if(pick.loss)warnings.push('Lose '+(_enchDef(pick.loss.t)?.name||'this')+' enchant');
+    if(/^jade/.test(pick.out)&&!/^jade/.test(mat)&&!run.dice.some((m,j)=>j!==pick.slot&&/^jade/.test(m))){
+      const needs=run.fcards?.filter(c=>famDef(c.id)?.needs?.includes('jade'));
+      if(needs?.length)warnings.push((needs.length===1?famDef(needs[0].id).name+' needs':'Cards need')+' Jade');
+    }
+    cost.textContent=[_dieShortName(pick.out)+' → '+_dieShortName(mat),...warnings].join(' · ');
   }
   _prizeRow(row,mats,mat=>select(mat));
   if(choices[0]?.mark){
@@ -17921,7 +17929,7 @@ function _openDiePrize(owner,run,current,resolve,first){
   select(first||mats[0]);
   ov.classList.add('fo-focus');
   claim.onclick=()=>{
-    if(!pick||claim.disabled||!current()||!claim.isConnected||!ov.classList.contains('fo-focus')||marks!==JSON.stringify(run.dieEnch))return;
+    if(!pick||run.dice[pick.slot]!==pick.out||claim.disabled||!current()||!claim.isConnected||!ov.classList.contains('fo-focus')||marks!==JSON.stringify(run.dieEnch))return;
     if(keeps){
       if(!owner._forKeeps||!FarkRules.prizeSwaps(run,owner.rung,true).some(p=>p.slot===pick.slot&&p.mat===pick.mat&&p.out===pick.out))return;
       run.dice[pick.slot]=pick.mat;
@@ -17958,7 +17966,7 @@ function _famEndReady(){
 /* run-start draft: 1 of 3, tier I, no decline (brief §4) */
 /* A small opening interaction; existing effects and tiers, two card slots still open. */
 var FARK_STARTERS={
- amber:{card:'transmute',hint:'Collide two dice. One randomly copies the other’s number.'},
+ amber:{card:'transmute',hint:'Pick two dice with different numbers. Both take one of those numbers at random.'},
  silver:{card:'steady_hand',hint:'Flick a die to roll a different face.'},
  obsidian:{card:'double_or_nothing',hint:'Double your next bank or lose half. A bust wastes the card.'},
  starstone:{card:'stargazer',hint:'See your next roll before you risk it.'},
