@@ -123,7 +123,7 @@ function extras(row,dice,cards,state){
 
 // Score the entire selection first. Anchor can rescue only the physical last
 // die. Remove it only if the full hand failed, retaining all other indices.
-function keep({rest,icons=[],row=[],actor,cards,locked,context,resolve}){
+function keep({rest,row=[],actor,cards,locked,context,resolve}){
   const dice=rest.slice(), last=row[row.length-1];
   const anchor=['p','o'].includes(actor)&&cards.includes('anchor')&&last?.val===6&&dice.includes(last);
   if(anchor&&dice[dice.length-1]!==last){dice.splice(dice.indexOf(last),1);dice.push(last);}
@@ -151,7 +151,7 @@ function keep({rest,icons=[],row=[],actor,cards,locked,context,resolve}){
   result.dice=dice;
   result.anchor=!!(anchor&&result.valid);
   const pts=result.valid?result.total+(anchor?600:0):-1;
-  const legal=Number.isFinite(pts)&&(pts>0||(pts===0&&icons.length>0));
+  const legal=Number.isFinite(pts)&&pts>0;
   return {result,values,anchor,pts,legal};
 }
 // At most 63 subsets for the standard six dice. Try singles first, stop
@@ -191,7 +191,8 @@ function teach(offer,pick){
   }
   return offer;
 }
-const breakPoints=600;
+// Break sits one loose die out until its owner starts another turn.
+const breakPoints=350;
 // Take the toll up front, including on a bust. Playing with an empty purse stays possible.
 function rollToll(gold,fee){return Math.min(Math.max(0,gold),fee);}
 // Resolve both seats from the same snapshot before touching lane-bound marks,
@@ -255,7 +256,8 @@ function prizeSwaps(run,pat,keeps=false){
 function prizeDie(run,pat){return prizeSwaps(run,pat)[0]||null;}
 function takePrize(run,pat,pick){
   const valid=pick&&prizeSwaps(run,pat).find(p=>p.mat===pick.mat&&p.out===pick.out&&p.slot===pick.slot);
-  if(!valid||valid.loss?.t!==pick.loss?.t||valid.loss?.face!==pick.loss?.face)return false;
+  if(!valid||valid.loss?.t!==pick.loss?.t||valid.loss?.face!==pick.loss?.face||
+    valid.mark?.t!==pick.mark?.t||valid.mark?.face!==pick.mark?.face)return false;
   if(valid.mark||valid.loss)(run.dieEnch??=Array(run.dice.length).fill(null))[pick.slot]=valid.mark||null;
   run.dice[pick.slot]=pick.mat;
   run._prizeTier=run.tier;
@@ -309,7 +311,7 @@ function hotReward(){return 300;}
 // dice will score. No random draw is consumed by the card preview.
 function luckyDip(tier,a,b,draw,roll){
   const [one,other]=draw()<.5?[b,a]:[a,b];
-  return [[one,tier>=2?1:5,true],[other,tier>=3?(draw()<.5?1:5):roll(other),tier>=3]];
+  return [[one,tier>=2?1:5],[other,tier>=3?(draw()<.5?1:5):roll(other)]];
 }
 function wagerWin(face){return face===1||face===5;}
 // A draft can echo one of the player's purchases. These are existing cards,

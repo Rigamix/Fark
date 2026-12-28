@@ -102,7 +102,7 @@ for(let t=1;t<=3;t++)for(const first of [0,.9])for(const second of [0,.9]){
   assert.equal(out[0][0],dice[first===0?1:0]);
   assert.notEqual(out[0][0],out[1][0]);
   assert.deepEqual(out.map(x=>x[1]),[t===1?5:1,t<3?3:second===0?1:5]);
-  assert.deepEqual(out.map(x=>x[2]),[true,t===3]);
+  assert(out.every(pair=>pair.length===2));
 }
 assert.equal(bank({},500,'p',1,{dog:true}).net,1000);
 assert.equal(bank({_famBankCount:1},500,'p',1,{dog:true}).net,500);

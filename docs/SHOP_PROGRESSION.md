@@ -1,16 +1,18 @@
 # The shop and patron dice
 
+See [current balance results](BUILD_BALANCE.md) for the latest shop and buy-in tests. The simulations below describe an earlier release.
+
 The first table puts a choice within reach of the starting 100 gold. Buy Iron for another 5, Flint to chase 4s, or save up. Your starting die still matters. The roll tables, bust checks, scoring and one-enchant limit are unchanged.
 
 ## What the player sees
 
 - A new first shelf offers Iron and Flint plus two special materials. Later shelves rotate the basic slot. Stock limits and existing saved shelves still apply.
-- A gold diamond above a patron’s die means you can choose it if you win. No minimum bank. Take one prize from the draft. Opening the preview spends nothing.
-- You may take one die per table. The preview names the outgoing die and slot. This swap protects enchanted and rare dice. It costs no gold. The ordinary match winnings stay yours.
+- A gold diamond in the wood below a patron’s die means you can choose it if you win. No minimum bank. Take one prize from the draft. Opening the preview spends nothing.
+- You may take one die per table. The preview names the outgoing die and slot. Any occupied lane can be replaced, including a rare or enchanted die. Drag the prize onto the chosen die or tap the slot and confirm. It costs no gold. The ordinary match winnings stay yours.
 - The shop shows the cost of a swap. A tap or drag selects the die to replace. Confirm to buy. A named enchant loss takes priority over a combination hint. Dropping a die on the same material does nothing.
 - A die description gives the core ability. The scoring sheet lists bonuses for your actual dice. Match cards, reward cards and the loadout use the same wording. Uses are shown separately. Keep risks visible where the decision happens.
 
-On the enchant shelf, tap any item to see its effect. If you cannot buy it, the offer explains why. A full tray or an existing Ward takes priority over a gold shortfall. After buying, the tray shows which die received the enchant and which face changed. Reroll keeps every face.
+On the enchant shelf, tap any item to see its effect. If you cannot buy it, the offer explains why. The offer names the face before purchase. A new mark can replace a bought one. Existing innate powers stay protected. After buying, the tray shows the numbered mark on the die. See [scoring, timing and costs](LATE_GAME.md).
 
 ## Economy
 

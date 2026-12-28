@@ -95,7 +95,7 @@ const FarkBone=(()=>{
       vec2 cell=floor(uv),p=abs(fract(uv)-.5);
       float face=cell.x+cell.y*3.+1.;
       if(fkBrand<-.5)return smoothstep(.32,.45,max(p.x,p.y));
-      if(abs(face-fkBrand)<.1)return smoothstep(.30,.45,length(p));
+      if(abs(face-fkBrand)<.1)return smoothstep(.32,.45,max(p.x,p.y));
       if(mod(floor(fkMissing/exp2(face-1.)),2.)>.5)
         return smoothstep(.245,.40,length(p));
       vec2 q=fract(uv)-.5;
@@ -198,21 +198,23 @@ const FarkBone=(()=>{
     }
     return printed.map(n=>n===6&&wild(mat)?0:n);
   }
-  function cssFaces(mat,faces,P,tint,wing=null,blank=0){
-    const base=mat+'|'+(faces||[]).join('')+(wing?'|wing':'');
-    const key=base+(blank?'|blank'+blank:'');
+  // Use the same painted face for a die in the shop, a tooltip or a
+  // non-WebGL match. A Gold five still looks and scores like a five.
+  function cssFaces(mat,faces,P,tint,print=null,marked=0){
+    const key=mat+'|'+(faces||[]).join('')+(print?'|'+print.src+'|'+marked:'');
     if(!fallback.has(key)){
-      // Share every unchanged texture across all inscriptions on this die.
-      const original=blank?cssFaces(mat,faces,P,tint,wing):null;
+      const original=print&&marked?cssFaces(mat,faces,P,tint):null;
       const c=document.createElement('canvas');c.width=c.height=144;
-      const ctx=c.getContext('2d');
-      const values=faceValues(mat,faces);
+      const ctx=c.getContext('2d'),values=faceValues(mat,faces);
       fallback.set(key,Array.from({length:6},(_,i)=>{
-        if(original&&blank!==values[i])return original[i];
+        if(original&&marked!==values[i])return original[i];
         ctx.fillStyle='#e9d4b6';ctx.fillRect(0,0,144,144);
-        face(ctx,0,0,144,144,values[i]||6,i,P,mat,tint,original?null:!!values[i],wing);
+        face(ctx,0,0,144,144,values[i]||6,i,P,mat,tint,!!values[i],print);
         return c.toDataURL();
       }));
+      // The CSS side faces already hold their URLs. Keep just the recent
+      // finishes here, even after visiting every merchant and rival.
+      if(fallback.size>36)fallback.delete(fallback.keys().next().value);
     }
     return fallback.get(key);
   }
@@ -293,17 +295,12 @@ const FarkBone=(()=>{
     c.beginPath();c.ellipse(x,y,r,r*.982,angle,0,Math.PI*2);
     c.fillStyle=light?'#ffedcd':'#2f201c';c.fill();
   }
-  // Reroll keeps its number. Give the wing a place above a slightly tighter
-  // pip pattern, including on dice that use a question mark for a wild face.
-  function layout(P,value,wing=false){
-    const n=value===1,room=value===2||value===4;
-    const cols=wing?[.24,.5,.76]:P.GRID.map(v=>.5+(v-.5)*(221/256));
-    const rows=wing?(n?[0,.697,0]:room?[.402,.594,.784]:[.375,.575,.775]):cols;
-    return {
-      pips:(P.LAY[value]||[]).map(([i,j])=>[cols[i],rows[j]]),
-      r:wing?(n?.108:room?.092:.085):P.R*.935,
-      wing:wing?[.5,n?.31:room?.257:.237,n?.61:room?.52:.462]:null
-    };
+  // The printed number is the whole face. There is never a second
+  // row of dots under it. Leave just enough space for the bevel.
+  function layout(P,value,marked=false){
+    const coord=P.GRID.map(v=>.5+(v-.5)*(221/256));
+    const pips=(P.LAY[value]||[]).map(([i,j])=>[coord[i],coord[j]]);
+    return {pips,r:P.R*.935,wing:marked?[.5,.5,.78]:null};
   }
   function face(c,x,y,w,h,value,variant,P,mat="bone",tint,has=true,wing=null){
     c.save();c.translate(x,y);c.scale(w/256,h/256);
@@ -348,15 +345,16 @@ const FarkBone=(()=>{
     }
     // Keep flat dots inside the flatter part of the rounded face.
     c.fillStyle=colour?'#4420240a':'#5336222c';c.fillRect(0,0,256,256);
-    if(has===null){c.restore();return;} // A separate printed layer fills this face.
     const faceInk=layout(P,value,!!wing);
-    if(wing){
-      const [u,v,d]=faceInk.wing;
-      c.drawImage(wing,(u-d*.5)*256,(v-d*.5)*256,d*256,d*256);
+    if(wing&&has){
+      const [u,v,d]=faceInk.wing,print=wing.byValue?wing.byValue[value]:wing;
+      c.drawImage(print,(u-d*.5)*256,(v-d*.5)*256,d*256,d*256);
+      c.restore();return;
     }
+    if(wing&&!has)c.drawImage(wing.byValue?.[0]||wing,70,20,116,116);
     if(!has){
       c.fillStyle=light?'#fff1cc':'#382218';c.font=wing?'bold 126px Georgia,serif':'bold 154px Georgia,serif';
-      c.textAlign='center';c.textBaseline='middle';c.fillText('?',128,wing?173:133);
+      c.textAlign='center';c.textBaseline='middle';c.fillText('?',128,wing?174:133);
     }else for(const [u,v] of faceInk.pips)pip(c,u*256,v*256,256*faceInk.r,(rand()-.5)*.47,light);
     c.restore();
   }

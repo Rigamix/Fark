@@ -44,11 +44,13 @@ const web=!!process.env.WEBKIT,rounds=+(process.env.ROUNDS||24);
      canvases:document.querySelectorAll('canvas').length,dom:document.querySelectorAll('*').length,
      animations:document.getAnimations().length,detached:D3X.dice?.filter(d=>!d.chip.isConnected).length,
      live:D3X.dice?.length,gl:!!D3X.renderer&&!D3X.fail,programs:D3X.renderer?.info.programs?.length,
+     prints:D3X._printKeys.size,models:D3X._focusDice.size,
      ...D3X.renderer?.info.memory,overlays:document.querySelectorAll('#gbLoadout,.fo-focus,.lo-screen,#end-ov.show').length,
      save:localStorage.getItem(FK_SAVE_KEY)?.length
    }));
    const row={round,heap,nodes,listeners,...stats};
    console.log(JSON.stringify(row));results.push(row);
+   assert(stats.prints<=18);assert.equal(stats.models,0);
    assert.equal(stats.overlays,0);assert.equal(stats.detached,0);
    if(!web)assert(stats.gl);
  }
@@ -73,6 +75,13 @@ const web=!!process.env.WEBKIT,rounds=+(process.env.ROUNDS||24);
      await wait(400);
      const boss=await run(n=>{
        const r=S.run;r.night=null;r.points=0;r.tier=Math.floor(n/2)%7;
+       // Visit every finish through the same renderer. Keep the first
+       // lane plain for the deterministic selection.
+       const marks=['tithe','snare','fog','snuff','ward','quicksilver'];
+       r.dieEnch=r.dice.map((_,lane)=>{
+         const t=marks[(n+lane)%marks.length];
+         return lane===0?null:t==='quicksilver'?{t}:{t,face:n%4<2?1:5};
+       });
        _ensureNight();
        if(n%2){r.points=TIERS[r.tier].pointsNeeded;launchBossMatch();return true}
        launchSeat(r.night.handicapSeat===0?1:0);return false;

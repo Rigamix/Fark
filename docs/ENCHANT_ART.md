@@ -1,6 +1,6 @@
 # Enchant illustrations
 
-Each die, shop offer, lane marker and moving symbol samples the same ink. The eight transparent prints live in [assets/fark/signs](../assets/fark/signs). Each print is 320 × 320. The files under assets/ench_icons belong to a previous set.
+The shop, purchase view, lane markers and moving effects use unnumbered artwork. Only a mark applied to a die carries a number. The eight transparent prints live in [assets/fark/signs](../assets/fark/signs). Each print is 320 × 320. The files under assets/ench_icons belong to a previous set.
 
 | File | How it reads during play |
 | --- | --- |
@@ -14,6 +14,14 @@ Each die, shop offer, lane marker and moving symbol samples the same ink. The ei
 | quicksilver.webp | The silver drop and wings share the face with its number. The same wings mark the Reroll control. |
 
 [hearth.webp](../assets/fark/signs/hearth.webp) contains six 256 × 256 cells. The top row holds the candle, bell and flame. The bottom row holds two banks of mist and a wisp of smoke. Keep the anchors in [inlays.js](../assets/fark/inlays.js) on the wick, the inside rim of the bell and the base of the flame. [play.css](../assets/fark/play.css) uses the same sheet for the resting effects. Reduced motion keeps the result covered without drift. When a symbol changes, update the revision on the image paths in the shop, marker and dice code together.
+
+## Printed faces
+
+[Numbered artwork](../assets/fark/signs/numbered) contains 20 transparent 256 × 256 WebPs. Gold, Ward, Snare, Break, Trade, Snuff and Fog each have a 1 and a 5. Reroll has all six numbers. A wild face keeps its question mark. An offer says which face it will mark in text. The artwork on a standalone sign always stays plain.
+
+Use FarkSigns.faces for a loaded die and FarkSigns.url without a face for a sign. Both dice renderers use the same worn surface before and after a mark is applied. On the table, a quarter turn about the face normal makes the number readable while preserving every corner of the landed cube. A tray uses a common angle for all six dice. Replacing the finish must preserve the throw, scale, lane and touch area.
+
+Run tools/printed-smoke.cjs against the game to compare the projected bounds with and without ink, test all 726 poses, inspect tight lanes on two phone sizes, and exercise a deferred image load, a tray reopening, a save reload and the limit on retained textures.
 
 ## Image generation prompts
 
@@ -33,3 +41,17 @@ Top right: one distinct plump, slightly bent orange-gold candle flame with light
 Bottom left: a low horizontal rolling bank of smoky blue-grey fog, thick and opaque in the centre with irregular curling broken brush edges, like mist drifting along a table. No outline, no ground.
 Bottom center: a second different long, low bank of swirling warm grey mist with smoky wisps curling off the top. Painted loose dry brush feathered edges, no outlines.
 Bottom right: one delicate ascending S-shaped ribbon of thin ivory-grey candle smoke, painterly tapered ends, transparent around it. No flame.
+
+### Numbered faces
+
+A single WIDE LANDSCAPE 2:1 TRANSPARENT SPRITE ATLAS for Fark, an illustrated tavern dice game. Four columns by two rows in a precise regular grid of 8 equal square cells. No grid lines, no background, no die or frame, just transparent space between the 8 icons. Use the four supplied images as designs. Match their slightly worn painted colours, confident very dark brown ink outlines and hand-painted storybook boardgame look exactly. Keep them simple and bold as they must work at 32px. Every icon contains exactly ONE BIG clear upright Arabic numeral 1 OR 5 crafted INTO the object. Thick solid high contrast numerals with dark ink outline. Digits about half as tall as the object. This must never look like a tiny badge beside an illustration. Make the 1 and 5 versions identical except the number. All numbers should be upright, even on slanted objects. Follow this order precisely from left to right.
+Row 1: green wooden shield in brass trim with gold 1 instead of diamond; same shield with gold 5; gold coin with dark brown 1 engraved instead of its star; same coin with dark brown 5.
+Row 2: knotted rope loop snugly surrounding a warm ivory 1 outlined in dark brown; same loop around a 5; cracked cream skull with a bold dark 1 on the forehead above the eyes; same skull with 5.
+Each cell's silhouette is a complete isolated sprite with a little padding on every side, centered and same size, never touching its neighbours. No text except the individual digits: 1 5 1 5 on each row.
+
+A single WIDE LANDSCAPE 2:1 TRANSPARENT SPRITE ATLAS for Fark, an illustrated tavern dice game. Four columns by two rows in a precise regular grid of 8 equal square cells. No grid lines, no background, no die or frame, just transparent space between the 8 icons. Use the four supplied images as designs. Match their slightly worn painted colours, confident very dark brown ink outlines and hand-painted storybook boardgame look exactly. Keep them simple and bold as they must work at 32px. Every icon contains exactly ONE BIG clear upright Arabic numeral 1 OR 5 crafted INTO the object. Thick solid high contrast numerals with dark ink outline. Digits about half as tall as the object. This must never look like a tiny badge beside an illustration. Make the 1 and 5 versions identical except the number. All numbers should be upright, even on slanted objects. Follow this order precisely from left to right.
+Row 1: the two curving red and green trading arrows looping around a large ivory 1 with dark outline; same arrows around a 5; golden handbell with a dark 1 engraved on the brass body; same bell with 5.
+Row 2: swirl of blue-grey fog curling around a big ivory 1 with dark outline; same fog with 5; silver droplet with cream wings bearing dark ink 1; same winged droplet with 5.
+Each cell's silhouette is a complete isolated sprite with a little padding on every side, centered and same size, never touching its neighbours. No text except the individual digits: 1 5 1 5 on each row.
+
+Single square transparent sprite atlas of four winged silver droplet icons only, 2 columns by 2 rows, same size and center in equally sized square cells. Copy the winged water drop with cream wings and bold ivory numeral in the lower right corner of the reference sprites. Match it exactly with that dark brown ink contour and hand painted ochre shadows. Replace the numeral only. Upper left is 2, upper right 3, lower left 4, lower right 6. One big ivory Arabic numeral outlined in thick dark brown ink centered on the teardrop in each cell. No other digits, no other symbols. Transparent background, a little clear space around each silhouette.

@@ -1,43 +1,35 @@
-# Fark · Enchantments and the last two nights
+# Enchantments and the last two tables
 
-One enchant per die, from the opening night through Ambrose. You can mix effects across the six dice. Ward is limited to one in the whole collection. Two Reroll dice each get one free reroll per turn. When several Reroll dice are available, the button shows the number of the first one from the left.
+A die can have one enchant. A set can have one Ward. You can replace a purchased mark in the shop. Check which die and mark you will give up before buying. Reorder your own dice before sitting down to aim a mark at a particular rival lane.
 
 ## What an enchant costs
 
-A symbol takes the place of a random eligible 1 or 5. Keep it to trigger its effect for zero points. Once used, its ordinary pip is available again if the die comes back through Hot Dice. Reroll leaves every pip intact. No weighting changes, rerolled bad outcomes or hidden help for a losing player were added.
+The seven single-face offers use a mix of 1s and 5s on each table. The shelf shows plain symbols. Tap to see which number is offered before spending gold. That number stays fixed across revisits and reloads. Reroll covers the whole die and has a separate wing control for each eligible die.
 
-| Enchant | Gold | Why take it |
+Keeping an enchanted number counts the ordinary points and triggers the power if eligible. The print then goes back to pips for the rest of the turn, including Hot Dice. A blocked trap still scores its number. Trade lasts for the match. The same scoring rule applies to both sides.
+
+| Enchant | Gold | Effect |
 |---|---:|---|
-| Gold | 100 | Keep 20 gold even on a bust. Five activations cover the cost. |
-| Ward | 200 | Save half the turn on a bust. Provides some cover for a long turn with Short Fuse. |
-| Snare | 150 | Halve a scoring keep that uses the opposite lane. Bank to secure the trap. |
-| Fog | 175 | Hide the opposite die on the rival's next roll. |
-| Snuff | 300 | Take the opposite die away for a whole turn. Consider Ill Omen if you expect a bust. |
-| Trade | 200 | Swap with the opposite die for the match. Check the rival's tray first. |
-| Break | 250 | Use the skull to break a die. Transmute can bring up the skull. |
-| Reroll | 250 | One more chance with that die. Slow Cook rewards keeping the turn alive. |
+| Gold | 100 | Keep 20 gold even if you later bust. Five activations cover the cost. |
+| Ward | 125 | Save half the turn on a bust. |
+| Snare | 250 | If the opposite die scores next roll, halve that roll. |
+| Break | 300 | Break a different loose die for 350 points. It stays out through Hot Dice and returns next turn. |
+| Trade | 250 | Exchange materials in the opposing lanes for the match. Both marks are cleared for that match. |
+| Snuff | 600 | Take the opposite die out for a whole turn. |
+| Fog | 450 | The opposing die cannot be used on the next roll. |
+| Reroll | 400 | Roll this die again once per turn. |
 
-Card offers can occasionally point to an existing pairing. A pairing hint describes a use of the two effects and grants no extra modifier. The lesson from a beaten patron still takes priority. Kindred works from the first eligible enchant. Gold pays 40, Ward saves two thirds, Snare leaves a quarter, and Fog and Snuff get a second turn. The table explains the relevant effects for the player's dice.
+Under Kindred, Gold pays 40, Ward saves two thirds, Snare leaves a quarter, and Fog and Snuff last a second turn.
 
-### How much scoring potential does a symbol give up?
+### Why just 1 and 5?
 
-All 46,656 opening rolls of six bone dice, no cards. Average best points available on the opening roll before using a power, continuing or banking. The last column counts rolls that can score all six together.
+On fair Bone dice a 1 or 5 can be kept on its own. It has a one-in-six chance on each throw of that die. A 2, 3, 4 or 6 needs a scoring combination. With the full six dice the chance of keeping that particular other face is 4.94–5.71%, and with one or two dice it is zero.
 
-| Symbols | Average best points | All six |
-|---|---:|---:|
-| None | 441.55 | 4,716 |
-| One on a 1 | 390.67 | 3,880 |
-| One on a 5 | 405.12 | 3,760 |
-| Three on 1s | 317.09 | 2,604 |
-| Three on 5s | 347.83 | 2,316 |
+The base score is unchanged by printing the face. Across 46,656 unassisted opening rolls of six Bone dice, the mean best score before powers is 441.55, and 4,716 rolls can score all six together. Pressing Roll with every available die scoring earns the standard 300 Hot Dice bonus. The current [balance checks](BUILD_BALANCE.md) cover the impact of using the powers.
 
-The symbol's utility needs to justify those points. The shop now shows the tradeoff before purchase. This calculation isolates the cost. It cannot establish the overall win rate of an enchanted build.
+## Earlier endgame experiments
 
-## Risk and the finale
-
-Score all six dice **in one keep** and press Roll to double the Hot Dice bonus. The ordinary chain pays 250, 500, then 750. A full six on the corresponding step pays 500, 1,000 or 1,500. A bonus can still be lost. Banking immediately pays the ordinary score. A zero-point symbol can finish the row for ordinary Hot Dice.
-
-Patrons from night five onward lean into their preferred hands. Whisper's Quiet Decree takes 25% of the first two banks. Ambrose brings Bloom for his Jade dice. His victory screen leads directly to a run recap with a best bank, Hot Dice count, games played and gold. The trophy and renown settle before the transition. Existing runs can only count stats tracked since the update.
+The historical results below predate scoring marks, current Hot Dice and the revised shop. Keep them only for comparison.
 
 ### Simulations
 

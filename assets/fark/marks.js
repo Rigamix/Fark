@@ -22,7 +22,7 @@ const FarkMarks=(()=>{
     starstone:'sky',vagabond:'stride',crystal:'prism',silver:'polish',brass:'debt',lucky:'luck',
     grogs_tooth:'glass',mabels_thimble:'stitch',finnicks_palm:'palm',corvus_ledger_d:'ledger',
     brutus_shield:'shield',aldrics_square:'square',whispers_fang:'fang',ambrose_weight:'scales'});
-  // Effects use scorer indices (the score list excludes branded faces).
+  // Scorer indices include the held numbers underneath live enchantments.
   function awards(dice,result,effect){
     const seen=new Map();
     for(const e of result?.effects||[]){
@@ -1906,7 +1906,19 @@ const FarkMarks=(()=>{
         slot.length=rich?Math.min(span-slot.at,Math.round(span*slot.length)):span;
       }
     }
-    return {slots,rich,span,land:rich?Math.round(span*.77):0};
+    // A kept mark also paid its number. Follow that die once, even
+    // when its material and its mark both animated on the same bank.
+    // Keep the fanfare threshold independent of how many seals fired.
+    const sources=[];
+    if(rich){
+      const used=new Set();
+      for(const item of ordered){
+        if(item.card||item.info?.caught||item.b.y<=.21)continue;
+        const die=item.host||item.b;
+        if(!used.has(die)){used.add(die);sources.push(item.b);}
+      }
+    }
+    return {slots,rich,span,sources,land:rich?Math.round(span*.77):0};
   }
   const payouts=new WeakMap();
   function pace(el,to){
@@ -1977,9 +1989,7 @@ const FarkMarks=(()=>{
     payouts.set(el,note);
     // The trail is decoration. Targets and values always come from the
     // committed bank, and a pause or a handoff cancels its sound and light.
-    // Enchant faces are spent instead of scoring. No point trail starts
-    // at those lanes, even if several of them fired on the same bank.
-    const origins=plan.slots.filter(s=>!s.item.card&&!s.item.enchant&&s.item.b.y>.21).map(s=>s.item.b);
+    const origins=plan.sources;
     const target=box(el,root),bounds=_effectBounds(el),rect=root.getBoundingClientRect();
     if(target&&bounds&&rect.width){
       target.x=(bounds.left+bounds.width/2-rect.left)/rect.width;

@@ -39,6 +39,16 @@ function exchange(s,lane){
   (s._tradeSwaps??=[]).push(trade);
   return trade;
 }
+// No loadout splice. Even a Hot Dice refill skips this seat, and the
+// next turn deals its original material, growth and mark again.
+function fracture(row,d,cuts){
+  const slot=row.indexOf(d);
+  if(slot<0||!loose(d)||d._preserved||!Number.isInteger(d.lane)||d.lane<0||cuts.includes(d.lane))return false;
+  cuts.push(d.lane);
+  row.splice(slot,1);
+  d._shattered=true;
+  return true;
+}
 function victim(row,source,held=[]){
   // Save a working die if there is a plain, unmarked alternative.
   const choices=row.filter(d=>loose(d)&&d!==source&&!d._preserved&&!held.includes(d));
@@ -46,13 +56,13 @@ function victim(row,source,held=[]){
 }
 // One legal slide at a time. Held, missing and obscured seats never enter
 // the permutation. Only improve a keep the rival can already see.
-function slide(row,free,keep,{vanguard=0,snares=[],sleight=-1,icon=()=>false}={}){
+function slide(row,free,keep,{vanguard=0,snares=[],sleight=-1}={}){
   const mobile=d=>d.mat==='vagabond'||d.mat==='finnicks_palm';
   if(!keep.length||!free.some(mobile))return null;
   const slots=free.filter(loose).sort((a,b)=>a.lane-b.lane);
   if(slots.length<2)return null;
   const first=Math.min(...row.map(d=>d.lane));
-  const scoring=new Set(keep.filter(d=>!icon(d)));
+  const scoring=new Set(keep);
   if(!scoring.size)return null;
   function value(list){
     const hits=new Set(slots.flatMap((d,i)=>scoring.has(list[i])?[d.lane]:[]));
@@ -99,12 +109,14 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
   const pool=free.filter(loose);
   const rowThrow=()=>[...pool,...hidden].sort((a,b)=>a.lane-b.lane);
   const spare=pool.filter(d=>!keep.includes(d)&&!icon(d));
+  // Preserve valuable marks as destinations to keep. Their values can
+  // still form pairs and serve as the source for a copy or a collision.
   const safe=pool.filter(d=>!icon(d));
-  const count=d=>safe.filter(o=>d.val===o.val).length;
+  const count=d=>pool.filter(o=>d.val===o.val).length;
   const singles=spare.slice().sort((a,b)=>count(a)-count(b));
   // When there is a choice, chase the more valuable triple. The throw
   // still has the same two outcomes, with neither drawn until impact.
-  const power=d=>(d.val===1?10:d.val)*(safe.some(o=>o.val===d.val&&o.mat==='amber')?2:1);
+  const power=d=>(d.val===1?10:d.val)*(pool.some(o=>o.val===d.val&&o.mat==='amber')?2:1);
   const pairs=spare.slice().sort((a,b)=>count(b)-count(a)||power(b)-power(a));
   const pair=pairs.find(d=>count(d)===2);
   const single=singles.find(d=>d.val!==pair?.val);
@@ -117,8 +129,8 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
         if(pair&&single)offer(80,[single,pair]);
         else if(single){
           // With no pair, only risk a 5 when a miss won't kill the hand.
-          const one=safe.find(d=>d.val===1&&count(d)===2);
-          const five=safe.find(d=>d.val===5);
+          const one=pool.find(d=>d.val===1&&count(d)===2);
+          const five=pool.find(d=>d.val===5);
           if(one&&keep.length>=2)offer(67,[single,one]);
           else if(five&&keep.length>1&&score<=200)offer(22,[single,five]);
         }
@@ -126,7 +138,7 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
       }
       case 'counterfeit':{
         const withMaterial=c.tier>=2;
-        const source=safe.slice().sort((a,b)=>copyValue(b)-copyValue(a))
+        const source=pool.slice().sort((a,b)=>copyValue(b)-copyValue(a))
           .find(d=>spare.some(o=>o.val!==d.val||withMaterial&&o.mat!==d.mat));
         if(!source||copyValue(source)===0)break;
         const dest=singles.find(d=>d.val!==source.val||withMaterial&&d.mat!==source.mat);
@@ -205,7 +217,7 @@ function execute(plan,{roll,other,draw,face,collision,write,scores,evaluate,remo
     case 'counterfeit':update(a,b.val,card.tier>=2?{copy:b.mat}:{number:true});result.source=b;break;
     case 'steady_hand':update(a,other(a));break;
     case 'lucky_dip':{
-      for(const [die,value,plain] of rules.luckyDip(card.tier,a,b,draw,roll))update(die,value,plain?{naturalOne:true}:{});
+      for(const [die,value] of rules.luckyDip(card.tier,a,b,draw,roll))update(die,value,{});
       break;
     }
     case 'juggler':{
@@ -282,6 +294,6 @@ function receive(s,cuts,limit){
   s._againstPlayer=marks.filter(m=>m.turns>1).map(m=>({...m,turns:m.turns-1}));
   return s._pCuts.length;
 }
-return Object.freeze({changes,loose,deck,prize,exchange,victim,slide,applySlide,choose,execute,blocked,target,arm,drop,receive});
+return Object.freeze({changes,loose,deck,prize,exchange,fracture,victim,slide,applySlide,choose,execute,blocked,target,arm,drop,receive});
 })();
 if(typeof module!=='undefined')module.exports=FarkRivals;

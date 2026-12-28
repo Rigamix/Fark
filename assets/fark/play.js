@@ -13,7 +13,7 @@ const trapType={sleight:'_sleight',tar_pit:'_tar'};
 const rollable=()=>G.pool.filter(_freeForCard);
 const distinct=(a,b)=>a!==b&&a.val!==b.val;
 function targets(id){
-  const free=['transmute','counterfeit'].includes(id)?rollable().filter(d=>!_dieIsIcon(d)):rollable();
+  const free=rollable();
   if(id==='transmute')return free.filter(d=>free.some(o=>distinct(d,o)));
   if(id==='counterfeit')return free.filter(d=>free.some(o=>distinct(d,o)||o.mat!==d.mat&&G.pF?.some(c=>c.id===id&&c.tier>=2)));
   return free;
@@ -80,9 +80,9 @@ function lock(){
   G.phase='rolling';setBtns(false,false);
   _renderSelTags([],0,true);
 }
-function edit(d,v,spin=true,one=false){
+function edit(d,v,spin=true){
   d.sel=false;d.el?.classList.remove('selected','sel');
-  _setDieVal(d,v,{tableReroll:true,fromRest:true,imprint:!spin,naturalOne:one});
+  _setDieVal(d,v,{tableReroll:true,fromRest:true,imprint:!spin});
 }
 function settle(done){
   const scope=_activeTurn(G);
@@ -177,7 +177,7 @@ function chain(c,d){
   function next(i){
     const die=row[i];
     edit(die,_rollD(die));
-    const scores=_dieIsIcon(die)||_legalKeeps(rollable(),'p',G.turnPts).some(k=>k.sel?.includes(die));
+    const scores=_legalKeeps(rollable(),'p',G.turnPts).some(k=>k.sel?.includes(die));
     FarkMarks.action('p',c.id,[die],{next:scores?row[i+1]:null,dir:1,interval:185,step:i});
     if(!scores||!row[i+1])return settle();
     _turnLater(scope,()=>next(i+1),_quietMotion()?0:185,false);
@@ -256,9 +256,13 @@ function face(parent,d){
   parent.append(span);
   try{
     const img=new Image();
-    const icon=d.ench?.face===d.val&&_dieIsIcon(d)&&window.FK_ENCH_ICONS?.[d.ench.t];
-    const wing=d.ench?.t==='quicksilver'&&window.FarkSigns?.get('quicksilver');
-    img.src=icon||FarkBone.cssFaces(d.mat,getDie(d.mat)?.faces,D3X.PIP,D3X.MATCOL[d.mat],wing)[d.val-1];
+    const {mat,ench,val}=d;
+    const draw=()=>{
+      const print=ench&&window.FarkSigns?.faces(ench);
+      img.src=FarkBone.cssFaces(mat,getDie(mat)?.faces,D3X.PIP,D3X.MATCOL[mat],print,ench?.face||0)[val-1];
+    };
+    draw();
+    if(ench)window.FarkSigns?.whenReady([ench],()=>{if(img.isConnected)draw()});
     img.alt='';span.append(img);
   }catch{span.innerHTML=_bsMiniDie(d.val,d.mat);}
   return span;
@@ -384,7 +388,7 @@ function pick(c,first){
       lock();
       const result=FarkRules.luckyDip(c.tier,picked[0],picked[1],()=>_matchRandom('effects'),_rollD);
       FarkMarks.action('p',c.id,result.map(([die])=>die));
-      for(const [die,value,plain] of result)edit(die,value,true,plain);
+      for(const [die,value] of result)edit(die,value);
       settle();
     }
     if(name==='juggler')juggle(c,picked);
@@ -650,7 +654,7 @@ function coin(){
 // move a good die out of danger. Revalidate the whole keep after the surprise.
 function spring(selection){
   if(!Number.isInteger(G._oSleight)||!G._oSleight)return false;
-  const d=selection.find(x=>x.lane===G._oSleight-1&&!_dieIsIcon(x));
+  const d=selection.find(x=>x.lane===G._oSleight-1);
   if(!d)return false;
   G._oSleight=0;lock();FarkMarks.action('o','sleight',[d]);paint();edit(d,_rollD(d));
   famFire('cardHit',{actor:'p',src:'sleight'});
@@ -658,7 +662,7 @@ function spring(selection){
   settle();return true;
 }
 function rival(free,used,again){
-  const mark=_lmDueList('_sleight')[0],d=mark&&free.find((x,i)=>used[i]&&x.lane===mark.lane&&!_dieIsIcon(x));
+  const mark=_lmDueList('_sleight')[0],d=mark&&free.find((x,i)=>used[i]&&x.lane===mark.lane);
   if(!d)return false;
   _lmHit(mark.lane);_lmSpend('_sleight');
   FarkMarks.action('p','sleight',[d]);paint();
@@ -704,7 +708,7 @@ function hold(i,el,e){
   return paid;
 }
 function linkPair(v,actor='p'){
-  const dice=actor==='p'?G.pool.filter(d=>(d.sel||d.committed)&&!d._frozen&&!_dieIsIcon(d)):_tableDice('o');
+  const dice=actor==='p'?G.pool.filter(d=>(d.sel||d.committed)&&!d._frozen):_tableDice('o');
   const pair=dice.filter(d=>d.val===v&&d.el?.isConnected);
   if(pair.length>1)FarkMarks.action(actor,'honeytrap',pair.slice(0,2));
 }
@@ -781,7 +785,7 @@ function snareLoop(screen,rail,node,rect,box,d,grounded){
     node._target=d?.el;
     if(node._target)node._target._snarePin=node;
   }
-  const tight=grounded&&d?.sel&&!_dieIsIcon(d);
+  const tight=grounded&&d?.sel;
   const x=box.x-rect.left,y=box.y-rect.top;
   for(const a of node._loops){
     a.style.left=x+'px';a.style.top=y+'px';
@@ -915,8 +919,10 @@ function paint(){
       const model=window.D3X;
       if(model&&model.MSCALE){
         const size=w*model.MSCALE;
+        const inv=size*2*Math.tan(model.FOV_MATCH*Math.PI/360)/rect.height;
+        const x=home.fixedX??model._landingX(slot/size,home.x,home.z,inv);
         const place=model._mistPoint?.(cx-rect.left,cy-rect.top,size,
-          {x:slot/size+home.x,y:model.PHYS.tall*.5,z:home.z});
+          {x,y:model.PHYS.tall*.5,z:home.z});
         if(place)return place;
       }
       return {x:cx+slot,y:cy,w,h:w};
@@ -1030,8 +1036,11 @@ function paint(){
         if(_lmOccupied(d.lane)||G._oSleight===d.lane+1||G._pSnares?.some(m=>m.lane===d.lane))continue;
         if(d.sel&&_dieIsIcon(d)&&(_LM_OCCUPYING[d.ench.t]||d.ench.t==='trade')&&G.matchOppDice[d.lane]){
           const name=_dieShortName(G.matchOppDice[d.lane]);
-          pin(d.lane,'_'+d.ench.t+' preview','Targets '+name,G.matchOppDice.length,d.el);
-          pins.at(-1).dataset.mat=name;continue;
+          const label=_enchDef(d.ench.t).name+" targets your rival’s "+name+" die";
+          const marker=pin(d.lane,'_'+d.ench.t+' preview aim-away',label,G.matchOppDice.length,d.el);
+          marker.dataset.mat=name;
+          marker.classList.toggle('long',name.length>6);
+          continue;
         }
         if(!d.sel&&d===G.pool[0]&&famInst('vanguard_f')&&!famInst('vanguard_f').broken)pin(0,'flag','Vanguard',6,d.el);
         else if(!d.sel&&G._cultArr?.[d.lane]&&_isJadeMaterial(d.mat)){

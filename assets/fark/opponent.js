@@ -7,7 +7,6 @@ function set(d,v,opt={},defer=false){
     d._originalMat??=d.mat;
     FarkPlay.material(d,opt.copy);
   }else if(!opt.number)FarkPlay.clearCopy(d);
-  if(d._divineOne||opt.naturalOne)_divineFace(d,!!opt.naturalOne,v);
   d.val=v;
   if(!defer&&d.el)reDrawDieFace(d,{tableReroll:true,imprint:!!(opt.copy||opt.number),fromRest:true});
 }
@@ -25,9 +24,13 @@ function wagerText(){
   return v===6?'6 · They bust!':FarkRules.wagerWin(v)?v+' · Their bank doubles this turn.':v+' · Their turn continues.';
 }
 function remove(d,id,source){
-  if(!d||!G.oppDice.includes(d)||_oRemoveOppDieAt(d.lane)===null)return false;
-  G.oppDice.splice(G.oppDice.indexOf(d),1);
-  d._shattered=true;
+  if(id==='break'){
+    if(!FarkRivals.fracture(G.oppDice,d,G._oBrokenLanes??=[]))return false;
+  }else{
+    if(!d||!G.oppDice.includes(d)||_oRemoveOppDieAt(d.lane)===null)return false;
+    G.oppDice.splice(G.oppDice.indexOf(d),1);
+    d._shattered=true;
+  }
   if(d.el){
     const wrap=d.el.closest('.die-wrap')||d.el;
     const delay=id==='break'&&source?FarkMarks.breakStrike(source,d):0;
@@ -51,7 +54,7 @@ function move(free,keep,snares,done){
   const flag=G.oF.find(c=>c.id==='vanguard_f'&&!c.broken);
   const plan=FarkRivals.slide(_oppAllDice(),free,keep,{
     vanguard:flag?famDef(flag.id).p[flag.tier-1]:0,snares,
-    sleight:_lmDueList('_sleight')[0]?.lane,icon:_dieIsIcon
+    sleight:_lmDueList('_sleight')[0]?.lane
   });
   if(!plan)return false;
   const {order,slots,from,to}=plan;
@@ -249,7 +252,7 @@ const homes=new WeakMap();
 function fogHome(mark){
   let point=homes.get(mark);
   if(!point){
-    point={x:(Math.random()-.5)*.28,z:(Math.random()-.5)*1.12};
+    point={x:(Math.random()-.5)*.22,z:(Math.random()-.5)*1.12};
     homes.set(mark,point);
   }
   return point;

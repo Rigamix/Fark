@@ -1,6 +1,8 @@
 # Fark · Difficulty, luck and the cost of a run
 
-**Question.** Can a player shape a run through the shop, opponent choice and the decision to push, while a spectacular throw or a bust can still turn the table?
+For the current rules and results see [build balance](BUILD_BALANCE.md). This earlier audit records the baseline and model limitations.
+
+Can a player shape a run through the shop, opponent choice and the decision to push, while a spectacular throw or a bust can still turn the table?
 
 ## Running the current model
 

@@ -131,8 +131,8 @@ for(const mat of allDice){
   assert.equal(dots[1][0],128);near(dots[2][0]-128,.28*221);
 }
 assert.equal(programs.size,1);assert.equal(clockKeys.size,1);
-// Quicksilver is an overlay on all six numbers. A normal inscription
-// replaces one of the six numbers. Don't let their face layouts drift.
+// Effects refer to the original pip coordinates. The upright numbered
+// illustration takes their place on a marked face until the sign lifts.
 const P={LAY:JSON.parse(html.match(/LAY:(\{1:\[\[1,1\]\].*?\})/s)[1].replace(/(\d):/g,'"$1":')),
   GRID:[.225,.5,.775],R:.104};
 for(let value=1;value<=6;value++){

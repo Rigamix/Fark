@@ -93,7 +93,7 @@ async function exercise(p,mode){
     const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     const errors = [];p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
     p.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,130))});
-    try{await exercise(p,'cross')}catch(err){console.log(await p.evaluate(()=>[G.phase,G.pF[0]?.id,document.getElementById('gbModalHost')?.innerText]));throw err}
+    try{await exercise(p,'cross')}catch(err){console.log(await p.evaluate(()=>[G?.phase,G?.pF?.[0]?.id,document.getElementById('gbModalHost')?.innerText]));throw err}
     assert.deepEqual(errors,[]);
     console.log('Card interactions passed');
   }finally{await b.close()}

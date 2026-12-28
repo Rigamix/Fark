@@ -183,7 +183,7 @@ async function exercise(p){
     await p.evaluate(()=>_saveSettledHand());
     assert(await p.evaluate(()=>!!S.pendingMatch.hand));
     await play(id);
-    if(id==='divine_grace')assert.deepEqual(await brand(),[null,[[0,false]],'tithe']);
+    if(id==='divine_grace')assert.deepEqual(await brand(),['tithe',[[1,false]],'tithe']);
     const expected=[id==='royal_ransom'?366:183,id==='second_sunrise'?3:2,id==='divine_grace'?'111111':'243111'];
     const saved=await p.evaluate(()=>{
       const s=JSON.parse(localStorage.getItem(FK_SAVE_KEY));
@@ -193,7 +193,7 @@ async function exercise(p){
     await resume();await spent(id);
     assert.deepEqual(await p.evaluate(()=>[S.run.gold,S.run.coins,G.pool.map(d=>d.val).join('')]),expected);
     if(id==='divine_grace'){
-      assert.equal(await p.evaluate(()=>G.pool.some(_dieIsIcon)),false);
+      assert.equal(await p.evaluate(()=>G.pool.some(_dieIsIcon)),true);
       assert.equal(await p.evaluate(()=>S.run.dieEnch[0].t),'tithe');
       await choose([0,1,2,3,4,5]);
       assert.equal(await p.evaluate(()=>G.turnPts),8000,'Six natural ones');
@@ -203,6 +203,7 @@ async function exercise(p){
       await p.evaluate(()=>{let i=0;_enchRollM=()=>[2,5,3,4,6,2][i++%6]});
       await roll();
       assert.deepEqual(await p.evaluate(()=>[G.turnPts,G._sweepPot,G.turnRollCount,_mendGate().blocked]),[8300,300,2,false]);
+      assert.equal(await p.evaluate(()=>S.run.gold),203,'The marked 1 paid once during the sweep');
       await pic('divine_grace-bank');
       await tap('#btnBank');
       await p.waitForFunction(()=>G.pPts>=8300);
@@ -210,18 +211,18 @@ async function exercise(p){
     }
     console.log(id,'blocked, played, consumed and resumed');
   }
-  // The suspended icon returns the first time the same die is thrown again.
+  // A forced 1 still carries its inscription. Rerolling before keeping it must not spend it.
   await setup('divine_grace');
   await roll();
   await play('divine_grace');
   await resume();
-  assert.deepEqual(await brand(),[null,[[0,false]],'tithe']);
+  assert.deepEqual(await brand(),['tithe',[[1,false]],'tithe']);
   await choose([0]);
   await tap(locate('steady_hand'));
   await tap('#cardActions .cft-play');
   await tap('.fk-die');
   await p.waitForFunction(()=>_playerCanAct('die'));await wait(400);
-  // Steady Hand excludes the current face. The one is branded again
+  // Steady Hand excludes the current face. The one stays marked
   // even though this particular flick cannot land on it.
   assert.notEqual(await p.evaluate(()=>G.pool[0].val),1);
   const restored=await brand();

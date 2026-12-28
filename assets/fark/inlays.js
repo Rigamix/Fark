@@ -64,13 +64,14 @@ const FarkInlays=(()=>{
     let j=0;
     for(let i=1;i<4;i++)if(corners[i][1]+corners[(i+1)%4][1]>corners[j][1]+corners[(j+1)%4][1])j=i;
     const edge=[corners[j],corners[(j+1)%4]].sort((a,b)=>a[0]-b[0]);
-    const wing=chip?._ench?.t==='quicksilver'&&typeof FarkBone!=='undefined'&&FarkBone.layout(P,value,true);
+    const marked=chip?._ench?.t==='quicksilver'||chip?._ench?.face===value;
+    const wing=marked&&typeof FarkBone!=='undefined'&&FarkBone.layout(P,value,true);
     const pip=i=>(P.GRID[i]-.5)*(221/256)/.96875;
     const pips=wing?wing.pips.map(([u,v])=>pos((u-.5)/.96875,(v-.5)/.96875)):
       (P.LAY[value]||[]).map(([x,y])=>pos(pip(x),pip(y)));
     const room=Math.min(b.x,1-b.x)*48/b.w;
     const feather=wing?pos((wing.wing[0]-.5)/.96875,(wing.wing[1]-.5)/.96875):null;
-    return {o,edge,hull,pips,axes,corners,value,room,feather};
+    return {o,edge,hull,pips,axes,corners,value,room,feather,printScale:wing?wing.wing[2]/.806:1};
   }
   // A bank retires the actual row immediately. Retain the final WebGL pixels
   // for its short exit only. No extra scene, readPixels, or permanent buffer.
@@ -81,8 +82,7 @@ const FarkInlays=(()=>{
     const live=items.filter(i=>i.surface&&i.chip&&i.b.w>0&&!i.still&&!i.fracture);
     if(!live.length)return;
     const tiles=new Map();
-    // During a bank the normal dim pass won't see the retiring row. Print
-    // each mark as a spent impression underneath its rising colour layer.
+    // As the mark lifts, leave the number visible on the retiring die.
     for(const item of live)if(item.enchant)sys._spentLook(sys._dieOfChip(item.chip),true);
     sys.renderer.render(sys.scene,sys.cam);
     for(const item of live){
@@ -667,6 +667,10 @@ const FarkInlays=(()=>{
     }
     function paint(c,item,s){
       const {kind:k,t}=item;
+      // Start in the actual printed patch, then lift into the full-size
+      // gesture. The surrounding shield and fog still use the whole hull.
+      if(item.enchant&&s.feather&&k!=='mercury'&&!item.info?.caught)
+        s={...s,o:s.feather,axes:s.axes.map(a=>a*s.printScale)};
       c.lineCap=c.lineJoin='round';
       c.globalAlpha*=cl((1-t)*5);
       if(item.info?.impact)impact(c,k,t,s,item.info.direction);

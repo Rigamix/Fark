@@ -21,15 +21,7 @@ function score(row){
   return h;
 }
 function keeps(row,free,list,roll,owner,growth){
-  // A live symbol can be kept, but cannot join a combination or add pips.
-  // This player commits available marks together. No future face is sampled.
-  if(free.some(d=>d.ench&&X._dieIsIcon(d))){
-    const {icons,rest}=X._splitIcons(free);
-    const choices=keeps(row,rest,list,roll,owner,growth);
-    if(!choices.length)choices.push({sel:[],left:rest.length,pts:0,ss:0,hand:{wildIndices:[]}});
-    for(const k of choices){k.icons=icons;k.scoring=k.sel;k.sel=k.sel.concat(icons)}
-    return choices;
-  }
+  // Keep all marked numbers when legal. Both seats score the whole selection.
   let out=[],n=free.length,idx=subsets.get(n);
   if(!idx){idx=[...R.selections(Array.from({length:n},(_,i)=>i))];subsets.set(n,idx)}
   const recipes=list.filter(c=>!c.broken&&R.recipes[c.id]);
@@ -54,6 +46,12 @@ function keeps(row,free,list,roll,owner,growth){
     const ss=X._starstonePay(sel);
     out.push({sel,pts,raw:r.pts,mul,add,ss,hand:h,left:n-sel.length,isTriple:h.isTriple,isStraight:h.isStraight,runLen:h.runLen,
       splitsGroup:counts.some((v,i)=>v>=3&&sel.filter(d=>d.val===i).length<v)});
+  }
+  const marks=free.filter(X._dieIsIcon);
+  if(marks.length){
+    for(const c of out)c.icons=c.sel.filter(d=>marks.includes(d));
+    const all=out.filter(k=>k.icons.length===marks.length);
+    if(all.length)out=all;
   }
   return out.sort((a,b)=>b.pts-a.pts);
 }
@@ -172,7 +170,7 @@ function match(s,rung,seal,pol,key,stat){
     function write(d,v,opt={}){
       if(opt.copy){d._originalMat??=d.mat;d.mat=opt.copy}
       else if(!opt.number&&d._originalMat){d.mat=d._originalMat;delete d._originalMat}
-      d.val=v;d.ench=opt.naturalOne?null:X._dealtEnchant(d.lane,side);
+      d.val=v;d.ench=X._dealtEnchant(d.lane,side);
     }
     let pinch=false;
     if(!p){
@@ -239,12 +237,12 @@ function match(s,rung,seal,pol,key,stat){
     // The rival reads newly kept dice before those held from earlier
     // throws. A hot sweep clears this view but preserves the score ledger.
     let honey,held=kept.flatMap(k=>k.dice);
-    const onTable=()=>kept.at(-1).dice.concat(held).filter(d=>!d.cast);
+    const onTable=()=>kept.at(-1).dice.concat(held);
     function preserve(){
       const c=play('preserve');
       if(!c||t>=g.turnCap)return;
       const keptHere=p?row.filter(d=>kept.some(k=>k.dice.includes(d))):onTable();
-      const d=keptHere.find(d=>d.val===1&&!d.cast)||keptHere.find(d=>d.val===5&&!d.cast);
+      const d=keptHere.find(d=>d.val===1)||keptHere.find(d=>d.val===5);
       if(d){c.charges--;g[side+'Saved']={...d};if(p)g._famPreserve=g.pSaved;else g._ovDie=g.oSaved}
     }
     const cook=has('slow_cook');if(cook)cook.state.acc=0;
@@ -378,7 +376,7 @@ function match(s,rung,seal,pol,key,stat){
       const trap=p?g._oSleight-1:X._lmDueList('_sleight')[0]?.lane;
       if(options.length&&(!p||pol.act)&&!rule('still_waters')){
         const slide=V.slide(row,visible(),options[0].sel,{
-          vanguard:has('vanguard_f')?api.power(has('vanguard_f')):0,snares,sleight:trap,icon:X._dieIsIcon});
+          vanguard:has('vanguard_f')?api.power(has('vanguard_f')):0,snares,sleight:trap});
         if(slide){
           V.applySlide(slide,mats,marks,g.growth[side],g._tradeSwaps,p?'lane':'oLane');
           const bySeat=(a,b)=>a.lane-b.lane;
@@ -386,7 +384,7 @@ function match(s,rung,seal,pol,key,stat){
         }
       }
       if(Number.isInteger(trap)&&trap>=0){
-        const marked=options[0]?.sel.find(d=>d.lane===trap&&!X._dieIsIcon(d));
+        const marked=options[0]?.sel.find(d=>d.lane===trap);
         if(marked){
           write(marked,rd(marked));counter(side);inc(stat,'sleights');options=price();
           if(p)g._oSleight=0;else X._lmSpend('_sleight');
@@ -394,7 +392,7 @@ function match(s,rung,seal,pol,key,stat){
       }
       if(p&&t>=2&&options.length)for(const e of g.special){
         if(e.mechanic!=='swap_best_to_3'||(book.usedOnce[e.id]||0)>=e.cap)continue;
-        const victims=free.filter(d=>[1,5].includes(d.val)&&!d._frozen&&!X._dieIsIcon(d)).sort((a,b)=>a.val-b.val).slice(0,e.swapN);
+        const victims=free.filter(d=>[1,5].includes(d.val)&&!d._frozen).sort((a,b)=>a.val-b.val).slice(0,e.swapN);
         if(victims.length){for(const d of victims)d.val=e.swapTo||3;inc(book.usedOnce,e.id);counter('p');options=price()}
       }
       if(!options.length&&!broken&&!wagerBust){
@@ -485,21 +483,29 @@ function match(s,rung,seal,pol,key,stat){
           evTable:forecast(mats,g),bankFn:consider}).pick;
       }
       if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,150);
+      const scored=k.sel;
+      // Receipt uses the rolled material, even if Trade changes the lane.
+      const receipt={pts:k.pts,ss:k.ss,dice:k.icons?.some(d=>d.ench.t==='trade')?scored.map(d=>({...d})):scored,vals:scored.map(d=>d.val)};
       if(k.icons?.length){
         const open=()=>visible().filter(d=>!k.sel.includes(d)&&!d.gone);
+        const crack=d=>{
+          if(!d||d.gone||row.length<=1||!V.fracture(row,d,blockedSeats))return false;
+          d.gone=true;
+          return true;
+        };
         if(!p)g.oppDice=open();
         let bonus=0;
         for(const icon of k.icons){
           inc(stat,(p?'cast.':'rivalCast.')+icon.ench.t);
           bonus+=X._iconFire(icon,side,d=>{
-            if(!remove(d,fog,snares))return false;
+            if(!crack(d))return false;
             g.oppDice=open();return true;
           });
           icon.cast=true;
         }
         if(p)for(const {src} of g._breakPending||[]){
           const victim=V.victim(open(),src);
-          if(victim&&remove(victim,fog,snares))bonus+=R.breakPoints;
+          if(victim&&crack(victim))bonus+=R.breakPoints;
         }
         g._breakPending=[];
         if(bonus){
@@ -507,8 +513,6 @@ function match(s,rung,seal,pol,key,stat){
           k.left=free.filter(d=>!k.sel.includes(d)).length;
         }
       }
-      const scored=k.scoring||k.sel;
-      const receipt={pts:k.pts,ss:k.ss,dice:scored,vals:scored.map(d=>d.val)};
       kept.push(receipt);base+=k.pts;if(roll===1)first=scored.length;
       if(!p){
         let stop=consider(base,k.left);
@@ -547,7 +551,7 @@ function match(s,rung,seal,pol,key,stat){
           credit();return;
         }
         if(k.left&&play('honeytrap')){
-          const vals=row.filter(d=>(d.committed||k.sel.includes(d))&&!d.cast).map(d=>d.val);
+          const vals=row.filter(d=>d.committed||k.sel.includes(d)).map(d=>d.val);
           honey=vals.find((v,i)=>vals.lastIndexOf(v)>i);
           if(honey)play('honeytrap').charges--;
         }
@@ -734,7 +738,7 @@ function shop(r,st,pol){
       if(slot==null)continue;
       if(buy&&r.gold<X._dicePrice(buy)+X._enchDef(k).price&&r.tier<3)break;
       const before=r.gold;
-      X._gbEnchantApply(k,slot,k==='quicksilver'?null:X._iconFaceRoll(r.dice[slot]),null,true);
+      X._gbEnchantApply(k,slot,offer.face,null,true);
       if(r.dieEnch[slot]?.t!==k)throw Error('Failed to equip '+k);
       inc(st,'mark.'+k);inc(st,'markSpend',before-r.gold);inc(st,'spent',before-r.gold);
       return;
@@ -748,7 +752,7 @@ function shop(r,st,pol){
 }
 function start(i,chosen){
   X.Math.random=stream('start/'+i);
-  const s={run:X._freshRun()};X.set(s,null);
+  const s={run:X._freshRun()};X.set(s,null);s.run.markSeed=X._seedText('marks/'+i);
   const starter=chosen||sample(Object.keys(X.FARK_STARTERS));
   if(starter!=='bone'){
     s.run.starter=starter;

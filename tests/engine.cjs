@@ -36,7 +36,7 @@ assert.equal(rolls,55986);
 const row=dice([1,2,2,5,6]);
 assert.equal(keep(row,[row[3],row[4]],['anchor'],'p',[row[0]]).pts,650);
 assert.equal(keep(row,[row[1],row[4]],['anchor'],'p',[row[0]]).legal,false);
-assert.equal(keep(row,[],[],'p',[row[0]]).legal,true);
+assert.equal(keep(row,[],[],'p',[row[0]]).legal,false);
 assert.equal(keep(row,[],[]).legal,false);
 assert.equal(keep(row,row.slice(1,3),['bookends'],'o').legal,false);
 assert.equal([...R.selections(dice([1,2,3,4,5,6]))].length,63);

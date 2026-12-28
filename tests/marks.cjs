@@ -22,7 +22,7 @@ const html=fs.readFileSync('fark_proto.html','utf8');
   rules.teach(draw,upgrade);
   assert.equal(draw.filter(o=>o.id==='owned').length,1);
   assert.equal(rules.teach([{id:'ready',tier:2}],lesson('ready'))[0].tier,2);
-  assert.equal(rules.breakPoints,600);
+  assert.equal(rules.breakPoints,350);
   const hand={patterns:[{type:'kind',indices:[2,3,5]}],usedIndices:new Set([0,2,3,5])};
   assert.deepEqual(M.contributors('honey',3,hand,6),[2,3,5]);
   assert.deepEqual(M.contributors('honey',4,hand,6),[]);
@@ -349,6 +349,10 @@ assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.
   }
   const twins=[.88,.46,.63,.09].map(x=>({enchant:true,kind:'rope',b:{x,y:.45}}));
   const chain=M.choreography(twins,1220,1000).slots;
+  const host={},paid=[{...twins[2],host},{...twins[2],kind:'honey',enchant:false,host},twins[0],
+    {...twins[1],info:{caught:true}},{...twins[3],card:true}];
+  assert.deepEqual(M.choreography(paid,1220,1000).sources.map(b=>b.x),[.63,.88]);
+  assert.deepEqual(M.choreography(paid,1220,100).sources,[]);
   assert.ok(chain.every(({at,length},i)=>length>=900&&at+length<1220&&(!i||at>chain[i-1].at)));
   const big=M.choreography(Array.from({length:9},(_,i)=>({
     card:i>=6,kind:i,b:{x:(i%6)/6,y:.5}

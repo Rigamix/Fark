@@ -47,7 +47,10 @@ let changed=0;
   r.tier=6;r.dice[0]='starstone';r.dieEnch[1]={t:'ward',face:1};
   const offer=R.prizeSwaps(r,seats[3]).find(p=>p.slot===0);
   assert(offer);assert(!R.takePrize(r,seats[3],{...offer,slot:1}));
-  assert(R.takePrize(r,seats[3],{...offer,mark:{t:'ward',face:1}}));
+  // The old checkout would silently substitute a different marking.
+  assert(!R.takePrize(r,seats[3],{...offer,mark:{t:'ward',face:1}}));
+  assert(!r.dieEnch[0]);assert.equal(r._prizeTier===r.tier,false);
+  assert(R.takePrize(r,seats[3],offer));
   assert.deepEqual(r.dieEnch[0],{t:'fog',face:5});
   assert(!R.takePrize(r,seats[3],offer));
 }

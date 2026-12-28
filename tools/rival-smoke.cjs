@@ -50,7 +50,10 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         return show(actor,id,i);
       };
       _settleBank=(actor,n,r)=>{probe.bank=n;probe.rolls=r;return bank(actor,n,r)};
-      _iconFire=(d,side)=>{if(side==='o')probe.marks.push(d.ench.t);return mark(d,side)};
+      _iconFire=(d,side)=>{if(side==='o')probe.marks.push(d.ench.t);
+        const result=mark(d,side);
+        if(side==='o'&&d.ench?.t==='break')probe.fractures=G._oBrokenLanes.slice();
+        return result};
       _diceRandom=()=>probe.faces?.length?(probe.faces.shift()-.5)/6:draw();
       // Keep the actual turn, renderer and cue guards. Shorten the wait for a
       // still row and stop after one decision except in the handoff check.
@@ -139,7 +142,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(bust.oPts,0);
     }
     if(!process.env.HANDOFF){
-    const keg=await play('powder_keg',{faces:[2,1,3,4,6,2],marks:[{t:'tithe',face:2}],
+    const keg=await play('powder_keg',{faces:[5,1,3,4,6,3],marks:[{t:'tithe',face:5}],
       more:[5,2,3,6, 2,1,1,1,4,6],force:'once'});
     assert.equal(keg.rolls,3);assert.equal(keg.oPts,1000);
     assert.deepEqual(keg.marks,['tithe']);assert.equal(keg.coin,20);
@@ -234,14 +237,14 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(roamer.bank,250);assert.equal(roamer.mats[0],'vagabond');assert.equal(roamer.brands[0],'ward');
     const palm=await play(null,{mat:['finnicks_palm','bone','bone','bone'],faces:[4,2,1,5]});
     assert.equal(palm.bank,350);assert.equal(palm.mats[2],'finnicks_palm');
-    const ward=await play(null,{marks:[{t:'ward',face:4}],faces:[4,1,2,3,6],more:[2,3,6],force:'once'});
-    assert.equal(ward.oPts,50);
+    const ward=await play(null,{marks:[{t:'ward',face:1}],faces:[1,1,2,3,6],more:[2,3,6],force:'once'});
+    assert.equal(ward.oPts,100);
     const shield=await play(null,{mat:['brutus_shield','bone','bone','bone'],faces:[3,1,2,3],more:[2,3],force:'once'});
-    assert.deepEqual(shield.marks,['ward']);assert.equal(shield.oPts,50);
-    const broken=await play(null,{marks:[{t:'break',face:4}],faces:[4,1,2,3,6]});
-    assert.equal(broken.length,4);assert.equal(broken.bank,700);
-    const trade=await play(null,{marks:[{t:'trade',face:2}],faces:[2,1,3],mat:['amber','bone','bone']});
-    assert.deepEqual(trade.marks,['trade']);assert.equal(trade.myMats[0],'amber');assert.equal(trade.mats[0],'bone');
+    assert.deepEqual(shield.marks,['ward']);assert.equal(shield.oPts,75);
+    const broken=await play(null,{marks:[{t:'break',face:5}],faces:[5,1,2,3,6]});
+    assert.equal(broken.length,5);assert.equal(broken.bank,500);assert.equal(broken.fractures.length,1);
+    const trade=await play(null,{marks:[{t:'trade',face:5}],faces:[5,1,3],mat:['amber','bone','bone']});
+    assert.equal(trade.bank,150);assert.deepEqual(trade.marks,['trade']);assert.equal(trade.myMats[0],'amber');assert.equal(trade.mats[0],'bone');
     const honey=await play('honeytrap',{faces:[1,1,2,3,4,6],more:[2,3,4,6],force:'once'});
     assert.equal(honey.rolls,2);assert(honey.keeps[1].dice.includes(1));
     const forecast=await play('stargazer',{faces:[1,2,3,3,4,6],more:[2,3,3,4,6],force:'once'});
@@ -258,10 +261,10 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(quick.quick,1);assert.equal(quick.bank,200);
     const several=await play(null,{marks:[{t:'quicksilver'},{t:'quicksilver'},{t:'quicksilver'}],faces:[1,2,4,6,2,6],more:[1,1]});
     assert.equal(several.quick,2);assert.equal(several.bank,1000);
-    const own=await play(null,{marks:[{t:'tithe',face:2},null,null],faces:[2,1,3]});
-    assert.equal(own.coin,20);assert.equal(own.gold,quick.gold);
+    const own=await play(null,{marks:[{t:'tithe',face:1},null,null],faces:[1,1,3]});
+    assert.equal(own.bank,200);assert.equal(own.coin,20);assert.equal(own.gold,quick.gold);
     }
-    const cast=play('tar_pit',{faces:[1,2,2,3,4,6],marks:[null,{t:'snuff',face:2},null,{t:'fog',face:3},{t:'snare',face:4}],pass:true});
+    const cast=play('tar_pit',{faces:[1,5,2,1,5,6],marks:[null,{t:'snuff',face:5},null,{t:'fog',face:1},{t:'snare',face:5}],pass:true});
     if(process.env.SCREEN_DIR){
       await p.waitForFunction(()=>probe.marks?.length===3);
       await p.waitForTimeout(370);await pic(p,'cast');

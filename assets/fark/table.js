@@ -48,6 +48,7 @@ const FarkTable=(()=>{
       if(o.isMesh&&o.material.userData.fkBrand)o.material.defines={...o.material.defines,FK_TRANSMUTE:1};
     });
     scene.add(model);
+    dx._focusDice.add(model);
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
     const stillSize=small?Math.min(192,Math.max(96,Math.round(slot.clientWidth*2))):
       Math.min(512,Math.max(256,Math.round(slot.clientWidth*Math.min(2.5,devicePixelRatio))));
@@ -110,6 +111,7 @@ const FarkTable=(()=>{
     }
     function dispose(){
       cancelAnimationFrame(frame);
+      dx._focusDice.delete(model);
       for(const b of buffers.values())b.target.dispose();
       model.traverse(o=>{if(o.isMesh)o.material.dispose();});
     }

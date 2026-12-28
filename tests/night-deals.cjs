@@ -57,7 +57,7 @@ for(const mat in X.FARK_STARTERS){
     }else{
       assert.equal(new Set(run.dieEnch.map(e=>e.t)).size,6);
       assert(run.dieEnch.some(e=>e.t==='quicksilver'&&e.face==null));
-      run.dieEnch.forEach((e,i)=>{if(e.t!=='quicksilver')assert.equal(e.face,X._iconFaceRoll(run.dice[i]));});
+      run.dieEnch.forEach((e,i)=>{if(e.t!=='quicksilver')assert(X._iconFaces(run.dice[i]).includes(e.face));});
     }
   }
 }

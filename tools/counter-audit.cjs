@@ -39,15 +39,15 @@ const real=run(+count,policy,+offset,null,{
       if(!X._shopBuyDie(quote,i).ok)throw Error('purchase '+mat);
       record((quote.mark?'marked ':'')+mat,copy);
     }
-    for(const k of ['ward','quicksilver','snuff','snare','fog','tithe']){
+    for(const k of ['ward','quicksilver','snuff','snare','fog','tithe','break','trade']){
       const copy=load(),offer=X._enchantOffer(k,true);
       if(offer.reason)continue;
       const i=slots.find(i=>!r.dieEnch[i]&&offer.eligible[i]);
       if(i==null)continue;
-      const f=k==='quicksilver'?null:X._iconFaceRoll(r.dice[i]);
+      const f=offer.face;
       X._gbEnchantApply(k,i,f,null,true,offer.quote);
       if(copy.run.dieEnch[i]?.t!==k)throw Error(k);
-      const directed=k==='snare'||k==='snuff'||k==='fog';
+      const directed=k==='snare'||k==='snuff'||k==='fog'||k==='trade';
       const extra=directed||k==='ward'?JSON.stringify(copy):null;
       record(k,copy);
       if(directed){

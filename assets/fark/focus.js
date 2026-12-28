@@ -78,9 +78,9 @@ const FarkFocus=(()=>{
   function die(mat,{title,mark,prize,reason}={}){
     const dt=getDie(mat),en=mark&&_enchDef(mark.t);
     const faces=(dt.faces||[1,2,3,4,5,6]).map(n=>en&&mark.face===n
-      ?'<img class="marked-face" src="'+_signArt(mark.t)+'" alt="'+_bsEscape(en.name)+'">':n);
+      ?'<img class="marked-face" src="'+_signArt(mark.t,n)+'" alt="'+n+' · '+_bsEscape(en.name)+'">':n);
     const desc=mat==='bone'?(en?'':'Standard die.'):(dt.desc||'');
-    const extra=en?'<div class="inspect-mark"><b>'+_bsEscape(en.name)+(mark.face?' replaces '+mark.face:'')+'</b>'+
+    const extra=en?'<div class="inspect-mark"><b>'+_bsEscape(en.name)+(mark.face?' on '+mark.face:'')+'</b>'+
       _cardRuleInk(en.desc||'')+'</div>':'';
     return '<div class="fname">'+_bsEscape(title||toTitleCase(dt.name))+'</div>'+
       '<div class="ffaces">'+faces.join(' · ')+'</div>'+

@@ -27,6 +27,7 @@ if(/^function _rivalIcon\(/m.test(html))names.push('_pCrowsForScore','_planKeep'
 if(/^function _nextCounter\(/m.test(html))names.push('_nextCounter');
 if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestock','famRuleText','famUseLabel','_rivalFamilyRule');
 if(/^function _enchantOffer\(/m.test(html))names.push('_enchantOffer','_iconFaceRoll');
+if(/^function _counterFace\(/m.test(html))names.push('_counterFace');
 if(/^function _seatUpgrade\(/m.test(html))names.push('_seatUpgrade');
 if(/^function _seatOffer\(/m.test(html))names.push('_seatOffer');
 if(/^function _seatPrize\(/m.test(html))names.push('_seatPrize','_seatStake');
@@ -37,7 +38,7 @@ if(/^function _houseRule\(/m.test(html))names.push('_rareDeal','_offerRare','_re
 if(/^function _fitPatronHand\(/m.test(html))names.push('_fitPatronHand');
 if(/^function _restoreCharges\(/m.test(html))names.push(...(`_restoreCharges _quickTarget _dealtEnchant _kindredActive _kindredEffects _seatRule
   _gbEnchantApply _enchDef _iconLive _iconRefused _isIcon _brandSpent _splitIcons _dieIsIcon _faceAltered _iconFaces _enchFaces _wardOwned
-  _laneOf _lmMap _lmLive _lmOccupied _lmHit _lmDueList _lmSpend _lmArm _lmEnd _lmBustDisarm _tradeRestore _rivalIcon _iconFire`).split(/\s+/));
+  _laneOf _lmMap _lmLive _lmOccupied _lmHit _lmDueList _lmSpend _lmArm _lmEnd _lmBustDisarm _tradeRestore _rivalIcon _spentPrint _iconFire`).split(/\s+/));
 const ends={BOSS_FAM:'};',_TRAIT_FAM:'};',FAM_LIVE:'};',_RELIC_FAM:'};'};
 if(names.includes('_iconFire'))Object.assign(ends,{ENCHANTS:'\n};',ENCH_ICONS:'\n};',_LM_OCCUPYING:'};'});
 const activation=html.match(/^\['transmute'.*FAM_LIVE.*$/m)[0]+'\n'+html.match(/^FAM_LIVE\.\w+=1;.*$/gm).join('\n');

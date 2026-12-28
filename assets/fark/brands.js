@@ -22,32 +22,94 @@ window.FarkSigns=(()=>{
     return sheet.naturalWidth===768&&sheet.naturalHeight===512?sheet:null;
   }
   let repaint=0;
-  function get(id){
-    const src=window.FK_ENCH_ICONS[id];
+  // A number belongs to a physical die face only. On the shop signs,
+  // purchase panel and animations away from the die use the plain artwork.
+  function url(id,face){
+    const base=window.FK_ENCH_ICONS[id];
+    if(!base)return null;
+    if(face===1||face===5||(id==='quicksilver'&&[2,3,4,6].includes(face)))
+      return 'assets/fark/signs/numbered/'+id+'-'+face+'.webp';
+    return base;
+  }
+  const sets=new Map();
+  function faces(ench){
+    if(!ench)return null;
+    const {t:id,face}=ench;
+    if(id!=='quicksilver')return face?get(id,face):null;
+    // Numbered wings for all six results. A Jade wild still shows '?'.
+    if(sets.has(id))return sets.get(id);
+    const byValue=[0,1,2,3,4,5,6].map(n=>get(id,n));
+    if(byValue.some(im=>!im))return null;
+    const set={src:id,byValue};
+    sets.set(id,set);return set;
+  }
+  function get(id,face){
+    const src=url(id,face);
     if(!src||typeof Image==='undefined')return null;
-    let im=images.get(id);
+    let im=images.get(src);
     if(!im){
       im=new Image();
-      images.set(id,im);
+      images.set(src,im);
       im.onload=()=>{
         if(window.D3X&&!repaint)repaint=requestAnimationFrame(()=>{
           repaint=0;
-          window.D3X?._reskin?.();
+          // A preview print can finish while a rolling table is still on
+          // screen. Only re-ink a live body waiting for its own number.
+          const stage=window.D3X;
+          let changed=false;
+          for(const d of stage?.dice||[]){
+            const e=stage._deckEnch(d.chip);
+            if(!e||!faces(e))continue;
+            let waiting=false;
+            d.obj?.traverse(o=>{if(o.material?.userData?.awaitingInk)waiting=true});
+            if(waiting){stage._rebrand(d);changed=true;}
+          }
+          if(changed)stage.frame();
           // A CSS die can have been painted before the print decoded.
           if(typeof D3!=='undefined')for(const d of D3.list||[]){
-            if(d._waitingWing&&d.slot?.isConnected)D3._paint(d);
+            if(d._waitingPrint&&d.slot?.isConnected)D3._paint(d);
           }
         });
       };
-      im.onerror=()=>images.delete(id);
+      im.onerror=()=>images.delete(src);
       im.src=src;
     }
     return im.complete&&im.naturalWidth?im:null;
   }
+  // Unlike the live row, a reward tray is a one-off render. Repaint it
+  // once if the player opens it before the artwork is in the browser.
+  function whenReady(marks,paint){
+    const pending=new Set();
+    for(const e of marks){
+      if(!e||faces(e))continue;
+      const nums=e.t==='quicksilver'?[0,1,2,3,4,5,6]:[e.face];
+      for(const n of nums){
+        const im=images.get(url(e.t,n));
+        if(im&&!im.complete)pending.add(im);
+      }
+    }
+    if(!pending.size)return;
+    let left=pending.size,failed=false;
+    function done(ev){
+      if(ev.type==='error')failed=true;
+      if(!--left&&!failed)paint();
+    }
+    for(const im of pending){
+      // Remove both listeners on either outcome. Decoded prints stay
+      // cached, but they should never hold a closed tray or its handlers.
+      const finish=ev=>{
+        im.removeEventListener('error',finish);
+        im.removeEventListener('load',finish);
+        done(ev);
+      };
+      im.addEventListener('error',finish);
+      im.addEventListener('load',finish);
+    }
+  }
   // The mark drops onto the chosen bay just as the actual mesh is inked.
   // Only paint this small patch of the tray, never across the shop copy.
-  function inscribe(panel,chip,id){
-    const print=get(id);
+  function inscribe(panel,chip,id,face){
+    const print=get(id,face);
     if(!panel||!chip||!print)return;
     const u=chip.getBoundingClientRect().width;
     if(!u)return;
@@ -130,5 +192,5 @@ window.FarkSigns=(()=>{
       }
     };
   }
-  return {get,inscribe,hearth};
+  return {get,url,faces,whenReady,inscribe,hearth};
 })();

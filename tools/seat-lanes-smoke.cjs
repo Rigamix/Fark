@@ -63,6 +63,12 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       if(mode==='boss'||mode==='locked')await tap('#ptBossName');
       else await tap('#ptCards .place:nth-child('+(mode==='sealed'?2:1)+') .ptcard');
       await wait(440);
+      // The panel enters from below. A busy browser may not have drawn
+      // the first frame until several ticks after the initiating tap.
+      await p.evaluate(async selector=>{
+        const p=document.querySelector(selector);
+        await Promise.allSettled((p?.getAnimations()||[]).filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished));
+      },(mode==='boss'||mode==='locked')?'#bossPeekPanel':'#ptPanel');
     }
     async function inspect(root){
       const item=root===boss?'.bp-go':'#ptBtnSit';
@@ -86,7 +92,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       }
       await tap(btn);
       assert.equal(await ctl(btn).getAttribute('aria-expanded'),'true');
-      if(right){const current=await ctl(item).boundingBox();for(const k in current)assert(Math.abs(current[k]-right[k])<1,"Sit Down moved");}
+      if(right){const current=await ctl(item).boundingBox();for(const k in current)assert(Math.abs(current[k]-right[k])<1,"Sit Down moved "+k+" "+right[k]+" to "+current[k]);}
       await check(root);
     }
     async function check(root){
