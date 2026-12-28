@@ -68,7 +68,7 @@ const FarkCardMotion=(()=>{
         const direction=id==='magnet'?(focus?.b.x??mean)-p.b.x:opts.dir;
         const impulse=lift(id,i,seats.length,direction,sign);
         if(impulse){
-          p.impulse={...impulse,start,valid};
+          p.impulse={...impulse,start,valid,id};
           launches.set(p.el,p.impulse);
         }
       });

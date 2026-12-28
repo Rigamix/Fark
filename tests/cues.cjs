@@ -78,9 +78,10 @@ console.log('Cue clock, pauses, serial playback, handoff, cancellations, failure
     _cardFocusEl:null,_famDrag:null,_dieChoice:null,
     document:{getElementById:()=>null,querySelector:()=>null}};
   const dlg=require('node:vm').runInNewContext('({'+cut('const DLG={quietUntil:','    lastTime:').split('DLG={')[1]+
-    cut("    show(text,cat='',remember=false){",'    say(text){')+'})',ctx);
+    cut("    show(text,cat=", '    say(text,')+'})',ctx);
   dlg.hide=()=>{dlg.active=false;};
-  dlg.say=text=>{lines.push(text);dlg.active=true;};
+  const calls=[];
+  dlg.say=(text,cat,amount)=>{lines.push(text);calls.push([cat,amount]);dlg.active=true;};
   ctx._transDie={};
   assert.ok(dlg.occupied());
   ctx._transDie=null;
@@ -88,7 +89,7 @@ console.log('Cue clock, pauses, serial playback, handoff, cancellations, failure
   dlg.action(300);
   assert.equal(dlg.active,false);
   for(let i=0;i<2;i++)c.play({track:'card-read',serial:true,duration:700});
-  dlg.show('After');
+  dlg.show('After','OPP_BIG_BANK',false,1800);
   run(30);
   assert.deepEqual(lines,['Watch']);
   dlg.action(350); // Scoring follows the second card.
@@ -96,6 +97,7 @@ console.log('Cue clock, pauses, serial playback, handoff, cancellations, failure
   assert.deepEqual(lines,['Watch']);
   run(4);
   assert.deepEqual(lines,['Watch','After']);
+  assert.deepEqual(calls,[['MATCH_START',0],['OPP_BIG_BANK',1800]]);
   dlg.action(200);
   dlg.show('Old setup','OPP_TURN_START');
   turn.roll++;

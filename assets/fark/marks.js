@@ -1114,8 +1114,15 @@ const FarkMarks=(()=>{
     box,surface,tradeDie,paletteFor,prints
   });
   // A play has a single set of contacts, independent of the source print.
-  // These are never receipts. No bank trail, extra SFX, or handoff delay.
+  // The print never adds a second contact, bank trail or handoff delay.
   function action(actor,id,dice=[],opts={}){
+    const drawn=paintAction(actor,id,dice,opts);
+    if(!drawn&&typeof SFX!=='undefined'&&typeof G!=='undefined'&&G&&!G._endMatchFired&&_currentScreen==='match'&&
+        (opts.signature||opts.target||opts.burn||dice.some(d=>d&&(d.el||d).isConnected!==false)))
+      SFX.fallback?.(id,actor,opts);
+    return drawn;
+  }
+  function paintAction(actor,id,dice,opts){
     try{
       if(!motion||!G||G._endMatchFired||_currentScreen!=='match'||_quietMotion()||window.FKFX?.on===false)return false;
       const root=document.getElementById('screen-match');
@@ -1141,7 +1148,7 @@ const FarkMarks=(()=>{
   // Feed only resolved cards into this layer. It doesn't inspect possible
   // rolls, roll for an attack, or attempt to infer an effect from a label.
   function signature(actor,id,options={}){
-    if(!bosses[id]||_quietMotion()||!G||window.FKFX?.on===false)return false;
+    if(!bosses[id]||!G)return false;
     const opts={...options,signature:true,committed:true},other=actor==='p'?'o':'p';
     if(opts.loss){
       opts.target=document.getElementById('throwLine');
@@ -1286,6 +1293,8 @@ const FarkMarks=(()=>{
     const w=root.clientWidth,h=root.clientHeight;
     if(!w||!h)return;
     const now=_cues.now();
+    const centerBusy=root.classList.contains('coin-reading')||
+      root.querySelector('#hot-ov.flash,#bust-ov.flash');
     let dirty=repose;
     for(const item of active){
       if(repose&&item.t==null)continue;
@@ -1324,16 +1333,21 @@ const FarkMarks=(()=>{
         if(pose)item.surface=pose;
       }
       if(!repose&&(item.t==null||!item.still)){
-        if(item.sound){
-          const sound=item.sound;item.sound=null;
-          try{
-            if(item.card)SFX.cardFire(item.id,item.actor==='o',true);
-            else SFX.accent(sound,item.rank||0);
-          }catch(e){}
-        }
         const u=(now-item.start)/(item.end-item.start);
         // Keep the attack and release quick, linger on the illustrated pose.
         item.t=item.still ? .45 : item.surface&&!item.fracture ? u+.042*sin(2*PI*u) : u;
+        // Advance only with the painted motion. A paused or re-laid-out
+        // table cannot repeat a contact or save one for after an overlay.
+        try{
+          if(item.scene||item.reply||item.sound&&(item.enchant||item.kind==='mercury'||item.card&&item.id==='bloom')){
+            const visible=!centerBusy||(item.scene?item.scene.opts.burn:item.reply?!item.reply.row:!item.tile);
+            SFX.playFrame?.(item,!!visible);
+          }else if(item.sound){
+            const sound=item.sound;item.sound=null;
+            if(item.card)SFX.cardFire(item.id,item.actor==='o',true);
+            else SFX.accent(sound,item.rank||0);
+          }
+        }catch{}
         dirty=true;
       }
       if(!repose&&item.card&&anchor){
@@ -1346,8 +1360,6 @@ const FarkMarks=(()=>{
     }
     if(!dirty)return;
     const c=ctx;c.imageSmoothingQuality="high";c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
-    const centerBusy=root.classList.contains('coin-reading')||
-      root.querySelector('#hot-ov.flash,#bust-ov.flash');
     // Hold all departing dice from the very first frame, including those
     // waiting for a stagger. A turn change drops the tiles with their cues.
     if(!centerBusy)for(const item of active){
@@ -1508,7 +1520,7 @@ const FarkMarks=(()=>{
       if(typeof window!=='undefined')window.DLG?.action?.(end-_cues.now());
       active.add({kind,reply:opts.reply,host,chip,info,
         sound:opts.silent||opts.info?.impact||opts.fracture||opts.fragments?null:
-          opts.info?.caught?(kind==='rope'?'caught':'veiled'):opts.enchant?null:kind,
+          opts.info?.caught?(kind==='rope'?'caught':'veiled'):kind,
         surface:pose,enchant:!!opts.enchant,id:opts.id,amount:opts.amount,queued:_cues.now(),full:complete(),tooth:opts.material==='grogs_tooth',rgb:[0,0,0],painted:ready(),fracture:opts.fracture,seed:Math.floor(origin.x*120),actor:opts.actor,card:opts.card,b:origin,still,start,end,
         flag:kind==='pennant'&&!opts.card?el:null,follow:opts.follow||(opts.card?()=>el:null),valid:_tableValid(),palette});
       return true;
@@ -1670,9 +1682,9 @@ const FarkMarks=(()=>{
       if(!target&&!flag&&opts.dice)return false;
       const delay=_quietMotion()?0:opts.delay||0,duration=opts.duration||(opts.launch?490:1060);
       const reply={row:target,boost:opts.boost,delay,duration,id,launch:opts.launch};
-      // Retort has a separate impact. Other responses already sound at the save or cast.
-      const silent=id!=='retort';
-      const played=play(kind,el,{actor,reply,delay,silent,duration:Math.max(380,duration-delay),follow:target?null:()=>el});
+      // Counterattacks land on the other flag. The moving response owns the hit.
+      reply.flagHit=['retort','reprisal','pickpocket','ill_omen'].includes(id);
+      const played=play(kind,el,{actor,reply,delay,silent:true,duration:Math.max(380,duration-delay),follow:target?null:()=>el});
       if(played&&!target)arrangeFlags(actor);
       return played;
     }catch(e){return false;}
@@ -1781,7 +1793,6 @@ const FarkMarks=(()=>{
       if(!play('strike',target.el,{silent:true,origin:to,duration,
           info:{from,source:src.el,contact:lead/duration}}))return 0;
       if(cast){
-        if(cast.sound)try{SFX.accent(cast.sound,cast.rank||0)}catch(e){}
         release(cast);active.delete(cast);
       }
       return lead;
@@ -1839,7 +1850,8 @@ const FarkMarks=(()=>{
     const afterFog=kind==='rope'&&others.some(i=>i.kind==='mist');
     const delay=Math.min(ms*.32,(afterFog?Math.min(202,ms*.23):0)+others.filter(i=>i.kind===kind).length*82);
     const info={caught:true,boost};
-    const ok=play(kind,el,{enchant:true,follow:()=>el,info,delay,duration:ms-delay});
+    const actor=el.closest?.('#oppDiceRow')?'p':'o';
+    const ok=play(kind,el,{enchant:true,actor,follow:()=>el,info,delay,duration:ms-delay});
     if(ok&&kind==='rope'&&typeof FarkPlay!=='undefined')info.loop=FarkPlay.takeSnare?.(el);
     return ok;
   }
@@ -1907,11 +1919,6 @@ const FarkMarks=(()=>{
   function batch(){
     const now=_cues.now();
     return [...active].filter(item=>!item.scene&&!item.reply&&item.kind!=='strike'&&!item.info?.impact&&item.queued===now&&item.t==null&&!item.flight&&!item.still&&item.valid()&&!item.fracture);
-  }
-  function chime(sound,brand){
-    const item=batch().reverse().find(m=>m.kind===brands[brand]);
-    if(item)item.sound=sound;
-    else SFX.accent(sound);
   }
   // Sample the scheduled cast, including a chain's stagger and compressed
   // turn. No extra timers or waits. Missing artwork pays out immediately.
@@ -2109,12 +2116,13 @@ const FarkMarks=(()=>{
         if(id==='cultivate'){
           const grow=ev.wildJade.map(d=>d.lane),earned=ev.paidGrowth||[];
           action(ev.actor,id,ev.scoredJade.filter(d=>grow.includes(d.lane)||earned.includes(d.lane)),
-            {grow,earned,committed:true,delay:bloom?124:0});
+            {grow,earned,paired:!!bloom,committed:true,delay:bloom?124:0});
         }
         const ops=ev._bsEffects.filter(op=>op.source===id&&op.amount);
         const mul=ops.some(op=>op.op==='multiply');
         const n=ops.reduce((v,op)=>mul?v*op.amount:v+op.amount,mul?1:0);
-        card(ev.actor,id,undefined,n?(mul?'×'+n:'+'+n):null);
+        const contact=id==='short_fuse'&&kept.length||id==='vanguard_f'&&ev.hitFirst||id==='cultivate'&&ev.scoredJade.length;
+        card(ev.actor,id,undefined,n?(mul?'×'+n:'+'+n):null,!!contact);
       }
       ripple();
       FarkScoreInk.commit(ev,seen);
@@ -2125,6 +2133,6 @@ const FarkMarks=(()=>{
     prepare();
     return [...prints.layers(bosses[id]||deals[id]?id:cards[id],tier),brush,detail,props].filter(Boolean);
   }
-  return Object.freeze({prepare,action,signature,launch,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,chime,reached,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
+  return Object.freeze({prepare,action,signature,launch,cards,bosses,deals,brands,materials,awards,contributors,icon,inlays,catchLane,reaction,respond,impact,breakStrike,trapTime,strikeTimes,bankLabels,bankWindow,bankTime,depositDelay,bankExit,syncDice,reflected,fit,reached,pace,ripple,sweepLead,cash,choreography,relic:playRelic,capture,play,card,commit,paint,face,layers});
 })();
 if(typeof module!=='undefined')module.exports=FarkMarks;

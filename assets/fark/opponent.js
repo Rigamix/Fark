@@ -104,7 +104,6 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
     const delay=clash?FarkPlay.impact(plan.dice[0],plan.dice[1],true):
       FarkMarks.action('o','counterfeit',[plan.dice[1],plan.dice[0]])?325:0;
     _turnLater(_activeTurn(G),()=>{
-      if(clash)SFX.pop?.();
       if(!resolve(plan,free,bank,context,done))done({id:'pass'});
     },delay,false);
     return true;
@@ -172,7 +171,7 @@ function resolve(plan,free,bank,context,done){
       const die=hits[i];
       if(die?.el){
         reDrawDieFace(die,{tableReroll:true,fromRest:true});
-        FarkMarks.action('o',c.id,[die],{next:hits[i+1],dir:plan.dir,interval:100});
+        FarkMarks.action('o',c.id,[die],{next:hits[i+1],dir:plan.dir,interval:100,step:i});
       }
       const next=hits[i+1];
       if(!next)return _afterRowSettle('#oppDiceRow',155,()=>done(outcome));
@@ -280,6 +279,9 @@ function enter(el,fraction){
   if(!drop||drop.landed)return;
   const u=Math.max(0,Math.min(1,(fraction-.36)/.56));
   drop.depth=u*u*(3-2*u);
+  if(!drop.heard&&u>=.26&&typeof SFX!=='undefined'){
+    drop.heard=true;SFX.mist?.(!!el.closest?.('#oppDiceRow'));
+  }
   if(drop.node)drop.node.style.opacity=drop.depth;
   if(fraction>=1){
     drop.landed=true;

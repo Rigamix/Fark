@@ -36,7 +36,7 @@ for(const name of files.sort()) {
   if(/\.(?:[ot]tf|woff2?)$/i.test(name)&&!fonts.has(name))continue;
   // One lossless copy per reel. WAV masters remain available to the online
   // fallback, with the legacy MP3 still packed for older decoders.
-  if(/^assets\/Audio\/(soft-touch|turns)\.wav$/.test(name)&&list.has(name.replace(/\.wav$/,'.flac')))continue;
+  if(/^assets\/Audio\/(soft-touch|turns|small-hours)\.wav$/.test(name)&&list.has(name.replace(/\.wav$/,'.flac')))continue;
   // The optional depth renderer still contains its loader URL even when disabled.
   if(flatTitle&&name==='Art/Assets/Homescreen/hs_home_data.js')continue;
   if(retired.some(re=>re.test(name))&&!live.includes(name))continue;
@@ -53,6 +53,7 @@ for(const name of files.sort()) {
   items.push([name,data.length,hash(data)]);
 }
 for (const file of ['assets/fark/offline.js','assets/fark/intro.js','assets/fark/bone.js','assets/vendor/three.min.js','assets/Audio/ambiance.mp3',
+  'assets/fark/table-sounds.js','assets/Audio/small-hours.flac',
   'assets/Audio/soft-touch.flac','assets/Audio/turns.flac','assets/Audio/tavern-foley.mp3',
   'Art/Assets/Match/Commoner/optimized/Table_new_opt.webp','assets/models/die_glb.js']) {
   if (!items.some(([p])=>p===file)) throw new Error('Missing from offline pack '+file);

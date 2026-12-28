@@ -144,7 +144,7 @@ function collide(c,a,b){
   lock();
   const delay=impact(a,b);
   _turnLater(_activeTurn(G),()=>{
-    Haptic.tap();SFX.pop?.();
+    Haptic.tap();
     FarkMarks.action('p','transmute',[hit.source,d]);
     const orig=_transLabel(d,from);
     edit(d,val,false);
@@ -161,7 +161,7 @@ function toss(c,dice,opts={}){
   if(!relay)FarkMarks.action('p',c.id,dice,opts);
   function reveal(i){
     const d=dice[i],next=dice[i+1];
-    if(relay)FarkMarks.action('p',c.id,[d],{next,dir:opts.dir});
+    if(relay)FarkMarks.action('p',c.id,[d],{next,dir:opts.dir,step:i});
     edit(d,faces[i]);
     if(!next)return settle();
     if(relay&&!_quietMotion())_turnLater(_activeTurn(G),()=>reveal(i+1),100,false);
@@ -178,7 +178,7 @@ function chain(c,d){
     const die=row[i];
     edit(die,_rollD(die));
     const scores=_dieIsIcon(die)||_legalKeeps(rollable(),'p',G.turnPts).some(k=>k.sel?.includes(die));
-    FarkMarks.action('p',c.id,[die],{next:scores?row[i+1]:null,dir:1,interval:185});
+    FarkMarks.action('p',c.id,[die],{next:scores?row[i+1]:null,dir:1,interval:185,step:i});
     if(!scores||!row[i+1])return settle();
     _turnLater(scope,()=>next(i+1),_quietMotion()?0:185,false);
   }
@@ -500,6 +500,11 @@ function bonus(actor,v){
   const owner=_tableValid(),hit=quiet?0:304;
   const group={};let touched=false;
   _cues.play({duration:far?762:842,valid:owner,paint(t){
+    if(!touched&&t>=hit){
+      touched=true;
+      SFX.land(0,1,far,true,group,11,1);
+      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v});
+    }
     if(quiet)return;
     const f=Math.min(1,t/hit),k=Math.min(1,Math.max(0,(t-hit)/130));
     const hop=4*f*(1-f),bounce=4*k*(1-k);
@@ -509,11 +514,6 @@ function bonus(actor,v){
     slot.style.transform='translate('+(-sign*(1-f)*27)+'%,'+(-h)+'%) rotate('+(tilt*sign*-18)+'deg) scale('+(1+tilt*.18)+')';
     shadow.style.opacity=.92-h*.015;
     shadow.style.transform='translateX('+(-sign*(1-f)*52)+'%) scale('+(1-h*.008)+')';
-    if(!touched&&t>=hit){
-      touched=true;
-      SFX.land(0,1,far,true,group,11,1);
-      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v});
-    }
     model?.tumble(1-tilt,sign);
   },cleanup(){for(const done of tidy)done();el.remove();}});
   return hit;
@@ -590,7 +590,7 @@ function spring(selection){
   if(!d)return false;
   G._oSleight=0;lock();FarkMarks.action('o','sleight',[d]);paint();edit(d,_rollD(d));
   famFire('cardHit',{actor:'p',src:'sleight'});
-  FarkMarks.card('o','sleight');_cardRead('o','sleight','Your die in lane '+(d.lane+1)+' rolled again.');
+  FarkMarks.card('o','sleight',undefined,undefined,true);_cardRead('o','sleight','Your die in lane '+(d.lane+1)+' rolled again.');
   settle();return true;
 }
 function rival(free,used,again){
@@ -600,7 +600,7 @@ function rival(free,used,again){
   FarkMarks.action('p','sleight',[d]);paint();
   FarkOpponent.set(d,_rollD(d));
   famFire('cardHit',{actor:'o',src:'sleight'});
-  FarkRegulars.used(G,'p','sleight');FarkMarks.card('p','sleight');
+  FarkRegulars.used(G,'p','sleight');FarkMarks.card('p','sleight',undefined,undefined,true);
   _cardRead('p','sleight','Lane '+(d.lane+1)+' sprung. Their die rolls again.');
   _afterRowSettle('#oppDiceRow',80,again);return true;
 }
@@ -651,8 +651,9 @@ function landed(actor,dice,honey,forecasts){
   const p=actor==='p';
   const pot=(p?G.pF:G.oF)?.find(card=>!card.broken&&card.id==='slow_cook');
   if((p?G.turnRollCount:G._oRollNum)>=3&&pot){
-    FarkMarks.card(actor,'slow_cook');
-    FarkMarks.action(actor,'slow_cook',free);
+    FarkMarks.card(actor,'slow_cook',undefined,undefined,true);
+    if(free.length)FarkMarks.action(actor,'slow_cook',free);
+    else SFX.cardFire('slow_cook',!p,true);
     if(p)FarkScoreInk.accent(_liveCard('p','slow_cook',G.pF.indexOf(pot))?.querySelector('.fcv-simmer'),
       'slow_cook',famDef('slow_cook').p[pot.tier-1],true);
   }

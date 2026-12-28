@@ -122,7 +122,9 @@ const FarkRewards=(()=>{
     ov.appendChild(stage);ov.classList.add('trading');
     if(aside){
       const paper=stage.querySelector('.dlg-scroll'),text=paper.firstChild;
-      ctx.stop=dlgBubbleWatch(paper,text,_bbSeed(text.textContent));
+      const stop=dlgBubbleWatch(paper,text,_bbSeed(text.textContent));
+      ctx.stop=()=>{stop?.();if(typeof SFX!=='undefined')SFX.hush?.();};
+      if(typeof SFX!=='undefined')SFX.speak?.(owner(o),G,'PRIZE');
     }
     if(!_quietMotion()){
       _tradeFlight(start[0],stage.querySelector('.prize-printing'),350);

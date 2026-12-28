@@ -118,15 +118,24 @@ const FarkGlass=(()=>{
     // A rematch winds the nine painted pieces back into the jester
     // before the whole mask tips out. The card itself stays spent.
     const again=id==='last_laugh';
-    if(again)host.animate([
+    const flight=again?host.animate([
       {transform:'none'},
       {transform:'translateY(-60%) rotate(-9deg)',offset:.34},
       {transform:'translateY(-48%) rotate(7deg)',offset:.69,opacity:1},
       {transform:'translateY(-56%) rotate(-3deg)',offset:.82,opacity:1},
       {transform:'translateY(-26%) scale(.42)',opacity:0}
-    ],{duration:life,fill:'both'});
-    else host.animate([{transform:'none'},{offset:.26,transform:'translateY(-65%) rotate('+snap+'deg) scale(1.07)'},
+    ],{duration:life,fill:'both'}):
+      host.animate([{transform:'none'},{offset:.26,transform:'translateY(-65%) rotate('+snap+'deg) scale(1.07)'},
       {transform:'translateY(-76%) rotate('+snap+'deg)'}],{duration:life,fill:'both'});
+    // Follow the actual lift. The jester chimes as the pieces seal again.
+    const impact=again?595:275;
+    function hearGlass(){
+      if(!host.isConnected||flight.playState==='idle')return;
+      const t=flight.currentTime||0;
+      if(t<impact)requestAnimationFrame(hearGlass);
+      else if(t<impact+140&&typeof SFX!=='undefined')SFX.glass?.(again);
+    }
+    requestAnimationFrame(hearGlass);
     rim.forEach(([x,y],i)=>{
       const [a,b]=rim[(i+1)%rim.length],mx=(x+a)/2,my=(y+b)/2;
       const dx=mx-cx,dy=my-cy,spin=dx*.53+(i%2?18:-18);

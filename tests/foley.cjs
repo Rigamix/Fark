@@ -1,6 +1,10 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
+const sounds=require('../assets/fark/table-sounds.js');
+const hours=fs.readFileSync(require.resolve('../assets/Audio/small-hours.wav'));
+assert.equal(hours.readUInt32LE(24),48000);
+const length=hours.readUInt32LE(40)/hours.readUInt32LE(28);
 const src=fs.readFileSync(require.resolve('../assets/fark/foley.js'),'utf8');
 const wav=fs.readFileSync(require.resolve('../assets/Audio/soft-touch.wav'));
 assert.equal(wav.toString('ascii',0,4),'RIFF');
@@ -9,14 +13,14 @@ const duration=wav.readUInt32LE(40)/wav.readUInt32LE(28);
 async function check(mode){
   const fallback=mode==='legacy',urls=[];
   let time=0;
-  const hits=[],settings={sfx:true};
+  const hits=[],settings={sfx:true},doc={addEventListener(){},hidden:false};
   class Node{
     gain={setValueAtTime(){},linearRampToValueAtTime(){}};
     frequency={};playbackRate={};threshold={};knee={};ratio={};attack={};release={};
     connect(){} disconnect(){}
     start(t,offset,length){
       // Check outside the engine, which isolates playback errors.
-      hits.push({offset,length,duration:this.buffer.duration,rate:this.playbackRate.value,legacy:this.buffer.legacy});
+      hits.push({offset,length,duration:this.buffer.duration,rate:this.playbackRate.value,legacy:this.buffer.legacy,details:this.buffer.details});
       this.onended();
     }
   }
@@ -32,17 +36,18 @@ async function check(mode){
     }
   }
   const api=vm.runInNewContext(src+';SFX',{
-    window:{AudioContext,addEventListener(){}},document:{addEventListener(){}},
+    FarkTableSounds:sounds,window:{AudioContext,addEventListener(){}},document:doc,
     location:{protocol:'https:'},S:{settings},performance:{now:()=>time},
     fetch:async url=>{
       urls.push(url);
       const legacy=url.includes('.mp3'),flac=url.includes('.flac');
-      return {ok:legacy||(!fallback&&!(flac&&mode==='fetch')),arrayBuffer:()=>({legacy,flac,duration:legacy?19.284:duration})};
+      const details=url.includes('small-hours');
+      return {ok:legacy||(!fallback&&!(flac&&mode==='fetch')),arrayBuffer:()=>({legacy,flac,details,duration:legacy?19.284:details?length:duration})};
     }
   });
   api.sync();await new Promise(r=>setImmediate(r));
   assert.ok(api.ready);
-  for(const file of ['soft-touch','turns']){
+  for(const file of ['soft-touch','turns','small-hours']){
     assert.equal(urls.filter(u=>u.includes(file+'.flac')).length,1);
     assert.equal(urls.filter(u=>u.includes(file+'.wav')).length,mode==='flac'?0:1);
   }
@@ -60,21 +65,23 @@ async function check(mode){
   assert.equal(hits.at(-1).offset,17.484);
   assert.ok(hits.every(h=>h.offset+h.length<=h.duration+1e-8));
   hits.length=0;
+  const offset=(clip,old)=>fallback?old:sounds.cuts[clip][0]/1000;
+  time+=200;
   api.cardFire('double_or_nothing');
   assert.equal(hits.length,1);
   api.cardFire('double_or_nothing',false,true);
   api.cardFire('double_or_nothing',false,true);
-  assert.deepEqual(hits.map(h=>h.offset),[13.24]); // Metal on arming, no paper or passive replay.
-  api.coinToss(false);
-  api.coinLand(false,false);
+  assert.deepEqual(hits.map(h=>h.offset),[offset('ting',13.24)]); // Metal on arming, no paper or passive replay.
+  time+=750;api.coinToss(false);
+  time+=870;api.coinLand(false,false);
   api.bank();
-  assert.deepEqual(hits.slice(1).map(h=>h.offset),[7.953,9.479]);
+  assert.deepEqual(hits.slice(1).map(h=>h.offset),[offset('flick',7.953),offset('coin',9.479)]);
   time+=1800;
   api.coinLand(true,true);
   assert.equal(hits.length,5);
   assert.ok(hits.every(h=>h.offset+h.length<=h.duration+1e-8));
   hits.length=0;
-  api.split(true);api.coins();api.split(true);
+  time+=550;api.split(true);api.coins();api.split(true);
   assert.equal(hits.length,3);
   time+=1900;
   api.bank();api.bank();api.coins();
@@ -105,7 +112,7 @@ async function check(mode){
   const extras=['royal_heist','royal_ransom','second_sunrise','divine_grace','last_laugh','last_chance','double_stakes','high_table','marked_table','the_tab','hair_of_the_dog','for_keeps'];
   for(const id of [...Object.keys(marks.cards),...extras]){
     const clips=beat(()=>api.cardFire(id),id);
-    if(!['pickpocket','stargazer','the_tab','tamper'].includes(id)){
+    if(!['pickpocket','stargazer','the_tab','tamper','gamblers_eye','sleight'].includes(id)){
       assert.ok(!clips.some(o=>o===24.11||o===4.359),id+' got a page turn');
     }
   }
@@ -122,13 +129,50 @@ async function check(mode){
   for(const kind of ['caught','veiled','vacancy','burn'])beat(()=>api.accent(kind),kind);
   for(const id of ['steal_die','swap_die','downgrade_die'])beat(()=>api.transfer(id),id);
   assert.deepEqual(beat(()=>{api.cardFire('powder_keg');api.cardFire('powder_keg',false,true);
-    api.accent('blast');},'single explosion'),[12.014,14.198]);
-  assert.deepEqual(beat(()=>api.cardFire('preserve'),'seal'),[5.545,2.037]);
-  assert.deepEqual(beat(()=>api.cardFire('retort',true,true),'wind up'),[12.563]);
+    api.accent('blast');},'single explosion'),[offset('smelt',12.014)]);
+  assert.deepEqual(beat(()=>api.cardFire('preserve'),'seal'),[offset('sapSeal',5.545)]);
+  assert.deepEqual(beat(()=>api.cardFire('retort',true,true),'wind up'),[offset('glide',12.563)]);
   time+=120;api.accent('sky');api.accent('riposte');
-  assert.deepEqual(hits.slice(-2).map(h=>h.offset),[9.479,13.24]);
+  assert.deepEqual(hits.slice(-2).map(h=>h.offset),[offset('ash',11.111),offset('crest',13.24)]);
   beat(()=>{api.accent('steady');api.accent('pennant');api.cardFire('unknown');api.cardFire();},'decoration',0,0);
-  settings.sfx=false;api.sync();api.select(2);api.win();api.cardFire('encore');api.accent('coin');
+  // Ordinary speech is deliberately silent even after a high bank earlier
+  // in the match. Big calls follow this table's actual score, once per beat.
+  const table={target:7500};
+  for(const cat of ['MATCH_START','REMATCH_START','PLAYER_IDLE','PLAYER_TRIPLE','OPP_BUST',
+    'PLAYER_BUST','TELL','OPP_TURN_START','CARD_FIRE','PLAYER_TAKES_LEAD','EARLY_BANK','']){
+    time+=11000;api.speak('Grog',table,cat,6000);
+  }
+  api.speak('GROG',table,'BIG_BANK',1450);
+  api.speak('Mabel',table,'OPP_BIG_BANK',600);
+  api.speak('Golgoth',table,'PRIZE');
+  api.speak('unknown',table,'HEIST');
+  doc.hidden=true;api.speak('Mabel',table,'PRIZE');doc.hidden=false;
+  assert.equal(hits.length,0);
+  api.speak('Grog',table,'BIG_BANK',1500);
+  if(fallback)assert.equal(hits.length,0,'never substitute an object for an animal');
+  else{
+    const isCall=()=>hits.every(h=>h.details&&sounds.voices.grog[0].some(k=>offset(k)===h.offset));
+    assert.equal(hits.length,1);
+    time+=3000;api.speak('Grog',table,'HEIST');
+    time+=7000;api.speak('Grog',table,'PLAYER_HOT_DICE');
+    assert.equal(hits.length,1,'too close together');
+    time+=500;api.speak('GROG',table,'OPP_BIG_BANK',1550);
+    assert.equal(hits.length,2);
+    assert.notEqual(hits[0].offset,hits[1].offset,'same call twice');
+    time+=11000;api.speak('Grog',table,'HEIST');
+    time+=11000;api.speak('Grog',table,'PLAYER_SIX_KIND');
+    assert.equal(hits.length,3,'at most three during play');
+    api.speak('Grog',table,'PRIZE');time+=11000;api.speak('Grog',table,'PRIZE');
+    assert.equal(hits.length,4,'reward cannot repeat when reopening or swapping');
+    assert.ok(isCall());
+    time+=11000;api.bank(2000);api.speak('Grog',{target:4000},'BIG_BANK',2000);
+    assert.equal(hits.length,5,'leave room for the deposit');
+    time+=11000;api.speak('Grog',{target:4000},'BIG_BANK',2000);
+    assert.equal(hits.length,6,'a new match has its own budget');
+    hits.length=0;
+  }
+  time+=11000;
+  settings.sfx=false;api.sync();api.speak('Grog',{target:5000},'BIG_BANK',4500);api.select(2);api.win();api.cardFire('encore');api.accent('coin');
   assert.equal(hits.length,0);
 }
 Promise.all(['flac','fetch','decode','legacy'].map(check)).then(()=>console.log('Foley reel, fallback, timing and mute passed'));
