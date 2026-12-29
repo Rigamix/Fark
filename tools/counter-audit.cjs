@@ -34,6 +34,15 @@ const real=run(+count,policy,+offset,null,{
     const offers=X._shopOfferMats().slice();
     for(const mat of offers){
       const copy=load(),quote=X._shopQuote(mat);
+      if(quote?.stamp&&r.gold>=quote.stamp){
+        const slot=r.dice.findIndex((m,i)=>m===mat&&!r.dieEnch[i]);
+        if(slot>=0){
+          const fitted=load(),q=X._shopQuote(mat);
+          if(!X._shopBuyDie(q,slot).ok)throw Error('stamp '+mat);
+          record('stamp '+q.mark.t,fitted);
+          X.set(copy,null);
+        }
+      }
       const i=slots[0];
       if(!quote||quote.price>r.gold||order.indexOf(mat)<=order.indexOf(r.dice[i]))continue;
       if(!X._shopBuyDie(quote,i).ok)throw Error('purchase '+mat);

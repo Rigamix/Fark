@@ -423,6 +423,7 @@ function dress(s,pat){
   kit(pat,voices[a][0]);
   if(p?.lucky&&pat.lucky)pat.lucky.name=p.lucky;
   pat._visit={invite:invitation(s,a),friend:!!(p?.hosted||own(s,mates[a])?.hosted),byname:p?.byname||pat.persona,cap:voices[a][0],games:p?.games||0,close:p?.close||false,sawSweep:!!p?.hot,
+    lastThrow:p?.lastThrow||null,clearedThree:!!p?.clearedThree,
     claim:r?.claim||null,stake:r?.stake||0,lesson:r?.lesson||
       (p?.trick&&s.run.fcards?.some(c=>c?.id===p.trick)?p.trick:null)};
   if(r?.claim){
@@ -497,11 +498,19 @@ const gestures={
 };
 // A little news can follow you to the next table. Keep only one incident,
 // local to this room, with no extra draw from the gameplay random stream.
+// Remember the margin only for a real final answer, never for a quit or
+// a seat preview. At most one story can travel to another table.
+function lastThrow(g){
+  const gap=Math.abs(g.pPts-g.oPts);
+  return g._endReason==='cap'&&gap>0&&gap<=50?gap:0;
+}
 function news(g,won){
   const a=identity(g);
   if(!a)return null;
   const gap=Math.abs(g.pPts-g.oPts);
   if(g._sixOfAKind)return {a,kind:'six'};
+  if(g._bestHotChain>=3)return {a,kind:'tripleHot'};
+  if(lastThrow(g))return {a,kind:'lastThrow',gap:lastThrow(g),won};
   if(g._featShatterBanked)return {a,kind:'stone'};
   if(won&&g._featMaxDeficit>=1000)return {a,kind:'comeback'};
   if(gap>0&&gap<=100)return {a,kind:'close',gap,won};
@@ -518,6 +527,17 @@ function overheard(name,n){
       if(name==='Corbin')return "Six of a kind! I’ve never had to write that down.";
       if(name==='Squib')return a+" swears you rolled six alike. Is that a bluff?";
       return a+" saw you get six of a kind. So did half the room.";
+    case 'tripleHot':
+      if(name==='Tuck')return "I missed the first two. Saw the third with my own eyes!";
+      if(name==='Twill')return "Three cheers in a row. You woke the baby!";
+      if(name==='Mudge')return "Three times! I’d have had those dice on a leash.";
+      if(name==='Regis')return "Three lots of Hot Dice! My throat’s gone.";
+      return "Three lots of Hot Dice? "+a+" says the rafters shook.";
+    case 'lastThrow':
+      if(name==='Corbin')return "I checked it for "+a+". Just "+n.gap+" points in it.";
+      if(name==='Tuck')return "Last throw. "+n.gap+" points in it. My pies went cold.";
+      return n.won?a+" was still counting when you won by "+n.gap+"!":
+        "Last throw, and "+a+" took it by "+n.gap+". I felt that.";
     case 'stone':
       return name==='Fenn'?"I heard a die crack. How’d you still bank that roll?":
         "I found a chip of obsidian under "+a+"’s chair. Yours?";
@@ -584,7 +604,8 @@ function priceValue({choices=[],card}){
   // improving a card they already use. Only upgrades carry the full premium.
   const prices=card?.upgrade?[0,1,6,10]:[0,1,3,5];
   let best=card?(prices[card.tier]||1):0;
-  for(const die of choices)best=Math.max(best,(value[die.mat]||0)+(die.mark?4:0));
+  const ink={tithe:1,ward:2,snare:3,trade:3,break:4,fog:5,snuff:6,quicksilver:7};
+  for(const die of choices)best=Math.max(best,(value[die.mat]||0)+(die.mark?(ink[die.mark.t]||4):0));
   return best;
 }
 // Reserve the lowest-value ordinary seat when the room is dealt. It
@@ -775,6 +796,18 @@ function rematch(name,v,s){
   if(!v||s.roll!==1||s.left<3||s.pot<250||s.pot>550)return null;
   if(v.stake&&name==='Twill')return {bank:true,line:"This bit goes straight in my apron."};
   if(v.stake&&name==='Remny')return {bank:true,line:"Before I lose your coins again."};
+  if(s.turn===1&&s.left>=4&&v.lastThrow){
+    if(name==='Corbin')return {bank:true,line:"Last time came down to pennies. Bank."};
+    if(name==='Regis')return {bank:true,line:"I’m calling it early this time!"};
+    if(name==='Rask')return {bank:false,line:"No close calls this time. Again!"};
+    if(name==='Nell')return {bank:!!v.lastThrow.won,line:v.lastThrow.won?
+      "Can’t let you pinch it again, love. Bank.":"Let’s make it a proper lead this time."};
+  }
+  if(v.clearedThree&&s.turn===1&&s.left>=4){
+    if(name==='Dunstan')return {bank:false,line:"Three heats in a row, was it? My turn!"};
+    if(name==='Tuck')return {bank:true,line:"No more burnt pies. I’m done."};
+    if(name==='Tam')return {bank:false,line:"You had thirds. I want seconds!"};
+  }
   if(v.sawSweep&&s.turn===1&&s.left>=4){
     if(name==='Mudge')return {bank:false,line:"You cleared yours. My turn!"};
     if(name==='Regis')return {bank:false,line:"Hot Dice, was it? Observe."};
@@ -840,6 +873,9 @@ function finish(s,g,route,buy,limit){
   if(s.run.tier>=2)p.specialty=g.rung.persona;
   p.close=Math.abs(g.pPts-g.oPts)<=150;
   p.hot=!!g._featHotDiceCount;
+  p.clearedThree=g._bestHotChain>=3;
+  const gap=lastThrow(g);
+  if(gap)p.lastThrow={won:!!route.win,gap};else delete p.lastThrow;
   p.bank=g._featMaxBank||0;
   // Keep one table story across runs. Only retire it once the patron speaks.
   if(a!=='Golgoth'){
@@ -850,6 +886,17 @@ function finish(s,g,route,buy,limit){
       Twill:"I had a tray in each hand when you got six alike.",
       Dunstan:"Six of a kind. Never heard the forge go that quiet."
     }[a]||"Six of a kind. They still ask where I was sitting.";
+    else if(p.clearedThree)p.storyBeat={
+      Tuck:"Three lots of Hot Dice. Cost me a whole tray of pies.",
+      Dunstan:"I’ve had cooler days at the forge than those three rolls.",
+      Twill:"I had to shush the whole bar on your third Hot Dice.",
+      Corbin:"Three clears in one turn. I ran out of margin."
+    }[a]||"By your third Hot Dice we were standing on the chairs.";
+    else if(gap)p.storyBeat={
+      Corbin:"I still have the slip. A gap of "+gap+" on the last throw.",
+      Nell:route.win?"You pipped me by "+gap+", love. I’ve counted.":"Just "+gap+" between us last time. Tea?",
+      Regis:"Just "+gap+" in it! I nearly called the wrong winner."
+    }[a]||"Last throw. Just "+gap+" between us. I can still hear the room.";
     else if(g._bestHotChain>=2)p.storyBeat={
       Twill:"You cleared the table twice. That’s my job!",
       Mudge:"Hot Dice twice running. Nearly rocked the boat.",
@@ -1166,19 +1213,19 @@ function canSpeak(g,cat){
 // Scale follows the skull and muzzle, never a hat, ear or open eyelid.
 const frames={
  Corbin:[[41,31,.96],[36,36,1.1],[38,33,1.09],[32,36,1.06]],
- Dunstan:[[39,36,1.02],[47,49,1.13],[45,44,1.12],[42,45,1.06]],
- Eira:[[62,34,.99],[48,42,1.06],[46,38,1],[49,42,1]],
+ Dunstan:[[39,36,1.02],[47,49,1.26],[45,44,1.12],[42,45,1.15]],
+ Eira:[[62,34,.99],[48,42,1.08],[46,38,1],[49,42,1.08]],
  Golgoth:[[62,17,.98],[53,35,1],[48,34,1],[43,35,1]],
  Krox:[[64,12,1],[63,32,1.13],[62,31,1.11],[69,30,1.08]],
  Mudge:[[42,7,.98],[52,30,1.1],[47,28,1.08],[48,30,1.06]],
- Nebb:[[64,21,.97],[55,38,1],[54,36,1],[52,39,1]],
+ Nebb:[[64,21,.97],[55,38,1],[54,36,1],[52,39,1.02]],
  Nell:[[51,46,1.29],[50,38,1.15],[49,37,1.13],[45,35,1.11]],
  Nix:[[59,11,.96],[45,31,1.06],[43,29,1.06],[42,33,1.04]],
- Osgood:[[31,33,1],[43,43,1.05],[41,39,1.04],[47,42,1.04]],
+ Osgood:[[31,33,1],[43,43,1.1],[41,39,1.04],[47,42,1.08]],
  Pell:[[54,10,1],[42,34,1.06],[41,35,1.05],[38,34,1.03]],
  Poll:[[44,26,1.14],[50,37,1.11],[48,35,1.12],[46,38,1.1]],
  Rask:[[61,36,1.07],[52,40,1.1],[50,38,1.06],[47,37,1.08]],
- Regis:[[53,42,1.05],[58,46,1.09],[54,40,1.08],[49,40,1.08]],
+ Regis:[[53,42,1.08],[58,46,1.17],[54,40,1.08],[49,40,1.08]],
  Remny:[[68,33,1.05],[57,41,1.1],[53,39,1.08],[51,41,1.08]],
  Rilla:[[33,32,1.1],[43,42,1.18],[43,42,1.09],[46,42,1.08]],
  Roan:[[48,29,1.02],[36,37,1.11],[36,32,1.08],[29,31,1.05]],
@@ -1223,38 +1270,47 @@ function clear(){
   clearTimeout(face.timer);
   face.image.onload=null;
   face.art.style.opacity='';
-  face.layer.remove();
+  face.art.style.transition=face.oldTransition;
+  for(const node of face.layers)node.remove();
   face=null;
 }
 function mount(a,node,art){
   if(!known(a))return;
   clear();
   fitRest(a,art);
-  const layer=document.createElement('span'),image=new Image();
-  layer.style.cssText='position:absolute;inset:0;pointer-events:none;background-size:300% 100%;background-repeat:no-repeat';
-  layer.style.opacity='0';layer.style.display='block';
-  node.appendChild(layer);
-  const f=face={a,layer,art,image,index:-1};
+  // Keep each crop locked to the eye line. Swapping the background
+  // position of a visible sprite made the nose jump across the ring.
+  const image=new Image(),layers=[];
+  const f=face={a,layers,art,image,index:-1,oldTransition:art.style.transition};
   image.onload=()=>{
-    if(face!==f)return;
-    layer.style.backgroundImage='url("'+image.src+'")';
-    f.ready=true;
-    paint(f);
+    if(face!==f||!node.isConnected)return;
+    for(let i=0;i<3;i++){
+      const layer=document.createElement('span'),{x,y,k}=framing(a,i+1);
+      layer.style.cssText='position:absolute;inset:0;pointer-events:none;display:block;opacity:0;'+
+        'background-size:300% 100%;background-repeat:no-repeat;transform-origin:0 0';
+      layer.style.backgroundImage='url("'+image.src+'")';
+      layer.style.backgroundPosition=(i*50)+'% center';
+      layer.style.transform='translate('+x+'%,'+y+'%) scale('+k+')';
+      layer.setAttribute('aria-hidden','true');
+      layer.className='patron-expression';
+      layers.push(layer);node.appendChild(layer);
+    }
+    f.ready=true;paint(f);
   };
   image.src='assets/fark/regulars/'+a+'.webp';
 }
 function paint(f){
   if(!f.ready)return;
-  if(f.index>=0){
-    const {x,y,k}=framing(f.a,f.index+1);
-    f.layer.style.transformOrigin='0 0';
-    f.layer.style.transform='translate('+x+'%,'+y+'%) scale('+k+')';
-  }
-  // Keep the outgoing crop fixed during the short return to rest.
-  if(f.index>=0)f.layer.style.backgroundPosition=(f.index*50)+'% center';
-  const visible=f.index>=0;
-  f.layer.style.opacity=visible?'1':'0';
-  f.art.style.opacity=visible?'0':'1';
+  // A brief dissolve softens the cut without moving or stretching the
+  // portrait. Never animate a change of crop or uncover the empty disc.
+  const still=typeof _quietMotion==='function'&&_quietMotion();
+  const index=still?-1:f.index,transition=still?'none':'opacity '+(index<0?115:74)+'ms ease-out';
+  const show=(el,on)=>{
+    el.style.transition=transition;
+    el.style.opacity=on?'1':'0';
+  };
+  show(f.art,index<0);
+  f.layers.forEach((el,i)=>show(el,i===index));
 }
 function pose(kind){
   const f=face;
@@ -1266,7 +1322,7 @@ function pose(kind){
   f.index=index;paint(f);clearTimeout(f.timer);
   f.timer=setTimeout(()=>{if(face===f){f.index=-1;paint(f);}},kind==='talk'?2050:1440);
 }
-function hush(){if(face?.index===0){face.index=-1;paint(face);}}
+function hush(){if(face?.index===0){clearTimeout(face.timer);face.index=-1;paint(face);}}
 return Object.freeze({identity,roster,seat,destination,sit,persona,tell,table,dress,deal,bringDie,banked,discardDie,paid,priceRoom,stake,bonus,houseRound,rematch,hint,finish,claim,learn,
   setting,gesture,line,reaction,outcome,heard,used,canSpeak,fitRest,reply,mount,clear,pose,hush});
 })();

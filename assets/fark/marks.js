@@ -2036,7 +2036,7 @@ const FarkMarks=(()=>{
       pick.forEach((b,i)=>{
         const u=cl((t-.028*i)/.46),k=sin(PI*u);
         if(k<=.001)return;
-        const fire=moment==='HOT STREAK';
+        const fire=moment==='HOT STREAK'||moment.startsWith('HOT DICE ×');
         const x=b.x*w,y=b.y*h,r=Math.min(46,w*.106);
         light(c,x,y,r*(.65+.55*k),fire?'#ff7e2c':'#ffd271',k*.27);
         for(const side of [-1,1]){

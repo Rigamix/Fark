@@ -17,6 +17,18 @@ const variants={
   informedRestock:{...policies.pushRestock,preview:true},
   ...Object.fromEntries(materials.map(prefer=>['shop-'+prefer,{...policies.pressEnchants,prefer}])),
   ...Object.fromEntries(materials.map(starter=>['start-'+starter,{...policies.pressEnchants,starter}])),
+  // Protect a single copy on both the prize and the shop screen. Keep buying and card priorities identical.
+  ...Object.fromEntries(materials.map(starter=>['keep-'+starter,{...policies.pressEnchants,starter,retain:true}])),
+  // Separate keeping a card from the cost of holding its original die.
+  ...Object.fromEntries(materials.map(starter=>['card-'+starter,{...policies.pressEnchants,starter,keepCard:true}])),
+  // Test loyalty without fixing the later offers or dealing free upgrades.
+  // Keep a copy of the starter die. Protect its card in the ordinary draft.
+  ...Object.fromEntries(materials.map(starter=>['bundle-'+starter,{...policies.pressEnchants,starter,retain:true,keepCard:true}])),
+  ...Object.fromEntries(materials.map(starter=>['pivot-'+starter,{...policies.pivotMarks,starter}])),
+  ...Object.fromEntries(materials.map(starter=>['mark-'+starter,{...policies.pressEnchants,starter,retain:true,stampStarter:true}])),
+  'bet-obsidian':{...policies.pressEnchants,starter:'obsidian',retain:true,keepCard:true,bet:'selective'},
+  'press-obsidian':{...policies.riskMarks,starter:'obsidian',retain:true,keepCard:true},
+  'aim-obsidian':{...policies.pressEnchants,starter:'obsidian',retain:true,keepCard:true,aimMarks:true,stampStarter:true,planTrade:true},
   pairMarks:{...pair,markLimit:6},
   pairCards:{...pair,favorites:null},pairTrophies:{...pair,trophyList:[],trophies:false},
   pairPure:{...pair,mix:false},pairSeats:{...pair,scout:false},

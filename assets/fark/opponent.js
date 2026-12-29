@@ -21,7 +21,7 @@ function cue(c){
 }
 function wagerText(){
   const v=G._oWagerFace;
-  return v===6?'6 · They bust!':FarkRules.wagerWin(v)?v+' · Their bank doubles this turn.':v+' · Their turn continues.';
+  return v===6?'6 · They bust!':FarkRules.wagerWin(v,G._oWagerTier)?v+' · Their bank doubles this turn.':v+' · Their turn continues.';
 }
 function remove(d,id,source){
   if(id==='break'){
@@ -96,7 +96,7 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
     return true;
   }
   if(_cardBlocked('o'))return false;
-  const plan=FarkRivals.choose({cards:G.oF,patron:G._isBoss?_bossKey(G.rung):null,free,keep,score,bank,roll,capped,hidden,
+  const plan=FarkRivals.choose({cards:G.oF,patron:_playingStyle(),free,keep,score,bank,roll,capped,hidden,
     gap:G.pPts-G.oPts,need:G.target-G.oPts,size:G.matchOppDice.length,
     doubled:G._oDeathDouble,turnsLeft:G.turnCap-G.oTurns,first:!G._oppHeld?.length,held:G._oppHeld,
     icon:_dieIsIcon,trail:FarkRules.trail});
@@ -158,11 +158,11 @@ function resolve(plan,free,bank,context,done){
     SFX.roll(dice.length,true);
   }
   if(outcome.face){
-    G._oWagerFace=outcome.face;
-    if(FarkRules.wagerWin(outcome.face))G._oDeathDouble=true;
-    FarkPlay.bonus('o',outcome.face);
+    G._oWagerFace=outcome.face;G._oWagerTier=c.tier;
+    if(FarkRules.wagerWin(outcome.face,c.tier))G._oDeathDouble=true;
+    FarkPlay.bonus('o',outcome.face,c.tier);
   }
-  if(c.id==='counterfeit')outcome.add=famDef(c.id).p[c.tier-1];
+  if(c.id==='counterfeit'||c.id==='powder_keg')outcome.add=famDef(c.id).p[c.tier-1];
   if(c.id==='sacrifice'){
     outcome.add=famDef(c.id).p[c.tier-1];
     G._oSacPot+=outcome.add;

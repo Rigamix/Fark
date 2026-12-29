@@ -72,7 +72,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       _habitReact=(a,b,c,go)=>_turnLater(_activeTurn(G),go,probe.pass?450:30,false);
     });
     async function play(id,opts={}){
-      await p.evaluate(({id,faces=[1,2,2,3,4,6],more=[],marks=[],saved,pass=false,force=true,mat,prize,extra=[],pPts=1100,oPts=0,cap,tell,fog=-1,snare=-1})=>{
+      await p.evaluate(({id,faces=[1,2,2,3,4,6],more=[],marks=[],oneRead=false,saved,pass=false,force=true,mat,prize,extra=[],pPts=1100,oPts=0,cap,tell,fog=-1,snare=-1})=>{
         const dice=mat||faces.map(()=> 'bone');
         const rung={...RUNGS[0],id:-1,key:'probe',name:'Nell',_art:'Nell',tell:tell||null,target:12000,
           dice,dieEnch:marks,_visit:{prizeMark:prize},bossHand:null,fcards:[id,...extra].filter(Boolean).map(id=>({id,tier:1}))};
@@ -80,6 +80,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
         G=newG(rung,[],[],0,0);G.rung=rung;G._isBoss=false;G._practice=!pass;
         G.matchDice=Array(6).fill('bone');G._enchArr=Array(6).fill(null);
         G._random=_newMatchRandom(1204);G.pPts=pPts;G.oPts=oPts;G.phase='opp';G.turnCap=cap||8;
+        if(oneRead)G.oF[0].charges=1;
         G._pLastRolls=4;G._tell=tell||null;G._ovDie=saved;G.turnNum=2;G.pTurns=1;
         if(fog>=0)_lmArm('_fog',fog,1);
         if(snare>=0)_lmArm('_snare',snare,1);
@@ -121,7 +122,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
       assert.deepEqual(errors,[]);
       if(id){
         assert(result.cues.some(c=>c.id===id),id+' never played '+JSON.stringify(result));
-        assert.equal(result.charges[0],famUses[id]-1,id+' consumed the wrong charge count');
+        assert.equal(result.charges[0],opts.oneRead?0:famUses[id]-1,id+' consumed the wrong charge count');
       }
       return result;
     }
@@ -151,9 +152,9 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     const behind=await play(null,{extra:['reprisal']});
     assert.equal(behind.pPts,1075);assert.equal(behind.oPts,125);
     const theft=await play(null,{extra:['pickpocket']});
-    assert.equal(theft.pPts,1025);assert.equal(theft.oPts,175);
+    assert.equal(theft.pPts,1050);assert.equal(theft.oPts,150);
     const jade=await play(null,{faces:[6,3,3,4,2,6],mat:['jade','bone','bone','bone','bone','bone'],extra:['bloom','cultivate']});
-    assert.equal(jade.growth[0],150);assert.equal(jade.oPts,1050); // Wild 5 completes 2–6, then Bloom.
+    assert.equal(jade.growth[0],150);assert.equal(jade.oPts,1200); // Wild 5 completes 2–6. Cultivate and Bloom pay on the same keep.
     const fuse=await play(null,{extra:['short_fuse','slow_cook'],faces:[1,2,3,4,4,6],more:[1,2,3,4,6,1,3,4,6],force:'twice'});
     assert.equal(fuse.rolls,3);assert.equal(fuse.oPts,600);
     const star=await play(null,{extra:['falling_star'],faces:[1,1,1,1,2,3]});
@@ -234,7 +235,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(hushed.bank,150);assert.equal(hushed.mats[0],'finnicks_palm');
     const roamer=await play(null,{extra:['vanguard_f'],faces:[2,1,3,4,6,2],
       mat:['bone','vagabond','bone','bone','bone','bone'],marks:[null,{t:'ward',face:5}]});
-    assert.equal(roamer.bank,350);assert.equal(roamer.mats[0],'vagabond');assert.equal(roamer.brands[0],'ward');
+    assert.equal(roamer.bank,100 + 150 + 150, "one plus edge Vagabond and first-lane Vanguard");assert.equal(roamer.mats[0],'vagabond');assert.equal(roamer.brands[0],'ward');
     const palm=await play(null,{mat:['finnicks_palm','bone','bone','bone'],faces:[4,2,1,5]});
     assert.equal(palm.bank,350);assert.equal(palm.mats[2],'finnicks_palm');
     const ward=await play(null,{marks:[{t:'ward',face:1}],faces:[1,1,2,3,6],more:[2,3,6],force:'once'});
@@ -247,8 +248,10 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(trade.bank,150);assert.deepEqual(trade.marks,['trade']);assert.equal(trade.myMats[0],'amber');assert.equal(trade.mats[0],'bone');
     const honey=await play('honeytrap',{faces:[1,1,2,3,4,6],more:[2,3,4,6],force:'once'});
     assert.equal(honey.rolls,2);assert(honey.keeps[1].dice.includes(1));
-    const forecast=await play('stargazer',{faces:[1,2,3,3,4,6],more:[2,3,3,4,6],force:'once'});
+    const forecast=await play('stargazer',{faces:[1,2,3,4,6],more:[2,3,4,6],force:'once'});
     assert.equal(forecast.rolls,1);assert.equal(forecast.bank,100);
+    const savedRoll=await play('stargazer',{faces:[1,2,4],more:[5,4,2,3,4],force:true,oneRead:true});
+    assert(savedRoll.rolls>=2,'a known scorer can turn a short bank into a push');
     const burnt=await play('fools_gold_f',{faces:[1,2,3,3,4,6],more:[2,3,3,4,6,2,3,3,4,6],force:'once',oPts:500});
     assert.equal(burnt.oPts,400);
     assert.equal((await play('last_chance',{faces:[2],more:[1,2]})).keeps[0].pts,100);

@@ -123,10 +123,28 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
   const pair=pairs.find(d=>count(d)===2);
   // Risk a loose Amber in a collision when it could join the winning set.
   const single=singles.find(d=>d.val!==pair?.val&&d.mat==='amber'&&count(d)===1)||singles.find(d=>d.val!==pair?.val);
+  // Spend a charge on the visible opportunity that suits this player.
+  // Never sample a collision, reroll or opponent's next face to rank it.
+  const small=score+bank<500,urgent=turnsLeft<=1||gap>=need-500;
+  const canSave=!urgent&&gap<500;
   const candidates=[];
   for(const c of cards||[]){
     if(!changes.has(c.id)||c.broken||!(c.charges>0))continue;
-    const offer=(rank,dice,dir=1)=>candidates.push({card:c,dice,dir,rank});
+    const offer=(rank,dice,dir=1)=>{
+      if(canSave){
+        if(patron==='mabel'&&!small&&c.id==='lucky_dip')return;
+        if(patron==='finnick'&&c.id==='juggler'&&spare.length<3)return;
+        if(patron==='corvus'&&c.id==='counterfeit'&&rank<100)return;
+        if(patron==='brutus'&&c.id==='newtons_cradle'&&dice.length<2)return;
+        if(patron==='aldric'&&c.id==='magnet'&&dice.length<2)return;
+        if(patron==='grog'&&c.id==='domino'&&dice.length<2)return;
+        // Never burn the last throw correcting a made set. Save the
+        // charge for the next time this customer is short of a bank.
+        if(['Osgood','Twill','Remny','Ollis','Corbin'].includes(patron)&&!small&&
+           ['steady_hand','lucky_dip','juggler'].includes(c.id))return;
+      }
+      candidates.push({card:c,dice,dir,rank});
+    };
     switch(c.id){
       case 'transmute':{
         if(pair&&single)offer(80,[single,pair]);
@@ -161,7 +179,7 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
       case 'domino':
         for(const d of spare){
           const row=trail(pool,d,1);
-          if(row.every(o=>spare.includes(o)))offer(33+row.length*6,row);
+          if(row.length&&row.every(o=>spare.includes(o)))offer(33+row.length*6,row);
         }
         break;
       case 'magnet':
@@ -177,7 +195,15 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
       case 'steady_hand':
         // Keep Mabel's two flicks for a short plate. Don't rescue a
         // comfortable hand at the expense of the next turn.
-        if(singles.length&&(patron!=='mabel'||bank+score<500))offer(42,[singles[0]]);
+        if(singles.length&&(patron!=='mabel'||small||urgent)){
+          // A shot at a triple first. The smith and the gamblers risk a
+          // loose Amber. Cautious hands favour an extra scoring face.
+          const high=patron==='Dunstan'||patron==='Krox'||patron==='Rask'||patron==='Tuck';
+          const loaded=patron==='Twill'||patron==='mabel'||patron==='aldric'||patron==='Remny';
+          const aim=singles.find(d=>count(d)===1&&((high&&pair&&d.mat==='amber')||
+            (loaded&&['lead','silver','iron','flint'].includes(d.mat))));
+          offer(42,[aim||singles[0]]);
+        }
         break;
       case 'encore':
       case 'powder_keg':

@@ -89,7 +89,7 @@ function freeze(o){
 }
 freeze(recipes);
 
-const edgePoints=100;
+const edgePoints=150;
 function relics(row,dice,effect){
   const hits=[];
   for(const [i,d] of row.entries()){
@@ -315,7 +315,15 @@ function luckyDip(tier,a,b,draw,roll){
   const [one,other]=draw()<.5?[b,a]:[a,b];
   return [[one,tier>=2?1:5],[other,tier>=3?(draw()<.5?1:5):roll(other)]];
 }
-function wagerWin(face){return face===1||face===5;}
+function wagerWin(face,tier=1){return face===1||face===5||tier>=3&&face===3;}
+// Grow on the triggering keep, exactly once per die. A preview never writes.
+function jadeGrowth(scored,wild,stored){
+  const step=150,used=new Set(scored.map(d=>d.lane).filter(n=>Number.isInteger(n)&&n>=0));
+  const lanes=[...new Set(wild.map(d=>d.lane).filter(i=>used.has(i)))];
+  let total=step*lanes.length;
+  for(const lane of used)total+=stored[lane]||0;
+  return {total,lanes,step};
+}
 // A draft can echo one of the player's purchases. These are existing cards,
 // with their ordinary rules, prerequisites and caps.
 const pairings=Object.freeze({
@@ -404,6 +412,11 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({trail,collision,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerWin,partners,leanings,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,edgePoints,selections,lesson,teach,breakPoints});
+// Bloom needs a Jade die. Bone Dry substitutes a different, playable
+// starter while keeping the other two offers and the saved deal intact.
+function bonePartner(keys,offer){
+  return keys.find(k=>k!=='jade'&&!offer.includes(k));
+}
+return Object.freeze({trail,collision,opening,bonePartner,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerWin,jadeGrowth,partners,leanings,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,edgePoints,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

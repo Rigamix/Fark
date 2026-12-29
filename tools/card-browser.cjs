@@ -38,7 +38,7 @@ module.exports=async function checkCards(page){
         const commit=()=>on('commit',side,{isTriple:true,jade:[{}],hitFirst:true,preview:true});
         _countThrow(side,2);eq(commit()._mul,1,'early fuse');
         _countThrow(side,3);eq(commit()._mul,t+1,'fuse '+side);
-        eq(commit()._delta,[450,800,1250][t-1],'bloom and vanguard');
+        eq(commit()._delta,[450,625,800][t-1],'bloom and vanguard');
         eq(G[side+'F'][1].state.acc,[200,350,500][t-1],'cook '+side);
         on('bust',side);eq(G[side+'F'][1].state.acc,0,'cook reset');
         reset(['retort'],t,side);on('cardHit',side);
@@ -58,10 +58,20 @@ module.exports=async function checkCards(page){
           if(p&&id==='sleight')document.querySelector('.fp-traps button').click();
           famUse(0,side);
           eq(item.charges,before-1,id+' spend once '+side);
+          if(id==='preserve')eq((p?G._famPreserve:G._ovDie).bonus,t===3?150:0,'saved bonus '+side);
           const result={double_or_nothing:item.state.armed,sleight:p?!!_lmLive('_sleight').length:!!G._oSleight,
             preserve:(p?G._famPreserve:G._ovDie)?.val,honeytrap:p?G._famHoneyVal:G._oHoneyVal,
             stargazer:(p?G._famPeekVals:G._oPeekVals)?.length}[id];
           eq(result,({double_or_nothing:true,sleight:true,preserve:5,honeytrap:5,stargazer:p?5:4})[id],id+' '+side);
+          if(id==='double_or_nothing'){
+            eq(before,t===1?1:2,'coin uses');
+            eq(FarkRescues.expireBet(G,side),true,'bust burns the armed flip');
+            eq(FarkRescues.expireBet(G,side),false,'second bust callback');
+            eq(item.charges,before-1,'bust keeps spare');
+            famUse(0,side);
+            eq(item.charges,0,'no spare after last bet');
+            eq(item.state.armed,t>1,'another flip only after upgrading');
+          }
         }
       }
       for(const id of ['powder_keg','encore']){
@@ -70,13 +80,13 @@ module.exports=async function checkCards(page){
         G.kept=[{dice:[G.pool[2]],pts:50}];G._turnBonusPot=250;G.turnPts=300;
         G._famHoneyVal=5;G._famPeekVals=[{lane:4,val:6}];
         famUse(0);
-        eq(c.charges,t-1,id);eq(G.turnRollCount,3,id+' rolls');
+        eq(c.charges,id==='powder_keg'&&t===3?1:t-1,id);eq(G.turnRollCount,3,id+' rolls');
         eq(G.pF[1].state.acc,[100,175,250][t-1],id+' cook');
         eq(G.pool[0].val,5,id+' honey');eq(G.pool[4].val,6,id+' forecast');
         eq(G._famPeekVals,null,'consumed forecast');
         eq(G.pool[1].val,id==='powder_keg'?1:3,id+' frozen');
         eq(G.kept.length,id==='powder_keg'?0:1,id+' kept');eq(G.phase,'choosing',id);
-        eq(G.turnPts,id==='powder_keg'?250:300,id+' pot');
+        eq(G.turnPts,id==='powder_keg'?(t===3?550:250):300,id+' pot');
       }
       let card=reset(['fools_gold_f'],t);G.pool[1]._frozen=true;
       eq(on('deadRoll','p',{free:G.pool})._claimed,true,'rescue');confirm();eq(card.charges,t-1,'fools');
@@ -101,7 +111,8 @@ module.exports=async function checkCards(page){
       eq(G.matchDice.length,5,'sacrifice');eq(G._sacPot,[800,1200,1600][t-1],'sacrifice bonus');
     }
     reset(['cultivate']);const jade={lane:3};
-    on('commit','p',{scoredJade:[jade],wildJade:[jade]});
+    for(let i=0;i<2;i++)eq(on('commit','p',{scoredJade:[jade],wildJade:[jade],preview:true})._delta,150,'same preview');
+    eq(on('commit','p',{scoredJade:[jade],wildJade:[jade]})._delta,150,'grow immediately');
     eq(on('commit','p',{scoredJade:[jade]})._delta,150,'cultivate');
     eq(on('commit','p',{scoredJade:[{lane:1}]})._delta,0,'other lane');
     reset(['tamper']);G.oF=[inst('slow_cook'),inst('reprisal',3)];
@@ -193,10 +204,16 @@ module.exports=async function checkCards(page){
       eq(wager.charges,0,'wager spends once');
       eq(!!G._deathDouble,face===1||face===5,'only 1 and 5 double');
     }
+    reset(['dead_mans_wager'],3);G.turnPts=500;_diceRandom=()=>.4;famUse(0);confirm();
+    eq(G._deathDouble,true,'tier III doubles on three');
     _diceRandom=bonusRandom;eq(dead,5,'bonus six busts');
-    reset();G._oSleight=3;
+    reset();G._oSleight=3;const oldFace=G.pool[2].val;
+    G.pool[2].sel=true;G.turnPts=100;
+    eq(_bankQuote().status,'trap','cannot promise points before Sleight');
+    eq(_hasWager(_bankQuote()),false,'Sleight is not a coin flip');
     eq(FarkPlay.spring([G.pool[0]]),false,'sleight ignores other lanes');
     eq(FarkPlay.spring([G.pool[2]]),true,'sleight springs on target');
+    eq(G.pool[2].val===oldFace,false,'sleight changed face');
     eq(FarkPlay.spring([G.pool[2]]),false,'sleight spent');
     reset();_lmArm('_sleight',2,1);
     const marked={lane:2,ench:{t:'fog'}};
@@ -204,6 +221,9 @@ module.exports=async function checkCards(page){
     _lmBustDisarm();eq(_iconRefused(marked),false,'bust clears the trap');
     G.matchOppDice.length=2;
     for(const t of ['trade','fog','snare','snuff'])eq(_iconRefused({lane:2,ench:{t}}),true,'no absent targets '+t);
+    reset(['stargazer'],2);
+    G.pool.forEach((d,i)=>{d.committed=i<3;d.sel=i>=3});famUse(0);
+    eq(G._famPeekVals?.length,6,'forecast includes returning dice on hot hand');
     reset(['honeytrap','stargazer','steady_hand'],2);
     G.pool[0].sel=G.pool[2].sel=true;
     famUse(0);famUse(1);G.pool[3].el=document.createElement('div');
@@ -293,10 +313,11 @@ if(require.main===module){
   (async()=>{
     const url=new URL('/fark_proto.html',process.argv[2]);
     if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Use a local checkout');
-    const browser=await require('playwright').chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined});
+    const browser=await require('playwright').chromium.launch({headless:true,args:['--mute-audio','--disable-audio-output'],channel:process.env.BROWSER_CHANNEL||undefined});
     try{
       const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
+      await require('./mute-test-page.cjs')(page);
       await page.goto(url.href,{waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>typeof newG==='function'&&typeof FarkTurns!=='undefined');
       const n=await module.exports(page);

@@ -68,7 +68,7 @@ async function exercise(p,mode){
   await hand('counterfeit',0,3);
   const before=await p.evaluate(()=>G._turnBonusPot||0);
   await tap('.fp-seat:nth-child(2)');await ready();await spent();
-  assert.equal(await p.evaluate(()=>G._turnBonusPot),before+200);
+  assert.equal(await p.evaluate(()=>G._turnBonusPot),before+150);
   await hand('domino',0);await ready();await spent();
   await hand('juggler',0);await tap('.fp-seat:nth-child(2)');await tap('.fp-seat:nth-child(3)');await pic('trio');
   await spent();await tap('.fk-actions button:first-child');assert.deepEqual(await vals(),[3,2,3,4,5,1]);

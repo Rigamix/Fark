@@ -55,10 +55,10 @@ for(const tier of [1,2,3]){
     const pay=(c,amt=1000,coin=1,extra={})=>bank({[side+'Pts']:2000,[other+'Pts']:3400,[side+'F']:[c],...extra},amt,side,coin);
     const flip=fam('double_or_nothing',{armed:true});
     assert.equal(pay(flip,1200,0).net,2400);
-    assert.equal(pay(flip,1200).net,[600,800,900][tier-1]);
+    assert.equal(pay(flip,1200).net,[600,600,900][tier-1]);
     assert.equal(pay(fam('slow_cook',{acc:150}),400).net,550);
     for(const id of ['pickpocket','reprisal']){
-      const c=fam(id),amt=id==='pickpocket'?[75,100,125][tier-1]:[250,350,500][tier-1];
+      const c=fam(id),amt=id==='pickpocket'?[50,75,100][tier-1]:[250,350,500][tier-1];
       const result=pay(c);
       assert.equal(result.net,1000+amt,id);
       assert.equal(result.patch[other+'Pts'],3400-amt);
@@ -95,7 +95,11 @@ for(const actor of ['p','o']){
   assert.equal(bank({...bet,[actor==='p'?'_deathDouble':'_oDeathDouble']:true},250,actor).net,650);
 }
 const dice=[{lane:0},{lane:1}];
-for(let v=1;v<=6;v++)assert.equal(X.FarkRules.wagerWin(v),v===1||v===5);
+for(const tier of [1,2,3])for(let v=1;v<=6;v++)assert.equal(X.FarkRules.wagerWin(v,tier),v===1||v===5||v===3&&tier===3);
+for(const d of live)for(let tier=2;tier<=X.famMaxTier(d);tier++){
+  assert.ok(X.famUpgradeLabel(d,tier),d.id+' missing tier '+tier);
+  assert.notEqual(X.famRuleText(d,tier)+' '+X.famUseLabel(d,tier),X.famRuleText(d,tier-1)+' '+X.famUseLabel(d,tier-1),d.id);
+}
 for(let t=1;t<=3;t++)for(const first of [0,.9])for(const second of [0,.9]){
   const tape=[first,second],draw=()=>tape.shift();
   const out=X.FarkRules.luckyDip(t,...dice,draw,()=>3);

@@ -46,6 +46,18 @@ assert(rare>200&&rare<300);
 assert.equal(seen.size,8);
 for(const [key,v] of seen)assert.equal(v.size,X.BOSS_HANDS[key].length);
 assert.equal(original,JSON.stringify(X.TIERS));
+// Save migration must not redeal the hand that the player saw.
+const originalHands={mabel:2,corvus:1,brutus:1,whisper:1,ambrose:1};
+for(const [i,t] of X.TIERS.entries()){
+  const key=X._bossKey(t.boss);
+  if(!Object.hasOwn(originalHands,key))continue;
+  const old={...r,bossHands:originalHands,tier:i};
+  delete old.bossDeal;
+  const prior=X._bossFor(t,old),next=X._bossFor(t,{...old,bossDeal:2});
+  assert.deepEqual(prior,X._bossFor(t,JSON.parse(JSON.stringify(old))));
+  if(key==='ambrose')assert.equal(prior.bossHand[1].tier,3);
+  else assert.notDeepEqual(next.dice,prior.dice);
+}
 for(const mat in X.FARK_STARTERS){
   for(const houseRule of ['collector','enchanted']){
     const {run}=start(0,mat);run.houseRule=houseRule;

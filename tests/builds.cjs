@@ -14,6 +14,12 @@ for(let i=0;i<3000;i++){
   positions.add(deal.join());
   last=deal;
 }
+for(const trio of trios){
+  const offer=trio.split(',');
+  if(!offer.includes('jade'))continue;
+  const other=rules.bonePartner(keys,offer);
+  assert(other&&!offer.includes(other)&&other!=='jade');
+}
 assert.equal(trios.size,20);
 assert.equal(positions.size,120);
 for(const invalid of [[],['jade','jade','amber'],['old','silver','amber'],'bad']){
@@ -35,7 +41,7 @@ for(const starter of keys){
     assert(list.every(c=>!X.famDef(c.id).epic));
     if(list.some(c=>friends.includes(c.id)))total++;
   }
-  assert(total>=105&&total<=212,starter+' '+total);
+  assert(total>=170&&total<234,starter+' '+total);
 }
 for(const starter of keys){
   const {card}=X.FARK_STARTERS[starter];
@@ -83,7 +89,16 @@ for(const d of X.FAM_CARDS.filter(d=>X._famDraftable(d))){
 }
 assert.equal(X.famUpgradeLabel(X.famDef('falling_star'),2),'Bank needed  1500 → 1300');
 assert.equal(X.famUpgradeLabel(X.famDef('steady_hand'),3),'Uses per match  3 → 4');
-assert.equal(X.famUpgradeLabel(X.famDef('double_or_nothing'),3),'Loss  1/3 → 1/4');
+const coin=X.famDef('double_or_nothing');
+assert.equal(X.famUpgradeLabel(coin,2),'Uses per match  1 → 2');
+assert.equal(X.famUpgradeLabel(coin,3),'Loss  1/2 → 1/4');
+for(const tier of [1,2,3]){
+  const loss=tier===3?'a quarter':'half';
+  assert(X.famRuleText(coin,tier).includes(loss));
+  assert(X._rivalFamilyRule(coin,tier,'Nell').includes(loss));
+  assert.equal(X._rivalFamilyRule(coin,tier,'Nell').includes('2 times'),tier>1);
+  assert(X.famRuleText(X.famDef('bloom'),tier).includes('+'+(150+150*tier)));
+}
 
 const fours=mats=>X.score.best([4,4,4],[],0,{},mats,[null,null,null]).total;
 assert.equal(fours(['bone','bone','bone']),400);

@@ -28,6 +28,25 @@ const flick={cards:[active('steady_hand')],free,keep:[free[0]],score:100};
 assert.equal(X.FarkRivals.choose({...flick,patron:'mabel',bank:400}),null);
 assert(X.FarkRivals.choose({...flick,patron:'mabel',bank:350}));
 assert(X.FarkRivals.choose({...flick,patron:'aldric',bank:400}));
+// Charge conservation follows the visible dice. A record-chasing final
+// throw overrides these habits, never the legality and payment gates.
+const hand=(...values)=>values.map((val,lane)=>({lane,val,mat:'bone'}));
+for(const [patron,id] of [['brutus','newtons_cradle'],['grog','domino'],['aldric','magnet'],['finnick','juggler'],['corvus','counterfeit']]){
+  const free=hand(1,5,3);
+  const s={cards:[active(id)],free,keep:[free[0],free[1]],patron,score:150,trail:X.FarkRules.trail};
+  assert.equal(X.FarkRivals.choose(s),null,patron);
+  assert(X.FarkRivals.choose({...s,turnsLeft:1}),patron);
+  const scored=hand(1,2,2,3,4);
+  const good=X.FarkRivals.choose({...s,turnsLeft:3,free:scored,keep:scored.slice(0,1)});
+  assert(good,patron);
+  assert(good.dice.every(d=>scored.includes(d)));
+}
+const serve={...base,savable:true,roll:1,left:4,pot:400};
+assert.match(H.choose('Mudge',{...serve,cards:[active('preserve')]}).line,/rides/);
+assert(!H.choose('Mudge',{...serve,cards:[active('preserve',0)]}).bank);
+assert(!H.choose('Dunstan',{...base,roll:2,triple:true,cards:[active('short_fuse')]}).bank);
+assert(H.choose('Rask',{...base,left:2,rule:'vulture',pot:450}).bank);
+assert(!H.choose('Rask',{...base,left:2,rule:'classic',pot:450}).bank);
 let cases=0;
 for(const name of roster){
   let call;

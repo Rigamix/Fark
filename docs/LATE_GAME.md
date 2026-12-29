@@ -17,7 +17,7 @@ Keeping an enchanted number counts the ordinary points and triggers the power if
 | Trade | 250 | Exchange materials in the opposing lanes for the match. Both marks are cleared for that match. |
 | Snuff | 600 | Take the opposite die out for a whole turn. |
 | Fog | 450 | The opposing die cannot be used on the next roll. |
-| Reroll | 400 | Roll this die again once per turn. |
+| Reroll | 750 | Roll this die again once per turn. |
 
 Under Kindred, Gold pays 40, Ward saves two thirds, Snare leaves a quarter, and Fog and Snuff last a second turn.
 

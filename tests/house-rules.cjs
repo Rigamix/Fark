@@ -42,7 +42,7 @@ for(let i=0;i<400;i++){
   const s=start(i,'amber'),r=s.run;
   s.totalWins=1;r.tier=i%8;r.houseRule='deep';
   const tier=X.TIERS[r.tier],key=X._bossKey(tier.boss);
-  r.bossHands={[key]:Math.floor(i/8)%4};
+  r.bossHands={[key]:Math.floor(i/8)%X.BOSS_HANDS[key].length};
   X.Math.random=stream('trial/'+i);X._ensureNight();
   const boss=X._bossFor(tier,r);
   assert.equal(boss.bossHand.length,X._bossFor(tier,{...r,houseRule:'classic'}).bossHand.length+1);

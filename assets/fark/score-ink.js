@@ -97,6 +97,7 @@ const FarkScoreInk=(()=>{
     if(before.hand==='SIX OF A KIND')return before.hand;
     if(before.deficit>=Math.max(700,after.target*.18)&&after.pPts>after.oPts)return 'BACK IN FRONT';
     if(before.hand==='FIVE OF A KIND'||before.hand==='TWO TRIPLES')return before.hand;
+    if(after._hotChain>=3)return 'HOT DICE ×'+after._hotChain;
     if(after._hotChain>1)return 'HOT STREAK';
     if(before.record>0&&r.net>before.record&&r.net>=800)return 'NEW BEST BANK';
     if(after._bustSavedThisTurn&&r.net>=500)return 'SAVED FROM A BUST';
@@ -178,6 +179,19 @@ const FarkScoreInk=(()=>{
         !turn?.settled&&G.phase==='choosing'&&G._keepSources?.includes(id),
       paint(t){anim.currentTime=t;},cleanup(){anim.cancel();}});
   }
+  // One detail stays on the existing result board. Always describe the
+  // settled margin, including when the other player took the last throw.
+  function finish(g){
+    const margin=g.pPts-g.oPts;
+    if(margin<0||g._fled)return '';
+    if(!margin)return g._otRounds>3?'You win the tie':'';
+    const points=margin.toLocaleString();
+    if(margin<=150)return g._endReason==='cap'?'Last turn · Won by '+points:'Won by just '+points;
+    if(g._sixOfAKind)return 'Six of a kind!';
+    if(g._bestHotChain>=2)return g._bestHotChain+' Hot Dice in a row';
+    if(g._featMaxBank>=3000)return 'Best bank · '+g._featMaxBank.toLocaleString();
+    return g._endReason==='cap'?'Won by '+points+' on the last turn':'';
+  }
   function heat(pts){return pts>=2200?3:pts>=1400?2:pts>=700?1:0;}
   function stake(pts){
     const el=document.getElementById('keptTotal');
@@ -185,6 +199,6 @@ const FarkScoreInk=(()=>{
     const level=String(heat(pts));
     if(el.dataset.heat!==level)el.dataset.heat=level;
   }
-  return {accent,tally,commit,loss,stake,handMoment,reaction,milestone,heat,extent,decision,award,risk,catchCard};
+  return {accent,tally,commit,loss,stake,handMoment,reaction,milestone,finish,heat,extent,decision,award,risk,catchCard};
 })();
 if(typeof module!=='undefined')module.exports=FarkScoreInk;

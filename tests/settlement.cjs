@@ -22,6 +22,13 @@ const cook=fam('slow_cook',0,{acc:150});
 const lift=fam('pickpocket',100);
 const pay=(s,amt,a=api,side='p',roll=1)=>Bank.plan(s,input(amt,side),a,()=>roll);
 const quoted=(s,amt,a=api)=>Bank.quote(s,input(amt),a);
+const reply={_finalAnswerUsed:true,pTurns:8,oTurns:8,turnCap:8};
+assert(quoted(state(reply),1150).wouldWin);
+assert(!quoted(state(reply),1100).wouldWin);
+assert(!quoted(state({...reply,oTurns:7}),1150).wouldWin);
+assert(!quoted(state({...reply,_extraTurn:1}),1150).wouldWin);
+assert(!quoted(state({...reply,pF:[flip]}),1150).wouldWin);
+assert(quoted(state({...reply,pF:[lift]}),1000).wouldWin); // pickpocket changes both banks
 // Both seats can use the boss dice. Still Waters also silences both bonuses.
 for(const side of ['p','o']){
   const prev=side==='p'?'_prevBankAmt':'_oPrevBankAmt';

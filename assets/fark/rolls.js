@@ -83,6 +83,14 @@ function decide(view,{capped,mending,sweep},strategy){
   if(sweep||!view.payable)return false;
   return strategy(view.stake);
 }
+// Only look when the answer can change the bank. In particular a final lead
+// or a forced roll is never a reason to spend a forecast or risk the pot.
+function readStars({bank,win,capped,mending,payable,held},left,final){
+  return !win&&!capped&&!mending&&payable&&!held&&left>0&&left<=4&&(!bank||left<=2&&!final);
+}
+function sweepPreview(row){
+  return row.some(d=>!d.committed&&d.sel)&&row.every(d=>d.committed||d.sel);
+}
 // Compute on working copies so neither seat can target a frozen die, drop
 // the Ghost's one or reserve the same die twice. The caller owns all effects.
 function opening(row,{roll,warm,ghost,thumb,loaded,streak},draw,hotStreak){
@@ -104,6 +112,6 @@ function opening(row,{roll,warm,ghost,thumb,loaded,streak},draw,hotStreak){
   return changes;
 }
 function allowance(rolls,max,all){return rolls>=max&&!all;}
-return Object.freeze({opening,landing,seats,cuts,snare,triple,forecast,repeatable,outlook,decide,allowance});
+return Object.freeze({opening,landing,seats,cuts,snare,triple,forecast,repeatable,outlook,decide,readStars,sweepPreview,allowance});
 })();
 if(typeof module!=='undefined')module.exports=FarkRolls;

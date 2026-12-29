@@ -549,7 +549,7 @@ function displayModel(d,slot,clean){
   }catch{model?.dispose();slot.replaceChildren();}
   face(slot,d);
 }
-function bonus(actor,v){
+function bonus(actor,v,tier=1){
   const root=document.getElementById('screen-match'),r=root.getBoundingClientRect();
   const far=actor==='o',sign=far?-1:1,quiet=_quietMotion();
   const line=document.getElementById('throwLine').getBoundingClientRect();
@@ -571,7 +571,7 @@ function bonus(actor,v){
     if(!touched&&t>=hit){
       touched=true;
       SFX.land(0,1,far,true,group,11,1);
-      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v,won:FarkRules.wagerWin(v)});
+      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v,won:FarkRules.wagerWin(v,tier)});
     }
     if(quiet)return;
     const f=Math.min(1,t/hit),k=Math.min(1,Math.max(0,(t-hit)/130));
@@ -587,7 +587,7 @@ function bonus(actor,v){
   return hit;
 }
 function wager(c){
-  const p=panel('Dead Man’s Hand','1 or 5 doubles your bank. 6 busts you.',['Cancel'],['Roll',roll]);
+  const p=panel('Dead Man’s Hand',(c.tier>=3?'Any odd number':'1 or 5')+' doubles your bank. 6 busts you.',['Cancel'],['Roll',roll]);
   const die=button('');die.className='fp-bonus';die.setAttribute('aria-label','Roll the bonus die');
   p.body.append(die);
   displayModel({mat:'obsidian',val:6},die,p.clean);
@@ -596,11 +596,11 @@ function wager(c){
     if(!pay(c))return;
     const v=1+Math.floor(_diceRandom()*6);
     lock();
-    const delay=bonus('p',v);
-    _cardRead('p',c.id,FarkRules.wagerWin(v)?v+' · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.',delay);
+    const delay=bonus('p',v,c.tier),won=FarkRules.wagerWin(v,c.tier);
+    _cardRead('p',c.id,won?v+' · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.',delay);
     _turnLater(_activeTurn(G),()=>{
       if(v===6)return doBust();
-      if(FarkRules.wagerWin(v))G._deathDouble=true;
+      if(won)G._deathDouble=true;
       settle();
     },_quietMotion()?240:820,false);
   }
@@ -656,9 +656,9 @@ function spring(selection){
   if(!Number.isInteger(G._oSleight)||!G._oSleight)return false;
   const d=selection.find(x=>x.lane===G._oSleight-1);
   if(!d)return false;
-  G._oSleight=0;lock();FarkMarks.action('o','sleight',[d]);paint();edit(d,_rollD(d));
+  G._oSleight=0;lock();FarkMarks.action('o','sleight',[d]);paint();edit(d,rollFaceExclude(d._originalMat||d.mat,d.val,d));
   famFire('cardHit',{actor:'p',src:'sleight'});
-  FarkMarks.card('o','sleight',undefined,undefined,true);_cardRead('o','sleight','Your die in lane '+(d.lane+1)+' rolled again.');
+  FarkMarks.card('o','sleight',undefined,undefined,true);_cardRead('o','sleight','Your die in lane '+(d.lane+1)+' changed face.');
   settle();return true;
 }
 function rival(free,used,again){
@@ -666,10 +666,10 @@ function rival(free,used,again){
   if(!d)return false;
   _lmHit(mark.lane);_lmSpend('_sleight');
   FarkMarks.action('p','sleight',[d]);paint();
-  FarkOpponent.set(d,_rollD(d));
+  FarkOpponent.set(d,rollFaceExclude(d._originalMat||d.mat,d.val,d));
   famFire('cardHit',{actor:'o',src:'sleight'});
   FarkRegulars.used(G,'p','sleight');FarkMarks.card('p','sleight',undefined,undefined,true);
-  _cardRead('p','sleight','Lane '+(d.lane+1)+' sprung. Their die rolls again.');
+  _cardRead('p','sleight','Lane '+(d.lane+1)+' sprung. Their die changes face.');
   _afterRowSettle('#oppDiceRow',80,again);return true;
 }
 // One finger holds the gaze. Reopening a paid forecast does not draw again.

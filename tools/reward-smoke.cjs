@@ -57,7 +57,9 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       await p.waitForTimeout(1150);
       await p.evaluate(mode=>{
         const win=mode!=='loss';G._forKeeps=['keeps','pass'].includes(mode);
-        G[win?'pPts':'oPts']=G.target;G.oF=[{id:'retort',tier:1}];endMatch(win);
+        G[win?'pPts':'oPts']=G.target;
+        if(mode==='boss'||mode==='purse')G.oPts=G.target-50;
+        G.oF=[{id:'retort',tier:1}];endMatch(win);
       },mode);
       if(process.env.RELOAD&&mode!=='loss')await recover();
       await p.waitForTimeout(2550);
@@ -68,7 +70,12 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         if(boss)assert.equal(await p.locator('#wbDmds .boss-total').textContent(),'1/8');
         else assert.equal(await p.locator('#wbDmds').getAttribute('aria-label'),earned+(earned===1?' win':' wins'));
       }
+      if(process.env.SCREEN_DIR)await p.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,'reward-'+mode+'.png')});
       if(boss){
+        const line=p.locator('#resHow'),badge=p.locator('.earned-badge');
+        assert.equal(await line.innerText(),'Won by just 50');
+        const a=await line.boundingBox(),b=await badge.boundingBox();
+        assert(a&&b&&a.y+a.height<=b.y+1,'Margin covered the badge');
         if(mode==='purse'){
           const [gold,purse]=await p.evaluate(()=>[S.run.gold,_spoils.purse]);
           await tap('[data-pick=purse]');
@@ -127,7 +134,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
           assert.match(await stage.locator('[data-for][aria-hidden=false]').innerText(),/Double or Nothing/i);
         }else{
           assert.equal(await stage.locator('.trade-compare').count(),0);
-          if(mode==='upgrade')assert.match(await stage.locator('.trade-prize .upgrade').innerText(),/400.*700/);
+          if(mode==='upgrade')assert.match(await stage.locator('.trade-prize .upgrade').innerText(),/400.*550/);
           await tap('.trade-slots button');
           assert.match(await p.locator('#inspectCard .inspect-name').innerText(),mode==='upgrade'?/Retort/i:/Transmute/i);
           await tap('#foFBack');

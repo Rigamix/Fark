@@ -97,7 +97,7 @@ const FarkFocus=(()=>{
     const amount=dt.effect?.amount;
     switch(dt.id){
       case 'starstone':return name+' gains +'+amount+' for banking this die.';
-      case 'vagabond':return name+' can move this die. Scoring at either end adds +100.';
+      case 'vagabond':return name+' can move this die. Scoring at either end adds +'+FarkRules.edgePoints+'.';
       case 'brass':return 'More 1s and 5s. A bust costs '+name+' 15% of their score.';
       case 'mabels_thimble':return name+' gains +'+amount+' for a triple with this die.';
       case 'finnicks_palm':return name+' can move this die. Each scoring neighbour gets +'+amount+'.';
@@ -145,16 +145,24 @@ const FarkFocus=(()=>{
   // a mark or powers a card that would be stranded. Both paths use one quote.
   function trade(gb,stand,quote){
     const {mat,price,dice,ench}=quote;
-    gb.querySelector('#stFocusPanel .fname').insertAdjacentHTML('beforeend',shopBalance(price));
+    const title=gb.querySelector('#stFocusPanel .fname');
+    const stamp=i=>!!quote.mark&&dice[i]===mat&&!ench[i];
+    const canStamp=dice.some((_,i)=>stamp(i));
+    const name=_dieShortName(mat),inscription=quote.mark&&_enchDef(quote.mark.t).name;
+    const canBuy=quote.run.gold>=price&&dice.some(m=>m!==mat);
+    const base=canStamp?quote.stamp:price;
+    title.insertAdjacentHTML('beforeend',shopBalance(base));
     const tray=document.createElement('div');
     tray.id='stTradeRow';
-    const same=i=>dice[i]===mat&&(!quote.mark||!!ench[i]);
+    const same=i=>!stamp(i)&&(dice[i]===mat||!canBuy);
     const protectedSlots=new Set();
     const labels=dice.map((mt,i)=>{
       const name=_dieShortName(mt);
-      if(same(i))return 'Already equipped';
+      if(stamp(i))return 'Keep '+name+' · Add '+inscription+' for '+quote.stamp+'g';
+      if(same(i))return dice[i]===mat?'Already equipped':'New die costs '+price+'g';
       const losses=dieLosses(quote.run,mt,mat,i,ench[i]);
-      if(losses.length)protectedSlots.add(i);
+      // A drag must never spend more than the tag the player tapped.
+      if(losses.length||price>base)protectedSlots.add(i);
       return 'Replace '+name+' · '+(losses.length?losses.join(' · '):'Die '+(i+1));
     });
     tray.innerHTML='<div class="cap" role="status"></div><div class="tray">'+
@@ -174,13 +182,19 @@ const FarkFocus=(()=>{
     gb.append(tray,actions);_d3ChipScan(tray);
     const slots=Array.from(tray.querySelectorAll('button')),cap=tray.querySelector('.cap');
     const [back,buy]=actions.children;
-    let selected=null,drag=null;
+    let selected=null,drag=null,displayed=base;
+    const prompt=canStamp?'Enchant '+name+' for '+quote.stamp+'g'+(canBuy?' or buy for '+price+'g':''):'Choose a die to replace';
     function show(slot){
       for(const el of slots){
         el.classList.toggle('hot',el===slot&&!el.disabled);
         el.setAttribute('aria-pressed',String(el===selected));
       }
-      const msg=slot?labels[slot.dataset.i]:'Choose a die to replace';
+      const msg=slot?labels[slot.dataset.i]:prompt;
+      const apply=slot&&!slot.disabled?stamp(slot.dataset.i):canStamp;
+      const cost=apply?quote.stamp:price;
+      if(cost!==displayed){title.querySelector('.shop-balance').outerHTML=shopBalance(cost);displayed=cost;}
+      const action=(apply?'Enchant':'Buy')+' · '+cost+'g';
+      if(buy.textContent!==action)buy.textContent=action;
       if(cap.textContent!==msg){cap.textContent=msg;_stFitFocus();}
       buy.disabled=!selected||!!drag;
     }

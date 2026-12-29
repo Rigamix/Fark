@@ -33,6 +33,9 @@ for(const [a,item] of Object.entries(favours)){
 }
 const report={_featMaxBank:2350};
 for(const [kind,changes,win] of [
+  ['tripleHot',{_bestHotChain:3,_featHotDiceCount:3},true],
+  ['lastThrow',{pPts:3050,_endReason:'cap'},true],
+  ['lastThrow',{pPts:2950,_endReason:'cap'},false],
   ['stone',{_featShatterBanked:true},true],
   ['comeback',{_featMaxDeficit:1200},true],
   ['close',{pPts:2900},false],
@@ -52,6 +55,8 @@ for(const [kind,changes,win] of [
   const guest=JSON.parse(JSON.stringify({rung:next,pPts:3000,oPts:1250,...report}));
   const line=P.line(s,guest,'MATCH_START');
   assert.ok(line);
+  if(kind==='lastThrow')assert.match(line,/50/);
+  if(kind==='tripleHot')assert.match(line,/third/);
   if(kind==='bank')assert.match(line,/2,350.*pie/);
   if(kind==='close')assert.match(line,/100.*Nell/);
   assert.equal(n.reported,undefined);
@@ -60,6 +65,24 @@ for(const [kind,changes,win] of [
   assert.equal(P.line(s,guest,'PLAYER_IDLE'),null);
   P.finish(s,guest,{win:true,seatIdx:1},10,10);
   assert.equal(n.news,undefined);
+}
+for(const won of [false,true]){
+  const state=room(),g={rung:state.run.night.roster[0],pPts:won?3050:2950,oPts:3000,_endReason:'cap'};
+  P.finish(state,g,{win:won,seatIdx:0},10,10);
+  const s=JSON.parse(JSON.stringify(state)),seat={_art:'Nell'};
+  s.run.regulars={};
+  P.dress(s,seat);
+  const move={turn:1,left:4,pot:350,roll:1};
+  assert.equal(P.rematch('Nell',seat._visit,move).bank,won);
+  const match={rung:seat},beat=s.regulars.people.Nell.storyBeat;
+  assert.match(beat,/50/);
+  assert.equal(P.line(s,match,'MATCH_START'),beat);
+  P.heard(s,match,beat);
+  assert.equal(s.regulars.people.Nell.storyBeat,undefined);
+  const follow={rung:{_art:'Nell'},pPts:3050,oPts:3000};
+  P.finish(s,follow,{win:true,seatIdx:0},10,10);
+  assert.equal(s.regulars.people.Nell.lastThrow,undefined);
+  assert.equal(s.run.night.news.kind,'close');
 }
 for(const flags of [{},{_practice:true},{_isBoss:true},{_fled:true}]){
   const s=room(),n=s.run.night;

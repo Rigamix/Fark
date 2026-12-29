@@ -25,6 +25,7 @@ _stillWaters _famHushed _dieEffect _starstonePay _rollTable _seedText _newRandom
 oppShouldBank NPC_CARD_CAP NPC_SYN_WEIGHTING generateOppCards TITLE_BANDS _NPC_NAMES _titleFor _nightSeats _ensureNight _checkNightFail _heartLossReset _bossLossReset`).split(/\s+/);
 if(/^function _rivalIcon\(/m.test(html))names.push('_pCrowsForScore','_planKeep','_legalKeeps','_bornEnch');
 if(/^function _nextCounter\(/m.test(html))names.push('_nextCounter');
+if(/^function _shopStampPrice\(/m.test(html))names.push('_shopStampPrice');
 if(/^function _shopRestock\(/m.test(html))names.push('_shopReserve','_shopRestock','famRuleText','famUseLabel','_rivalFamilyRule');
 if(/^function _enchantOffer\(/m.test(html))names.push('_enchantOffer','_iconFaceRoll');
 if(/^function _counterFace\(/m.test(html))names.push('_counterFace');

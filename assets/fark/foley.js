@@ -79,6 +79,7 @@ const SFX=(()=>{
   }
   function stop(){
     hush();
+    contacts=0;contactAt=-Infinity;struck.clear();
     for(const voice of playing.keys())try{voice.stop();}catch(e){}
     playing.clear();
   }
@@ -112,6 +113,17 @@ const SFX=(()=>{
       }catch{}
     }
   }
+  function settleNotes(t){
+    for(const [o,note] of playing){
+      if(!note.tap||note.fading||note.end<=t+.066||note.start>t-.029)continue;
+      try{
+        const gain=note.g.gain;
+        if(typeof gain.cancelAndHoldAtTime==='function')gain.cancelAndHoldAtTime(t);
+        else{const v=gain.value;gain.cancelScheduledValues(t);gain.setValueAtTime(v,t);}
+        gain.linearRampToValueAtTime(0,t+.054);o.stop(t+.061);note.fading=true;
+      }catch{}
+    }
+  }
   function hit(key,v=.55,rate=1,delay=0,trim=Infinity,reel,priority=false){
     if(!on()||document.hidden||(!reel&&!clips[key]&&!takes[key]&&!turns[key]))return;
     try{
@@ -122,6 +134,9 @@ const SFX=(()=>{
       if(!source)return;
       const [at,length]=take||clips[key],dur=Math.min(trim,length/1000);
       const t=ctx.currentTime+delay,end=t+dur/rate;
+      // Keep each new press distinct. During a rapid selection ease only
+      // the tails of the preceding taps, never the rising attack itself.
+      if(priority&&key==='pearl')settleNotes(t);
       // Preserve the first few attacks. Tuck dense contact tails under them,
       // with no compressor pumping on a quiet single-die throw.
       if(priority&&playing.size>=4)quietTails(ctx.currentTime);
@@ -131,6 +146,7 @@ const SFX=(()=>{
       g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,Math.max(t,end-Math.min(.075,dur*.35)));
       g.gain.linearRampToValueAtTime(0,end);o.connect(g);g.connect(bus);
       track(o,g,t,end,priority);
+      if(priority&&key==='pearl')playing.get(o).tap=true;
       try{o.start(t,at/1000,dur)}catch{ o.onended();return; }
       return {o,g};
     }catch(e){/* Audio is optional and can never break a turn. */}
@@ -185,7 +201,7 @@ const SFX=(()=>{
     if(special&&allow('bankAnswer',3600)){
       const recovery=moment==='COMEBACK WIN'||moment==='BACK IN FRONT'||moment==='SAVED FROM A BUST';
       if(recovery)hit('charm',.087,.94,.112,.56);
-      else if(moment==='HOT STREAK')hit('spark',.079,.91,.09,.46);
+      else if(moment==='HOT STREAK'||moment.startsWith('HOT DICE ×'))hit('spark',.079,.91,.09,.46);
       else hit('pearl',.077,1.19,.102,.26);
     }
   }
@@ -240,18 +256,23 @@ const SFX=(()=>{
   // A contact comes from the animation clock or the die physics. Never
   // schedule a second contact in advance on the audio clock.
   let contactAt=-Infinity,contacts=0;
+  const struck=new Set();
   function touch(point,scale=1,near=true,group='accent'){
     if(!point||!on()||document.hidden)return;
     const now=performance.now();
-    if(now-contactAt>46||now<contactAt){contactAt=now;contacts=0;}
+    if(now-contactAt>46||now<contactAt){contactAt=now;contacts=0;struck.clear();}
     const [,key,gain,rate,limit]=point;
     if(!near)scale*=.79;
-    if(contacts>=4||contacts>=3&&gain<.10)return;
+    // Several dice may carry the same mark, or a card and its target
+    // may share a sound on the same frame. Do not stack identical attacks.
+    if(struck.has(key)||contacts>=3||contacts>=2&&gain<.10&&group!=='fracture')return;
+    struck.add(key);
     // Small preparatory gestures should leave space for a real contact.
     const layer=contacts++;
     scale/=1+layer*(gain>=.12?.27:.68);
     if(recent('row',710)||recent('ending',730)||group!=='fracture'&&recent('stone',650))scale*=.57;
-    if(recent('bank',130))scale*=.67;
+    if(recent('bank',175)||recent('hot',350))scale*=.67;
+    else if(recent('select',100))scale*=.78;
     if(gain>=.09)hush();
     last[group]=now;
     cut(key,gain*scale,rate*drift(),limit);
@@ -370,10 +391,14 @@ const SFX=(()=>{
     if(details.audio)begin();
     else details.pending?.then(begin);
   }
-  function win(){
+  function win(kind=''){
     hush();
     last.ending=performance.now();
-    foreground('flare',.36,.915,.038);
+    // A close call leaves one breath after the payment. Use the same
+    // familiar phrase for the exceptional hand, a little higher and sooner.
+    const close=kind==='close',big=kind==='big';
+    const busy=recent('bank',350)||recent('hot',650);
+    foreground('flare',busy ? .302 : .36,big ? .99 : close ? .88 : .915,close ? .148 : .038);
   }
   function lose(){
     hush();

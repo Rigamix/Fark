@@ -38,7 +38,7 @@ async function main() {
   const url='http://127.0.0.1:'+server.address().port+'/Fark/fark_proto.html';
   const exe=['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(p=>fs.existsSync(p));
   if(!exe)throw new Error('No supported browser installed');
-  browser=spawn(exe,['--headless=new','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--mute-audio','--use-angle=d3d11','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--window-size=430,900','about:blank'],{windowsHide:true,stdio:'ignore'});
+  browser=spawn(exe,['--headless=new','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--mute-audio','--disable-audio-output','--use-angle=d3d11','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--window-size=430,900','about:blank'],{windowsHide:true,stdio:'ignore'});
   browser.on('error',e=>errors.push(e.message));
   let port;
   for(let i=0;i<100;i++){try{port=+fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break;}catch{}await sleep(100);}
@@ -55,6 +55,8 @@ async function main() {
   }});
   socket.addEventListener('close',()=>{for(const p of pending.values())p.reject(new Error('Browser connection closed'));pending.clear();});
   await send('Runtime.enable');await send('Page.enable');
+  // Keep audio responses intact to test the cache, but never play one.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:'('+require('./mute-test-page.cjs').silence.toString()+')()'});
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
   await send('Network.enable');await send('ServiceWorker.enable');
   async function waitFor(expression,max=20000){
@@ -146,6 +148,18 @@ async function offlineProbe(){
     result.retained=localStorage.farkTest==='before';
     const audio=await fetch("assets/Audio/ambiance.mp3",{headers:{Range:'bytes=0-1'}});
     result.audio=[audio.status,(await audio.arrayBuffer()).byteLength];
+    // The browser has no live audio context. Decode the actual cached reels
+    // into memory only. OfflineAudioContext has no output device.
+    if(window.AudioContext||window.webkitAudioContext)throw Error('Unsilenced test browser');
+    const decoder=new OfflineAudioContext(1,1,48000);
+    result.decoded={};
+    for(const reel of ['soft-touch.flac?v=1','turns.flac?v=1','small-hours.flac?v=1','tavern-foley.mp3?v=4']){
+      const response=await fetch('assets/Audio/'+reel);
+      if(!response.ok)throw Error('Missing '+reel);
+      const buffer=await decoder.decodeAudioData(await response.arrayBuffer());
+      if(buffer.duration<1)throw Error('Truncated '+reel);
+      result.decoded[reel]=Math.round(buffer.duration*1000);
+    }
     const frames=[];
     let then=0,sampling=true;
     function track(t){if(then)frames.push(t-then);then=t;if(sampling)requestAnimationFrame(track);}
@@ -214,7 +228,7 @@ const poses=()=>G.pool.map(d=>{
   const p=D3X._dieOfChip(d.el)?.phys;
   return p&&[p.x,p.y,p.z,p.q.x,p.q.y,p.q.z,p.q.w];
 });
-check('decoded foley',await until(()=>SFX.ready,4500));
+check('decoded foley',Object.keys(result.decoded).length===4);
 const rest=poses();check('settled',rest.length===6&&rest.every(Boolean),rest);
 tap(q('#matchPause'));await sleep(530);
 const menu=q('#matchMenuPanel'),close=menu.querySelector('.painted-sheet-close');
@@ -252,9 +266,9 @@ check('score feedback',picked.at(-1)===6&&rows===1,[picked,rows]);
 SFX.commitAt=pickup;SFX.complete=finish;
 const total=_bankQuote().amount;handleBank();check('paid',total===G.pPts&&total>1000,[total,G.pPts]);
 const pace=FarkMarks.pace(q('#pScore'),G.pPts);check('beat',!!pace);witnesses.pace=pace;
-// The player banks 2,000 and takes 75 from the rival's 2,200 at tier I.
-check('net',G.pPts===2075&&G.oPts===2125,[G.pPts,G.oPts]);
-check('transfer',q('#statusBot').textContent==='You took 75 · Pickpocket',q('#statusBot').textContent);
+// The player banks 2,000 and takes 50 from the rival's 2,200 at tier I.
+check('net',G.pPts===2050&&G.oPts===2150,[G.pPts,G.oPts]);
+check('transfer',q('#statusBot').textContent==='You took 50 · Pickpocket',q('#statusBot').textContent);
 check('single',G.pBankHistory.length===1);
 check('clean',await until(()=>!q('#tableMarks')&&!q('.live-print'),8500));
 check('correct',q('#pScore').textContent===G.pPts.toLocaleString(),[G.pPts,q('#pScore').textContent]);

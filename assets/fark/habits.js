@@ -102,23 +102,27 @@ function signature(name,s){
   }
   switch(name){
     case 'grog':
+      if(ready('domino')&&s.pot<600)return push('Line ’em up again!','Another round down the bar!');
       if(card('double_or_nothing')?.state?.armed&&s.pot>=400)return stop('Heads buys the round!','Let the coin decide!');
       if(ready('encore')&&s.pot<550)return push('Again! Louder!','Another for the crowd!');
       if(s.doubled&&s.pot>=500)return stop('That’ll buy the whole round!','I’m keeping this one!');
       if(has('slow_cook')&&s.roll===2&&s.pot<600)return push('Give it another stir!','Not done yet. Roll!');
       break;
     case 'mabel':
+      if(ready('lucky_dip')&&s.pot<500)return push('One more spoonful.','There’s more in the pot.');
       if(ready('steady_hand')&&s.roll===1&&s.pot<500)return push('Just a pinch more.','Let me fix that, dear.');
       if(ready('preserve')&&s.savable&&s.pot>=500)return stop('Enough for two plates.','I’ll save the rest for later.');
       if(has('slow_cook')&&s.pot<650)return push('Needs a pinch more.','Let it simmer, dear.');
       break;
     case 'finnick':
+      if(ready('juggler')&&s.left>=4&&s.pot<=400)return push('Keep your eye on this one.','Three in the air. Again!');
       if(has('counterfeit')&&s.triple&&s.pot>=400)return stop('Genuine enough for me.','Count them twice!');
       if(has('vanguard_f')&&s.lead&&s.pot>=400)return stop('First one’s mine.','Take it and run!');
       if(has('sleight')&&s.pot<500&&s.left>=4)return push('Watch the other hand.','Keep your eyes open.');
       if(has('pickpocket')&&s.pot>=300)return stop('A little off the top.','Into my pocket it goes.');
       break;
     case 'corvus':
+      if(ready('counterfeit')&&s.left>=4&&s.pot<=500)return push('My books need a copy.','I’ll need a second copy.');
       if(has('slow_cook')&&s.pot<700)return push('Interest accrues.','Another roll, plus interest.');
       if(has('pickpocket')&&s.pot>=550&&s.lastPlayer>0)return stop('Plus my commission.','I’ll collect my fee.');
       if(ready('stargazer')&&s.pot<850)return push('I’d like to see the figures.','Let me check the books.');
@@ -126,25 +130,50 @@ function signature(name,s){
       if(ready('preserve')&&s.savable&&s.pot>=450&&s.gap>=0)return stop('Carry the rest forward.','A profit is a profit.');
       break;
     case 'brutus':
+      if(ready('newtons_cradle')&&s.roll===1&&s.left>=4&&s.pot<=600)return push('Line up the next volley!','Close ranks! Roll!');
       if(has('vanguard_f')&&s.lead&&s.roll===1&&s.pot<650)return push('Front rank, advance!','Keep formation. Again!');
       if(ready('powder_keg')&&s.roll===1&&s.pot<=500)return push('Reload!','Ready the next volley!');
       if(has('short_fuse')&&s.roll===2&&s.pot<700)return push('Light the fuse!','One more volley!');
       break;
     case 'aldric':
+      if(ready('magnet')&&s.pot<450&&s.left>=4)return push('Bring the ranks together.','Let them ride together.');
       if(has('reprisal')&&s.gap<=-1000&&s.pot>=600)return stop('I’ll reclaim my share.','A fitting reply.');
       if(has('steady_hand')&&s.roll>=2&&s.pot>=550)return stop('Enough. The field is mine.','Steady wins the day.');
       if(has('vanguard_f')&&s.lead&&s.pot>=500&&s.gap>=0)return stop('First across the line.','I’ll hold the lead.');
       break;
     case 'whisper':
+      if(has('cultivate')&&s.triple&&s.pot>=550)return stop('It grows in the dark.','Leave a little for later.');
       if(has('bloom')&&s.triple&&s.pot>=550)return stop('What a lovely set.','Three will do nicely.');
       if(has('counterfeit')&&s.pair&&s.pot>=300)return stop('How very alike.','Keep this between us.');
       if(ready('honeytrap')&&!s.pair&&s.pot<600)return push('Something sweet. One more.','One more, quietly.');
       break;
     case 'ambrose':
+      if(has('cultivate')&&s.triple&&s.pot>=750)return stop('Your turn to match it.','There is your mark.');
       if(has('transmute')&&s.triple&&s.pot>=650)return stop('Three witnesses. Enough.','A set. Match it.');
       if(has('falling_star')&&s.left>=4&&s.pot>=700&&s.gap<=0)return push('The stars are close.','I reach a little higher.');
       if(has('slow_cook')&&s.left>=4&&s.roll===1&&s.pot<700)return push('Patience. It will grow.','We have time. Again.');
       break;
+  }
+  // Familiar faces play to a visible card when its charge can still help.
+  // Saving the first small score, chasing a third roll, or nursing a pair
+  // only overrides the regular's habits in that particular situation.
+  if(ready('preserve')&&s.savable&&s.pot>=350){
+    if(name==='Twill')return stop('One for the tip jar.','This one stays in my apron.');
+    if(name==='Mudge')return stop('That one rides back with me.','A fare for the return trip.');
+    if(name==='Osgood')return stop('I’ll keep one for the road.','Best leave one in the cart.');
+    if(name==='Corbin')return stop('One to carry forward.','A little credit for later.');
+  }
+  if(has('short_fuse')&&s.roll===2&&s.pot<650){
+    if(name==='Dunstan')return push('The iron’s hot. One more!','A third blow will do it!');
+    if(name==='Roan')return push('Last barrel. Stand clear!','Here comes the heavy one!');
+    if(name==='Nix')return push('I like the third throw.','Watch the next throw!');
+    if(name==='Rilla')return push('Third basket’s the sweetest.','One more for the basket.');
+  }
+  if(ready('honeytrap')&&s.honey&&s.pot<=600){
+    if(name==='Tam')return push('There’s room for a third!','Pass the honey. Again!');
+    if(name==='Nell')return push('I might have another, love.','Can you spot the third?');
+    if(name==='Poll')return push('Two of them! Or was it three?','Let me count again.');
+    if(name==='Odo')return push('Two bites. Cast again!','I’ve got another nibble.');
   }
   return null;
 }
@@ -166,6 +195,10 @@ function readKeep(kept,held){
 }
 function choose(name,s,rematch){
   if(!Object.hasOwn(styles,name)||s.final||s.urgent||s.left<1||s.pot<=0||s.pot>=1200||s.gap<-.25*s.target)return null;
+  // Giving the opponent half of a bust makes two dice an especially
+  // bad gamble. Even the daredevils keep a sizeable pot here.
+  if(s.rule==='vulture'&&s.left<=2&&s.pot>=450&&s.gap>=-s.pot&&name!=='Golgoth')
+    return stop('No scraps for you.','I’ll keep the lot.');
   const move=rematch||signature(name,s)||styles[name][1](s);
   if(!move)return null;
   // Only two daredevils get to push a short hand, at a modest stake.

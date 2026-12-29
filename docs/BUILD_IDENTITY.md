@@ -8,7 +8,7 @@ Every new run begins [at the bar](BAR_AND_BALANCE.md). Beat two regulars and the
 | Silver | Steady Hand | Keep a single and try another die |
 | Obsidian | Double or Nothing | Decide which bank is worth risking |
 | Starstone | Stargazer | See the next roll before risking the bonus |
-| Vagabond | Vanguard | Score at either end for +100, or use the left edge for Vanguard too |
+| Vagabond | Vanguard | Score at either end for +150, or use the left edge for Vanguard too |
 | Jade | Bloom | Use a wild six to finish a triple or straight |
 
 The opening die uses one unit of shop supply. A Jade or Starstone start consumes the shop's one copy. Rival prizes still use the usual rules. Existing runs keep their shop stock. A best bank and a full gauntlet win are remembered locally by opening choice, even if the die gets traded away. Earlier saves without a recorded start stay unattributed.

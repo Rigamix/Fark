@@ -182,7 +182,23 @@ async function check(mode){
   beat(()=>api.bank(1100,'BACK IN FRONT'),'soft answer',2,2);
   time+=11000;
   for(const id of ['latch','flick','palm','land','bounce'])beat(()=>api.intro(id),'intro '+id,1,1);
+  // Same-frame triggers can share a contact. A later collision is a
+  // separate physical event even if that die has the same enchant.
+  time+=2000;hits.length=0;
+  for(let i=0;i<6;i++)api.glass();
+  assert.equal(hits.length,1);
+  time+=54;api.glass();
+  assert.equal(hits.length,2);
   time+=2100;dense=true;hits.length=0;
+  api.select(1);api._ctx.currentTime+=.05;time+=50;api.select(2);
+  // The fallback is already a 69ms felt tap. It has no long sustain.
+  if(fallback)assert.equal(voices[0].stopTime,undefined);
+  else assert(voices[0].stopTime>.05&&voices[0].stopTime<.13);
+  assert.equal(voices[1].stopTime,undefined);
+  assert(hits[1].rate>hits[0].rate);
+  voices.splice(0).forEach(o=>o.onended());
+  api._ctx.currentTime=0;
+  time+=2100;hits.length=0;
   for(let i=0;i<26;i++)api.sand();
   assert.equal(voices.length,16);
   api._ctx.currentTime+=.08;

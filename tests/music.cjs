@@ -10,7 +10,7 @@ const timers=new Map(),requests=[];
 function alarm(fn,ms){const key={};timers.set(key,{fn,at:now+ms});return key;}
 async function advance(ms){
   now+=ms;
-  if(ctx.state==='running')ctx.currentTime+=ms/1000;
+  if(mixer.state==='running')mixer.currentTime+=ms/1000;
   for(const [key,t] of timers)if(t.at<=now){timers.delete(key);t.fn();}
   await new Promise(resolve=>setImmediate(resolve));
 }
@@ -106,5 +106,28 @@ const send=(target,event)=>target.dispatchEvent(new Event(event));
   document.hidden=false;send(document,'visibilitychange');await advance(10);
   assert(t.source&&t.offset>0);
   assert.equal(started,before+3);
-  console.log('Shared loops, six background returns, interruption, closure, hidden decode, mute, duck and layer reversal passed');
+  // Simulate a hidden tab returning while an old decode never resolves.
+  // Winning the request race must not add a second music player.
+  await advance(1700);
+  let wakeDecode,stuck;const place=t.source;
+  mixer.decodeAudioData=()=>new Promise(done=>{wakeDecode=done});
+  game._setMusicLayer('boss');await advance(1);
+  document.hidden=true;send(document,'visibilitychange');
+  assert(wakeDecode&&!b.loading&&t.source===place);
+  mixer.decodeAudioData=()=>new Promise(done=>{stuck=done});
+  document.hidden=false;send(document,'visibilitychange');await advance(1);
+  assert(stuck&&b.loading&&t.source===place);
+  const checkpoint=started;
+  mixer.decodeAudioData=decode;await advance(24100);
+  assert(b.source&&started===checkpoint+1);
+  const fresh=b.source;wakeDecode(await decode());stuck(await decode());await advance(10);
+  assert.equal(b.source,fresh);assert.equal(started,checkpoint+1,'a stale decoder started a second loop');
+  await advance(1700);assert(!t.source&&b.source===fresh);
+  // Focus can resume the clock once and still fail to make progress.
+  // Only a single further attempt may bypass a pending unlock request.
+  const retry=game.SFX._resume;let attempts=0;
+  mixer.state='interrupted';game.SFX._resume=allowRetry=>{attempts++;if(allowRetry)retry()};
+  send(window,'focus');await advance(1120);await advance(1000);
+  assert.equal(attempts,2);assert.equal(mixer.state,'running');assert.equal(b.source,fresh);
+  console.log('Shared loops, interrupted and lost clocks, closed and hung decoders, visibility changes, mute, duck and reversal passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

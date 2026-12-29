@@ -89,6 +89,13 @@ function outlook(base,s={},rules=api){
   return v;
 }
 const victory=outlook(425,{oCards:['opening_shot']});
+assert(!R.readStars({...victory,bank:true},1,false));
+const peek={payable:true,bank:true};
+assert(R.readStars(peek,2,false));assert(!R.readStars(peek,2,true));
+assert(!R.readStars(peek,3,false));assert(R.readStars({...peek,bank:false},3,false));
+for(const effect of [{held:true},{capped:true},{mending:true},{payable:false}])assert(!R.readStars({...peek,...effect},1,false));
+assert(R.sweepPreview([{committed:true},{sel:true}]));
+assert(!R.sweepPreview([{sel:true},{}]));assert(!R.sweepPreview([{committed:true}]));
 assert(victory.win);assert(R.decide(victory,{sweep:true},fail));
 assert(!R.decide(victory,{mending:true},fail));
 assert(!outlook(1600,{_oSacPot:1600}).win);

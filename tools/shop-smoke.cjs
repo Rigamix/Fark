@@ -216,7 +216,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     const incoming=await p.evaluate(()=>{S.run.gold=3200;_gbShop(false);return _nextCounter(S.run._shopRoll)});
     await wait(800);
     await tap('#stChange');
-    assert.match(await p.locator('#stChange').textContent(),new RegExp(incoming.mat+' '+incoming.price+'g','i'));
+    assert.match(await p.locator('#stChange').textContent(),new RegExp(incoming.mat+(incoming.inscribe?' · '+incoming.inscribe:' '+incoming.price)+'g','i'));
     assert(await p.locator('#stChange small').evaluate(el=>el.scrollWidth<=el.parentElement.clientWidth));
     await tap('#stChange');
     assert.equal((await snapshot())[0],3050);

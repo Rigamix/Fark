@@ -324,7 +324,7 @@ const FarkRewards=(()=>{
       _endRoute:r.route,_isBoss:r.route.isBoss,_forKeeps:r.route._forKeeps,_prizeRecord:r};
     _endScreenPhase='animating';
     const ov=document.getElementById('end-ov');
-    ov.classList.remove('loss-art-on','trading','fo-focus');
+    ov.classList.remove('loss-art-on','trading','fo-focus','match-highlight');
     ov.classList.add('show','win-art-on');
     document.getElementById('resHow').textContent=r.how||'';
     _winBoard(G.pPts,r.route.isBoss,r.tier,r.route.pointsEarned);

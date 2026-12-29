@@ -21,6 +21,65 @@ const R=X.FarkRules;
   assert.deepEqual(r,arranged);
   assert.deepEqual(rival,before.rival);
 }
+// The keeper can tailor one late ticket per run. No new copies of rare dice
+// or redraws on reopening. A matching slot pays only for the inscription.
+{
+  let visits=0,miss=0;
+  for(let i=0;i<240;i++){
+    const s=start(i,'amber'),r=s.run;
+    r.diceStock=X._initDiceStock('amber');
+    r.gold=1300;
+    let times=0;
+    for(let k=0;k<8;k++){
+      r.tier=k;
+      const before={...r.diceStock},shelf=X._shopOfferMats();
+      assert.equal(shelf.length,4);
+      assert.equal(new Set(shelf).size,4);
+      assert.deepEqual(before,r.diceStock);
+      assert(shelf.some(m=>['flint','lead','iron'].includes(m)));
+      const ticket=r._shopRoll.special;
+      if(!ticket?.keeper)continue;
+      assert(k>=4);
+      assert.equal(ticket.mat,'amber');
+      assert(['snuff','quicksilver'].includes(ticket.mark.t));
+      assert(shelf.includes(ticket.mat));
+      times++;
+      const saved=structuredClone(s); X.set(saved,null);
+      assert.deepEqual(X._shopOfferMats(),shelf);
+      assert.deepEqual(saved.run._shopRoll.special,ticket);
+      X.set(s,null);
+    }
+    assert(times<=1);if(times)visits++;else miss++;
+  }
+  assert(visits>120&&miss>20);
+  const s=start(12,'amber'),r=s.run;
+  r.tier=5;r.gold=500;r.diceStock=X._initDiceStock('amber');
+  r.regulars={Tam:{claim:'amber'}};
+  const mark={t:'quicksilver'};
+  r._shopRoll={version:1,tier:5,order:['amber','lead','silver','iron'],sold:{},special:{mat:'amber',mark,keeper:true}};
+  const q=X._shopQuote('amber');
+  assert.equal(q.price,700);assert.equal(q.stamp,375);
+  assert.equal(X._shopBuyDie(q,0).reason,'unaffordable');
+  assert.equal(X._shopBuyDie({...q,stamp:1},5).reason,'changed-offer');
+  assert.equal(r.gold,500);
+  const jade=q.dice.slice();
+  const result=X._shopBuyDie(q,5);
+  assert(result.ok);assert.equal(result.price,375);assert.equal(r.gold,125);
+  assert.deepEqual(jade,r.dice);assert.deepEqual(r.dieEnch[5],mark);
+  assert.equal(r.regulars.Tam.claim,'amber');
+  assert(!X._shopBuyDie(q,5).ok);assert.equal(r.diceStock.amber,1);
+  assert(!r._shopRoll.special);assert.equal(X._shopQuote('amber').price,325);
+  r.gold=2000;const stale=X._shopQuote('lead');
+  r.dieEnch[5].t='fog';
+  assert.equal(X._shopBuyDie(stale,5).reason,'changed-slot');
+  assert.equal(r.gold,2000);assert.equal(r.dieEnch[5].t,'fog');
+  const p={_art:'Nell',dice:['silver','bone','bone','bone','bone','bone'],fcards:[],
+    _visit:{cap:25,budgetSeat:false,prizeMark:{mat:'silver',t:'tithe',face:5}}};
+  r.night={roster:[p],handicapSeat:-1};const small=X._seatStake(p,0,false);
+  p._visit.prizeMark={mat:'silver',t:'quicksilver'};
+  const rich=X._seatStake(p,0,false);assert(rich>small);
+  r.gold=2;assert.equal(X._seatStake(p,0,false),2);
+}
 let changed=0;
 {
   const s=start(18,'bone'),r=s.run;
@@ -159,7 +218,7 @@ for(let i=0;i<300;i++){
   assert.deepEqual(X._nextCounter(saved.run._shopRoll),again);
   assert(again.next.special);
   const bad=structuredClone(again);
-  bad.next.special.mark.t='break';
+  bad.next.special.mark.t=again.next.special.mark.t==='break'?'snare':'break';
   assert(!X._shopRestock(saved.run._shopRoll,bad));
   assert(X._shopRestock(saved.run._shopRoll,again));
   assert(!old.includes(again.mat));

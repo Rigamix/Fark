@@ -9,7 +9,7 @@ Candlelight strengthens over 550 ms at two or one loose dice. The effect stays b
 ## Builds and the economy
 
 - Each Amber in a qualifying set adds one copy of the base score. Two Ambers give ×3. Starstone pays 225 on a successful bank. The first die and theft bonuses are smaller.
-- Lucky Dip and The Counterfeit each have one play per match at all three tiers. At tier III, Lucky Dip gives a 1 and a second 1 or 5. The Counterfeit copies the number and material until rerolled and adds 200 this turn. Dead Man’s Hand doubles a bank on a 1 or 5 and busts on a 6. Ill Omen checks for a bank under 500.
+- Lucky Dip and The Counterfeit each have one play per match at all three tiers. At tier III, Lucky Dip gives a 1 and a second 1 or 5. The Counterfeit copies the number and material until rerolled and adds 150 this turn. Dead Man’s Hand doubles a bank on a 1 or 5 and busts on a 6. Tier III also doubles it on a 3. Ill Omen checks for a bank under 500.
 - Enchanted 1s and 5s score as ordinary numbers, including sets. Keeping the face also triggers an eligible mark once per turn. Reroll is a whole-die ability. See [prices and timing](LATE_GAME.md) and [artwork](ENCHANT_ART.md).
 - Bone Dry gives both sides Bone dice. You start with 400g for enchants. Opponents replace cards that would require an absent material. This keeps the challenge about playing plain dice. A test granting top-tier cards to the player alone still produced zero clears in 180.
 - A seat prices the best currently eligible prize. It never sums mutually exclusive prizes. A cheap seat is reserved, hosted invitations stay free, and a stake cannot exceed the player's purse. The win pot includes the stake. A loss forfeits it.

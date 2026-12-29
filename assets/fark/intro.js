@@ -719,16 +719,17 @@
     [3.05, -.008, .005,.584,  3],
     [3.66,  .026, .022,.39,  28],
     [4.48,  .046, .056,.158, 41],
-    [5.19,  .027, .056,.031, 48],
-    [5.85, -.023, .052,-.055,13],
+    [5.31,  .020, .056,.018, 47],
+    [5.94, -.029, .052,-.069,11],
     [6.56, -.071, .051,-.17,-30],
     [7.04, -.09, .049,-.296,-36],
     [7.92, -.093, .049,-.595,-24],
     [8.88, -.065, .060,-.80,-32],
-    [9.56, -.041, .053,-.912,-32],
-    [10.28, .052, .049,-1.095,5],
-    [11.06, .113, .055,-1.286,39],
-    [11.49, .108, .052,-1.403,43],
+    [9.46, -.041, .053,-.912,-31],
+    [10.21, .050, .049,-1.080,18],
+    [10.75, .101, .052,-1.226,35],
+    [11.40, .111, .052,-1.403,44],
+    [11.95, .090, .041,-1.550,39],
     [12.35, .071, .039,-1.696,29],
     [13.12, .054, .045,-1.902,41],
     [13.63, .054, .053,-2.012,45],
@@ -790,7 +791,7 @@
     dust.visible=t>1.66;
     dust.material.opacity=.54*ease(1.66,2.65,t);
     logo.style.opacity=1-ease(.49,1.39,t);
-    [[-.246,2.12],[2.12,3.63],[3.63,5.73],[5.73,9.65]].forEach(([start,b],j)=>{
+    [[-.246,1.94],[1.94,3.77],[3.77,5.92],[5.92,10.36]].forEach(([start,b],j)=>{
       const fade=Math.min(.24,(b-start)*.102);
       const k=ease(start,start+fade,t);
       captions[j].style.opacity=k*(1-ease(b-fade,b,t));
@@ -803,12 +804,14 @@
   }
 
   let elapsed=0, last=0, frame=0, paused=false, pulse=0, fading=false;
+  let reduced=false, samples=0, slow=0, pixelRatio=0;
   function size(){
     if(leaving||!innerWidth||!innerHeight)return;
     const w=innerWidth,h=innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(2300000/(w*h))));
-    renderer.setSize(w,h,false); camera.aspect=w/h;
-
+    pixelRatio=Math.min(devicePixelRatio,reduced?1.35:2,Math.sqrt((reduced?1300000:2300000)/(w*h)));
+    renderer.setDrawingBufferSize(w,h,pixelRatio);
+    camera.aspect=w/h;
+    slow=samples=0;
     render(elapsed);
   }
   // Only real playback crosses these contacts. Resize redraws, pausing,
@@ -821,7 +824,21 @@
   contacts.sort((a,b)=>a[0]-b[0]);
   let nextContact=0;
   function tick(now){
-    elapsed=Math.min(duration,elapsed+(last?Math.min((now-last)/1000,.12):0));
+    const dt=last?Math.max(0,now-last):0;
+    // A single downshift only after sustained slow frames. Ignore startup,
+    // pauses and OS stalls. Text and controls retain their native resolution.
+    if(!reduced&&pixelRatio>1.35&&elapsed>.55&&elapsed<13.8&&dt>0&&dt<180){
+      if(dt>42)slow++;
+      if(++samples===24){
+        if(slow>=15){
+          reduced=true;
+          pixelRatio=Math.min(1.35,Math.sqrt(1300000/(innerWidth*innerHeight)));
+          renderer.setPixelRatio(pixelRatio);
+        }
+        slow=samples=0;
+      }
+    }
+    elapsed=Math.min(duration,elapsed+Math.min(dt/1000,.12));
     last=now;
     if(embedded&&!fading){
       if(elapsed>=16.12){fading=true;parent.postMessage('fark:intro-fading','*');}
@@ -830,15 +847,15 @@
     try{render(elapsed);}catch(e){console.error(e);enter();return;}
     if(embedded&&!document.hidden){
       while(nextContact<contacts.length&&contacts[nextContact][0]<=elapsed){
-        const [at,name]=contacts[nextContact++];
-        if(elapsed-at<.1)parent.postMessage('fark:intro-sfx:'+name,'*');
+        const [,name]=contacts[nextContact++];
+        parent.postMessage('fark:intro-sfx:'+name,'*');
       }
     }
     if(elapsed<duration)frame=requestAnimationFrame(tick);
     else finish();
   }
   function playback(stop){
-    cancelAnimationFrame(frame); last=0; paused=stop;
+    cancelAnimationFrame(frame); last=0; slow=samples=0; paused=stop;
     if(embedded&&!leaving)parent.postMessage(stop?'fark:intro-paused':'fark:intro-playing','*');
     pause.title=stop?'Resume':'Pause';pause.setAttribute('aria-label',pause.title);
     pause.toggleAttribute('data-paused',stop);

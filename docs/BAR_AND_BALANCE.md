@@ -1,5 +1,7 @@
 # At the bar and the eight tables
 
+See the [December testing report](PLAYTEST_REPORT.md) for the latest comparisons of starting pairs, cards, banking, prices, boss hands and House Rules. The older measurements below describe earlier builds.
+
 ## New runs
 
 Every New Run starts at the bar, even for a player who has already won. Existing saves in the numbered tables resume where they were. Choose two different regulars to beat out of three, then play the innkeeper. Both seats use six plain Bone dice. No cards, enchanted faces, special dice, stakes, lives, shop or house rules enter these matches. Losses allow a free retry and keep earlier wins. Only first-time visitors see the extra scoring advice.
@@ -18,7 +20,7 @@ The counter, innkeeper portrait and two poses are under `assets/fark/tables` and
 
 The early gap between an Amber-focused pilot and a defensive pilot was largely about spending and card preferences. Over 480 runs they cleared 213 and 300 respectively. Giving the defensive pilot an Amber preference still yielded 303 clears. Letting the first pilot buy more enchants and stop forcing favourite cards yielded 313. Amber kept its scoring rule.
 
-- Starstone pays 225 on a successful bank. Obsidian still has a 6% chance to shatter for the match and now pays 2,500. A scoring Vagabond adds 100 at either end of the row. Retort takes 400, 550 or 700 by tier.
+- Starstone pays 225 on a successful bank. Obsidian still has a 6% chance to shatter for the match and now pays 2,500. A scoring Vagabond adds 150 at either end of the row. Retort takes 400, 550 or 700 by tier.
 - Reward offers can recognise repeated materials in the current hand. The player can still change direction. Bosses adapt their card plays to their rule and have a closer spread between alternate hands.
 - High-tier sidegrades cost less to challenge than true upgrades. A cheaper seat remains available when possible. Before paying for a restock, players can see the next offer and cost.
 - Deep Pockets gives each rival an extra card as well. Bone Dry starts with 400g for enchants. Scoring and mark feedback follows actual payouts. No change to roll odds.
