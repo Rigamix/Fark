@@ -26,7 +26,8 @@ async function check(mode){
     }
   }
   class AudioContext{
-    currentTime=0;
+    currentTime=0;state='running';
+    addEventListener(name,handler){this[name]=handler;}
     createGain(){return new Node()}
     createBiquadFilter(){return new Node()}
     createDynamicsCompressor(){return new Node()}
@@ -216,11 +217,29 @@ async function check(mode){
   assert.notEqual(api._ctx,old);
   api.select(1);assert.equal(hits.length,1);
   const active=api._ctx;
+  dense=true;voices.length=hits.length=0;
+  const throwClock={};
+  for(let i=0;i<6;i++){
+    time+=75;api.land(i,6,false,true,throwClock,15,1);
+  }
+  assert.equal(hits.length,3,'Stalled audio clock stacked the landing sounds');
+  active.currentTime+=.06;time+=2200;
+  api.complete();assert.equal(voices.length,4);
+  api.interrupt();
+  assert.ok(voices.slice(0,3).every(v=>v.stopTime>.06&&v.stopTime<.09));
+  assert.equal(voices[3].stopTime,0,'Future notes should be cancelled immediately');
+  api.cup(6);active.state='interrupted';active.statechange();
+  assert.equal(voices.at(-1).stopTime,0);
+  hits.length=0;
   let retries=0;
   active.state='suspended';active.resume=()=>{retries++;return new Promise(()=>{});};
   for(let i=0;i<6;i++)api.select(i+1);
   api._resume(true);assert.equal(retries,1);
   time+=400;api._resume(true);assert.equal(retries,2);
+  api.cup(6);api.land(0,6,false,true,{},15,1);
+  assert.equal(hits.length,0,'Cannot queue taps during an interruption');
+  active.state='running';active.statechange();api.select(1);
+  assert.equal(hits.length,1);api.interrupt();
   hits.length=0;
   settings.sfx=false;api.sync();api.speak('Grog',{target:5000},'BIG_BANK',4500);api.select(2);api.win();api.cardFire('encore');api.accent('coin');
   assert.equal(hits.length,0);

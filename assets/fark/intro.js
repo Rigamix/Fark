@@ -1,10 +1,13 @@
 (function () {
   'use strict';
   const embedded=parent!==window&&location.hash==='#in-game';
-  let entered=false;
+  let entered=false,release;
   function enter(){
     if(entered)return;
     entered=true;
+    // Free the film before the table can request a drawing buffer. In
+    // particular, removing the iframe alone needn't free WebKit canvases.
+    release?.();
     embedded?parent.postMessage('fark:intro-finished','*'):location.replace('fark_proto.html#from-tavern');
   }
   async function play(){
@@ -31,6 +34,16 @@
   const T=window.THREE;
   const compact=matchMedia("(max-width: 600px)").matches;
   const renderer=new T.WebGLRenderer({canvas:$('canvas'),antialias:true,alpha:false});
+  const surfaces=[];
+  release=()=>{
+    if(!release)return;
+    release=null;
+    renderer.domElement.removeEventListener('webglcontextlost',enter);
+    try{renderer.dispose();renderer.forceContextLoss();}catch{}
+    for(const canvas of surfaces)canvas.width=canvas.height=0;
+    surfaces.length=0;
+  };
+  addEventListener('pagehide',e=>{if(!e.persisted)release?.();});
   renderer.domElement.addEventListener('webglcontextlost',enter,{once:true});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.006,16);
   scene.background=new T.Color(0x160f15);
@@ -46,13 +59,15 @@
     return mesh(rectangle,mat,x,y,z,w,h,1,parent);
   }
   function painted(w,h,draw){
-    const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+    const c=document.createElement('canvas');surfaces.push(c);
+    c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
     return new T.CanvasTexture(c);
   }
   // Share decoded artwork across the separate character and prop meshes.
   const maps={};
   async function load([name,path]){
     const im=new Image();im.src=path;await im.decode();
+    if(!release)return;
     const limit=compact&&name!=="penny"?name==="exterior"?2560:name==="entry"?2048:1536:name==='exterior'?3440:name==='entry'?2450:name==='penny'?128:1800;
     const k=Math.min(1,limit/Math.max(im.width,im.height));
     if(name==='deck'){
@@ -65,8 +80,9 @@
   }
   // Bound simultaneous full-size decodes on phones.
   const queue=Object.entries(files);
-  await Promise.all((compact?[0,1]:[0,1,2]).map(async()=>{while(queue.length)await load(queue.shift())}));
+  await Promise.all((compact?[0,1]:[0,1,2]).map(async()=>{while(queue.length&&release)await load(queue.shift())}));
   await document.fonts.ready;
+  if(!release)return;
   const ratio=key=>maps[key].image.width/maps[key].image.height;
   const bloom=painted(128,128,(c,w,h)=>{
     const g=c.createRadialGradient(64,64,0,64,64,64);
@@ -874,12 +890,7 @@
     stage.style.opacity=0;
     // Notify immediately on a natural ending, before the fully transparent
     // child frame can be suspended. The host already holds the last fade.
-    const done=()=>{
-      enter();
-      // Release the film's WebGL context before the first deal needs its own.
-      try{renderer.dispose();renderer.forceContextLoss();}catch{}
-    };
-    if(embedded&&!skip)done();else setTimeout(done,skip?230:90);
+    if(embedded&&!skip)enter();else setTimeout(enter,skip?230:90);
   }
   $('#skip').onclick=finish;
   pause.onclick=()=>playback(!paused);

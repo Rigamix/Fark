@@ -206,12 +206,15 @@ const FarkBone=(()=>{
       const original=print&&marked?cssFaces(mat,faces,P,tint):null;
       const c=document.createElement('canvas');c.width=c.height=144;
       const ctx=c.getContext('2d'),values=faceValues(mat,faces);
-      fallback.set(key,Array.from({length:6},(_,i)=>{
+      if(!ctx||ctx.isContextLost?.())return null;
+      const urls=Array.from({length:6},(_,i)=>{
         if(original&&marked!==values[i])return original[i];
         ctx.fillStyle='#e9d4b6';ctx.fillRect(0,0,144,144);
         face(ctx,0,0,144,144,values[i]||6,i,P,mat,tint,!!values[i],print);
         return c.toDataURL();
-      }));
+      });
+      if(ctx.isContextLost?.()||urls.some(url=>!url||url==='data:,'))return null;
+      fallback.set(key,urls);
       // The CSS side faces already hold their URLs. Keep just the recent
       // finishes here, even after visiting every merchant and rival.
       if(fallback.size>36)fallback.delete(fallback.keys().next().value);

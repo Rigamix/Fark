@@ -63,6 +63,10 @@ const SFX=(()=>{
         const Context=window.AudioContext||window.webkitAudioContext;
         if(!Context)return null;
         ctx=new Context({latencyHint:'interactive'});
+        const owner=ctx;
+        owner.addEventListener?.('statechange',()=>{
+          if(ctx===owner&&owner.state!=='running')stop();
+        });
         bus=ctx.createGain();bus.gain.value=on() ? mix:0;
         // Round the bright edge of rarer effects. Only catch exceptional peaks.
         const shelf=ctx.createBiquadFilter();
@@ -77,10 +81,23 @@ const SFX=(()=>{
       return ctx;
     }catch(e){return null;}
   }
-  function stop(){
-    hush();
+  function stop(fade=false){
+    waiting=talking=rowNote=null;
     contacts=0;contactAt=-Infinity;struck.clear();
-    for(const voice of playing.keys())try{voice.stop();}catch(e){}
+    // Cut queued cues before a halted audio clock can replay them in a burst.
+    // During a graphics reset, let audible attacks fall away without a click.
+    const t=ctx?.currentTime||0;
+    for(const [voice,{g,start}] of playing){
+      if(fade&&ctx.state==='running'&&start<t){
+        try{
+          const gain=g.gain,v=gain.value;
+          gain.cancelScheduledValues(t);gain.setValueAtTime(v,t);
+          gain.linearRampToValueAtTime(0,t+.015);voice.stop(t+.018);
+          continue;
+        }catch{}
+      }
+      try{voice.stop(0);}catch{}
+    }
     playing.clear();
   }
   function sync(){
@@ -127,7 +144,7 @@ const SFX=(()=>{
   function hit(key,v=.55,rate=1,delay=0,trim=Infinity,reel,priority=false){
     if(!on()||document.hidden||(!reel&&!clips[key]&&!takes[key]&&!turns[key]))return;
     try{
-      if(!get()||playing.size>=(priority?20:16))return;
+      if(!get()||ctx.state!=='running'||playing.size>=(priority?20:16))return;
       const take=reel?sounds.cuts[key]:turns[key]||(effects.audio&&takes[key]);
       if(!take&&takes[key])key=takes[key][2];
       const source=reel||(turns[key]?outcomes.audio:(key!=='lute'&&effects.audio)||legacy.audio);
@@ -229,7 +246,10 @@ const SFX=(()=>{
   }
   function land(i,n,far,table,group={},speed=12,bounce=1,card){
     if(!on()||document.hidden)return;
-    const now=performance.now(),force=Math.min(1,speed/20);
+    // Group collisions by playback time. A mobile audio clock can stop
+    // progressing even while animation frames are still being delivered.
+    if(!ctx||ctx.state!=='running')return;
+    const now=ctx.currentTime*1000,force=Math.min(1,speed/20);
     if(bounce>2&&speed<4.5)return;
     // A relay is already tapping on each die. Leave the first physical
     // landing audible underneath it and skip the tiny after-bounces.
@@ -238,7 +258,7 @@ const SFX=(()=>{
     const soft=bounce>1||speed<9;
     // Nearby impacts share headroom. Only attenuate collisions, never
     // move a hit to another frame to make room in the mix.
-    if(now-group.peakAt>38||group.peakAt==null){group.peakAt=now;group.hits=0;}
+    if(now-group.peakAt>38||now<group.peakAt||group.peakAt==null){group.peakAt=now;group.hits=0;}
     const layer=group.hits++;
     if(layer>=3||(soft&&layer>=2))return;
     const key=pick(soft?pads:woods);
@@ -414,6 +434,7 @@ const SFX=(()=>{
     nav();
   });
   return {
+    interrupt(){stop(true);},
     get _ctx(){return ctx;},get ready(){return !!(effects.audio||legacy.audio);},_get:get,_resume:resume,_sfxOn:on,sync,nav,roll,cup,land,cardFlip,cardFire,complete,accent,bank,bust,win,coins,
     intro(id){
       if(!on()||document.hidden)return;

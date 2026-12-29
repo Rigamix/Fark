@@ -11294,7 +11294,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/offline.js?v=5"></script>
 <script src="assets/fark/glass.js?v=6"></script>
 <script src="assets/fark/table-sounds.js?v=2"></script>
-<script src="assets/fark/foley.js?v=24"></script>
+<script src="assets/fark/foley.js?v=25"></script>
 <script src="assets/fark/score.js?v=3"></script>
 <script src="assets/fark/rules.js?v=26"></script>
 <script src="assets/fark/regulars.js?v=23"></script>
@@ -11347,10 +11347,10 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/focus.js?v=10"></script>
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
-<script src="assets/fark/props.js?v=6"></script>
+<script src="assets/fark/props.js?v=7"></script>
 <script src="assets/fark/brands.js?v=8"></script>
 <script src="assets/models/dice/skins.js"></script>
-<script src="assets/fark/bone.js?v=14"></script>
+<script src="assets/fark/bone.js?v=15"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -12927,7 +12927,7 @@ function sizeAndDrawPanel(canvas,bevelCol,faceCol,shadowCol,seed,wobbleFreq,open
 function drawPixelPanel(canvas,bevelCol,faceCol,shadowCol,seed,wobbleFreq,openBottom){
   const W=canvas.width,H=canvas.height;
   if(W<2||H<2)return;
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext('2d');if(!ctx)return;
   ctx.imageSmoothingEnabled=false;
   const rand=mkRand(seed);
   const bevel=parseCol(bevelCol);
@@ -21017,7 +21017,7 @@ function _hsBeginRun(){
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('message',receive);
   film.onerror=finish;
-  film.src='Fark_Intro.html?v=bar2#in-game';
+  film.src='Fark_Intro.html?v=bar3#in-game';
   document.body.appendChild(film);
   film.focus();
 }
@@ -23964,10 +23964,14 @@ D3._paint=function(d){
   d._waitingPrint=!!ench&&!print&&!host?.classList?.contains("brand-spent");
   const mark=print&&ench?.face||0;
   const printed=mark&&typeof FarkBone!=='undefined'?FarkBone.faceValues(d.matKey,dt?.faces):null;
-  const faces=typeof FarkBone!=='undefined'?FarkBone.cssFaces(d.matKey,dt?.faces,D3X.PIP,D3X.MATCOL[d.matKey],print,mark):null;
+  let faces=null;
+  // Only an enhancement. Keep the authored PNGs if even a small canvas
+  // is unavailable during a graphics reset, or export is denied.
+  try{if(typeof FarkBone!=='undefined')faces=FarkBone.cssFaces(d.matKey,dt?.faces,D3X.PIP,D3X.MATCOL[d.matKey],print,mark);}catch{}
   d.faces.forEach(function(f,i){
     const cell=D3.PLACE[i].img;
-    if(faces)f.el.style.backgroundImage='url('+faces[cell]+')';
+    const ink=mark&&printed?.[cell]===mark&&print.src;
+    f.el.style.backgroundImage='url('+(faces?.[cell]||ink||'Art/Assets/Dice/bone_'+(cell+1)+'.png')+')';
     f.el.classList.toggle('d3-ench',!!(mark&&printed?.[cell]===mark));
   });if(faces)d.tint='';
 };
@@ -24285,7 +24289,7 @@ function _candleLoop(){
       }
       if(t-last2>165){
         last2=t;_litProps(_candleF(t/1000));
-        if(window.D3X?._matchOn){
+        if(window.D3X?.on&&D3X._matchOn){
           if(D3X.dice.length&&!D3X._movingShadow())_drawDiceShadows(t/1000);
         }else if(!window.D3X?.ready)_drawDiceShadows(t/1000);
       }
@@ -24301,7 +24305,9 @@ function _candleLoop(){
    never slides against the base table. */
 function _drawPropShadows(tSec){
   var cv=document.getElementById('shCanvas'),ml=window._mLight;if(!cv)return;
-  var ctx=cv.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+  var ctx=cv.getContext('2d');if(!ctx||ctx.isContextLost?.())return;
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+  if(!window._shJobs?.length)return;
   if(!ml||!ml.on)return;
   var sc=document.getElementById('screen-match').getBoundingClientRect(),W=sc.width,H=sc.height;if(W<10)return;
   var dpr=Math.min(window.devicePixelRatio||1,1.25);
@@ -24316,7 +24322,8 @@ function _drawPropShadows(tSec){
     var offset=Math.min(10,1+w*.045)*flat,blur=.8+Math.min(5,w*.035)*flat;
     var side=Math.ceil(Math.hypot(w,h)+blur*8+8),pixels=Math.ceil(side*dpr);
     if(!j._tc||j._tc.width!==pixels){j._tc=document.createElement('canvas');j._tc.width=pixels;j._tc.height=pixels;}
-    var tmp=j._tc.getContext('2d');tmp.setTransform(dpr,0,0,dpr,0,0);tmp.clearRect(0,0,side,side);
+    var tmp=j._tc.getContext('2d');if(!tmp)return;
+    tmp.setTransform(dpr,0,0,dpr,0,0);tmp.clearRect(0,0,side,side);
     tmp.globalCompositeOperation='source-over';tmp.save();tmp.translate(side/2,side/2);tmp.rotate(j.rot*Math.PI/180);tmp.scale(j.fx||1,j.fy||1);tmp.drawImage(im,-w/2,-h/2,w,h);tmp.restore();
     tmp.globalCompositeOperation='source-in';tmp.fillStyle=col;tmp.fillRect(0,0,side,side);tmp.globalCompositeOperation='source-over';
     ctx.save();
@@ -24429,7 +24436,7 @@ window.DICE_SHADOW_COL='#3a2110';
 function _dsClear(){
   var cv=document.getElementById('dsCanvas');
   if(!cv||!cv.width)return null;
-  var x=cv.getContext('2d');
+  var x=cv.getContext('2d');if(!x||x.isContextLost?.())return null;
   x.setTransform(1,0,0,1,0,0);
   x.clearRect(0,0,cv.width,cv.height);
   return x;
@@ -24451,7 +24458,8 @@ function _drawDiceShadows(tSec,tableRect){
   }
   var f=_candleF(tSec===undefined?0.8:tSec);
   var sMul=1+0.05*f,alphaB=0.58+0.09*f;/* P699: stronger, per Denis on device */
-  var x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+  var x=cv.getContext('2d');if(!x||x.isContextLost?.())return;
+  x.setTransform(dpr,0,0,dpr,0,0);
   x.clearRect(0,0,W,H);
   /* already cleared above, so this one may simply leave */
   /* P687: ...but not silently forever. The settle marks have already
@@ -24536,47 +24544,11 @@ function _drawDiceShadows(tSec,tableRect){
       var v=D3.rotv([C[ci][0]*half,C[ci][1]*half,C[ci][2]*half],d.pitch,d.yaw,d.spin,d.turn,d.tilt);
       pts.push([v[0],v[1]]);/* full silhouette — no vertical squeeze */
     }
-    /* gift-wrap hull (8 pts) */
-    var hull=[],start=0;
-    for(var i2=1;i2<8;i2++)if(pts[i2][0]<pts[start][0]||(pts[i2][0]===pts[start][0]&&pts[i2][1]<pts[start][1]))start=i2;
-    var cur=start,guard=0;
-    do{
-      hull.push(pts[cur]);
-      var next=(cur+1)%8;
-      for(var k2=0;k2<8;k2++){
-        var a2=pts[next],b2=pts[k2],o2=pts[cur];
-        if(k2===cur)continue;
-        var cr=(a2[0]-o2[0])*(b2[1]-o2[1])-(a2[1]-o2[1])*(b2[0]-o2[0]);
-        if(cr<0)next=k2;
-      }
-      cur=next;guard++;
-    }while(cur!==start&&guard<9);
-    /* mask tmp: hull core + small feather ring */
-    var side=Math.ceil(d.size*1.7*sMul);
-    var TW=Math.max(2,Math.round(side*dpr));
-    if(!d._dsc||d._dsc.width!==TW){d._dsc=document.createElement('canvas');d._dsc.width=TW;d._dsc.height=TW;}
-    var tw=TW/dpr;
-    var tx2=d._dsc.getContext('2d');tx2.setTransform(dpr,0,0,dpr,0,0);
-    tx2.globalCompositeOperation='source-over';
-    tx2.clearRect(0,0,tw,tw);
-    var fill=function(offx,offy){
-      tx2.beginPath();
-      hull.forEach(function(p2,i3){var hx=tw/2+p2[0]+offx,hy=tw/2+p2[1]+offy;
-        if(i3)tx2.lineTo(hx,hy);else tx2.moveTo(hx,hy);});
-      tx2.closePath();tx2.fill();
-    };
-    tx2.fillStyle='#000';fill(0,0);
-    tx2.globalAlpha=0.16;
-    var br=Math.max(4,d.size*0.1);/* wide fringe like the props - the two-layer handmade feel */
-    for(var r2=0;r2<8;r2++){var an=r2*Math.PI/4;fill(Math.cos(an)*br,Math.sin(an)*br);}
-    tx2.globalAlpha=1;
-    tx2.globalCompositeOperation='source-in';
-    var tlx=scx-tw/2,tly=scy-tw/2;
-    tx2.drawImage(_tblImg,(ml.ox-sc.left)-tlx,(ml.oy-sc.top)-tly,ml.bw,ml.bh);
-    tx2.globalCompositeOperation='source-atop';
-    var aH=alphaB*Math.max(0.35,1-h*0.004);
-    tx2.fillStyle='rgba(8,4,2,'+aH.toFixed(3)+')';tx2.fillRect(0,0,tw,tw);
-    x.drawImage(d._dsc,0,0,TW,TW,tlx,tly,tw,tw);
+    // Reuse the projected shadow brush. The fallback has to work even
+    // if the browser cannot allocate another canvas for a die.
+    _diceShadowPaint(pts,scx,scy,d.size,{mat:d.matKey},{
+      opacity:Math.max(.35,1-h*.004),blur:Math.max(1.2,d.size*.055)
+    });
   });
 }
 window.addEventListener('resize',function(){document.getElementById('matchProps')?._refit?.();_mLightCalc();_drawPropShadows();try{_drawCandle(performance.now()/1000);_drawDiceShadows(performance.now()/1000);}catch(e){}});
@@ -24754,21 +24726,30 @@ function _matchDress(isBoss){
     _patronFrameApply(tok,art);
     if(isBoss)tok.innerHTML='<div class="patron-face">'+_bossBust(G.rung)+'</div>';
     else if(art){var face=document.createElement('div');face.className='patron-face';
-      // Prefilter the full bust once at HUD scale. Shrinking the original
-      // directly into a transformed 50px well can drop eyes and ink lines.
-      var bust=new Image(),thumb=document.createElement('canvas'),ctx=thumb.getContext('2d');
-      var faceArt=ctx?thumb:bust;
-      faceArt.className='npc-avatar-art';faceArt.setAttribute('aria-hidden','true');
-      face.appendChild(faceArt);tok.appendChild(face);
-      if(ctx)bust.onload=function(){
-        if(!thumb.isConnected)return;
-        thumb.height=Math.max(96,Math.min(256,Math.round(tok.clientWidth*(window.devicePixelRatio||1)*1.65)));
-        thumb.width=Math.round(thumb.height*bust.naturalWidth/bust.naturalHeight);
-        ctx.imageSmoothingQuality='high';
-        ctx.drawImage(bust,0,0,thumb.width,thumb.height);
-      };
+      // Keep the decoded artwork as the resting expression. An iOS GPU
+      // reset can discard every canvas, including an already painted thumbnail.
+      const bust=new Image();
+      bust.className='npc-avatar-art';bust.alt='';bust.draggable=false;
+      // Prefilter thin lines once, without depending on a live canvas
+      // for the portrait. Keep the original if the device is low on memory.
+      bust.addEventListener('load',()=>{
+        if(!bust.isConnected||!tok.clientWidth)return;
+        const thumb=document.createElement('canvas');
+        try{
+          thumb.height=Math.max(96,Math.min(256,Math.round(tok.clientWidth*(devicePixelRatio||1)*1.65)));
+          thumb.width=Math.round(thumb.height*bust.naturalWidth/bust.naturalHeight);
+          const ctx=thumb.getContext('2d');
+          if(!ctx||ctx.isContextLost?.())return;
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(bust,0,0,thumb.width,thumb.height);
+          if(!ctx.getImageData(thumb.width>>1,thumb.height>>1,1,1).data[3])return;
+          const src=thumb.toDataURL();
+          if(!ctx.isContextLost?.()&&src.startsWith('data:image/'))bust.src=src;
+        }catch{}finally{thumb.width=thumb.height=0;}
+      },{once:true});
       bust.src=PT_CHAR+art+PT_CHAR_EXT;
-      if(!Ferrand.active)FarkRegulars.mount(art,face,faceArt);}
+      face.appendChild(bust);tok.appendChild(face);
+      if(!Ferrand.active)FarkRegulars.mount(art,face,bust);}
     tok.style.backgroundSize='cover';
     tok.style.backgroundPosition='50% 14%';
     /* the disc behind the character takes the same colour the peek panel
@@ -29082,7 +29063,7 @@ var D3X={
     var w=im.width||im.naturalWidth,h=im.height||im.naturalHeight;
     if(!w||!h)return null;
     var cv=document.createElement('canvas');cv.width=w;cv.height=h;
-    var cx=cv.getContext('2d');
+    var cx=cv.getContext('2d');if(!cx)return null;
     cx.drawImage(im,0,0,w,h);
     var T=this.TRAY,d0;
     try{d0=cx.getImageData(0,0,w,h);}catch(e){return null;}
@@ -29492,7 +29473,7 @@ var D3X={
      turns a shared throw into separate dice hitting predicted static poses. */
   _physQueue:function(e,val,opts){
     if(!this.PHYS.on)return;
-    var self=this;
+    var self=this,generation=this._generation;
     // A physical tap starts from the die's settled orientation. This is
     // also the pose used for a Hot Dice launch.
     if(opts?.fromRest){
@@ -29521,7 +29502,7 @@ var D3X={
       if(waiting&&performance.now()<b.deadline){self._pendT=setTimeout(flush,16);return;}
       self._pend=null;
       self._loadCannon(function(){
-        if(!window.CANNON||!self.PHYS.on)return;
+        if(generation!==self._generation||self.fail||!window.CANNON||!self.PHYS.on)return;
         groups.forEach(function(g){if(g.dice.length)try{self._physStart(g);}catch(err){try{console.warn('[D3X] physics roll failed',err);}catch(e2){}}});
       });
     }
@@ -30002,76 +29983,122 @@ var D3X={
     return {x:f.x,y:f.y,z:f.z,q,done,frame};
   },
   _need:[],
-  /* P551: THE ONE PLACE A 3D FAILURE IS RECORDED. Everything a giving-up must
-     do happens here, so a future failure mode cannot record half of it:
-       fail=true      so every consumer that gates on it (tick, D3.roll's
-                      physics branch) knows the layer is DEAD, not still loading
-       loading=false  or boot would refuse to be called again forever
-       _need dropped  NOT called - see boot below, calling them re-enters
-       detach()       removes html.fk3d, so CSS 1788 stops hiding the DOM die
-                      and D3 is visible again
-     The DOM renderer then draws because a flag says so, which is the whole
-     difference between this and what was here before. */
-  _giveUp:function(why){
-    if(this.fail)return;
-    this.fail=true;this.loading=false;this.ready=false;
-    this._matchRecovery=null;
-    this._need.length=0;
-    this._releaseChipFloat();
-    try{this.detach&&this.detach();}catch(e){}
-    try{document.documentElement.classList.remove('fk3d');}catch(e){}
-    try{console.warn('[D3X] 3D disabled, falling back to the DOM dice: '+why);}catch(e){}
-  },
-  /* P729: A LOST CONTEXT IS A SUSPENSION, NOT A FAILURE. Backgrounding a
-     phone can take the GPU away; P551 routed that into _giveUp and the
-     rest of the session ran on CSS cubes whose roll is a spin animation
-     with no physics (Denis's rejoined match). The DOM dice take over NOW
-     - P551's real concern, nothing invisible - but `fail` stays false,
-     so the revive costs nothing new: resumeMatch's warm and syncMatch's
-     not-ready branch already call boot(), which rebuilds renderer, scene
-     and model on a fresh canvas. Real failures still die in _giveUp. */
-  _suspend:function(why){
-    /* GPU objects can go away while the turn is waiting for a landing.
-       Keep the existing throw/pose with its DOM die; rebuilding the mesh
-       must not turn an in-flight die into a pose-less decorative chip. */
-    this._rememberMatchPoses();
-    this.ready=false;this.loading=false;
-    (this._shaderKeep||[]).forEach(v=>v.m.dispose());this._shaderKeep=[];
-    this._need.length=0;
-    this._releaseChipFloat();
-    try{this.detach&&this.detach();}catch(e){}
-    try{document.documentElement.classList.remove('fk3d');}catch(e){}
-    try{console.warn('[D3X] suspended, DOM dice up - boot() revives: '+why);}catch(e){}
+  // The animation may be interrupted at any point, including between
+  // revealing the faces and the first tap. Keep the solved landing, never
+  // resume an old sound or start a second throw for the same roll.
+  _lastPose:function(R){
+    const f=R.sol.frames.at(-1)[R.i],r=R.sol.rest[R.i];
+    return {x:f.x,y:f.y,z:f.z,
+      q:r.flat.clone().multiply(new THREE.Quaternion(f.qx,f.qy,f.qz,f.qw)).multiply(r.fix),
+      v:R.val||null,t:R.t0==null?performance.now():R.t0+((R._setF??R.sol.frames.length)*this.PHYS.dt*1000)};
   },
   _rememberMatchPoses:function(){
-    var recovery=this._matchRecovery||(this._matchRecovery=new WeakMap());
-    var batch={at:performance.now(),delay:null,clocks:new Set()},self=this;
-    this.dice.forEach(function(d){
-      var e=d.chip&&d.chip._d3;
-      if(!d.match||!e||(!d.roll&&!d.phys))return;
-      recovery.set(d.chip,{roll:d.roll,phys:d.phys,row:self._rowKey(d),
-        token:e.t0,batch:batch});
-    });
+    const recovery=this._matchRecovery||(this._matchRecovery=new WeakMap());
+    for(const d of this.dice){
+      const el=d.chip,e=el?._d3;
+      if(!d.match||!e||(!d.roll&&!d.phys))continue;
+      const phys=d.roll?this._lastPose(d.roll):d.phys;
+      const row=this._rowKey(d);
+      const pose={phys,row,token:e.t0,shift:el.style.translate};
+      if(d.roll){
+        // Use the final lane, never the projected position in mid-air.
+        const rest=this._mistHome(el);
+        const home=this._rawCentre(el,d.tx,d.ty);
+        pose.shift=rest?(rest.x-home.x).toFixed(1)+'px '+(rest.y-home.y).toFixed(1)+'px':'';
+      }
+      recovery.set(el,pose);
+    }
   },
   _restoreMatchPose:function(d){
-    var saved=this._matchRecovery&&this._matchRecovery.get(d.chip);
+    const el=d.chip,saved=this._matchRecovery?.get(el);
     if(!saved)return;
-    this._matchRecovery.delete(d.chip);
-    var e=d.chip._d3;
-    /* A new throw or a different row owns this host now. */
-    if(!e||e.t0!==saved.token||this._rowKey(d)!==saved.row)return;
-    d.roll=saved.roll;d.phys=saved.phys;d.rk=saved.row;
-    if(d.roll){
-      var b=saved.batch,R=d.roll;
-      if(b.delay===null)b.delay=performance.now()-b.at;
-      if(R.t0!==null)R.t0+=b.delay;
-      var clock=R._playClock;
-      if(clock&&!b.clocks.has(clock)){
-        if(clock.t0!==null)clock.t0+=b.delay;
-        b.clocks.add(clock);
-      }
-    }
+    this._matchRecovery.delete(el);
+    el.style.translate='';
+    if(!el._d3||el._d3.t0!==saved.token||this._rowKey(d)!==saved.row)return;
+    d.phys=saved.phys;d.rk=saved.row;
     this._shDirty=true;
+  },
+  _releaseTable:function(){
+    // Set clear ownership before doing any optional painting. Even a
+    // failed canvas allocation must not leave a die in the input lock.
+    const fallback=[];
+    for(const el of document.querySelectorAll('#screen-match .die.d3on')){
+      const e=el._d3;if(!e)continue;
+      e._d3xOwned=false;e.slot.style.visibility='';
+      const saved=this._matchRecovery?.get(el);
+      if(e.phase==='roll'||saved?.phys){
+        e.phase='idle';e.h=e.x=e.y=e.ox=e.oxv=0;
+        e.spin=D3.printSpin(e.to?.spin||0);
+      }
+      fallback.push(el);
+    }
+    this._matchOn=false;
+    try{this.detach();}catch{}
+    document.documentElement.classList.remove('fk3d');
+    for(const el of fallback){
+      const e=el._d3,p=this._matchRecovery?.get(el);
+      if(p&&p.token===e.t0&&p.row===this._rowKey({chip:el})){
+        el.style.translate=p.shift;
+        const up=new THREE.Vector3(...this.FACE[el._trueVal][1]).applyQuaternion(p.phys.q);
+        e.spin=D3.printSpin(Math.atan2(up.x,-up.z)*180/Math.PI);
+      }
+      if(el._mistDrop||el._snareDrop)FarkOpponent.enter(el,1);
+      if(el._mistLift)FarkOpponent.lift(el);
+      if(e.group==='match')D3.setFace(e,el._trueVal);
+      else D3.draw(e);
+    }
+    if(fallback.length)D3.start();
+    this._shDirty=true;this._glowSig=this._stateSig='';
+    try{_dsClear();_drawDiceShadows();}catch{}
+  },
+  _retireRenderer:function(){
+    this.loading=this.ready=false;
+    this._need.length=0;
+    this._generation=(this._generation||0)+1;
+    clearTimeout(this._pendT);this._pendT=0;this._pend=null;this._waitQ=[];
+    clearTimeout(this._reviveTimer);
+    try{SFX.interrupt?.();}catch{}
+    try{this._rememberMatchPoses();}catch{}
+    this._releaseChipFloat();
+    this._releaseTable();
+    // A replacement scene cannot display objects attached to the old
+    // scene. Its painted dice sheets can also have lost their 2D pixels.
+    this._tbl=this._tbls=this._grid=null;
+    for(const {m} of this._shaderKeep||[])m.dispose();
+    this._shaderKeep=[];this._primed=null;
+    for(const tex of Object.values(this._pipPool||{})){
+      tex.userData?.trayMap?.dispose();tex.dispose();
+      if(tex.image instanceof HTMLCanvasElement)tex.image.width=tex.image.height=0;
+    }
+    this._pipPool={};this._printKeys.clear();
+    const old=this.renderer;
+    this.renderer=this.scene=this.cam=this.proto=null;
+    try{
+      old?.dispose();
+      if(old&&!old.getContext().isContextLost())old.forceContextLoss();
+    }catch{}
+  },
+  _giveUp:function(why){
+    if(this.fail)return;
+    this.fail=true;
+    this._retireRenderer();
+    console.warn('[D3X] Using CSS dice: '+why);
+  },
+  _suspend:function(why){
+    if(this.fail)return;
+    // One attempt per incident. Repeated losses on the replacement
+    // device leave the player in the working fallback, without a loop.
+    const now=performance.now();
+    if(now-(this._lostAt??-Infinity)<12000){this._giveUp(why);return;}
+    this._lostAt=now;
+    this._retireRenderer();
+    console.warn('[D3X] Resuming with the same hand: '+why);
+    const recover=()=>{
+      if(this.fail||this.ready||this.loading)return;
+      if(document.hidden){document.addEventListener('visibilitychange',recover,{once:true});return;}
+      this.boot();
+    };
+    this._reviveTimer=setTimeout(recover,1300);
   },
   boot:function(cb){
     /* P551: NEVER RETRY AFTER A REAL FAILURE. syncMatch's not-ready branch
@@ -30080,13 +30107,20 @@ var D3X={
        here makes fail terminal and makes the queue safe to drop. */
     if(this.fail)return;
     if(this.ready){cb&&cb();return;}
-    this._need.push(cb);
+    if(cb)this._need.push(cb);
     if(this.loading)return;
     this.loading=true;
-    var self=this;
+    var self=this,generation=this._generation;
+    // Keep the original library and model bytes. Losing the GPU is not
+    // a reason to replace THREE or block recovery on a network request.
+    if(window.THREE?.GLTFLoader&&window.FK_DIE_GLB){
+      try{this._init();}catch(e){this._giveUp('WebGL unavailable: '+e.message);}
+      return;
+    }
     var add=function(src,next){
       var sc=document.createElement('script');sc.src=src;
-      sc.onload=next;sc.onerror=function(){self._giveUp('could not load '+src);};
+      sc.onload=()=>{if(generation===self._generation)next();};
+      sc.onerror=()=>{if(generation===self._generation)self._giveUp('could not load '+src);};
       document.head.appendChild(sc);
     };
     add('assets/vendor/three.min.js',function(){
@@ -30107,8 +30141,8 @@ var D3X={
   },
   _init:function(){
     var self=this;
-    var r=new THREE.WebGLRenderer({antialias:true,alpha:true});
-    r.setPixelRatio(Math.min(devicePixelRatio,2));
+    var r=new THREE.WebGLRenderer({antialias:this._lostAt==null,alpha:true});
+    r.setPixelRatio(Math.min(devicePixelRatio,this._lostAt==null?2:1.5));
     r.outputEncoding=THREE.sRGBEncoding;
     r.toneMapping=THREE.NoToneMapping;
     r.domElement.id='d3xCanvas';
@@ -30119,7 +30153,7 @@ var D3X={
        exit path as a boot failure. */
     try{r.domElement.addEventListener('webglcontextlost',function(ev){
       try{ev.preventDefault();}catch(e){}
-      self._suspend('the WebGL context was lost');/* P729: revivable */
+      if(self.renderer===r)self._suspend('the WebGL context was lost');
     },false);}catch(e){}
     this.renderer=r;
     this._fixedBacking=false;this._w=this._h=null;
@@ -30135,6 +30169,7 @@ var D3X={
     var bounce=new THREE.DirectionalLight(0xffe8c8,0.296);bounce.name='fkBounce';bounce.position.set(0,-1,0.6);sc.add(bounce);
     this.cam=new THREE.PerspectiveCamera(this.FOV,1,1,20000);
     var onModel=function(g){
+      if(self.fail||self.renderer!==r||!self.loading)return;
       var proto=g.scene;
       var box=new THREE.Box3().setFromObject(proto);
       var size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());
@@ -30157,7 +30192,7 @@ var D3X={
        or parse set fail and loading and nothing else: the _need queue kept its
        callbacks, fk3d was never cleared, and detach never ran. Same exit path
        as every other way this layer can die. */
-    var onErr=function(e){self._giveUp('the die model failed to load: '+((e&&e.message)||e||'unknown'));};
+    var onErr=function(e){if(self.renderer===r)self._giveUp('the die model failed to load: '+((e&&e.message)||e||'unknown'));};
     var ld=new THREE.GLTFLoader();
     if(window.FK_DIE_GLB){
       /* file:// safe: the model ships as base64 in a script */
@@ -30368,6 +30403,7 @@ var D3X={
     const values=typeof FarkBone!=='undefined'?FarkBone.faceValues(mat,faces):[1,2,3,4,5,6];
     var cv=document.createElement('canvas');cv.width=W;cv.height=H;
     var x=cv.getContext('2d');
+    if(!x||x.isContextLost?.())throw new Error('Die artwork unavailable');
     for(var v=1;v<=6;v++){
       var dc=(v-1)%3,dr=Math.floor((v-1)/3);
       /* ANY variant on ANY face - that is the point of the blank art */
@@ -30540,15 +30576,7 @@ var D3X={
       if(!d.roll)return;
       var R=d.roll,len=R.sol.frames.length;
       if(R.t0===null||nowT-R.t0<=(len+8)*PD)return;/* still inside its own tape */
-      var lf=R.sol.frames[len-1][R.i],rr=R.sol.rest[R.i];
-      /* P703b: the SAME payload as _physPose's done branch - v drives the
-         side dim, t its ramp; a bare pose here meant a watchdog-settled
-         die silently never dimmed (two exits, one payload - the rule). */
-      d.phys={x:lf.x,y:lf.y,z:lf.z,
-        q:rr.flat.clone().multiply(new THREE.Quaternion(lf.qx,lf.qy,lf.qz,lf.qw)).multiply(rr.fix),
-        v:(R&&R.val)||null,
-        t:(R&&R.sol&&R.sol.frames)?R.t0+((R._setF!==undefined?R._setF:R.sol.frames.length))*(D3X.PHYS.dt*1000):performance.now()};/* P725 */
-      d.roll=null;
+      d.phys=D3X._lastPose(R);d.roll=null;
       D3X._landed(d,'watchdog');/* P884b: the OTHER settle exit - the rule
                         above applies to the beat exactly as it applies to the
                         payload. P887: and this one batches - see _landed */
@@ -30750,8 +30778,10 @@ var D3X={
     if(c&&c.parentNode)c.parentNode.removeChild(c);
     this.mount=null;
     var self=this;
-    this.dice.forEach(function(d){self._drop(d);});
-    this.dice=[];
+    const outgoing=this.dice;this.dice=[];
+    for(const d of outgoing){
+      try{self._drop(d);}catch(err){console.warn('[D3X] Could not dispose a die',err);}
+    }
     /* P859: the dim textures belong to the dice that just stopped
        existing - free them here, at the layer's own teardown, rather
        than letting a match's ~22-31MB ride to the end of the session. */
@@ -30884,7 +30914,7 @@ var D3X={
     var fov=this._matchOn?this.FOV_MATCH:this.FOV;
     // All small loadout trays share the same pose and resolution budget.
     var scout=this.mount.id==='bossPeekPanel'||this.mount.id==='ptPanelSheet'||this.mount.id==='matchMenuPanel';
-    var ratio=scout?Math.max(2,Math.min(3,devicePixelRatio)):Math.min(devicePixelRatio,2);
+    var ratio=this._lostAt!=null?Math.min(devicePixelRatio,1.5):scout?Math.max(2,Math.min(3,devicePixelRatio)):Math.min(devicePixelRatio,2);
     if(this._w!==mr.width||this._h!==mr.height||this._fov!==fov||this._ratio!==ratio){
       this._ratio=ratio;
       this._fov=fov;
@@ -30902,7 +30932,7 @@ var D3X={
           const view=shell?.width&&shell.height?shell:{width:innerWidth,height:innerHeight};
           if(view.width>0&&view.height>0){
             this._fixedBacking=true;
-            r.setDrawingBufferSize(view.width,view.height,Math.min(devicePixelRatio||1,2));
+            r.setDrawingBufferSize(view.width,view.height,Math.min(ratio,2));
           }
         }
         if(!this._fixedBacking)r.setDrawingBufferSize(mr.width,mr.height,ratio);
@@ -31281,8 +31311,15 @@ var D3X={
       if(document.getElementById('matchMenuPanel').classList.contains('on')||t-last<99)return;
     }
     last=t;
-    try{D3X.tick();}catch(e){}
-    try{if(D3X.on)D3X.frame();}catch(e){}
+    try{
+      D3X.tick();
+      if(D3X.on)D3X.frame();
+      D3X._badFrames=0;
+    }catch(e){
+      // A persistent paint failure must give the table back to the player.
+      D3X._badFrames=(D3X._badFrames||0)+1;
+      if(D3X._badFrames>=3){D3X._badFrames=0;D3X._suspend(e.message);}
+    }
   }
   requestAnimationFrame(raf);
 })();
@@ -32537,7 +32574,7 @@ function drawMatchBtn(id){
   var shadowH=4;
   c.width=w;c.height=h;
   c.style.width='100%';c.style.height='100%';
-  var ctx=c.getContext('2d');
+  var ctx=c.getContext('2d');if(!ctx)return;
   /* Draw shadow panel (offset down, darker, half-opacity) */
   var shBev=parseCol(cols[0]).map(function(v){return Math.max(0,v-60)});
   var shBevHex='#'+shBev.map(function(v){return v.toString(16).padStart(2,'0')}).join('');
@@ -36043,14 +36080,15 @@ function _diceRowInMotion(sel){
     function inRow(d){var el=d&&(d.slot||d.chip);return !!(el&&el.isConnected&&row.contains(el));}
     var els=Array.from(row.querySelectorAll('.die'));
     var x=typeof D3X!=='undefined'&&D3X;
-    if(x&&!x.fail&&x.PHYS&&x.PHYS.on){
+    if(x&&!x.fail&&(x.ready||x.loading)&&x.PHYS&&x.PHYS.on){
       if(x._pend&&(x._pend.dice||[]).some(inRow))return true;
       if((x._waitQ||[]).some(function(b){return (b.dice||[]).some(inRow);}))return true;
       if((x.dice||[]).some(function(d){return (d.roll||d.nudge?.arc)&&inRow(d);}))return true;
       if(x._cannonWait&&!window.CANNON&&els.some(function(el){return el._d3&&el._d3.phase==='roll';}))return true;
     }
     return els.some(function(el){
-      if(el._d3)return !el._d3._d3xOwned&&el._d3.phase==='roll';
+      if(el._d3)return !el._d3._d3xOwned&&el._d3.phase==='roll'&&
+        performance.now()<el._d3.t0+el._d3.dur+100;
       // The plain pip renderer uses an infinite CSS loop; its presentation
       // lasts 600ms, then the settled continuation consumes that loop.
       return el.getAnimations&&el.getAnimations().some(function(a){return a.animationName==='dRoll'&&a.playState==='running'&&(a.currentTime===null||a.currentTime<600);});

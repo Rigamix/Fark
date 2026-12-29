@@ -45,30 +45,43 @@ const FarkProps=(()=>{
     return [[0,start/k],[.044,(.044+top)/k],[.37,(.37+top)/k],
       [.61,(.61+bottom)/k],[.92,(.92+bottom)/k],[1,end]];
   }
-  // A single fit on load or aspect change, never per frame. The same
-  // pixels are sampled by die shadows and the Hot Dice shimmer.
+  // The bar is already a full counter. Use the image directly. The extra
+  // fit on later tables moves edge props out of the throw lanes. Keep the
+  // source visible underneath it even after a silent canvas eviction.
   function frameImage(img,area){
     const prev=img._fitted;
-    if(!img.dataset.host||img._decoding||!img.complete||!img.naturalWidth||!area.width||!area.height){
-      if(prev){prev.remove();img._fitted=null;img.style.visibility='';}
+    function useSource(){
+      if(prev){prev.remove();img._fitted=null;}
       return img;
     }
+    if(!img.dataset.host||img.dataset.host==='innkeeper'||img._decoding||!img.complete||
+       !img.naturalWidth||!area.width||!area.height)return useSource();
     const w=img.naturalWidth,h=img.naturalHeight,H=Math.round(w*area.height/area.width);
-    if(prev&&prev.height===H&&prev.width===w&&prev.dataset.host===img.dataset.host)return prev;
-    const plate=prev||document.createElement('canvas'),c=plate.getContext('2d');
-    if(!c){img.style.visibility='';prev?.remove();img._fitted=null;return img;}
-    plate.setAttribute('aria-hidden','true');plate.id='matchCloth';
-    plate.dataset.host=img.dataset.host;
-    plate.width=w;plate.height=H;
-    const points=framing(H/w,h/w);
-    for(let i=1;i<points.length;i++){
-      const [y,v]=points[i-1], [end,stop]=points[i];
-      const a=Math.round(v*H),b=Math.round(stop*H);
-      c.drawImage(img,0,y*h,w,(end-y)*h,0,a,w,b-a);
-    }
-    if(!prev)img.after(plate);
-    img._fitted=plate;img.style.visibility='hidden';
-    return plate;
+    const plate=prev||document.createElement('canvas');
+    try{
+      const c=plate.getContext('2d');
+      if(!c||c.isContextLost?.())return useSource();
+      if(prev&&prev.height===H&&prev.width===w&&prev.dataset.host===img.dataset.host)return prev;
+      plate.setAttribute('aria-hidden','true');plate.id='matchCloth';
+      plate.dataset.host=img.dataset.host;
+      plate.width=w;plate.height=H;
+      const points=framing(H/w,h/w);
+      for(let i=1;i<points.length;i++){
+        const [y,v]=points[i-1], [end,stop]=points[i];
+        const a=Math.round(v*H),b=Math.round(stop*H);
+        c.drawImage(img,0,y*h,w,(end-y)*h,0,a,w,b-a);
+      }
+      if(!prev){
+        plate.addEventListener?.('contextrestored',()=>{
+          if(img._fitted!==plate)return;
+          plate.dataset.host='';
+          frameImage(img,img.getBoundingClientRect());
+        });
+        img.after(plate);
+      }
+      img._fitted=plate;
+      return plate;
+    }catch{return useSource();}
   }
   const groupOf=n=>/^(jug|bottle|mug)/.test(n)?'drink':/^(coins|pouch|singleCoin)/.test(n)?'purse':
     /^(knife|spoon|bread|cheese|loaf|bowl|olives)/.test(n)?'meal':n;
