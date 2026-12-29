@@ -30048,6 +30048,9 @@ var D3X={
       else D3.draw(e);
     }
     if(fallback.length)D3.start();
+    // Only the dice already on screen need to stay visible while WebKit
+    // composites the first replacement frame. Do not delay a new throw.
+    this._handoff=!this.fail&&fallback.length?{dice:new Set(fallback),pending:false}:null;
     this._shDirty=true;this._glowSig=this._stateSig='';
     try{_dsClear();_drawDiceShadows();}catch{}
   },
@@ -30642,7 +30645,7 @@ var D3X={
     document.documentElement.classList.add('fk3d');
     // Other loadout previews may temporarily take the WebGL surface.
     if(this.dice.some(d=>d.match))this._rememberMatchPoses();
-    this._matchOn=false;
+    this._matchOn=false;this._handoff=null;
     /* drop dice whose chip is gone */
     var self=this;
     this.dice=this.dice.filter(function(d){
@@ -30708,7 +30711,7 @@ var D3X={
       var obj=self._mkDie(mat,ench);
       obj.quaternion.copy(self._isoQ(val));
       self.scene.add(obj);
-      try{el._d3.slot.style.visibility='hidden';}catch(e){}
+      if(!self._handoff?.dice.has(el))el._d3.slot.style.visibility='hidden';
       var restored={chip:el,obj:obj,mat:mat,val:val,match:true,
         w0:el.getBoundingClientRect().width,/* measured before any tap pop */
         uYaw:0,uPit:0,t0:performance.now()};
@@ -30772,7 +30775,7 @@ var D3X={
     }catch(e){}}
   },
   detach:function(){
-    this.on=false;
+    this.on=false;this._handoff=null;
     this.focus=null;
     var c=this.renderer&&this.renderer.domElement;
     if(c&&c.parentNode)c.parentNode.removeChild(c);
@@ -31274,6 +31277,18 @@ var D3X={
     });
     this._fitTables(now,mr);
     r.render(this.scene,this.cam);
+    // The first draw on a fresh WebGL canvas may return before its
+    // pixels have reached the display. Keep the matching faces beneath
+    // it for two paints. A second loss or a change of scene cancels this.
+    const handoff=this._handoff;
+    if(handoff&&!handoff.pending&&this._matchOn&&r.info.render.calls){
+      handoff.pending=true;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(this._handoff!==handoff||this.renderer!==r)return;
+        this._handoff=null;
+        for(const el of handoff.dice)if(el._d3?._d3xOwned)el._d3.slot.style.visibility='hidden';
+      }));
+    }
     this._commitMotion();
     // Project the light and the shadows in the same bounds as the dice.
     this._surfaceEffects(this.mount.id==='screen-match'?mr:null);

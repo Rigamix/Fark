@@ -2,9 +2,10 @@
 // First game at the bar, including an interrupted GPU and a second
 // allocation failure while attempting to display the fallback dice.
 const assert=require('node:assert/strict'),path=require('node:path');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
 const faces=[4,2,1,3,1,2];
+const web=!!process.env.WEBKIT;
 
 async function exercise(browser,mode){
   const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:3,
@@ -12,7 +13,7 @@ async function exercise(browser,mode){
   try{
     await require('./mute-test-page.cjs')(ctx);
     // Exercise the fixed backing-store branch as well as Chromium's.
-    if(mode==='landing')await ctx.addInitScript(()=>{
+    if(!web&&mode==='landing')await ctx.addInitScript(()=>{
       Object.defineProperty(navigator,'vendor',{get:()=>'Apple Computer, Inc.'});
     });
     const p=await ctx.newPage(),errors=[];
@@ -50,6 +51,17 @@ async function exercise(browser,mode){
           return original.call(this,type,...options);
         };
         if(mode==='landing')setTimeout(()=>{proto.getContext=original;},600);
+        if(mode==='landing'){
+          const draw=D3X.frame;
+          D3X.frame=function(){
+            const result=draw.call(this);
+            if(this.ready&&this.renderer?.getContext()!==gl&&this._matchOn&&this.dice.length===6){
+              window.facesOnHandoff=G.pool.filter(d=>getComputedStyle(d.el._d3.slot).visibility==='visible').length;
+              D3X.frame=draw;
+            }
+            return result;
+          };
+        }
         ext.loseContext();
         for(const el of document.querySelectorAll('#matchCloth,#tokOImg canvas')){
           el.width=el.width;
@@ -88,6 +100,9 @@ async function exercise(browser,mode){
     if(mode==='landing'){
       await p.waitForFunction(()=>D3X.ready&&D3X._tbl?.parent===D3X.scene&&
         D3X.dice.filter(d=>d.match&&d.obj.visible&&d.phys).length===6);
+      assert.equal(await p.evaluate(()=>window.facesOnHandoff),6,'Keep faces visible for the first new frame');
+      await p.waitForFunction(()=>G.pool.every(d=>d.el._d3.slot.style.visibility==='hidden'));
+      await p.waitForTimeout(350);
       await shot('recovered');
       await p.reload({waitUntil:'domcontentloaded'});
       await play();await choosing();
@@ -114,7 +129,7 @@ async function exercise(browser,mode){
   }finally{await ctx.close()}
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true,
+  const browser=web?await webkit.launch({headless:true}):await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true,
     args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio','--disable-audio-output']});
   try{for(const mode of ['landing','flight'])await exercise(browser,mode);}
   finally{await browser.close()}
