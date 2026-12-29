@@ -61,12 +61,14 @@ function slide(row,free,keep,{vanguard=0,snares=[],sleight=-1}={}){
   if(!keep.length||!free.some(mobile))return null;
   const slots=free.filter(loose).sort((a,b)=>a.lane-b.lane);
   if(slots.length<2)return null;
-  const first=Math.min(...row.map(d=>d.lane));
+  const first=Math.min(...row.map(d=>d.lane)),last=Math.max(...row.map(d=>d.lane));
   const scoring=new Set(keep);
   if(!scoring.size)return null;
   function value(list){
     const hits=new Set(slots.flatMap((d,i)=>scoring.has(list[i])?[d.lane]:[]));
     let points=hits.has(first)?vanguard:0;
+    for(const [i,d] of list.entries())if(d.mat==='vagabond'&&scoring.has(d)&&
+        (slots[i].lane===first||slots[i].lane===last))points+=rules.edgePoints;
     for(let i=0;i<list.length;i++)if(list[i].mat==='finnicks_palm'){
       const lane=slots[i].lane;
       points+=100*(Number(hits.has(lane-1))+Number(hits.has(lane+1)));
@@ -104,7 +106,7 @@ function applySlide({slots,order},mats,ench,growth,loans=[],key='oLane'){
   order.forEach((d,i)=>d.lane=dest[i]);
 }
 function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
-  first=true,held=[],hidden=[],doubled=false,capped=false,turnsLeft=Infinity,trail,icon=()=>false}){
+  first=true,held=[],hidden=[],doubled=false,capped=false,turnsLeft=Infinity,patron,trail,icon=()=>false}){
   if(!keep?.length||!free?.length||score+bank>=need)return null;
   const pool=free.filter(loose);
   const rowThrow=()=>[...pool,...hidden].sort((a,b)=>a.lane-b.lane);
@@ -119,7 +121,8 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
   const power=d=>(d.val===1?10:d.val)*(pool.some(o=>o.val===d.val&&o.mat==='amber')?2:1);
   const pairs=spare.slice().sort((a,b)=>count(b)-count(a)||power(b)-power(a));
   const pair=pairs.find(d=>count(d)===2);
-  const single=singles.find(d=>d.val!==pair?.val);
+  // Risk a loose Amber in a collision when it could join the winning set.
+  const single=singles.find(d=>d.val!==pair?.val&&d.mat==='amber'&&count(d)===1)||singles.find(d=>d.val!==pair?.val);
   const candidates=[];
   for(const c of cards||[]){
     if(!changes.has(c.id)||c.broken||!(c.charges>0))continue;
@@ -171,7 +174,11 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
       case 'juggler':
         if(safe.length>=3&&spare.length)offer(61,[...singles,...safe.filter(d=>keep.includes(d))].slice(0,3));
         break;
-      case 'steady_hand':if(singles.length)offer(42,[singles[0]]);break;
+      case 'steady_hand':
+        // Keep Mabel's two flicks for a short plate. Don't rescue a
+        // comfortable hand at the expense of the next turn.
+        if(singles.length&&(patron!=='mabel'||bank+score<500))offer(42,[singles[0]]);
+        break;
       case 'encore':
       case 'powder_keg':
         // Encore leaves keeps alone. Keg can buy back a handful of

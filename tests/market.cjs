@@ -14,6 +14,9 @@ let changed=0;
   assert.equal(price(),805); // More valuable than the marked Flint. Never charge for both.
   assert.equal(X._seatStake(JSON.parse(JSON.stringify(p)),0,true),1610);
   r._prizeTier=7;assert.equal(price(),90);
+  r.fcards=['transmute','steady_hand','retort'].map(id=>({id,tier:3}));
+  assert.equal(price(),350); // Already at tier III, an even swap.
+  r.fcards=[];
   r.fcards=[{id:'preserve',tier:2}];assert.equal(price(),675);
   r.fcards[0].tier=3;assert.equal(price(),25);
   r.gold=3;assert.equal(price(),3);
@@ -31,7 +34,8 @@ let changed=0;
   const early=X.FarkRegulars;
   const quote=(gold,card,choices=[])=>early.stake(seats[0],80,gold,false,{card,choices,tier:6});
   assert.equal(quote(1400,{tier:1}),25);
-  assert.equal(quote(1400,{tier:3}),160);
+  assert.equal(quote(1400,{tier:3}),155);
+  assert.equal(quote(1400,{tier:3,upgrade:true}),160);
   assert.equal(quote(1400,{tier:3},[{mat:'starstone'}]),160);
   assert.equal(quote(150,{tier:3}),150);
   assert.equal(quote(25,{tier:3}),25);
@@ -91,6 +95,9 @@ for(let i=0;i<300;i++){
   assert(!shelf.includes(offer.mat));
   assert(!X._shopRestock(roll,{...offer,price:offer.price+1}));
   assert.equal(r.gold,R.restockCost);
+  assert(!X._shopRestock(roll,offer));
+  assert.equal(r.gold,R.restockCost);
+  r.gold+=offer.cheapest;
   assert(X._shopRestock(roll,offer));
   assert(X._shopOfferMats().includes(offer.mat));
   assert.equal(X._dicePrice(offer.mat),offer.price);
@@ -100,7 +107,7 @@ for(let i=0;i<300;i++){
   assert(after.every(m=>!shelf.includes(m)));
   assert.equal(new Set(after).size,4);
   assert.deepEqual(r.diceStock,stock);
-  assert.equal(r.gold,0);r.gold=3000;
+  assert.equal(r.gold,offer.cheapest);r.gold=3000;
   assert(!X._shopRestock(roll));assert(!X._shopRestock(r._shopRoll));
   assert.equal(X._shopBuyDie(q,0).reason,'stale-offer');
   const resumed=JSON.parse(JSON.stringify(s));
@@ -113,6 +120,10 @@ for(let i=0;i<300;i++){
   const saved=JSON.parse(JSON.stringify(resumed));
   X.set(saved,null);
   assert.deepEqual(X._nextCounter(saved.run._shopRoll),again);
+  assert(again.next.special);
+  const bad=structuredClone(again);
+  bad.next.special.mark.t='break';
+  assert(!X._shopRestock(saved.run._shopRoll,bad));
   assert(X._shopRestock(saved.run._shopRoll,again));
   assert(!old.includes(again.mat));
   assert(X._shopOfferMats().includes(again.mat));

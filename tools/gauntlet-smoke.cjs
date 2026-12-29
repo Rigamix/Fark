@@ -40,7 +40,8 @@ async function play(browser,rule){
       return HOUSE_RULES.map(h=>h.id);
     });
     assert(rules.includes(rule),rule);
-    await tap('#hsBtnBottom');await p.waitForSelector('#nrHouse .next');await wait(950);
+    await tap('#hsBtnBottom');await require('./bar-play.cjs').earnDeal(p);
+    await p.waitForSelector('#nrHouse .next');await wait(950);
     const forward=rules.indexOf(rule)<=rules.length/2;
     const steps=forward?rules.indexOf(rule):rules.length-rules.indexOf(rule);
     for(let j=0;j<steps;j++)await tap('#nrHouse '+(forward?'.next':'.prev'),180);

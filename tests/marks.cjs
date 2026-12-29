@@ -245,6 +245,8 @@ for(const ms of [320,590,700,800,900,2300]){
   }
 }
 assert.equal(M.choreography([],900,100).rich,false);
+assert.equal(M.choreography([],900,100,false,'COMEBACK WIN').rich,true);
+assert.equal(M.choreography([],900,100,true,'COMEBACK WIN').rich,false);
 assert.equal(M.choreography(Array.from({length:5},()=>({enchant:true,b:{x:.4,y:.5}})),900,100).rich,false);
 
 // A tall phone uses width as the common scale for BOTH projected axes.

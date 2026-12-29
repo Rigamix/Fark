@@ -234,7 +234,7 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(hushed.bank,150);assert.equal(hushed.mats[0],'finnicks_palm');
     const roamer=await play(null,{extra:['vanguard_f'],faces:[2,1,3,4,6,2],
       mat:['bone','vagabond','bone','bone','bone','bone'],marks:[null,{t:'ward',face:5}]});
-    assert.equal(roamer.bank,250);assert.equal(roamer.mats[0],'vagabond');assert.equal(roamer.brands[0],'ward');
+    assert.equal(roamer.bank,350);assert.equal(roamer.mats[0],'vagabond');assert.equal(roamer.brands[0],'ward');
     const palm=await play(null,{mat:['finnicks_palm','bone','bone','bone'],faces:[4,2,1,5]});
     assert.equal(palm.bank,350);assert.equal(palm.mats[2],'finnicks_palm');
     const ward=await play(null,{marks:[{t:'ward',face:1}],faces:[1,1,2,3,6],more:[2,3,6],force:'once'});

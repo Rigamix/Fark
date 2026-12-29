@@ -69,10 +69,14 @@ const web=!!process.env.WEBKIT;
     await tap('.stEnch[data-enchant="fog"]');
     await tap('.stPickDie[data-i="0"]');
     assert.match(await p.locator('#stEnchBuy').innerText(),/swap/i);
+    const face=Number((await p.locator('#stEnchPickHint').textContent()).match(/marked ([15]) /)[1]);
+    const expected=purchased.gold-450;
+    assert.equal(await p.locator('#stEnchPickPrice .shop-balance').getAttribute('aria-label'),
+      purchased.gold+' gold, '+expected+' left after purchase');
     const marked=await closeAt('#stEnchBuy');
-    assert.equal(marked.gold,purchased.gold-100);
+    assert.equal(marked.gold,expected);
     assert.deepEqual(marked.dice,purchased.dice);
-    assert.deepEqual(marked.marks,[{t:'fog',face:5},...purchased.marks.slice(1)]);
+    assert.deepEqual(marked.marks,[{t:'fog',face},...purchased.marks.slice(1)]);
     assert.deepEqual(errors,[]);console.log('Swap kept the new enchant and charged once');
   }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

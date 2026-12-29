@@ -63,7 +63,7 @@ for(const actor of ['p','o'])for(const [vals,score] of [
   assert.equal(plan().pts,score);
   if(vals.length===3){row[0].mat='amber';assert.equal(plan().pts,score*2)}
   row[0].mat='starstone';
-  assert.equal(X._starstonePay(plan().result.dice),325);
+  assert.equal(X._starstonePay(plan().result.dice),225);
   row[0].mat='bone';
   const bank=s.run.gold;
   X._iconFire(row[0],actor);X._iconFire(row[0],actor);

@@ -107,16 +107,25 @@ window.FarkOffline=(()=>{
     // While the outcome or first deal is on screen, only warm the two
     // paintings the player will actually return to, including in a web tab.
     const roomNext=name==='result'||(name==='gauntlet'&&S?.run?._famFirstDraft);
-    if(!roomNext&&(!supported||(!standalone&&!navigator.serviceWorker.controller)))return;
+    const bar=S?.run?.bar;
+    const opening=(name==='menu'&&!S?.pendingMatch&&(bar||!_hasLiveRun()))||(name==='gauntlet'&&bar);
+    if(!opening&&!roomNext&&(!supported||(!standalone&&!navigator.serviceWorker.controller)))return;
     const paths=[];
     function add(dir,...names){for(const n of names)paths.push('Art/Assets/'+dir+'/optimized/'+n+'_opt.webp');}
-    if(roomNext||name==='menu'||name==='shop'){
-      if(name==='menu'&&!S?.pendingMatch)add('NewRun','bg','hand','shadow');
+    if(opening){
+      // Do not decode the shop or Grog while the new player is at the counter.
+      const wins=bar?.won.length||0;
+      if(name==='menu')paths.push('assets/fark/inn/'+(wins>=2?'challenge':'welcome')+'.webp');
+      paths.push('assets/fark/tables/innkeeper.webp');
+      if(wins===1)paths.push('assets/fark/inn/challenge.webp');
+      if(wins>=2){paths.push('assets/fark/inn/innkeeper.webp');add('NewRun','bg','hand','shadow');}
+    }else if(roomNext||name==='menu'||name==='shop'){
+      if(name==='menu'&&S?.run?._famFirstDraft)add('NewRun','bg','hand','shadow');
       const tier=TIERS[S?.run?.tier||0]||TIERS[0];
       const scene=_bossScene(tier,S?.run?.points||0);
       paths.push(scene.bg,scene.fg);
     }
-    if(!roomNext&&(name==='gauntlet'||name==='menu')){
+    if(!opening&&!roomNext&&(name==='gauntlet'||name==='menu')){
       paths.push('Art/Assets/Match/Commoner/optimized/Table_new_opt.webp?v=1');
       add('Panels','SitDown_panel_bg');
       if(name==='gauntlet')add('Store','Store_back','Store_char','Store_mid','Store_front','Store_tab_left','Store_tab_right');

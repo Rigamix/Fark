@@ -36,6 +36,36 @@ for(let tier=0;tier<8;tier++){
     }
   }
 }
+// The extra card must survive a saved-room read unchanged. The opening
+// room can itself replace a card, so check every seat after dealing it.
+for(let i=0;i<400;i++){
+  const s=start(i,'amber'),r=s.run;
+  s.totalWins=1;r.tier=i%8;r.houseRule='deep';
+  const tier=X.TIERS[r.tier],key=X._bossKey(tier.boss);
+  r.bossHands={[key]:Math.floor(i/8)%4};
+  X.Math.random=stream('trial/'+i);X._ensureNight();
+  const boss=X._bossFor(tier,r);
+  assert.equal(boss.bossHand.length,X._bossFor(tier,{...r,houseRule:'classic'}).bossHand.length+1);
+  assert.equal(X._handLimit(r),4);
+  const before=JSON.stringify([r.night,boss]);
+  X._ensureNight();
+  assert.equal(JSON.stringify([r.night,X._bossFor(tier,r)]),before);
+  for(const seat of [...r.night.roster,boss]){
+    const cards=X._famInitOpp(seat);
+    if(seat!==boss)assert.equal(cards.length,Math.min(4,2+r.tier));
+    assert.equal(new Set(cards.map(c=>c.id)).size,cards.length);
+    for(const c of cards){
+      assert.notEqual(X.famRecipeStatus(c.id,seat).status,'missing');
+      if(X.famDef(c.id).kind==='active')assert(X.NPC_FAM_READY[c.id],c.id);
+    }
+  }
+}
+for(const rule of ['bone','classic','deep']){
+  const {run}=start(13,'amber');
+  run.houseRule=rule;X._openingExtras(run,'amber');
+  assert.equal(run.gold,rule==='bone'?400:100);
+  if(rule==='bone')assert.deepEqual(X._shopOfferMats(),[]);
+}
 X.set(s,null);
 r.houseRule='obsolete';
 assert.equal(X._houseRule(s),classic);

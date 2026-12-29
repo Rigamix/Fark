@@ -1,6 +1,10 @@
 # Next session - start here
 
-## Where things stand (2026-08-21, after the docs cleanup)
+## Current gameplay
+
+See [the bar and the eight tables](BAR_AND_BALANCE.md) for the new opening, reward, house rules, economy and test coverage. Older saves may already be beyond the bar.
+
+## Historical notes (2026-08-21, after the docs cleanup)
 
 Everything through **P845b** is shipped and deployed to Pages
 (rigamix.github.io/Fark, `fark` branch). The recent arc, newest first:

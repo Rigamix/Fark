@@ -62,7 +62,7 @@ for(const tier of [1,2,3]){
       const result=pay(c);
       assert.equal(result.net,1000+amt,id);
       assert.equal(result.patch[other+'Pts'],3400-amt);
-      assert.equal(pay(c,1000,1,{[other+'F']:[fam('retort')]}).net,1000+amt-[400,700,1000][tier-1]);
+      assert.equal(pay(c,1000,1,{[other+'F']:[fam('retort')]}).net,1000+amt-[400,550,700][tier-1]);
     }
     const star=fam('falling_star'),threshold=[1500,1300,1150][tier-1],key=side==='p'?'_fExtraTurn':'_oExtraTurn';
     assert.equal(pay(star,threshold).patch[key],true);

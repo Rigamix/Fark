@@ -21,6 +21,7 @@ function bonus(fact,amount,reason){
 const recipes={
   cultivate:bonus('grown',{fact:'growth'},'Stored Jade growth'),
   palm_adjacent:bonus('adjacent',{fact:'palmPoints'},'Kept beside the Palm'),
+  drag_reorder:bonus('edge',{fact:'edgePoints'},'Scored at the end of the row'),
   fang:bonus('kept',200,'Kept the Fang'),
   vanguard:bonus('lead',300,'Leading one or five'),
   sequence:bonus('sequence',1500,'Consecutive row'),
@@ -88,14 +89,15 @@ function freeze(o){
 }
 freeze(recipes);
 
+const edgePoints=100;
 function relics(row,dice,effect){
   const hits=[];
   for(const [i,d] of row.entries()){
     const e=effect(d);
-    if(!e||!['palm_adjacent','fang'].includes(e.mechanic))continue;
+    if(!e||!['palm_adjacent','fang','drag_reorder'].includes(e.mechanic))continue;
     const neighbors=[row[i-1],row[i+1]].filter(x=>x&&dice.includes(x)&&
       (!Number.isInteger(d.lane)||!Number.isInteger(x.lane)||Math.abs(x.lane-d.lane)===1)).length;
-    const facts={kept:dice.includes(d),adjacent:neighbors>0,palmPoints:neighbors*(e.amount??100)};
+    const facts={edge:(i===0||i===row.length-1)&&dice.includes(d),edgePoints,kept:dice.includes(d),adjacent:neighbors>0,palmPoints:neighbors*(e.amount??100)};
     for(const op of plan(recipes[e.mechanic],{source:d.mat,mine:true,facts}).operations)
       hits.push({op,die:d});
   }
@@ -329,8 +331,8 @@ function markPair(id,enchants=[]){
 }
 // Offer variety only. No matching bonus, card gate or recommended move.
 const support={
-  amber:['transmute','steady_hand','counterfeit'],vagabond:['vanguard_f','pickpocket'],silver:['slow_cook','preserve','stargazer'],
-  obsidian:['double_or_nothing','falling_star'],starstone:['falling_star','steady_hand','stargazer'],
+  amber:['transmute','honeytrap','counterfeit'],vagabond:['vanguard_f','domino','newtons_cradle'],silver:['slow_cook','preserve','stargazer'],
+  obsidian:['double_or_nothing','falling_star','reprisal'],starstone:['falling_star','preserve','stargazer'],
   jade:['cultivate','bloom']
 };
 // Only the first reward. Every suggestion is a normal card that also
@@ -345,6 +347,17 @@ const openingFriends={
 };
 function openingFriendsFor(mat){
   return Object.hasOwn(openingFriends,mat)?openingFriends[mat].slice():[];
+}
+// One slot in the draft may echo a repeated material. Never replace a
+// promised card or create a prerequisite. Tied materials share the pool.
+function leanings(dice=[]){
+  const counts=new Map();
+  for(const mat of dice){
+    const key=/^jade/.test(mat)?'jade':mat;
+    if(Object.hasOwn(support,key))counts.set(key,(counts.get(key)||0)+1);
+  }
+  const most=Math.max(2,...counts.values());
+  return partners([...counts.keys()].filter(k=>counts.get(k)===most));
 }
 function partners(dice=[]){
   return [...new Set(dice.flatMap(m=>support[/^jade/.test(m)?'jade':m]||[]))];
@@ -391,6 +404,6 @@ function opening(keys,previous,saved,random){
   }
   return deal;
 }
-return Object.freeze({trail,collision,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerWin,partners,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,selections,lesson,teach,breakPoints});
+return Object.freeze({trail,collision,opening,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerWin,partners,leanings,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,edgePoints,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

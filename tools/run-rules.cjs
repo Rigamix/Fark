@@ -36,6 +36,7 @@ if(/^function _tradeFloor\(/m.test(html))names.push('_tradeFloor');
 if(/^function _tradeAlternative\(/m.test(html))names.push('_tradeAlternative','_playsOnTap');
 if(/^function _houseRule\(/m.test(html))names.push('_rareDeal','_offerRare','_recordMatch','BOSS_HANDS','_dealBossHands','_bossFor','_handLimit','_openingExtras','_bossPurse','HOUSE_RULES','_houseRule','_houseUnlocked','_houseTurns');
 if(/^function _fitPatronHand\(/m.test(html))names.push('_fitPatronHand');
+if(/^function _pocketCard\(/m.test(html))names.push('_pocketCard');
 if(/^function _restoreCharges\(/m.test(html))names.push(...(`_restoreCharges _quickTarget _dealtEnchant _kindredActive _kindredEffects _seatRule
   _gbEnchantApply _enchDef _iconLive _iconRefused _isIcon _brandSpent _splitIcons _dieIsIcon _faceAltered _iconFaces _enchFaces _wardOwned
   _laneOf _lmMap _lmLive _lmOccupied _lmHit _lmDueList _lmSpend _lmArm _lmEnd _lmBustDisarm _tradeRestore _rivalIcon _spentPrint _iconFire`).split(/\s+/));

@@ -40,7 +40,7 @@ function keeps(row,free,list,roll,owner,growth){
         facts:{grown:!!grown,growth:grown,jadePattern,rollCount:roll,hitFirst}});
       add+=a.add;mul*=a.multiply;
     }
-    if(row.some(d=>d.mat==='finnicks_palm'||d.mat==='whispers_fang'))
+    if(row.some(d=>d.mat==='vagabond'||d.mat==='finnicks_palm'||d.mat==='whispers_fang'))
       for(const hit of R.relics(row,sel,X._dieEffect))add+=hit.op.amount;
     let pts=Math.round(r.pts*mul)+add;
     const ss=X._starstonePay(sel);
@@ -91,13 +91,13 @@ function betNow(g,points,answer,mode){
 }
 function match(s,rung,seal,pol,key,stat){
   X.Math.random=stream(key+'/setup');
-  const boss=rung.id>=0,houseRule=X._houseRule?.(s);
+  const boss=rung._bar?rung._barSeat===-1:rung.id>=0,houseRule=X._houseRule?.(s);
   // launchBossMatch deals specials once per boss. Retry the actual hand
   // while giving each attempt its own fresh dice and charge counters.
   const specials=s.run.bossSpecials??={};
-  const oCards=boss?(specials[rung.key]??=X.generateOppCards(rung,0)).slice():[];
+  const oCards=boss&&!rung._bar?(specials[rung.key]??=X.generateOppCards(rung,0)).slice():[];
   const g={rung,houseRule,_random:{seed:X._seedText(key)},pPts:0,oPts:0,turnNum:0,oppTurnCount:0,pTurns:0,oTurns:0,_isBoss:boss,
-    turnCap:houseRule?X._houseTurns(houseRule,boss):boss?X.TURN_CAP_BOSS:X.TURN_CAP_PATRON,
+    turnCap:rung._bar?rung.turns:houseRule?X._houseTurns(houseRule,boss):boss?X.TURN_CAP_BOSS:X.TURN_CAP_PATRON,
     target:rung.target+(X.famOwnTier('high_table')?500:0),_sealRule:seal,_tell:boss?rung.tell:null,_tellState:{lastNpcBank:0},
     matchDice:s.run.dice.slice(),matchOppDice:rung.dice.slice(),_enchArr:s.run.dieEnch.slice(),_oEnchArr:V.deck(rung,rung.dice,m=>X.getDie(m)?.bornEnch),pCards:s.run.cards.filter(Boolean),oCards,
     pF:X._famInit(),oF:X._famInitOpp(rung),npcCardState:{usedOnce:{},playerOnce:{}},growth:{p:[],o:[]}};
@@ -175,13 +175,13 @@ function match(s,rung,seal,pol,key,stat){
     let pinch=false;
     if(!p){
       const flip=play('double_or_nothing');
-      if(flip&&g.pPts-g.oPts>=1000){flip.state.armed=true;flip.charges--}
+      if(flip&&g.pPts-g.oPts>=1000){usedCard(flip.id);flip.state.armed=true;flip.charges--}
       for(const name of ['tar_pit','sleight']){
         const c=play(name),kind=name==='tar_pit'?'tar':'sleight';
         if(c&&g.pPts-g.oPts>=(kind==='tar'?0:800)&&V.arm(g,kind,V.target(g,kind))){c.charges--;usedCard(c.id)}
       }
       if(play('ill_omen')&&!g._oIllOmen&&g.pPts>0&&(g._pLastRolls>=3||g._pTurnBanked<500||g.pPts>=g.target*.65)){
-        const c=play('ill_omen');g._oIllOmen={tier:c.tier};c.charges--;
+        const c=play('ill_omen');g._oIllOmen={tier:c.tier};c.charges--;usedCard(c.id);
       }
     }
     if(p){
@@ -243,7 +243,7 @@ function match(s,rung,seal,pol,key,stat){
       if(!c||t>=g.turnCap)return;
       const keptHere=p?row.filter(d=>kept.some(k=>k.dice.includes(d))):onTable();
       const d=keptHere.find(d=>d.val===1)||keptHere.find(d=>d.val===5);
-      if(d){c.charges--;g[side+'Saved']={...d};if(p)g._famPreserve=g.pSaved;else g._ovDie=g.oSaved}
+      if(d){c.charges--;usedCard('preserve');g[side+'Saved']={...d};if(p)g._famPreserve=g.pSaved;else g._ovDie=g.oSaved}
     }
     const cook=has('slow_cook');if(cook)cook.state.acc=0;
     const input=(a=base,ks=kept)=>({actor:side,base:a,rolls:roll,keeps:ks,first,free:free.length});
@@ -334,7 +334,7 @@ function match(s,rung,seal,pol,key,stat){
       // A player can follow up a card before committing the keep. Compare this with the rival’s faster single-play pacing.
       for(let action=0;action<(p?pol.actions??1:1)&&options.length&&!blocked&&(!p||pol.act)&&list.some(c=>c.charges>0&&V.changes.has(c.id));action++){
         const current=options[0],limit=rule('drill_order')&&roll>=tells.drill_order.maxRolls;
-        const plan=V.choose({cards:list,free:visible(),hidden:free.filter(d=>fog.includes(d.lane)),keep:current.sel,score:current.pts,bank:base,roll,capped:limit,
+        const plan=V.choose({cards:list,patron:!p&&boss?X._bossKey(rung):null,free:visible(),hidden:free.filter(d=>fog.includes(d.lane)),keep:current.sel,score:current.pts,bank:base,roll,capped:limit,
           gap:g[theirs]-g[mine],need:g.target-g[mine],size:mats.length,first:!kept.length,held:row.filter(d=>d.committed),turnsLeft:g.turnCap-t+1,
           doubled:p?g._deathDouble:g._oDeathDouble,icon:X._dieIsIcon,trail:R.trail});
         if(plan&&p&&pol.target&&plan.card.id==='steady_hand'){
@@ -467,8 +467,9 @@ function match(s,rung,seal,pol,key,stat){
         const view=L.outlook(g,input(total,ks),api,B.plan);
         const bank=L.decide(view,{capped:cap,mending:need,sweep:(candidate?.left??left)===0},stake=>{
           if(g.bestBank&&t>=g.turnCap&&stake<=g.pPts&&g.oPts<=g.pPts)return false;
-          const name=boss?X._bossKey(rung):P.identity(g),sel=(candidate||k).sel;
+          const name=rung._bar?null:boss?X._bossKey(rung):P.identity(g),sel=(candidate||k).sel;
           const habit=name&&!view.held?X._habitChoice(name,{pot:stake,roll,left,target:g.target,
+            ...X.FarkHabits.readKeep(sel,held),doubled:g._oDeathDouble,
             turn:t,lastOwn:g._oLastBank||0,dare:name==='grog'?replay()():0,pair:new Set(sel.map(d=>d.val)).size<sel.length,
             final:t>=g.turnCap,urgent:g.pPts>=g.target*.85&&g.oPts<g.pPts,gap:g.oPts-g.pPts,
             lastPlayer:g._pTurnBanked||0,lastBust:t>1&&g._oLastBank===0,
@@ -479,7 +480,7 @@ function match(s,rung,seal,pol,key,stat){
       if(p){
         k=options.sort((a,b)=>value(b)-value(a))[0];
       }else{
-        k=X._npcDecide(visible(),options[0].pts,base,{candidates:options,rung,patron:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
+        k=X._npcDecide(visible(),options[0].pts,base,{candidates:options,rung,patron:rung._bar?null:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
           evTable:forecast(mats,g),bankFn:consider}).pick;
       }
       if(has('cultivate'))for(const i of k.hand.wildIndices)inc(g.growth[side],k.sel[i].lane,150);
@@ -517,7 +518,7 @@ function match(s,rung,seal,pol,key,stat){
       if(!p){
         let stop=consider(base,k.left);
         if(!stop&&k.left&&!need&&play('stargazer')){
-          const next=free.filter(d=>!k.sel.includes(d));play('stargazer').charges--;
+          const next=free.filter(d=>!k.sel.includes(d));play('stargazer').charges--;usedCard('stargazer');
           peek=new Map(next.map(d=>[d,rd(d)]));
           stop=!scorePossible(next.map(d=>({...d,val:peek.get(d)})));
         }
@@ -525,7 +526,7 @@ function match(s,rung,seal,pol,key,stat){
         if(k.left&&play('honeytrap')){
           const vals=onTable().map(d=>d.val);
           honey=vals.find((v,i)=>vals.lastIndexOf(v)>i);
-          if(honey)play('honeytrap').charges--;
+          if(honey){play('honeytrap').charges--;usedCard('honeytrap')}
         }
         if(k.left)held.push(...k.sel);else held=[];
       }else{
@@ -722,7 +723,11 @@ function shop(r,st,pol){
   const low=r.dice.reduce((i,m,j)=>j!==protect&&(i===protect||order.indexOf(m)<order.indexOf(r.dice[i]))?j:i,0);
   const choose=stock=>order.slice(Math.max(2,order.indexOf(r.dice[low])+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&stock.includes(m)&&X._dicePrice(m)<=r.gold);
   let buy=choose(shelf);
-  if(!buy&&pol.restock&&r.gold>=R.restockCost+750&&X._shopReserve().length&&X._shopRestock(r._shopRoll)){
+  // A shopper can see the one promised die and its price. No peeking at the others.
+  const preview=!buy&&pol.preview?X._nextCounter(r._shopRoll):null;
+  const willing=pol.preview?preview&&r.gold>=R.restockCost+preview.price&&
+    order.indexOf(preview.mat)>=Math.max(2,order.indexOf(r.dice[low])+1):r.gold>=R.restockCost+750;
+  if(!buy&&pol.restock&&willing&&X._shopReserve().length&&X._shopRestock(r._shopRoll,preview)){
     inc(st,'restocks');inc(st,'spent',R.restockCost);buy=choose(X._shopOfferMats());
     if(buy)inc(st,'found');
   }
@@ -778,10 +783,10 @@ function campaign(i,pol,result){
     if(X._houseRule(s).id!==pol.house)throw Error('Unknown house rule');
   }
   if(pol.house==='bone'){
-    r.dice.fill('bone');r.diceStock=X._initDiceStock('bone');
+    r.starter='bone';r.dice.fill('bone');r.diceStock=X._initDiceStock('bone');
     if(starter==='jade')r.fcards=[{id:X.FARK_STARTERS.amber.card,tier:1}];
   }
-  if(pol.house==='collector'||pol.house==='enchanted')X._openingExtras(r,starter,stream('run/'+i+'/extras'));
+  if(pol.house)X._openingExtras(r,starter,stream('run/'+i+'/extras'));
   if(pol.rare)r.rareDeal=X._rareDeal(stream('run/'+i+'/rare'));
   if(r.rareDeal)inc(result,'eligible');
   r.bossHands=X._dealBossHands?.({},stream('run/'+i+'/hands'));
@@ -812,7 +817,7 @@ function campaign(i,pol,result){
         pol.probe.shop(s,ti,pol,key);
         X.set(s,null);X.Math.random=random;
       }
-      if(count>1)shop(r,st,pol);
+      if(count>1||pol.house==='bone')shop(r,st,pol);
       if(r.coins===1&&!last){last=true;inc(result,'lastHeart')}
       let idx=n.seatsPlayed.findIndex((v,j)=>!v&&j!==n.handicapSeat);
       if(idx<0||pol.curse&&!n.seatsPlayed[n.handicapSeat]&&r.points===0)idx=n.handicapSeat;
@@ -838,6 +843,11 @@ function campaign(i,pol,result){
         const key=choices.some(d=>d.mark||d.mat==='starstone'||d.mat==='jade')?'special':
           card?.tier>=3?'master':choices.length?'die':card?.tier===2?'upgrade':'basic';
         inc(st,key+'.seen');inc(st,key+'.paid',buy);
+        if(key==='master'){
+          const kind=card.upgrade?'improvement':'lateral';
+          inc(st,kind+'.seen');inc(st,kind+'.paid',buy);
+          if(!P.paid(pat)&&buy===r.gold)inc(st,kind+'.capped');
+        }
         if(P.paid(pat))inc(st,key+'.hosted');
         else if(pat._visit?.budgetSeat)inc(st,key+'.budget');
         else if(buy===r.gold)inc(st,key+'.capped');
@@ -946,6 +956,7 @@ const policies={
 // Reuse the same player's spending and banking preferences across House Rules.
 for(const id of ['classic','generous','closing','vulture','high','deep','bone','spend','collector','enchanted']){
   policies['house-'+id]={...policies.push,house:id};
+  policies['marked-'+id]={...policies.pressEnchants,house:id};
 }
 // Hold the shopping list fixed when comparing how far each build pushes.
 policies.pairPress={...policies.pairBuilder,threshold:800,left:1,push:true};
@@ -973,4 +984,4 @@ if(require.main===module){
   if(dest)require('node:fs').writeFileSync(dest,JSON.stringify(res));
   console.log(name,n,res.nights.map(r=>[r.enter||0,r.wins||0,r.clear||0]));
 }
-module.exports={X,match,run,start,stream,steadyTarget,betNow,palmTarget};
+module.exports={X,match,run,start,stream,steadyTarget,betNow,palmTarget,policies};

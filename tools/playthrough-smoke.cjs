@@ -112,6 +112,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
   try{
     await p.goto(url,{waitUntil:'domcontentloaded'});await wait(1400);
     await tap('#hsBtnBottom');
+    await require('./bar-play.cjs').earnDeal(p);
     await p.waitForSelector('#nrDice .nrdie');await wait(1700);
     const offers=await p.locator('#nrDice .nrdie').allTextContents();console.log(offers);
     // These four materials use an unweighted face distribution.

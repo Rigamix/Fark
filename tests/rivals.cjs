@@ -8,6 +8,26 @@ const base={left:4,turn:1,pot:300,target:3300,roll:1,dare:.2,gap:0,lastPlayer:35
 assert.equal(H.choose('finnick',{...base,cards:[{id:'pickpocket'}]}).bank,true);
 assert.equal(H.choose('finnick',{...base,cards:[{id:'pickpocket',broken:true}]}).bank,false);
 assert.equal(X.FarkRegulars.rematch('Twill',{sawSweep:true},base).bank,true);
+// A card's plan depends on a live charge and the actual committed row.
+const active=(id,charges=1)=>({id,charges});
+const keep=H.readKeep([{val:1,lane:1}],[{val:1,lane:3}]);
+assert.deepEqual(keep,{lead:false,honey:true,savable:true});
+assert.deepEqual(H.readKeep([{val:4,lane:0}],[]),{lead:true,honey:false,savable:false});
+for(const boss of ['mabel','brutus','whisper']){
+  const state={...base,...keep,pot:600,pair:true,triple:true};
+  assert.equal(H.choose(boss,{...state,cards:[active('honeytrap')]}).bank,false);
+  assert.equal(H.choose(boss,{...state,cards:[active('honeytrap',0)]}).bank,true);
+  assert.equal(H.choose(boss,{...state,cards:[active('honeytrap')],final:true}),null);
+}
+assert.equal(H.choose('grog',{...base,pot:450,cards:[{id:'double_or_nothing',state:{armed:true}}]}).bank,true);
+assert.equal(H.choose('ambrose',{...base,pot:800,lastPlayer:750,cards:[active('falling_star',0)]}).bank,false);
+assert.equal(H.choose('ambrose',{...base,pot:800,lastPlayer:750,cards:[]}).bank,true);
+assert.equal(H.choose('aldric',{...base,gap:-1100,target:9800,pot:650,cards:[active('reprisal',0)]}).bank,true);
+const free=[1,3,4].map((val,lane)=>({lane,val,mat:'bone'}));
+const flick={cards:[active('steady_hand')],free,keep:[free[0]],score:100};
+assert.equal(X.FarkRivals.choose({...flick,patron:'mabel',bank:400}),null);
+assert(X.FarkRivals.choose({...flick,patron:'mabel',bank:350}));
+assert(X.FarkRivals.choose({...flick,patron:'aldric',bank:400}));
 let cases=0;
 for(const name of roster){
   let call;

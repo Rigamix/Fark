@@ -1,6 +1,6 @@
 # Six ways to start a night
 
-Each new run offers three dice. The same three cannot reappear together on the very next run. Reloading before the pick restores the saved choice. There are 20 possible trios. No scoring rule checks the starting choice.
+Every new run begins [at the bar](BAR_AND_BALANCE.md). Beat two regulars and the innkeeper with plain Bone dice to open the shop and see the three starter pairs. The same three cannot reappear together on the very next run. Reloading before the pick restores the saved choice. There are 20 possible trios. No scoring rule checks the starting choice.
 
 | Die | Card | Decision |
 | --- | --- | --- |
@@ -8,10 +8,10 @@ Each new run offers three dice. The same three cannot reappear together on the v
 | Silver | Steady Hand | Keep a single and try another die |
 | Obsidian | Double or Nothing | Decide which bank is worth risking |
 | Starstone | Stargazer | See the next roll before risking the bonus |
-| Vagabond | Vanguard | Score on the left or slide the die aside |
+| Vagabond | Vanguard | Score at either end for +100, or use the left edge for Vanguard too |
 | Jade | Bloom | Use a wild six to finish a triple or straight |
 
-The opening die uses one unit of shop supply. A Jade or Starstone start consumes the shop's one copy. Rival prizes still use the usual rules. Existing runs keep their shop stock. A best bank and an eight-night win are remembered locally by opening choice, even if the die gets traded away. Earlier saves without a recorded start stay unattributed.
+The opening die uses one unit of shop supply. A Jade or Starstone start consumes the shop's one copy. Rival prizes still use the usual rules. Existing runs keep their shop stock. A best bank and a full gauntlet win are remembered locally by opening choice, even if the die gets traded away. Earlier saves without a recorded start stay unattributed.
 
 ## After a win
 
@@ -19,7 +19,9 @@ The rival's eligible card sits first. Ordinary draws avoid the previous two rewa
 
 A card preview shows uses or passive status. Colour stays on the artwork. Only real material requirements appear in the rule. Transmute works on any eligible rolled die. Three 4s pay 400, or 800 if Amber is one of them, regardless of which die changed. The preview shows exactly what an upgrade changes. The player discovers scoring opportunities through play. Switching course costs no special progress.
 
-## Simulation checks
+## Earlier simulation checks
+
+See [the latest balance results](BAR_AND_BALANCE.md) for the current starter comparison.
 
 Run `node tools/run-audit.cjs steady 1000` with each policy below. The model samples starters uniformly, ranks cards and purchases by fixed preferences and uses simplified actions. It does not buy enchantments. The Vagabond policy can now slide the first die aside. The earlier build had five starters. Comparisons include these changes, so they cannot isolate a single rule.
 

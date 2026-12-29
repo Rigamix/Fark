@@ -173,6 +173,14 @@ async function check(mode){
     hits.length=0;
   }
   time+=11000;
+  beat(()=>api.bank(500),'plain bank',1,1);
+  beat(()=>api.bank(2900,'SIX OF A KIND'),'exceptional bank',2,2);
+  beat(()=>api.bank(1100,'HOT STREAK'),'cooldown',1,1);
+  // The row's lute is on the original reel even with FLAC loaded.
+  time+=2000;hits.length=0;api.complete();api.bank(2500,'BACK IN FRONT');
+  assert.deepEqual(hits.map(h=>h.offset),[17.484,fallback?7.953:17.934]);
+  beat(()=>api.bank(1100,'BACK IN FRONT'),'soft answer',2,2);
+  time+=11000;
   for(const id of ['latch','flick','palm','land','bounce'])beat(()=>api.intro(id),'intro '+id,1,1);
   time+=2100;dense=true;hits.length=0;
   for(let i=0;i<26;i++)api.sand();

@@ -1189,15 +1189,24 @@ const FarkMarks=(()=>{
         // Keep ordinary contributors under a thread for exactly the life
         // of its effect. A tile carries no score, sound or extra delay.
         const items=batch(),known=new Set(items.map(i=>i.chip)),peers=[];
-        for(const owner of items)for(const {host,b} of owner.info?.links||[]){
-          if(!b||!host?.isConnected)continue;
+        function hold(host,b,owner){
+          if(!b||!host?.isConnected)return;
           const d=window.D3X?._dieOfChip?.(host);
-          if(!d?.chip||known.has(d.chip))continue;
+          if(!d?.chip||known.has(d.chip))return;
           const pose=surface(d,b);
-          if(!pose)continue;
+          if(!pose)return;
           known.add(d.chip);
           peers.push({support:true,valid:owner.valid,chip:d.chip,b,surface:pose,
             start:owner.start,end:owner.end});
+        }
+        for(const owner of items)for(const {host,b} of owner.info?.links||[])hold(host,b,owner);
+        // Keep the winning throw under its first flecks of light. These
+        // snapshots share one draw with the inks and cannot be selected.
+        const note=pace(document.getElementById('pScore'),G.pPts);
+        if(note?.hold){
+          const owner={valid:note.valid,start:note.start,end:note.start+note.span*.68};
+          for(const {host,b} of note.hold)hold(host,b,owner);
+          delete note.hold;
         }
         FarkInlays.bank(window.D3X,layer.parentNode,items.concat(peers));
         for(const peer of peers)if(peer.tile)active.add(peer);
@@ -1869,7 +1878,7 @@ const FarkMarks=(()=>{
   }
   // Siblings in a single clock tick use one timeline. Sort by the actual
   // projected position, including after an enchant swaps two lanes.
-  function choreography(list,ms,amount,quiet=false){
+  function choreography(list,ms,amount,quiet=false,moment=''){
     const ordered=list.slice().sort((a,b)=>a.b.x-b.b.x);
     const groups=new Map(),cards=[],flags=[];
     for(const item of ordered){
@@ -1879,7 +1888,7 @@ const FarkMarks=(()=>{
       groups.get(item.kind).push(item);
     }
     const scoring=list.filter(m=>!m.enchant).length;
-    const rich=!quiet&&ms>=590&&(scoring>=3||amount>=1000||scoring>=2&&amount>=500);
+    const rich=!quiet&&ms>=590&&(!!moment||scoring>=3||amount>=1000||scoring>=2&&amount>=500);
     const slots=[],span=Math.max(1,Math.min(ms-36,1180));
     let i=0;
     // Group scoring twins. Enchants read left to right, even twin seals.
@@ -1966,7 +1975,7 @@ const FarkMarks=(()=>{
   }
   function payout(actor,total,ms,moment){
     if(!G||_quietMotion()||window.FKFX?.on===false||_cues.busy('center'))return null;
-    const items=rewards(),plan=choreography(items,ms,total);
+    const items=rewards(),plan=choreography(items,ms,total,false,moment);
     const flags=[...active].filter(i=>i.reply&&!i.reply.row&&i.valid()&&i.queued===_cues.now());
     // A counter has to answer the original card, even on a small bank.
     // This doesn't turn it into a celebration or invent a points trail.
@@ -1990,25 +1999,52 @@ const FarkMarks=(()=>{
     // The trail is decoration. Targets and values always come from the
     // committed bank, and a pause or a handoff cancels its sound and light.
     const origins=plan.sources;
+    // At the bank we still have the same die objects. Exclude the empty
+    // spaces left by Break, spent sweeps and anything never selected.
+    if(moment&&actor==='p'){
+      const add=!origins.length;note.hold=[];
+      for(const d of G.pool||[]){
+        if(!(d.sel||d.committed)||!d.el?.isConnected||d._shattered)continue;
+        const source=box(d.el,root);
+        if(!source||!(source.w>0&&source.y>.21&&source.y<.84))continue;
+        note.hold.push({host:d.el,b:source});
+        if(add)origins.push(source);
+      }
+    }
     const target=box(el,root),bounds=_effectBounds(el),rect=root.getBoundingClientRect();
     if(target&&bounds&&rect.width){
       target.x=(bounds.left+bounds.width/2-rect.left)/rect.width;
       const from=origins.length?origins:[{x:.5,y:.56}];
       const pick=from.length<3?from:[from[0],from[Math.floor(from.length/2)],from.at(-1)];
       mount(root);
-      if(layer)active.add({valid,start,end:start+span,flight:{pick,target,prize:total>=3000||!!moment},b:target});
+      if(layer)active.add({valid,start,end:start+span,flight:{pick,target,prize:total>=3000||!!moment,moment},b:target});
     }
     const sound=actor==='p'&&total>0&&G.pPts<G.target;
     _cues.later(land,()=>{
       FarkScoreInk.accent(el,'gold',total);
-      if(sound)SFX.bank(total);
+      if(sound)SFX.bank(total,moment);
       if(actor==='p')Haptic.bank();
     },valid);
     return note;
   }
-  function collect(c,{pick,target,prize},t,w,h){
+  function collect(c,{pick,target,prize,moment},t,w,h){
     const endX=target.x*w,endY=target.y*h;
     const sign=endX<w/2?-1:1;
+    // On a comeback, the candlelight gathers around the scoring dice
+    // before the final coins lift. A chain answers in throw order.
+    if(moment&&t<.56){
+      pick.forEach((b,i)=>{
+        const u=cl((t-.028*i)/.46),k=sin(PI*u);
+        if(k<=.001)return;
+        const fire=moment==='HOT STREAK';
+        const x=b.x*w,y=b.y*h,r=Math.min(46,w*.106);
+        light(c,x,y,r*(.65+.55*k),fire?'#ff7e2c':'#ffd271',k*.27);
+        for(const side of [-1,1]){
+          const dx=side*(.45+.29*u)*r,dy=(.21-u*.9)*r;
+          star(c,x+dx,y+dy,r*k*(side<0?.066:.098),fire?butter:cream);
+        }
+      });
+    }
     // Spin along short curved paths, bending round the status line.
     for(const [i,b] of pick.entries()){
       const p=cl((t-.405-.035*i)/.33);

@@ -158,6 +158,13 @@ async function offlineProbe(){
       await sleep(700);
       result[name+'Missing']=[...q('#screen-'+name).querySelectorAll('img')].filter(i=>i.getAttribute('src')&&(!i.complete||!i.naturalWidth)).map(i=>i.getAttribute('src')).slice(0,4);
     };
+    if(typeof FarkOpening==='undefined')throw Error('Opening script missing');
+    result.openingFiles=[];
+    for(const path of ["assets/fark/opening.js","assets/fark/opening.css","assets/fark/inn/welcome.webp","assets/fark/inn/challenge.webp","assets/fark/inn/innkeeper.webp","assets/fark/tables/innkeeper.webp"]){
+      const response=await fetch(path);
+      if(!response.ok||!(await response.blob()).size)throw Error('Missing offline bar asset '+path);
+      result.openingFiles.push(path);
+    }
     await step('gauntlet');await step('shop');await step('gauntlet');await step('shop');await step('menu');
     requestAnimationFrame(track);
     const probe=await (async()=>{// Controlled dice fixtures; all rolls, selections and banks use the real DOM handlers.

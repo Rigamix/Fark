@@ -68,10 +68,10 @@ const styles={
     s.pot>=550&&s.left<=3?stop('Full up. Bank it.','I’ll save that for pudding.'):null],
   grog:['press',s=>s.turn>=4&&s.left>=2&&s.pot<750&&s.dare<Math.min(.72,.28+.055*s.turn)?
     push('Hear ’em cheering? Again!','One more for the room!'):
-    s.pot>=500&&s.left<=3?stop('Five hundred buys a round!','Right. I’ll drink to that.'):
-    s.pot<500&&s.left>=3?push('Still shy of a round. Again!','Fill the cup back up!'):null],
-  mabel:['save',s=>s.roll>=2&&s.pot>=350?stop('Two stitches hold. Bank it.','That’ll hold, dear. I’ll stop.'):
-    s.roll===1&&s.left>=3&&s.pot<500?push('Needs a second stitch.','One more stitch, dear.'):null],
+    s.pot>=500&&s.left<=3?stop('That buys the round!','Right. I’ll drink to that.'):
+    s.pot<500&&s.left>=3?push('One more for luck!','Fill the cup back up!'):null],
+  mabel:['save',s=>s.pot>=500?stop('A full plate. That’ll do.','Enough to serve, dear.'):
+    s.left>=3?push('Room for one more scoop.','Still a little short, dear.'):null],
   finnick:['five',s=>s.gap>=0&&s.pot>=350&&s.left<=3?stop('In my pocket. I’m off!','I’ll slip away with that.'):
     s.left>=4&&s.pot<600?push('Another pocket to try.','One more while you blink.'):null],
   corvus:['round',s=>s.pot>=600&&s.pot%100===0?stop('A tidy sum. Enter it.','Whole hundreds. Book it.'):
@@ -80,8 +80,8 @@ const styles={
     s.left>=3&&s.pot<750?push('Forward! Shake that cup.','Another volley!'):null],
   aldric:['run',s=>s.gap<0&&s.gap+s.pot>0&&s.pot>=500?stop('A narrow lead. I’ll hold.','Ahead by a nose. I stop.'):
     s.straight?stop('A straight. I’ll take it.','True and straight. Bank it.'):
-    s.left>=4&&s.pot<700?push('Once more, for a straight.','I fancy a straight. Again.'):null],
-  whisper:['pair',s=>s.pair&&s.pot>=450?stop('Twins. I shall keep them.','A pair! Mine to keep.'):
+    s.left>=4&&s.pot<700?push('I can do better.','Allow me one more throw.'):null],
+  whisper:['pair',s=>s.pair&&s.pot>=450?stop('I’ll tuck these away.','These are mine now.'):
     !s.pair&&s.left>=3&&s.pot<700?push('I want a matching pair.','Let’s find its twin.'):null],
   ambrose:['save',s=>s.lastPlayer>=400&&s.pot>=s.lastPlayer?stop('Your measure, met. I bank.','I’ve matched you. Enough.'):
     s.pot>=850?stop('Let that be your mark.','Now meet that sum.'):
@@ -90,43 +90,79 @@ const styles={
 // A visible hand tells the player what this boss is likely to try.
 function signature(name,s){
   if(!s.cards||s.left<3)return null;
-  const has=id=>s.cards.some(c=>c.id===id&&!c.broken);
+  const card=id=>s.cards.find(c=>c.id===id&&!c.broken);
+  const has=id=>!!card(id);
+  const ready=id=>card(id)?.charges>0;
+  // Read the same kept faces as Honeytrap, including earlier throws. A
+  // spent card can never justify gambling on the next throw.
+  if(s.honey&&ready('honeytrap')&&s.pot<750){
+    if(name==='mabel')return push('A little honey, then.','One sweet spoonful more.');
+    if(name==='brutus')return push('Hold that pair. Fire!','Two in line! Again!');
+    if(name==='whisper')return push('I know what comes next.','A third would be sweet.');
+  }
   switch(name){
     case 'grog':
-      if(has('dead_mans_wager')&&s.pot>=650&&s.roll>=2)return stop('That’ll buy the whole round!','I’m keeping this one!');
+      if(card('double_or_nothing')?.state?.armed&&s.pot>=400)return stop('Heads buys the round!','Let the coin decide!');
+      if(ready('encore')&&s.pot<550)return push('Again! Louder!','Another for the crowd!');
+      if(s.doubled&&s.pot>=500)return stop('That’ll buy the whole round!','I’m keeping this one!');
       if(has('slow_cook')&&s.roll===2&&s.pot<600)return push('Give it another stir!','Not done yet. Roll!');
       break;
     case 'mabel':
-      if(has('steady_hand')&&s.roll===1&&s.pot<500)return push('Just a pinch more.','Let me fix that, dear.');
-      if(has('preserve')&&s.pot>=500)return stop('Enough for two plates.','I’ll save the rest for later.');
+      if(ready('steady_hand')&&s.roll===1&&s.pot<500)return push('Just a pinch more.','Let me fix that, dear.');
+      if(ready('preserve')&&s.savable&&s.pot>=500)return stop('Enough for two plates.','I’ll save the rest for later.');
       if(has('slow_cook')&&s.pot<650)return push('Needs a pinch more.','Let it simmer, dear.');
       break;
     case 'finnick':
-      if(has('counterfeit')&&s.pair&&s.pot>=400)return stop('Well, fancy that. Twins!','A lovely pair. Mine.');
+      if(has('counterfeit')&&s.triple&&s.pot>=400)return stop('Genuine enough for me.','Count them twice!');
+      if(has('vanguard_f')&&s.lead&&s.pot>=400)return stop('First one’s mine.','Take it and run!');
+      if(has('sleight')&&s.pot<500&&s.left>=4)return push('Watch the other hand.','Keep your eyes open.');
       if(has('pickpocket')&&s.pot>=300)return stop('A little off the top.','Into my pocket it goes.');
       break;
     case 'corvus':
+      if(has('slow_cook')&&s.pot<700)return push('Interest accrues.','Another roll, plus interest.');
+      if(has('pickpocket')&&s.pot>=550&&s.lastPlayer>0)return stop('Plus my commission.','I’ll collect my fee.');
+      if(ready('stargazer')&&s.pot<850)return push('I’d like to see the figures.','Let me check the books.');
       if(has('tar_pit')&&s.gap>=0&&s.pot>=450)return stop('My fee. I’ll leave you the bill.','Paid in full. Your turn.');
-      if(has('preserve')&&s.pot>=450&&s.gap>=0)return stop('Carry the rest forward.','A profit is a profit.');
+      if(ready('preserve')&&s.savable&&s.pot>=450&&s.gap>=0)return stop('Carry the rest forward.','A profit is a profit.');
       break;
     case 'brutus':
-      if(has('powder_keg')&&s.roll===1&&s.pot<=500)return push('Reload!','Ready the next volley!');
+      if(has('vanguard_f')&&s.lead&&s.roll===1&&s.pot<650)return push('Front rank, advance!','Keep formation. Again!');
+      if(ready('powder_keg')&&s.roll===1&&s.pot<=500)return push('Reload!','Ready the next volley!');
       if(has('short_fuse')&&s.roll===2&&s.pot<700)return push('Light the fuse!','One more volley!');
       break;
     case 'aldric':
+      if(has('reprisal')&&s.gap<=-1000&&s.pot>=600)return stop('I’ll reclaim my share.','A fitting reply.');
       if(has('steady_hand')&&s.roll>=2&&s.pot>=550)return stop('Enough. The field is mine.','Steady wins the day.');
-      if(has('vanguard_f')&&s.pot>=500&&s.gap>=0)return stop('First across the line.','I’ll hold the lead.');
+      if(has('vanguard_f')&&s.lead&&s.pot>=500&&s.gap>=0)return stop('First across the line.','I’ll hold the lead.');
       break;
     case 'whisper':
-      if(has('counterfeit')&&s.pair&&s.pot>=300)return stop('Two of a kind. How odd.','Keep this between us.');
-      if(has('honeytrap')&&!s.pair&&s.pot<600)return push('Something sweet. One more.','One more, quietly.');
+      if(has('bloom')&&s.triple&&s.pot>=550)return stop('What a lovely set.','Three will do nicely.');
+      if(has('counterfeit')&&s.pair&&s.pot>=300)return stop('How very alike.','Keep this between us.');
+      if(ready('honeytrap')&&!s.pair&&s.pot<600)return push('Something sweet. One more.','One more, quietly.');
       break;
     case 'ambrose':
       if(has('transmute')&&s.triple&&s.pot>=650)return stop('Three witnesses. Enough.','A set. Match it.');
-      if(has('falling_star')&&s.left>=4&&s.pot>=700)return push('One star is missing.','I reach a little higher.');
+      if(has('falling_star')&&s.left>=4&&s.pot>=700&&s.gap<=0)return push('The stars are close.','I reach a little higher.');
+      if(has('slow_cook')&&s.left>=4&&s.roll===1&&s.pot<700)return push('Patience. It will grow.','We have time. Again.');
       break;
   }
   return null;
+}
+function readKeep(kept,held){
+  const seen=new Set();
+  let honey=false,savable=false,lead=false;
+  for(const d of kept){
+    if(d.lane===0)lead=true;
+    if(d.val===1||d.val===5)savable=true;
+    if(seen.has(d.val))honey=true;
+    seen.add(d.val);
+  }
+  for(const d of held||[]){
+    if(d.val===1||d.val===5)savable=true;
+    if(seen.has(d.val))honey=true;
+    seen.add(d.val);
+  }
+  return {honey,savable,lead};
 }
 function choose(name,s,rematch){
   if(!Object.hasOwn(styles,name)||s.final||s.urgent||s.left<1||s.pot<=0||s.pot>=1200||s.gap<-.25*s.target)return null;
@@ -162,6 +198,6 @@ function select(name,choices){
   const scores=pool.map(rank),best=Math.max(...scores);
   return pool.filter((k,i)=>scores[i]===best);
 }
-return Object.freeze({choose,select,names:Object.keys(styles)});
+return Object.freeze({choose,select,readKeep,names:Object.keys(styles)});
 })();
 if(typeof module!=='undefined')module.exports=FarkHabits;

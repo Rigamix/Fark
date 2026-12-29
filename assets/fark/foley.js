@@ -171,14 +171,23 @@ const SFX=(()=>{
     if(!recent('bank',650))hit('ping',.09,.82*drift(),0,.32);
   }
   function bell(v=.23,p=1,t=0){hit('ding',v*.62,p*.79,t,.62);}
-  function bank(amount=0){
+  function bank(amount=0,moment=''){
     hush();
     if(!allow('bank',240))return;
     // Only the arrival speaks. Chip movement has no duplicate tick track.
     if(recent('ending',1900)||recent('tails',100))return;
     const quiet=recent('row',1100)||recent('stone',950)||recent('heads',100)||recent('accent',145);
     const lift=amount>=2200 ? .13:amount>=1400 ? .085:amount>=700 ? .04:0;
-    foreground('deposit',quiet ? .145:.215,(.86+lift)*drift());
+    // A rare bank gets one soft response on arrival. Leave a completed
+    // row, a shattering die, a flip and the victory flourish their space.
+    const special=moment&&!quiet&&!recent('row',1550)&&!recent('stone',1350);
+    foreground('deposit',quiet ? .145:special ? .183:.215,(.86+lift)*drift());
+    if(special&&allow('bankAnswer',3600)){
+      const recovery=moment==='COMEBACK WIN'||moment==='BACK IN FRONT'||moment==='SAVED FROM A BUST';
+      if(recovery)hit('charm',.087,.94,.112,.56);
+      else if(moment==='HOT STREAK')hit('spark',.079,.91,.09,.46);
+      else hit('pearl',.077,1.19,.102,.26);
+    }
   }
   function bust(){
     hush();

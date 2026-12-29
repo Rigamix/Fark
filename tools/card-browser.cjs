@@ -42,7 +42,7 @@ module.exports=async function checkCards(page){
         eq(G[side+'F'][1].state.acc,[200,350,500][t-1],'cook '+side);
         on('bust',side);eq(G[side+'F'][1].state.acc,0,'cook reset');
         reset(['retort'],t,side);on('cardHit',side);
-        eq(G[side==='p'?'oPts':'pPts'],3000-[400,700,1000][t-1],'retort');
+        eq(G[side==='p'?'oPts':'pPts'],3000-[400,550,700][t-1],'retort');
         for(const pts of [0,499,500,950]){
           reset(['ill_omen'],t,side);famUse(0,side);on('rivalTurn',side,{pts});on('rivalTurn',side,{pts});
           const take=[600,900,1200][t-1],risk=150;

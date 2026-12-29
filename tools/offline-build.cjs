@@ -53,6 +53,8 @@ for(const name of files.sort()) {
   items.push([name,data.length,hash(data)]);
 }
 for (const file of ['assets/fark/offline.js','assets/fark/intro.js','assets/fark/bone.js','assets/vendor/three.min.js','assets/Audio/ambiance.mp3',
+  'assets/fark/opening.js','assets/fark/opening.css','assets/fark/inn/welcome.webp','assets/fark/inn/challenge.webp',
+  'assets/fark/inn/innkeeper.webp','assets/fark/tables/innkeeper.webp',
   'assets/fark/table-sounds.js','assets/Audio/small-hours.flac',
   'assets/Audio/soft-touch.flac','assets/Audio/turns.flac','assets/Audio/tavern-foley.mp3',
   'Art/Assets/Match/Commoner/optimized/Table_new_opt.webp','assets/models/die_glb.js']) {

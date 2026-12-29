@@ -45,4 +45,29 @@ assert.equal(Ink.milestone(paid,before,g),'LAST DIE');
 assert.equal(Ink.milestone(paid,before,{...g,_hotChain:2}),'HOT STREAK');
 assert.equal(Ink.milestone(paid,before,{...g,_bustSavedThisTurn:true}),'SAVED FROM A BUST');
 assert.equal(Ink.milestone({...paid,status:'refused'},before,g),'');
+// Only a committed pattern can trigger a reaction. A warm six-die
+// refill or another scoring preview is not evidence of a six of a kind.
+const group=(kind,n)=>({kind,lanes:Array.from({length:n},(_,i)=>i)});
+const moment=(...groups)=>Ink.handMoment([{memory:{groups}}]);
+assert.equal(moment(group('kind',6)),'SIX OF A KIND');
+assert.equal(moment(group('kind',5)),'FIVE OF A KIND');
+assert.equal(moment(group('kind',3),group('kind',3)),'TWO TRIPLES');
+assert.equal(moment(group('kind',3)),'TRIPLE');
+assert.equal(moment(group('threePairs',6)),'');
+assert.equal(moment(group('straight',6)),'STRAIGHT');
+assert.equal(Ink.handMoment([{groups:[group('kind',6)]},{dice:[]}]),'SIX OF A KIND');
+assert.equal(Ink.handMoment([{dice:Array(6).fill({val:1})}]),'');
+assert.equal(Ink.reaction(2000,'SIX OF A KIND',false),'PLAYER_SIX_KIND');
+assert.equal(Ink.reaction(2000,'SIX OF A KIND',true),'BIG_BANK');
+assert.equal(Ink.reaction(500,'TRIPLE',false),'PLAYER_TRIPLE');
+assert.equal(Ink.reaction(0,'TRIPLE',false),'');
+const ahead={...g,pPts:2200},final={...ahead,...answer};
+const behind={...before,deficit:200,hand:'SIX OF A KIND'};
+assert.equal(Ink.milestone(paid,behind,ahead),'SIX OF A KIND');
+assert.equal(Ink.milestone(paid,behind,final),'COMEBACK WIN');
+assert.equal(Ink.milestone(paid,behind,{...ahead,pPts:2800}),'COMEBACK WIN');
+for(const x of [{pPts:2000},{pPts:1900},{_fExtraTurn:true},{_sacPot:100},{bestBank:{}}])
+  assert.notEqual(Ink.milestone(paid,behind,{...final,...x}),'COMEBACK WIN');
+for(const x of [{note:'Theft'},{net:600},{status:'held'},{flips:[{}]}])
+  assert.equal(Ink.milestone({...paid,...x},behind,final),'');
 console.log('Live hand names, score projections, final answers and bank receipts passed');

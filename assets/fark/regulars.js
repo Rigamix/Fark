@@ -574,8 +574,11 @@ function paid(pat){return !!(pat?._visit?.treat||pat?._visit?.invite?.hosted);}
 // marked die, a lesson and a second die are alternatives, never a bundle.
 function priceValue({choices=[],card}){
   const value={iron:1,flint:2,vagabond:3,silver:3,lead:4,obsidian:5,amber:6,jade:9,starstone:12};
-  let best=card?([0,1,5,9][card.tier]||1)+(card.upgrade?1:0):0;
-  for(const die of choices)best=Math.max(best,(value[die.mat]||0)+(die.mark?3:0));
+  // A swap at the level of the player's hand is a different gamble from
+  // improving a card they already use. Only upgrades carry the full premium.
+  const prices=card?.upgrade?[0,1,6,10]:[0,1,3,5];
+  let best=card?(prices[card.tier]||1):0;
+  for(const die of choices)best=Math.max(best,(value[die.mat]||0)+(die.mark?4:0));
   return best;
 }
 // Reserve the lowest-value ordinary seat when the room is dealt. It

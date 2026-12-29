@@ -96,7 +96,7 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
     return true;
   }
   if(_cardBlocked('o'))return false;
-  const plan=FarkRivals.choose({cards:G.oF,free,keep,score,bank,roll,capped,hidden,
+  const plan=FarkRivals.choose({cards:G.oF,patron:G._isBoss?_bossKey(G.rung):null,free,keep,score,bank,roll,capped,hidden,
     gap:G.pPts-G.oPts,need:G.target-G.oPts,size:G.matchOppDice.length,
     doubled:G._oDeathDouble,turnsLeft:G.turnCap-G.oTurns,first:!G._oppHeld?.length,held:G._oppHeld,
     icon:_dieIsIcon,trail:FarkRules.trail});

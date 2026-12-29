@@ -60,14 +60,46 @@ const FarkScoreInk=(()=>{
     _cues.play({duration:1170,valid:()=>host.classList.contains('flash'),
       paint(t){node.style.opacity=Math.min(1,t/150,(1170-t)/200);},cleanup:()=>node.remove()});
   }
+  // A sweep can replace all six dice. Read the printed receipt, including
+  // wild groups, even when the roll that made it is no longer on screen.
+  function handMoment(keeps=[]){
+    let line='',best=0;
+    for(const keep of keeps){
+      const groups=keep.memory?.groups||keep.groups||[];
+      let triples=0;
+      for(const group of groups){
+        const n=group.lanes?.length||0;
+        if(group.kind==='kind'&&n===6)return 'SIX OF A KIND';
+        if(group.kind==='kind'&&n===5){line='FIVE OF A KIND';best=5;}
+        if(group.kind==='kind'&&n===3)triples++;
+        if(group.kind==='straight'&&n===6&&best<3){line='STRAIGHT';best=3;}
+        if(group.kind==='kind'&&n>=3&&best<1){line='TRIPLE';best=1;}
+      }
+      if(triples===2&&best<4){line='TWO TRIPLES';best=4;}
+    }
+    return line;
+  }
+  function reaction(amount,hand,saved){
+    if(!(amount>0))return '';
+    if(!saved&&hand==='SIX OF A KIND')return 'PLAYER_SIX_KIND';
+    if(amount>=800)return 'BIG_BANK';
+    if(!saved&&hand==='STRAIGHT')return 'PLAYER_STRAIGHT';
+    if(!saved&&hand==='TRIPLE')return 'PLAYER_TRIPLE';
+    return amount<=200?'EARLY_BANK':'';
+  }
   // Never call a projected hand or a held/refused payment a record.
   // Preserve the receipt when a modifier needs to explain a different amount.
   function milestone(r,before,after){
     if(r.status!=='banked'||r.note||r.flips?.length||r.net!==r.total||r.net<=0)return '';
+    const answer=after._finalAnswerUsed&&after.turnCap>0&&after.pTurns>=after.turnCap&&after.oTurns>=after.turnCap;
+    const won=after.pPts>=after.target||answer&&!after._fExtraTurn&&!after._extraTurn&&after.pPts>after.oPts;
+    if(before.deficit>0&&after.pPts>after.oPts&&won&&!(after._sacPot>0)&&!after.bestBank)return 'COMEBACK WIN';
+    if(before.hand==='SIX OF A KIND')return before.hand;
     if(before.deficit>=Math.max(700,after.target*.18)&&after.pPts>after.oPts)return 'BACK IN FRONT';
+    if(before.hand==='FIVE OF A KIND'||before.hand==='TWO TRIPLES')return before.hand;
+    if(after._hotChain>1)return 'HOT STREAK';
     if(before.record>0&&r.net>before.record&&r.net>=800)return 'NEW BEST BANK';
     if(after._bustSavedThisTurn&&r.net>=500)return 'SAVED FROM A BUST';
-    if(after._hotChain>1)return 'HOT STREAK';
     if(before.lastDie&&r.net>=700)return 'LAST DIE';
     if(r.net>=3000)return 'GREAT BANK';
     return '';
@@ -153,6 +185,6 @@ const FarkScoreInk=(()=>{
     const level=String(heat(pts));
     if(el.dataset.heat!==level)el.dataset.heat=level;
   }
-  return {accent,tally,commit,loss,stake,milestone,heat,extent,decision,award,risk,catchCard};
+  return {accent,tally,commit,loss,stake,handMoment,reaction,milestone,heat,extent,decision,award,risk,catchCard};
 })();
 if(typeof module!=='undefined')module.exports=FarkScoreInk;
