@@ -194,6 +194,7 @@ for(const a of pool){
   assert.equal(api.destination(s),b);
   s=JSON.parse(JSON.stringify(s));
   s.run={tier:0};
+  s.lastBarGuests=[b]; // An invitation outranks the ordinary break after the bar.
   const party=api.roster(s,pool,4,rng);
   assert(party.includes(b));
   api.seat(s,party);

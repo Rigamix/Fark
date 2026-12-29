@@ -720,8 +720,9 @@ function shop(r,st,pol){
   const order=priorities(pol,r);
   // Pay the actual price, including any premium for marked stock.
   const protect=pol.loyal||pol.keepDie?r.dice.indexOf(r.starter):-1;
-  const low=r.dice.reduce((i,m,j)=>j!==protect&&(i===protect||order.indexOf(m)<order.indexOf(r.dice[i]))?j:i,0);
-  const choose=stock=>order.slice(Math.max(2,order.indexOf(r.dice[low])+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&stock.includes(m)&&X._dicePrice(m)<=r.gold);
+  const heldValue=i=>pol.planTrade&&r.dieEnch[i]?.t==='trade'?order.length:order.indexOf(r.dice[i]);
+  const low=r.dice.reduce((i,m,j)=>j!==protect&&(i===protect||heldValue(j)<heldValue(i))?j:i,0);
+  const choose=stock=>order.slice(Math.max(2,heldValue(low)+1)).reverse().find(m=>(m!=='starstone'||r.dice.filter(v=>v===m).length<(pol.limit??6))&&stock.includes(m)&&X._dicePrice(m)<=r.gold);
   let buy=choose(shelf);
   // A shopper can see the one promised die and its price. No peeking at the others.
   const preview=!buy&&pol.preview?X._nextCounter(r._shopRoll):null;
@@ -735,11 +736,13 @@ function shop(r,st,pol){
     // Buy only on a die the player wants to keep, instead of wasting a mark
     // on the next replacement slot. The stamped face is drawn by the game.
     for(const k of pol.enchants){
-      if(r.dieEnch.some(e=>e?.t===k))continue;
+      if((!pol.repeatMarks||k==='ward')&&r.dieEnch.some(e=>e?.t===k))continue;
       const offer=X._enchantOffer(k);
       if(offer.reason)continue;
-      const ids=r.dice.map((m,i)=>i).filter(i=>offer.eligible[i]&&!r.dieEnch[i]&&(r.houseRule==='bone'||order.indexOf(r.dice[i])>=5)&&(!buy||i!==low));
-      const slot=ids.sort((i,j)=>order.indexOf(r.dice[j])-order.indexOf(r.dice[i]))[0];
+      const sending=pol.planTrade&&k==='trade';
+      const ids=r.dice.map((m,i)=>i).filter(i=>offer.eligible[i]&&!r.dieEnch[i]&&
+        (sending?order.indexOf(r.dice[i])<5:r.houseRule==='bone'||order.indexOf(r.dice[i])>=5)&&(!buy||i!==low));
+      const slot=ids.sort((i,j)=>(sending?-1:1)*(order.indexOf(r.dice[j])-order.indexOf(r.dice[i])))[0];
       if(slot==null)continue;
       if(buy&&r.gold<X._dicePrice(buy)+X._enchDef(k).price&&r.tier<3)break;
       const before=r.gold;
@@ -754,6 +757,23 @@ function shop(r,st,pol){
   if(q.mark)inc(st,'boughtMarkedDie');
   if(!X._shopBuyDie(q,low).ok)throw Error('purchase');
   inc(st,'spent',q.price);inc(st,'bought');inc(st,buy);
+}
+// Simulate the same swaps available on the pre-match tray. Rank visible
+// materials only. Never inspect the next roll, secret loadouts or RNG.
+function planLanes(r,pat,pol){
+  const order=priorities(pol,r);
+  const targets=pat.dice.map((m,i)=>i).sort((a,b)=>order.indexOf(pat.dice[b])-order.indexOf(pat.dice[a]));
+  const fixed=new Set();
+  for(const kind of ['trade','snuff','fog','snare']){
+    if(!(kind==='trade'?pol.planTrade:pol.aimMarks))continue;
+    while(targets.length){
+      const from=r.dieEnch.findIndex((e,i)=>!fixed.has(i)&&e?.t===kind);
+      if(from<0)break;
+      const to=targets.shift();
+      for(const row of [r.dice,r.dieEnch])[row[from],row[to]]=[row[to],row[from]];
+      fixed.add(to);
+    }
+  }
 }
 function start(i,chosen){
   X.Math.random=stream('start/'+i);
@@ -836,6 +856,7 @@ function campaign(i,pol,result){
         const stake=X._seatUpgrade(pat,true);
         if(stake?.curse)pat._cursePrize=stake;
       }
+      if(pol.planTrade||pol.aimMarks)planLanes(r,pat,pol);
       const buy=gate?0:X._seatStake(pat,idx,false);
       if(!gate){
         inc(st,'stakes',buy);if(!buy)inc(st,'noBuyIn');
@@ -984,4 +1005,4 @@ if(require.main===module){
   if(dest)require('node:fs').writeFileSync(dest,JSON.stringify(res));
   console.log(name,n,res.nights.map(r=>[r.enter||0,r.wins||0,r.clear||0]));
 }
-module.exports={X,match,run,start,stream,steadyTarget,betNow,palmTarget,policies};
+module.exports={X,match,run,start,stream,planLanes,steadyTarget,betNow,palmTarget,policies};

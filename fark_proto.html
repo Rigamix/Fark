@@ -11294,7 +11294,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/foley.js?v=23"></script>
 <script src="assets/fark/score.js?v=3"></script>
 <script src="assets/fark/rules.js?v=25"></script>
-<script src="assets/fark/regulars.js?v=21"></script>
+<script src="assets/fark/regulars.js?v=22"></script>
 <script src="assets/fark/habits.js?v=4"></script>
 <script src="assets/fark/bank.js?v=10"></script>
 <script src="assets/fark/rescues.js?v=4"></script>
@@ -11331,17 +11331,17 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/opponent.js?v=12"></script>
 <link rel="stylesheet" href="assets/fark/play.css?v=13">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
-<script src="assets/fark/opening.js?v=1"></script>
+<script src="assets/fark/opening.js?v=2"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/shop-shelves.css?v=5">
-<link rel="stylesheet" href="assets/fark/kit.css?v=4">
-<script src="assets/fark/kit.js?v=2"></script>
+<link rel="stylesheet" href="assets/fark/kit.css?v=5">
+<script src="assets/fark/kit.js?v=3"></script>
 <link rel="stylesheet" href="assets/fark/table.css?v=11">
 <link rel="stylesheet" href="assets/fark/rewards.css?v=9">
 <script src="assets/fark/reward-heads.js"></script>
 <script src="assets/fark/rewards.js?v=11"></script>
 <link rel="stylesheet" href="assets/fark/focus.css?v=2">
-<script src="assets/fark/focus.js?v=8"></script>
+<script src="assets/fark/focus.js?v=9"></script>
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
 <script src="assets/fark/props.js?v=6"></script>
@@ -23547,6 +23547,7 @@ function _ptOpenPanel(st){
   var PT_BGCOL={green:'#505c47',blue:'#45555b',red:'#784a42',purple:'#57366e'};
   var _pc=st.sealed?'#57366e':PT_BGCOL[st.color]||PT_BGCOL.green;
   var port=document.getElementById('ptPort');
+  sheet.style.setProperty('--rule-rival',_pc);
   port.style.background=_pc;_patronFrameApply(port,st.art);
   port.innerHTML=(st.art?'<img class="pwho" src="'+PT_CHAR+st.art+PT_CHAR_EXT+'" onerror="this.remove()" alt="">':'');
   var crown=sheet.querySelector('.pt-crown');
@@ -23752,7 +23753,9 @@ function _ptDieFocus(sp){
   var pan=document.getElementById('ptFocusPanel');
   if(!pan){pan=document.createElement('div');pan.id='ptFocusPanel';ov.appendChild(pan);}
   const mark=sp._ench||null;
-  pan.innerHTML=FarkFocus.die(mat,{mark,title:mat==='lucky'?st?.pat?.lucky?.name:null,prize:sp.classList.contains('prize-mark'),reason:_seatDieNote(st?.sealTell,mat)})+
+  const opponent={name:st?.name,lane:[...sp.parentElement.children].indexOf(sp),kindred:st?.sealTell?.id==='kindred'||S.run.sleeve==='kindred'};
+  pan.innerHTML=FarkFocus.die(mat,{mark,opponent,title:mat==='lucky'?st?.pat?.lucky?.name:null,
+    prize:sp.classList.contains('prize-mark'),reason:_seatDieNote(st?.sealTell,mat)})+
     '<button type="button" id="ptFBack" aria-label="Back to opponent" onclick="_ptUnfocus()"><img src="Art/Assets/Icons/optimized/close_opt.webp" alt=""></button>';
   var gr=ov.getBoundingClientRect(),nr=sp.getBoundingClientRect();
   var K=Math.min(2.5,gr.height*.17/Math.max(1,nr.height),gr.width*.36/Math.max(1,nr.width));
@@ -25025,7 +25028,7 @@ function isCombo(vals){
 var ENCHANTS={
   /* The only enchant with no face. A whole-die passive, so the
      one-face law below cannot apply to it and it skips the face step. */
-  quicksilver:{name:'Reroll',price:400,desc:'Tap the wing to reroll this die once per turn.'}
+  quicksilver:{name:'Reroll',price:750,desc:'Tap the wing to reroll this die once per turn.'}
 };
 /* ═══ ICON ENCHANTS ═══
    A marked 1 or 5 scores its ordinary value, including combinations.
@@ -25123,7 +25126,7 @@ var ENCH_ICONS={
   /* Exchange only the match copies. Both lanes lose their marks and
      growth until the next match. The permanent loadout stays intact. */
   trade:{name:'Trade',price:250,glyph:'\u21C4',ink:'#8cb28c',
-    desc:'Swap this die with the one opposite for this match.',
+    desc:'Swap with the die opposite for this match. Both enchants fade.',
     fire:function(c){
       const L=c.lane,trade=FarkRivals.exchange(G,L);
       if(!trade)return;
@@ -35666,25 +35669,17 @@ function _openingRollTip(selected,legal){
      G._rollLocked||_dieChoice||G._breakArmed||window._transDie||_bankScene||
      G._breakThenBank||_activeTurn(G)?.forcedBank||Ferrand.active||
      G.pool.some(d=>d.committed||d.ench||d._shattered))return '';
+  const scores=rest=>_planKeep({rest,icons:[]}).legal;
+  if(G.rung?._bar){
+    if(legal&&_bankQuote().wouldWin)return ''; // The button already reads BANK TO WIN.
+    const more=FarkOpening.combination(G.pool,selected,scores);
+    if(more)return more;
+  }
   if(legal){
-    if(G.rung?._bar&&_bankQuote().wouldWin)return ''; // The button already reads BANK TO WIN.
     if(document.querySelector('#btnRoll.disabled,#btnRoll.roll-locked,#btnRoll.hot-next,#btnBank.disabled,#btnBank.bank-short'))return '';
     return 'Bank now or risk another roll';
   }
-  const scores=rest=>_planKeep({rest,icons:[]}).legal;
-  if(G.rung?._bar&&G.pool.length===6&&scores(G.pool))return 'Tap all six dice to score';
   if(selected.length)return _keepHint(selected);
-  if(G.rung?._bar){
-    // Start with a visible scoring combination, even if it also has singles.
-    for(const n of [1,2]){
-      const row=Array.from({length:5},(_,i)=>G.pool.find(d=>d.val===n+i));
-      if(row.every(Boolean)&&scores(row))return 'Tap '+n+' through '+(n+4)+' for a straight';
-    }
-    for(const n of new Set(G.pool.map(d=>d.val))){
-      const group=G.pool.filter(d=>d.val===n);
-      if(group.length>=3&&scores(group))return 'Tap all the '+n+'s to score';
-    }
-  }
   const single=[1,5].filter(n=>G.pool.some(d=>d.val===n&&scores([d])));
   if(single.length)return 'Tap a '+single.join(' or ')+' to score';
   if(G.pool.some(d=>_isJadeMaterial(d.mat)&&d.val===6&&scores([d])))return 'Tap the wild die to score';
@@ -42920,6 +42915,7 @@ function _stEnchChoose(i){
   const ench=_enchDef(_stEnchK),old=S.run.dieEnch[i];
   tray.querySelector('.stEnchAction').textContent=old
     ?ench.name+' replaces '+_enchDef(old.t).name+' · Die '+(i+1)
+    :_stEnchK==='trade'?'Send your '+_dieShortName(S.run.dice[i])+' to your rival'
     :ench.name+' on '+_dieShortName(S.run.dice[i])+' · Die '+(i+1);
   buy.textContent=(old?'Swap':'Buy')+' · '+ench.price+'g';
   buy.disabled=false;
@@ -45090,7 +45086,7 @@ function openBossPeek(){
     const mat=chip.dataset.mat;
     chip._ench=marks[i];
     if(marks[i])chip.setAttribute('aria-label',_markedDieLabel(mat,marks[i]));
-    chip.onclick=()=>FarkFocus.menuDie(chip,{mat},marks[i],_seatDieNote(tell,mat));
+    chip.onclick=()=>FarkFocus.menuDie(chip,{mat},marks[i],_seatDieNote(tell,mat),{name:cap,lane:i,accent:BOSS_ACCENT[name],kindred:S.run.sleeve==='kindred'});
   });
   FarkKit.seat(content,tray,{tell});
   if(typeof _d3ChipScan==='function')_d3ChipScan(content);

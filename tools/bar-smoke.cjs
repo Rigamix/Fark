@@ -7,6 +7,7 @@ const web=!!process.env.WEBKIT;
   const browser=web?await webkit.launch():await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,
     args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
   const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
+  await require('./mute-test-page.cjs')(p);
   p.setDefaultTimeout(16000);
   const errors=[],wait=n=>p.waitForTimeout(n);
   p.on('pageerror',e=>{console.error(e.message,e.stack);errors.push(e.message)});
@@ -72,6 +73,12 @@ const web=!!process.env.WEBKIT;
       }
       if(id==='roll0'){
         assert.equal(await p.evaluate(()=>_openingRollTip([],false)),'Tap all six dice to score');
+        const point=await p.evaluate(()=>{
+          const b=G.pool[0].el.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];
+        });
+        await p.touchscreen.tap(...point);await wait(250);
+        assert.equal(await p.locator('#statusBot.opening-tip').innerText(),'All six dice score together');
+        await shot('halfway');
       }
       if(id==='seats1'){
         const old=await info();
@@ -88,10 +95,21 @@ const web=!!process.env.WEBKIT;
     await wait(1700);await tap('#nrDice .nrdie:nth-child(2)');await wait(600);await tap('#nrTakeBtn');
     await p.waitForSelector('#ptCards .ptcard');await wait(900);await shot('grog');
     assert.deepEqual(await p.evaluate(()=>[S.run.tier,S.run.dice.filter(d=>d!=='bone').length,S.run.fcards.length,!!S.run.night]),[0,1,1,true]);
+    const paid=await p.evaluate(()=>S.run.night.roster.map(p=>p._art));
+    assert(!paid.some(a=>original.room.guests.includes(a)));
     await tap('#ptNav [title=shop]');await wait(650);await shot('shop');
     assert.equal(await p.evaluate(()=>_currentScreen),'shop');
     await p.evaluate(()=>{startNewRun();showScreen('gauntlet')});await p.waitForSelector('#barRoom .bar-seat');
     assert.deepEqual(await p.evaluate(()=>[S.run.bar.won.length,!!S.run._famFirstDraft,S.run.dice[5],S.run.fcards.length]),[0,false,'bone',0]);
+    const returned=await info();
+    assert(!returned.room.guests.some(a=>original.room.guests.includes(a)));
+    assert.equal(returned.room.styles.length,3);
+    await tap('.bar-seat');
+    await p.waitForFunction(()=>G?.phase==='idle'&&_playerCanAct('roll'));
+    const [persona,hello]=await p.evaluate(()=>[G.rung.persona,DLG.getLine('MATCH_START')]);
+    assert.equal(persona,returned.room.styles[0]);
+    assert(hello&&!/Ones and fives/.test(hello));
+    await shot('revisit');
     assert.deepEqual(errors,[]);
     console.log('Innkeeper to first deal to Grog, saved draft, shop and second run passed');
   }catch(err){

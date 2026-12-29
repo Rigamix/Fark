@@ -71,6 +71,67 @@ for(let seed=1;seed<=80;seed++){
   closed(s);
 }
 assert(starts.size>25);
+// Every portrait can take a seat on a return visit. A retry cannot change
+// the approach, repeat the greeting or advance the regular's story.
+const styles=new Set(),lines=new Set();
+for(const who of X.PT_ART_POOL){
+  let s=start(62,'bone');
+  const trio=[who,...X.PT_ART_POOL.filter(n=>n!==who).slice(0,2)];
+  bar.start(s,trio,()=>0);
+  const first=bar.deal(s.run.bar,0);
+  assert.equal(first.rung.minBank,50);
+  assert.equal(bar.line(first,'MATCH_START',s),'Ones and fives score on their own.');
+  s.learnedAtBar=true;
+  bar.start(s,trio,()=>0);s=reload(s);
+  const b=s.run.bar,g=bar.deal(b,0);
+  assert.equal(g.rung.name,who);
+  assert.equal(g.rung.minBank,{hoard:50,ones:50,aggro:200}[g.rung.persona]);
+  styles.add(g.rung.persona);
+  const intro=bar.line(g,'MATCH_START',s);
+  assert(intro&&intro.length<=52,who);lines.add(intro);
+  assert.equal(bar.line(g,'OPP_TURN_START',s),null);
+  assert(bar.settle(s,{...g,pPts:100,oPts:550},false));
+  assert.equal(bar.line(g,'MATCH_START',s),null);
+  assert.deepEqual(bar.deal(b,0),g);
+  assert(!s.regulars);
+  assert(bar.settle(s,{...bar.deal(b,1),pPts:600,oPts:300},true));
+  assert.equal(bar.deal(b,0).rung.minBank,{hoard:50,ones:150,aggro:250}[g.rung.persona]);
+  bar.start(s,X.PT_ART_POOL,stream('next/'+who));
+  assert(!s.run.bar.guests.some(a=>trio.includes(a)));
+  assert.deepEqual(s.lastBarGuests,s.run.bar.guests);
+}
+assert.equal(styles.size,3);
+assert.equal(lines.size,X.PT_ART_POOL.length);
+// A scoreable first tap must not abandon the actual teaching prompt.
+function clue(faces,picks,valid){
+  const dice=[...faces].map(v=>({val:+v}));
+  return bar.combination(dice,picks.map(i=>dice[i]),set=>set.map(d=>d.val).sort().join('')===valid);
+}
+assert.equal(clue('111111',[],'111111'),'Tap all six dice to score');
+assert.equal(clue('111111',[1,0],'111111'),'All six dice score together');
+assert.match(clue('112345',[1,4],'12345'),/straight/);
+assert.equal(clue('112345',[0,1],'12345'),'');
+assert.equal(clue('512155',[5],'555'),'Three 5s score together');
+assert.equal(clue('111412',[0,1],'1111'),'Four 1s score together');
+assert.equal(clue('512155',[5,0,4],'555'),'');
+assert.equal(clue('512155',[1],'555'),'');
+assert.equal(clue('223346',[],'5'),'');
+// The first paid room is a new group, even after a reload. Earlier tests
+// use a small fake roster, so also deal real post-bar rooms here.
+for(let seed=20;seed<320;seed++){
+  const s=start(seed,'bone');
+  bar.start(s,X.PT_ART_POOL,stream('guest'+seed));
+  const b=s.run.bar;
+  for(const i of [0,1,-1])assert(bar.settle(s,{...bar.deal(b,i),pPts:1250,oPts:200},true));
+  delete s.run._famFirstDraft;
+  X.Math.random=stream('boss'+seed);
+  X._ensureNight();
+  const paid=s.run.night.roster.map(p=>p._art);
+  assert.equal(paid.length,4);assert.equal(new Set(paid).size,4);
+  assert(paid.every(a=>!b.guests.includes(a)));
+  const small=X.FarkRegulars.roster({run:{tier:0},lastBarGuests:pool},pool,4,stream('small'));
+  assert.equal(small.length,4);
+}
 const existing=start(22,'amber');X._ensureNight();
 assert(existing.run.night&&existing.run.dice.includes('amber')&&!existing.run.bar);
 console.log('Opening, free retries, saved seats, shop guards, keeper settlement and old saves passed');

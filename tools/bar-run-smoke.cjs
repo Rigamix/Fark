@@ -9,6 +9,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
   const b=web?await webkit.launch():await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,
     args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
   const p=await b.newPage({viewport:{width:375,height:667},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  await require('./mute-test-page.cjs')(p);
   const errors=[];p.setDefaultTimeout(38000);
   p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
   p.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.status()+' '+r.url())});

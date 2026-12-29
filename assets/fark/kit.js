@@ -64,7 +64,7 @@ const FarkKit=(()=>{
         (famDef(el.dataset.cid)?.name||toTitleCase(getCard(el.dataset.cid).name));
       if(die)el.dataset.slot=i;
       el.setAttribute('aria-label',(die?'Lane ':'Card ')+(i+1)+' · '+name+
-        (!die&&el.dataset.tier>1?' · Tier '+el.dataset.tier:''));
+        (!die&&el.dataset.tier>1?' · Tier '+el.dataset.tier:'')+(lanes?lanes.label(i):''));
       el.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight');
     }
     for(const dice of [false,true])row(dice).forEach(label);
@@ -80,7 +80,7 @@ const FarkKit=(()=>{
       to.style.left=x;
       from.replaceWith(anchor);to.replaceWith(from);anchor.replaceWith(to);
       label(from,b);label(to,a);
-      lanes?.changed();
+      lanes?.changed(b,a);
       if(keyboard){
         from.focus({preventScroll:true});
         notice.textContent=from.getAttribute('aria-label');
@@ -238,13 +238,47 @@ const FarkKit=(()=>{
     let leaving=false;
     const current=()=>!leaving&&owner.classList.contains('on')&&S.run===run&&!S.pendingMatch&&
       !panel.classList.contains('pt-focus')&&!document.querySelector('#inspectCard,#gbSheet.on');
-    let tray,cancel;
+    let tray,cancel,previewTimer;
+    const instruction='Drag your dice to swap';
+    const across=new Set(['trade','fog','snare','snuff']);
+    function matchup(i){
+      const theirs=against[i];
+      if(!theirs)return '';
+      const ours=run.dieEnch?.[i]?.t,other=theirs._ench?.t;
+      const incoming=!across.has(ours),effect=incoming?other:ours;
+      if(!across.has(effect))return '';
+      const mine=_dieShortName(run.dice[i]),target=_dieShortName(theirs.dataset.mat);
+      if(effect==='trade')return (incoming?'They trade '+target+' for '+mine:'Trade '+mine+' for '+target);
+      return (incoming?'Their ':'')+_enchDef(effect).name+' targets '+(incoming?mine:target);
+    }
+    function label(i){
+      const line=matchup(i);
+      return line?' · '+line:'';
+    }
+    function resetCue(){
+      clearTimeout(previewTimer);
+      if(!tray)return;
+      for(const el of panel.querySelectorAll('.kit-pair'))el.classList.remove('kit-pair');
+      if(!wager)tray.querySelector('.kit-hint').textContent=instruction;
+    }
     function aim(i){
+      if(i===-1)resetCue();
       root.classList.toggle('kit-dragging',i!==null);
       against.forEach((chip,index)=>chip.classList.toggle('kit-opposite',index===i));
     }
-    function changed(){
-      if(!wager)return;
+    function changed(b,a){
+      resetCue();
+      if(!wager){
+        // Once the lifted die has landed, use the space it just vacated.
+        // If a plain die moved a trap, follow the trap back to its new lane.
+        const lane=[b,a].find(i=>across.has(run.dieEnch?.[i]?.t))??[b,a].find(i=>matchup(i));
+        if(lane===undefined)return;
+        tray.querySelector('.kit-hint').textContent=matchup(lane);
+        against[lane].classList.add('kit-pair');
+        tray.querySelectorAll('.loDie')[lane].classList.add('kit-pair');
+        previewTimer=setTimeout(resetCue,3100);
+        return;
+      }
       const risk=FarkRules.wagerRisk(run,getDie);
       const name=_wagerName(risk);
       wager.textContent=name;
@@ -255,7 +289,7 @@ const FarkKit=(()=>{
     }
     function close(){
       cancel?.();cancel=null;
-      aim(null);
+      resetCue();aim(null);
       panel.classList.remove('kit-open');
       toggle.setAttribute('aria-expanded','false');
       toggle.setAttribute('aria-label','Arrange my dice');
@@ -268,7 +302,7 @@ const FarkKit=(()=>{
       tray.className='kit-row';
       tray.setAttribute('role','group');
       tray.setAttribute('aria-label','Your dice. Drag to swap or use the left and right arrows.');
-      tray.innerHTML='<span class="kit-hint">Drag your dice to swap</span>';
+      tray.innerHTML='<span class="kit-hint">'+instruction+'</span>';
       for(const [i,mat] of run.dice.entries()){
         const chip=document.createElement('button');
         chip.type='button';
@@ -278,7 +312,10 @@ const FarkKit=(()=>{
         // Centre on the six opposing chips, including the gaps between them.
         chip.style.left=(7.675+i*16.93)+'%';
         chip.onclick=()=>{
-          if(current())FarkFocus.menuDie(chip,{mat},run.dieEnch[Number(chip.dataset.slot)],_seatDieNote(tell,mat));
+          if(!current())return;
+          const lane=Number(chip.dataset.slot);
+          const note=[matchup(lane),_seatDieNote(tell,mat)].filter(Boolean).join('. ');
+          FarkFocus.menuDie(chip,{mat},run.dieEnch[lane],note);
         };
         tray.appendChild(chip);
       }
@@ -286,7 +323,7 @@ const FarkKit=(()=>{
       toggle.setAttribute('aria-expanded','true');
       toggle.setAttribute('aria-label','Back to opponent details');
       panel.classList.add('kit-open');
-      cancel=bind(tray,run,{rival,current,aim,changed});
+      cancel=bind(tray,run,{rival,current,aim,changed,label});
       changed();
       _d3ChipScan(panel);
       tray.addEventListener('keydown',e=>{

@@ -9,6 +9,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
   try{
     const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       serviceWorkers:'block',reducedMotion:'reduce'});
+    await require('./mute-test-page.cjs')(p);
     const errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     p.setDefaultTimeout(15000);
@@ -43,6 +44,10 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       for(const name of ['Reroll','Break','Trade']){
         await inspect(name);
         await tap('.stPickDie[data-i="5"]');
+        if(name==='Trade'){
+          assert.match(await p.locator('.stEnchAction').innerText(),/Send your Iron to your rival/);
+          if(process.env.SCREEN_DIR)await p.screenshot({path:process.env.SCREEN_DIR+'/'+(process.env.WEBKIT?'wk-':'')+'shop-trade-'+height+'.png'});
+        }
         const spaces=await p.evaluate(()=>{
           const box=s=>document.querySelector(s).getBoundingClientRect();
           const labels=Array.from(document.querySelectorAll('#stEnchPickTray .trayLbl'),el=>{

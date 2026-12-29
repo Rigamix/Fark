@@ -10,6 +10,7 @@ const web=!!process.env.WEBKIT;
 async function play(browser,rule){
   const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       serviceWorkers:'block',reducedMotion:'reduce'});
+  await require('./mute-test-page.cjs')(p);
   const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   p.setDefaultTimeout(17500);
   const wait=n=>p.waitForTimeout(n),run=(fn,v)=>p.evaluate(fn,v);

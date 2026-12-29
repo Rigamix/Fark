@@ -75,16 +75,51 @@ const FarkFocus=(()=>{
     return '<button type="button" class="mm-card" aria-label="'+_bsEscape(d.name)+'" onclick="FarkFocus.card(this,&quot;'+
       c.id+'&quot;,'+(c.tier||1)+',{match:'+match+'})">'+famCardArt(c.id,c.tier||1,{cls:c.trophy?'trophy':''})+'</button>';
   }
-  function die(mat,{title,mark,prize,reason}={}){
+  // The upper scouting row belongs to the rival. Describe their trigger and
+  // the current lane from the player's seat, including after a tray swap.
+  function opposingMark(mark,{name,lane,kindred}){
+    const target=S.run.dice[lane],mine=target?'your '+_dieShortName(target):'your opposite die';
+    switch(mark.t){
+      case 'quicksilver':return name+' can reroll this die once per turn.';
+      case 'tithe':return name+' earns '+(kindred?40:20)+' gold, even on a bust.';
+      case 'ward':return name+' keeps '+(kindred?'two thirds':'half')+' of the turn’s points on a bust.';
+      case 'break':return name+' can break another free die for +'+FarkRules.breakPoints+' this turn.';
+      case 'snuff':return name+' can block '+mine+' for '+(kindred?'two turns.':'one turn.');
+      case 'fog':return name+' can block '+mine+' on '+(kindred?'the first roll of your next two turns.':'your next roll.');
+      case 'snare':return 'If '+mine+' scores on your next roll, '+name+' cuts that roll’s points '+(kindred?'to a quarter.':'in half.');
+      case 'trade':return name+' can take '+mine+' in exchange for this die until the match ends. Both enchants fade.';
+      default:return '';
+    }
+  }
+  // Keep the normal controls on our dice. A player inspecting the other row
+  // cannot drag those dice or collect the other side's bank bonus.
+  function rivalPower(dt,name,hasMark){
+    const amount=dt.effect?.amount;
+    switch(dt.id){
+      case 'starstone':return name+' gains +'+amount+' for banking this die.';
+      case 'vagabond':return name+' can move this die. Scoring at either end adds +100.';
+      case 'brass':return 'More 1s and 5s. A bust costs '+name+' 15% of their score.';
+      case 'mabels_thimble':return name+' gains +'+amount+' for a triple with this die.';
+      case 'finnicks_palm':return name+' can move this die. Each scoring neighbour gets +'+amount+'.';
+      case 'corvus_ledger_d':return name+' gains +'+amount+' and 5 gold on banking this die.';
+      case 'brutus_shield':return hasMark?'Rolls 1s and 5s more often.':name+' can keep a 5 to save half the turn on a bust.';
+      case 'whispers_fang':return name+' gains +200 for scoring this die and loses 200 more on a bust.';
+      case 'ambrose_weight':return name+' gains +'+amount+' for beating their last bank.';
+      default:return '';
+    }
+  }
+  function die(mat,{title,mark,prize,reason,opponent}={}){
     const dt=getDie(mat),en=mark&&_enchDef(mark.t);
     const faces=(dt.faces||[1,2,3,4,5,6]).map(n=>en&&mark.face===n
       ?'<img class="marked-face" src="'+_signArt(mark.t,n)+'" alt="'+n+' · '+_bsEscape(en.name)+'">':n);
-    const desc=mat==='bone'?(en?'':'Standard die.'):(dt.desc||'');
+    const name=opponent?.name||'';
+    const desc=mat==='bone'?(en?'':'Standard die.'):((name&&rivalPower(dt,name,en))||dt.desc||'');
+    const effect=en&&name?opposingMark(mark,opponent):'';
     const extra=en?'<div class="inspect-mark"><b>'+_bsEscape(en.name)+(mark.face?' on '+mark.face:'')+'</b>'+
-      _cardRuleInk(en.desc||'')+'</div>':'';
+      _cardRuleInk(effect||en.desc||'',name)+'</div>':'';
     return '<div class="fname">'+_bsEscape(title||toTitleCase(dt.name))+'</div>'+
       '<div class="ffaces">'+faces.join(' · ')+'</div>'+
-      '<div class="fdesc">'+_cardRuleInk(desc)+extra+
+      '<div class="fdesc">'+_cardRuleInk(desc,name)+extra+
       (prize&&mark?'<div class="inspect-note">Enchanted prize</div>':'')+
       (reason?'<div class="inspect-note">'+_bsEscape(reason)+'</div>':'')+'</div>';
   }
@@ -220,11 +255,12 @@ const FarkFocus=(()=>{
     stand.onpointerup=stand.onpointercancel=stand.onlostpointercapture=done;
   }
   // Keep the match renderer on its original table, even mid-throw.
-  function menuDie(source,slot,mark,reason){
+  function menuDie(source,slot,mark,reason,opponent){
     close(false);
     const root=dialog(getDie(slot.mat).name);
+    if(opponent)root.style.setProperty('--rule-rival',opponent.accent||_oppAccent());
     root.innerHTML='<div class="inspect-content"><div class="inspect-die"><canvas width="448" height="448" data-slot="0"></canvas></div>'+
-      die(slot.mat,{mark,reason})+'</div>';
+      die(slot.mat,{mark,reason,opponent})+'</div>';
     mount(root,source,false);
     const art=root.querySelector('.inspect-die');
     _paintMenuDice(art,[slot],[mark]);

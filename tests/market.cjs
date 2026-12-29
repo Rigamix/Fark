@@ -1,7 +1,26 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {X,start,stream}=require('../tools/run-audit.cjs');
+const {X,start,stream,planLanes}=require('../tools/run-audit.cjs');
 const R=X.FarkRules;
+// Match the pre-game tray. Keep the die and mark together through multiple
+// swaps, including a swap into a slot that holds the next mark to aim.
+{
+  const r={dice:['bone','lead','flint','silver','amber','bone'],
+    dieEnch:[{t:'trade',face:5},null,{t:'fog',face:1},null,null,{t:'snuff',face:5}]};
+  const rival={dice:['jade','bone','starstone','silver','lead','amber']};
+  const before=structuredClone({r,rival});
+  planLanes(r,rival,{});
+  assert.deepEqual(r,before.r);
+  const policy={planTrade:true,aimMarks:true};
+  planLanes(r,rival,policy);
+  assert.deepEqual(r.dieEnch.map(e=>e?.t||null),['snuff',null,'trade',null,null,'fog']);
+  assert.deepEqual(r.dice,['bone','lead','bone','silver','amber','flint']);
+  assert.deepEqual(r.dieEnch[5],before.r.dieEnch[2]);
+  const arranged=structuredClone(r);
+  planLanes(r,rival,policy);
+  assert.deepEqual(r,arranged);
+  assert.deepEqual(rival,before.rival);
+}
 let changed=0;
 {
   const s=start(18,'bone'),r=s.run;
@@ -57,6 +76,24 @@ let changed=0;
   assert(R.takePrize(r,seats[3],offer));
   assert.deepEqual(r.dieEnch[0],{t:'fog',face:5});
   assert(!R.takePrize(r,seats[3],offer));
+}
+{
+  const player=start(107,'bone'),r=player.run;
+  const wing={t:'quicksilver'},cost=X._enchDef(wing.t).price;
+  assert.equal(cost,750);
+  const base=X._dicePrice('amber',null);
+  assert.equal(X._dicePrice('amber',wing),base+375);
+  player.renownPerks={shopDiscount:true};
+  assert.equal(X._dicePrice('amber',wing),Math.ceil((base+375)*.85));
+  r.gold=cost-1;
+  assert.equal(X._enchantOffer(wing.t).reason,'Need 1 more gold');
+  r.gold++;
+  const {quote}=X._enchantOffer(wing.t,true);
+  assert(!X._gbEnchantApply(wing.t,1,null,null,true,{...quote,price:400}));
+  assert.equal(r.gold,cost);
+  assert(X._gbEnchantApply(wing.t,1,null,null,true,quote));
+  assert.equal(r.gold,0);
+  assert.deepEqual(r.dieEnch[1],wing);
 }
 for(let i=0;i<60;i++){
   const state=start(i,'bone'),r=state.run;

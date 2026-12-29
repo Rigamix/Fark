@@ -373,7 +373,14 @@ function shuffle(list,rng){
   return list;
 }
 function roster(s,pool,n,rng=Math.random){
-  const list=shuffle([...new Set(pool)],rng);
+  let list=shuffle([...new Set(pool)],rng);
+  const next=destination(s);
+  // After the warm-up, make room for new faces. Keep any invitation or
+  // outstanding challenge, and never shorten a room with a small roster.
+  if(!s.run.lastRoom&&s.run.tier===0&&s.lastBarGuests?.length){
+    const fresh=list.filter(a=>!s.lastBarGuests.includes(a)||a===next||local(s,a)?.claim||local(s,a)?.stake||local(s,a)?.lesson);
+    if(fresh.length>=n)list=fresh;
+  }
   const last=s.run.lastRoom||s.regulars?.lastOpening||[];
   function weight(a){
     const p=own(s,a),r=local(s,a);
@@ -383,7 +390,6 @@ function roster(s,pool,n,rng=Math.random){
       - Math.min(3,r?.visits||0);
   }
   const familiar=list.filter(a=>own(s,a)).sort((a,b)=>weight(b)-weight(a));
-  const next=destination(s);
   const chosen=familiar.filter(a=>a!==next&&weight(a)>0).slice(0,1);
   // Include the guest alongside an old rival. Give an ignored invitation a night off.
   if(next&&list.includes(next)&&s.run.invitedHere!==next)

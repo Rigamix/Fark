@@ -4,7 +4,16 @@
 const {X,run,start,stream,match,policies}=require('./run-audit.cjs');
 const materials=Object.keys(X.FARK_STARTERS);
 const pair=policies.pairPress, guard=policies.guardPress;
+const repeatWing={...policies.push,enchants:['quicksilver'],repeatMarks:true,aimMarks:true};
 const variants={
+  wing:{...policies.push,enchants:['quicksilver']},
+  repeatWing,
+  repeatBreak:{...repeatWing,enchants:['break']},
+  repeatSnuff:{...repeatWing,enchants:['snuff']},
+  dryWing:{...repeatWing,house:'bone'},
+  blindTrade:{...policies.push,enchants:['trade']},
+  aimedTrade:{...policies.push,enchants:['trade'],planTrade:true},
+  lanes:{...policies.push,enchants:['trade','quicksilver','snuff','ward','break'],aimMarks:true,planTrade:true},
   informedRestock:{...policies.pushRestock,preview:true},
   ...Object.fromEntries(materials.map(prefer=>['shop-'+prefer,{...policies.pressEnchants,prefer}])),
   ...Object.fromEntries(materials.map(starter=>['start-'+starter,{...policies.pressEnchants,starter}])),
@@ -42,6 +51,12 @@ function compare(name,n,offset){
 }
 if(require.main===module){
   const [name,n='100',offset='0',file]=process.argv.slice(2);
+  // A one-process price experiment. It never changes game assets or defaults.
+  if(process.env.FARK_WING_PRICE!==undefined){
+    const price=Number(process.env.FARK_WING_PRICE);
+    if(!Number.isSafeInteger(price)||price<1)throw Error('Invalid Reroll price');
+    X._enchDef('quicksilver').price=price;
+  }
   const result=compare(name,+n,+offset);
   if(file)require('node:fs').writeFileSync(file,JSON.stringify(result));
   if(result.nights)console.log(name,n,result.nights.at(-1).clear||0);

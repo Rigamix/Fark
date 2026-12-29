@@ -23,7 +23,7 @@ The early gap between an Amber-focused pilot and a defensive pilot was largely a
 - High-tier sidegrades cost less to challenge than true upgrades. A cheaper seat remains available when possible. Before paying for a restock, players can see the next offer and cost.
 - Deep Pockets gives each rival an extra card as well. Bone Dry starts with 400g for enchants. Scoring and mark feedback follows actual payouts. No change to roll odds.
 
-## Simulation checks
+## Original simulation checks at 75aeaf1
 
 The bar and the numbered tables have separate tests. All numbers describe scripted decisions. The bar pilots recognise scoring combinations and cannot measure the time a new person spends learning.
 
@@ -48,6 +48,25 @@ The 29 series of 760 starts (22,040 total) include these 20 and bargain, premium
 
 Premium and bargain seats each produced 332 clears. Lost stakes averaged 834g and 649g per start respectively. The informed pilot bought 148 out of 148 late restocks compared with 236 purchases from 805 blind restocks. Watch for over-reliance on enchants and whether experienced players still enjoy repeating the bar.
 
+## Return visits and enchant balance
+
+A new run draws three different regulars from the previous visit when the pool allows. Retries and Continue keep the same three. After the first win over the innkeeper, familiar regulars bring their usual banking habits and a short greeting. The first visit keeps its simpler opponents. In 2,200 return visits with the steady pilot, the three win rates per attempt were 74.5%, 68.6% and 60.3%. The median stayed at four games and 12 rolls. Run `node tools/bar-audit.cjs 2200 12760 '{"returning":true}'` to repeat the four strategies.
+
+The first paid room gives the bar trio a break. Invitations and outstanding challenges still take priority. On 3,000 fresh starts with the first two seats beaten, immediate repeats of a beaten patron fell from 783 to zero. The room test in `tests/opening.cjs` checks this separately from the campaign simulations, which start at Grog.
+
+After moving an enchanted die, the two trays briefly show the affected pair. Tapping an opposing die describes the effect from the player's seat. The simulated lane strategy can use only the dice visible on that panel. It also protects a low-value Trade die when shopping. Together those choices cleared 297 of 540 campaigns compared with 198 for buying Trade on a valuable die and leaving it in place. The comparison does not isolate the effect of aiming alone.
+
+Reroll now costs 750g. A die already carrying Reroll adds half that price before discounts. The odds, number of uses and turn rules stay the same. The table shows clears out of 900 shared starts per strategy in a separate validation batch. These are comparisons of scripted strategies, not player win rates.
+
+| Shopping strategy | Test name | 400g | 750g |
+| --- | --- | ---: | ---: |
+| Buy Reroll whenever possible | repeatWing | 625 | 529 |
+| Buy up to five different enchants | pressEnchants | 552 | 530 |
+| Buy Reroll once | wing | 464 | 465 |
+| Repeat Reroll in Bone Dry | dryWing | 721 | 600 |
+
+Run `node tools/build-audit.cjs repeatWing 900 269701` and substitute any test name above. Set `FARK_WING_PRICE=400` only for the comparison process to reproduce the old price. Other strategies at 750g included lanes (607 clears), repeatBreak (557) and repeatSnuff (556). There is still room to benefit from choosing opponents and arranging lanes.
+
 ## Browser checks
 
-`tools/bar-run-smoke.cjs` plays with ordinary rolls and reloads a live hand. `tools/bar-smoke.cjs` uses controlled rolls for losses, retries, saving the offer, shop access and restarting. `tools/gauntlet-smoke.cjs` checks progression with controlled rolls. The browser tests use disposable saves. Edge and WebKit have both covered the bar and lighting at phone dimensions. A physical iPhone remains untested.
+`tools/bar-run-smoke.cjs` plays with ordinary rolls and reloads a live hand. `tools/bar-smoke.cjs` uses controlled rolls for losses, retries, saving the offer, shop access and restarting. `tools/gauntlet-smoke.cjs` checks progression with controlled rolls. These checks use disposable saves. The bar, lane, shop, scouting, lighting and gauntlet scripts block audio requests and playback before navigation. Run the separate music checks only when audio is wanted. Edge and WebKit have both covered the bar and lighting at phone dimensions. A physical iPhone remains untested.

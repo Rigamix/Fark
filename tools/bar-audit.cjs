@@ -1,7 +1,7 @@
 'use strict';
 // Replay complete visits to the bar. The pilots can identify scoring dice
 // and combinations, but see no future rolls. Include retries in all lengths.
-const {match,start,stream}=require('./run-audit.cjs');
+const {X,match,start,stream}=require('./run-audit.cjs');
 const opening=require('../assets/fark/opening.js');
 const policies={
   careful:{threshold:300,left:3},
@@ -14,7 +14,8 @@ function audit(n,offset,pol,settings={}){
   let clean=0;
   for(let i=offset;i<offset+n;i++){
     const state=start(i,'bone'),stat={};
-    opening.start(state,['Nell','Roan','Tuck'],stream('guests/'+i));
+    state.learnedAtBar=!!settings.returning;
+    opening.start(state,X.PT_ART_POOL,stream('guests/'+i));
     let games=0,actions=0;
     while(state.run.bar&&games<32){
       const bar=state.run.bar,step=bar.won.length,seat=step<2?step:-1;

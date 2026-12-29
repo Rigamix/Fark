@@ -10,6 +10,7 @@ const web=!!process.env.WEBKIT;
     args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
   try{
     const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
+    await require('./mute-test-page.cjs')(p);
     p.setDefaultTimeout(18000);
     const wait=t=>p.waitForTimeout(t),errors=[];
     p.on('pageerror',e=>errors.push(e.message));

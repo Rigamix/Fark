@@ -11,6 +11,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     args:[process.env.NO_GL?'--disable-webgl':'--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio']});
   try{
     const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+    await require('./mute-test-page.cjs')(p);
     const client=webkitRun?null:await p.context().newCDPSession(p);
     const errors=[];
     p.on('pageerror',e=>errors.push(e.message));
@@ -45,6 +46,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         r.fcards=[{id:'steady_hand',tier:2}];
         r.dice=['silver','bone','jade','iron','bone','amber'];
         r.dieEnch=[null,{t:'snare',face:1},null,null,{t:'fog',face:5},null];
+        if(mode==='sealed')r.dieEnch[5]={t:'trade',face:5};
         if(mode==='keeps'){r._fkArmed=true;r.fcards.push({id:'for_keeps',tier:1});}
         if(mode==='boss')r.points=TIERS[r.tier].pointsNeeded;
         _ensureNight();
@@ -178,6 +180,9 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       if(mode==='sealed'){
         await tap('#ptvDice .d3chip:nth-child(2)');
         assert.match(await ctl('#ptFocusPanel').innerText(),/Snuff/i);
+        assert.equal(await ctl('#ptFocusPanel .rule-rival').innerText(),await p.evaluate(()=>window._ptCurSt.name));
+        assert.match(await ctl('#ptFocusPanel').innerText(),/block your Bone/);
+        await shot('snuff-detail');
         await tap('#ptFBack');
         await wait(400);
         await check(root);
@@ -190,12 +195,29 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         await wait(400);
       }
       await drag(1,4,{pic:mode+'-drag'});
+      if(mode!=='keeps'){
+        assert.equal(await ctl('.kit-pair').count(),2);
+        assert.match(await ctl('.kit-hint').innerText(),/^Snare targets /);
+        if(mode==='sealed')assert.equal(await ctl('.kit-hint').innerText(),'Snare targets Iron');
+        await shot(mode+'-paired');
+      }
       await check(root);
       await tap(own(1));
       assert.match(await ctl('#inspectCard').innerText(),/Fog/i);
       await tap('#inspectCard button');
       await wait(300);
       await drag(5,2,{mouse:true});
+      if(mode==='sealed'){
+        assert.equal(await ctl('.kit-hint').innerText(),'Trade Amber for Bone');
+        assert.match(await ctl(own(2)).getAttribute('aria-label'),/Trade Amber for Bone/);
+        await shot('trade');
+        await tap(own(2));
+        assert.match(await ctl('#inspectCard').innerText(),/Trade Amber for Bone/);
+        await shot('trade-detail');
+        await tap('#inspectCard button');
+        await p.waitForFunction(()=>!document.querySelector('.kit-pair'));
+        assert.equal(await ctl('.kit-hint').innerText(),'Drag your dice to swap');
+      }
       await check(root);
       if(mode==='keeps'){
         assert.equal(await ctl(own(2)+'.kit-risk').count(),1);
@@ -208,6 +230,11 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         await ctl(own(0)).focus();
         await p.keyboard.press('ArrowRight');await wait(300);
         assert.equal((await state()).dice[1],'silver');
+        if(mode==='sealed'){
+          await tap('#ptvDice .d3chip:nth-child(2)');
+          assert.match(await ctl('#ptFocusPanel').innerText(),/block your Silver/);
+          await tap('#ptFBack');await wait(400);
+        }
         await check(root);
         const prev=await state();
         await tap(close);
