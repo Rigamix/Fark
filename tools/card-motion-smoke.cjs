@@ -71,12 +71,20 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       }
       assert(visible,'No contact on the dice for '+id+' '+errors.join(','));
       await step(2050);
+      // Domino starts the last die up to 925 ms after the first one.
+      // Wait only for a live chain, bounded to well below the 6.5 s
+      // graphics recovery timeout. Still require a clean, playable table.
+      if(id==='domino'){
+        for(let i=0;i<10&&await read(()=>G.phase==='rolling');i++)await step(80);
+        assert(await read(()=>G.pool.every(d=>d.val===1)),'Domino must reach all six lanes');
+      }
       const report=await read(()=>({ph:G.phase,charges:G.pF[0]?.charges,
         dice:G.pool.map(d=>[d.val,window.D3X?._dieOfChip(d.el)?.phys?.v]),
         leftover:document.querySelectorAll('#tableMarks,.fp-choice').length}));
       assert.equal(report.charges,1,id);
       assert(report.dice.every(([v,t])=>fallback||t===v),id+JSON.stringify(report.dice));
       assert.equal(report.ph,'choosing',id);
+      assert(await read(()=>_playerCanAct('die')),id+' still locked after settling');
       assert.equal(report.leftover,0,id);
     }
     console.log(rows.length+' cards resolved with no lingering effects');

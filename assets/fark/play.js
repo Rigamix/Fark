@@ -2,13 +2,7 @@
 // the card. All random draws are part of the match, never part of painting.
 const FarkPlay=(()=>{
 'use strict';
-const prompts={
-  steady_hand:'PICK A DIE TO FLICK',transmute:'PICK TWO DICE',
-  magnet:'PICK A NUMBER',newtons_cradle:'PICK A DIE TO FLICK',
-  lucky_dip:'PICK TWO DICE',domino:'PICK THE FIRST DIE',
-  juggler:'PICK THREE DICE',counterfeit:'PICK THE DIE TO CHANGE'
-};
-const aimed=new Set(Object.keys(prompts));
+const aimed=new Set(['steady_hand','transmute','magnet','newtons_cradle','lucky_dip','domino','juggler','counterfeit']);
 const trapType={sleight:'_sleight',tar_pit:'_tar'};
 const rollable=()=>G.pool.filter(_freeForCard);
 const distinct=(a,b)=>a!==b&&a.val!==b.val;
@@ -43,8 +37,7 @@ function reason(c){
   if(['counterfeit','lucky_dip'].includes(id)&&n<2)return 'NEED TWO LOOSE DICE';
   return n?'':'NO LOOSE DICE';
 }
-function install(fx,hints){
-  Object.assign(hints,prompts);
+function install(fx){
   for(const id of [...aimed,'dead_mans_wager',...Object.keys(trapType)]){
     fx[id]={reason,canUse(c,actor){
       if(actor==='o')return !!trapType[id]&&FarkRivals.target(G,id==='sleight'?'sleight':'tar')>=0;
@@ -60,7 +53,7 @@ function install(fx,hints){
       if(trapType[id])trap(c);
       else if(id==='dead_mans_wager')wager(c);
       else if(id==='transmute'||targets(id).includes(d)){
-        if(id==='steady_hand')flick(c,d);
+        if(id==='steady_hand')toss(c,[d]);
         else if(id==='magnet')toss(c,rollable().filter(o=>o.val===d.val),{focus:d});
         else if(id==='domino')chain(c,d);
         else pick(c,d);
@@ -157,7 +150,8 @@ function toss(c,dice,opts={}){
   lock();
   // Reserve the whole draw once. A pause or a slower frame cannot
   // change which die gets which draw.
-  const faces=dice.map(d=>_rollD(d)),relay=c.id==='newtons_cradle';
+  const relay=c.id==='newtons_cradle';
+  const faces=dice.map(d=>c.id==='steady_hand'?rollFaceExclude(d._originalMat||d.mat,d.val,d):_rollD(d));
   if(!relay)FarkMarks.action('p',c.id,dice,opts);
   function reveal(i){
     const d=dice[i],next=dice[i+1];
@@ -296,82 +290,86 @@ function gesture(el,fn,move){
   };
   el.onclick=e=>{if(!e.detail)fn(0,0,e);};
 }
-function flick(c,d){
-  const p=panel('Steady Hand','Flick or tap for a new face',['Cancel']);
-  const slot=button('');slot.className='fk-die';slot.setAttribute('aria-label','Flick die');
-  p.body.append(slot);
-  let view;
-  try{
-    view=FarkTable.turnModel(d,slot,d.ench);
-    if(view){p.clean.push(view.dispose);view.land(d.val);}
-  }catch{view=null;}
-  if(!view)face(slot,d);
-  gesture(slot,(x,y)=>{
-    if(!p.valid()||slot.disabled)return;
-    const angle=Math.atan2(y||-1,x),reach=Math.min(85,28+Math.hypot(x,y)*.42);
-    slot.disabled=true;
-    const launch=()=>p.close(()=>{
-      if(!targets(c.id).includes(d)||!pay(c))return;
-      lock();
-      FarkMarks.action('p',c.id,[d],{dir:Math.cos(angle)});
-      edit(d,rollFaceExclude(d._originalMat||d.mat,d.val,d));
-      settle();
-    });
-    if(_quietMotion())return launch();
-    slot.animate([{},{transform:'translate('+Math.cos(angle)*reach+'px,-36px) rotate('+(x<0?-32:32)+'deg) scale(1.08)'},{transform:'translateY(-55px) scale(.65)',opacity:0}],{duration:225,fill:'forwards'}).onfinish=launch;
-  },(e,x,y)=>{
-    slot.style.translate=e?Math.max(-34,Math.min(34,x*.45))+'px '+Math.max(-30,Math.min(30,y*.45))+'px':'';
-    view?.tilt(d.val%6+1,Math.min(.78,Math.hypot(x,y)/105));
-  });
-}
-// Seat targets use the physical row. A release in a gap or off the row
-// cancels a drag, and a tap can make exactly the same choice.
-function pick(c,first){
-  const name=c.id,scope=_activeTurn(G),picked=first?[first]:[],n=name==='juggler'?3:2;
-  const pair=name==='transmute';
-  const cradle=name==='newtons_cradle',free=targets(name),controller=new AbortController();
-  const tips={lucky_dip:'Pick a second die',counterfeit:'Pick a die to copy',juggler:'Pick two more dice'};
+// The card owns these picks. Never borrow the scoring tap handlers or change
+// die.sel to preview an effect. Only the resolver can change a face or a hold.
+function pick(c,first,slot=G.pF.indexOf(c)){
+  const name=c.id,scope=_activeTurn(G),free=_cardTargets(name);
+  const card=_liveCard('p',name,typeof slot==='string'?undefined:slot);
+  const aim=free?.length&&FarkAim.measure(name,G.pool,free,_effectBounds,card);
+  if(!aim||!free.some(d=>aim.byDie(d))||first&&(!free.includes(first)||!aim.byDie(first)))return;
+  const trophy=typeof slot==='string',picked=first?[first]:[];
+  const pair=name==='transmute',cradle=name==='newtons_cradle',eye=name==='gamblers_eye';
+  const stone=name==='alchemists_chisel',multi=pair||stone||cradle||['lucky_dip','counterfeit','juggler'].includes(name);
+  const n=name==='juggler'?3:2;
+  const ctl=new AbortController(),signal=ctl.signal;
   const btns=[],tray=document.createElement('div');
-  tray.className='fp-guides';document.body.append(tray);
-  const aim=FarkAim.measure(name,G.pool,free,_effectBounds);
-  if(!aim){tray.remove();return;}
+  tray.className='fp-guides';tray.dataset.card=name;
   const ink=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  ink.setAttribute('aria-hidden','true');
-  ink.classList.add('fp-ink');
-  const choice=_dieChoice={card:c,hooks:[],dispose(){
-    controller.abort();tray.remove();bar?.remove();card?.classList.remove('fp-active');
+  ink.setAttribute('aria-hidden','true');ink.classList.add('fp-ink');
+  const controls=document.getElementById('controls'),roll=document.getElementById('btnRoll');
+  const bar=document.createElement('div');bar.className='fp-pair-bar';
+  bar.innerHTML='<div role="status"><strong></strong><span></span></div>';
+  const title=bar.querySelector('strong'),body=bar.querySelector('span');
+  const close=button('',cancel);
+  close.setAttribute('aria-label','Cancel '+(famDef(name)?.name||c.name));
+  const rr=roll.getBoundingClientRect(),rc=controls.getBoundingClientRect();
+  bar.style.top=(rr.top+rr.height*.5-rc.top)+'px';
+  let fire,cleanup;
+  const choice=_dieChoice={card:c,dispose(){
+    ctl.abort();cleanup?.();aim.clear();tray.remove();bar.remove();card?.classList.remove('fp-active');
   }};
-  let bar,card;
-  if(pair){
-    window.DLG?.action(250);
-    _paintQuick();
-    tray.classList.add('fp-pair');
-    card=_liveCard('p',name,G.pF.indexOf(c));
-    card?.classList.add('fp-active');
-    const controls=document.getElementById('controls'),roll=document.getElementById('btnRoll');
-    bar=document.createElement('div');bar.className='fp-pair-bar';
-    bar.innerHTML='<div role="status"><strong></strong><span></span></div>';
-    const close=button('',()=>{if(_dieChoice===choice)_cancelDieChoice()});
-    close.setAttribute('aria-label','Cancel Transmute');
-    const rr=roll.getBoundingClientRect(),rc=controls.getBoundingClientRect();
-    bar.style.top=(rr.top+rr.height*.5-rc.top)+'px';
-    bar.append(close);controls.append(bar);
+  function cancel(){if(_dieChoice===choice)_cancelDieChoice();}
+  if(eye){
+    fire=button('',()=>{
+      if(!live()||!picked.length||picked.length>=free.length)return;
+      const hold=picked.slice();
+      cancel();activateCard(name,hold);
+    });
+    fire.className='fp-fire';bar.append(fire);
   }
+  bar.append(close);controls.append(bar);document.body.append(tray);
+  card?.classList.add('fp-active');
+  _paintQuick();Haptic.tap();_cardPress('p',name,trophy?undefined:slot,true);
   function caption(a,b){
-    if(!bar)return;
-    const title=bar.querySelector('strong'),body=bar.querySelector('span');
-    title.textContent=b?'Release to match':a?'Tap a different number':'Tap two different numbers';
-    body.textContent=b?'Both dice show '+a.val+' or '+b.val+' · 50/50':
-      a?'Each number has a 50% chance.':'Both dice will match. It’s a 50/50 chance.';
+    body.textContent='';
+    if(eye){
+      fire.disabled=!picked.length||picked.length>=free.length;
+      fire.textContent='Reroll '+(free.length-picked.length);
+      title.textContent=picked.length>=free.length?'Leave one to roll':'Tap dice to hold';
+    }else if(pair){
+      title.textContent=b?'Release to match':a?'Tap a different number':'Tap two different numbers';
+      body.textContent=b?'Both dice show '+a.val+' or '+b.val+' · 50/50':
+        a?'Each number has a 50% chance.':'Both dice will match. It’s a 50/50 chance.';
+    }else if(stone){
+      title.textContent=a?'Pick a different material':'Pick two materials';
+      body.textContent='The left die copies the right.';
+    }else if(a&&multi){
+      title.textContent=cradle?'Flick left or right':name==='counterfeit'?'Pick a die to copy':
+        name==='juggler'&&picked.length===1?'Pick two more dice':'Pick one more die';
+    }else title.textContent=_aimPrompts[name];
   }
-  function live(){return _dieChoice===choice&&_turnCurrent(scope,false)&&_playerCanAct('die')&&G.pF.includes(c);}
+  function live(){
+    return _dieChoice===choice&&_turnCurrent(scope,false)&&_playerCanAct('die')&&
+      _playSource(slot)===c&&_famCanPlay(slot)&&!_whyPlay(slot);
+  }
   function use(d){
-    if(!live()||!targets(name).includes(d))return;
-    if(pair&&!first){
-      first=d;picked.push(d);Haptic.tap();show();return;
+    if(!live()||!_cardTargets(name)?.includes(d))return;
+    if(eye){
+      if(picked.includes(d))picked.splice(picked.indexOf(d),1);else picked.push(d);
+      Haptic.tap();show();return;
+    }
+    if(!multi){
+      aim.release(d);cancel();
+      if(trophy)activateCard(name,d);else famUse(slot,'p',d);
+      return;
+    }
+    if(!first){
+      first=d;picked.push(d);Haptic.tap();
+      if(cradle)addArrows(aim.byDie(d));
+      show();return;
     }
     if(picked.includes(d)){
-      if(d===first)_cancelDieChoice();
+      if(d===first)cancel();
       else{picked.splice(picked.indexOf(d),1);show();}
       return;
     }
@@ -379,9 +377,10 @@ function pick(c,first){
     if(cradle)return send(d.lane<first.lane?-1:1);
     picked.push(d);
     if(picked.length<n){Haptic.tap();show();return;}
-    _cancelDieChoice();
-    if(!picked.every(o=>targets(name).includes(o)))return;
-    if(name==='transmute')collide(c,first,d);
+    aim.release(d);cancel();
+    if(!picked.every(o=>_cardTargets(name).includes(o)))return;
+    if(stone)return activateCard(name,picked);
+    if(pair)collide(c,first,d);
     if(name==='counterfeit')copy(c,first,d);
     if(name==='lucky_dip'){
       if(!pay(c))return;
@@ -394,28 +393,36 @@ function pick(c,first){
     if(name==='juggler')juggle(c,picked);
   }
   function accepts(d){
+    if(!first||eye)return true;
     if(cradle)return pathFrom(Math.sign(d.lane-first.lane)).includes(d);
-    if(pair)return !first||distinct(first,d);
+    if(pair)return distinct(first,d);
+    if(stone)return first.mat!==d.mat;
     if(name==='counterfeit')return distinct(first,d)||c.tier>=2&&d.mat!==first.mat;
     return true;
   }
   function pathFrom(dir){
-    return FarkRules.trail(G.pool,first,dir);
+    return first&&dir?FarkRules.trail(G.pool,first,dir):[];
   }
   function send(dir){
     if(!live())return;
-    _cancelDieChoice();
     const path=pathFrom(dir);
-    toss(c,path,{dir});
+    cancel();toss(c,path,{dir});
+  }
+  function addArrows(r){
+    for(const dir of [-1,1]){
+      const path=pathFrom(dir);
+      if(path.length<2&&pathFrom(-dir).length>1)continue;
+      const a=button(dir===-1?'‹':'›',()=>send(dir));a.className='fp-arrow';
+      a.style.left=Math.max(22,Math.min(innerWidth-22,r.x+dir*28))+'px';
+      a.style.top=(r.y-r.height*.65-25)+'px';a.setAttribute('aria-label',dir<0?'Flick left':'Flick right');tray.append(a);
+    }
   }
   function show(){
-    const text=cradle?'Flick left or right':picked.length===2?'Pick one more die':tips[name];
-    if(pair)caption(first);else setStatusMsg(text,'gold');
-    aim.guides(ink,picked,accepts,null,pair);
+    caption(first);
+    aim.guides(ink,picked,accepts);
     for(const {b,d} of btns){
       b.dataset.picked=picked.includes(d)?'yes':'no';
       b.disabled=!picked.includes(d)&&!accepts(d);
-      if(cradle)b.classList.toggle('downstream',Math.abs(d.lane-first.lane)>1);
       b.setAttribute('aria-pressed',picked.includes(d));
     }
   }
@@ -423,62 +430,58 @@ function pick(c,first){
     const r=aim.byDie(d);if(!r)continue;
     const b=button('');b.className='fp-seat';
     b.dataset.lane=d.lane;
-    b.setAttribute('aria-label','Die '+(d.lane+1)+', '+_transLabel(d,d.val));
+    b.setAttribute('aria-label','Die '+(d.lane+1)+', '+_transLabel(d,d.val)+(d.sel?', selected for scoring':''));
     b.style.cssText='left:'+r.x+'px;top:'+r.y+'px;width:'+Math.max(42,r.width)+'px;height:'+Math.max(44,r.height)+'px';
     btns.push({b,d});tray.append(b);
     function hover(e){
-      if(!e)return;
-      const entry=aim.at(e.clientX,e.clientY);
-      return entry?.legal&&btns.find(x=>!x.b.disabled&&x.d===entry.die);
+      const entry=e&&aim.at(e.clientX,e.clientY);
+      return entry?.legal&&btns.find(x=>!x.b.disabled&&x.d===entry.die)?.d;
     }
     let marked;
     function preview(to){
-      if(marked===to)return;
+      if(marked===to||_dieChoice!==choice)return;
       marked=to;
+      if(!to){show();return;}
       if(pair){
         const source=first||d;
-        caption(source,to);
-        aim.guides(ink,[source],x=>distinct(source,x),to,true);
-      }else aim.guides(ink,picked,accepts,to,false);
+        const other=distinct(source,to)?to:null;
+        caption(source,other);
+        aim.guides(ink,[source],x=>distinct(source,x),other);
+      }else if(cradle&&first&&d===first&&to!==d){
+        aim.guides(ink,pathFrom(Math.sign(to.lane-d.lane)),accepts);
+      }else aim.guides(ink,picked,accepts,to);
     }
     gesture(b,(x,y,e)=>{
+      marked=null;
       if(Math.hypot(x,y)<10)return use(d);
       if(cradle&&d===first&&Math.abs(x)>16)return send(Math.sign(x));
       const to=hover(e);
       if(pair&&live()){
         const source=first||d;
-        if(to&&distinct(source,to.d)&&(!first||first===d||to.d===d)){
+        if(to&&distinct(source,to)&&(!first||first===d||to===d)){
           if(!first){first=d;picked.push(d);}
-          use(to.d);
+          use(to);
         }
-        if(live())show();
-      }else if(to&&d===first&&to.d!==first)use(to.d);
+      }else if(to&&d===first&&to!==first)use(to);
+      if(_dieChoice===choice)show();
     },(e,x,y)=>{
-      if(!live())return;
-      if(!e){marked=null;show();for(const k of btns)k.b.classList.remove('over');return;}
-      const to=hover(e),path=cradle&&Math.abs(x)>12?pathFrom(Math.sign(x)):[];
-      if(pair){
-        if(Math.hypot(x,y)<10)return;
-        const source=first||d;
-        preview(to&&distinct(source,to.d)&&(!first||first===d||to.d===d)?to.d:null);
-        return;
-      }
-      preview(to?.d);
-      for(const k of btns)k.b.classList.toggle('over',path.length?path.includes(k.d):to===k);
+      if(_dieChoice!==choice)return;
+      if(!e){marked=null;show();return;}
+      if(pair&&Math.hypot(x,y)<10)return;
+      const to=hover(e);
+      preview(!pair||!first||first===d||to===d?to:null);
     });
-    if(cradle&&d===first){
-      for(const dir of [-1,1]){
-        const path=pathFrom(dir);
-        if(path.length<2&&pathFrom(-dir).length>1)continue;
-        const a=button(dir===-1?'‹':'›',()=>send(dir));a.className='fp-arrow';
-        a.style.left=Math.max(22,Math.min(innerWidth-22,r.x+dir*28))+'px';
-        a.style.top=(r.y-r.height*.65-25)+'px';a.setAttribute('aria-label',dir<0?'Flick left':'Flick right');tray.append(a);
-      }
-    }
+    b.addEventListener('pointerdown',e=>{if(e.isPrimary&&e.button===0)preview(d);});
+    b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!e.buttons)preview(d);};
+    b.onpointerleave=e=>{if(!e.buttons)preview(null);};
+    b.onfocus=()=>{if(b.matches(':focus-visible'))preview(d);};
+    b.onblur=()=>preview(null);
   }
+  if(cradle&&first)addArrows(aim.byDie(first));
   tray.append(ink);show();
-  window.addEventListener('resize',()=>{if(_dieChoice===choice)_cancelDieChoice();},{signal:controller.signal});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&_dieChoice===choice)_cancelDieChoice();},{signal:controller.signal});
+  if(name==='sacrifice')cleanup=pull(btns,slot,c);
+  window.addEventListener('resize',cancel,{signal});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();},{signal});
 }
 function juggle(c,picked){
   if(!pay(c))return;
@@ -605,20 +608,19 @@ function wager(c){
     },_quietMotion()?240:820,false);
   }
 }
-function pull(eligible,slot,c){
+function pull(btns,slot,c){
   const ctl=new AbortController(),signal=ctl.signal,card=_liveCard('p',c.id,slot);
   if(card)card.classList.add('fp-hungry');
   let start;
-  for(const d of eligible){
-    if(!d.el)continue;
-    d.el.addEventListener('pointerdown',e=>{
+  for(const {b,d} of btns){
+    b.addEventListener('pointerdown',e=>{
       if(e.button===0)start={d,x:e.clientX,y:e.clientY,id:e.pointerId};
     },{signal});
   }
   const move=e=>{
     if(!start||start.id!==e.pointerId)return;
     const dx=e.clientX-start.x,dy=e.clientY-start.y;
-    if(dy<9&&!start.drag)return;
+    if(dy<10&&!start.drag)return;
     if(!start.drag){
       start.drag=document.createElement('i');start.drag.className='fp-pull';face(start.drag,start.d);
       document.body.append(start.drag);
@@ -1082,5 +1084,5 @@ function paint(){
 }
 // The match layout already calls paint after resizing and measuring the
 // rows. A standalone listener here can run before the game script loads.
-return {install,targets,aimed,bonus,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pull,material,clearCopy};
+return {install,targets,aimed,bonus,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pick,material,clearCopy};
 })();

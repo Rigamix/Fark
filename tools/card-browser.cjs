@@ -54,7 +54,7 @@ module.exports=async function checkCards(page){
           G.pool[0].sel=true;G.kept=[{dice:[{mat:'bone',val:5,lane:2}],vals:[5],pts:50}];G.pool[2].committed=true;
           G.oppDice[0].kept=G.oppDice[2].kept=true;
           const before=item.charges;
-          famUse(0,side);
+          famUse(0,side,p&&id==='preserve'?G.pool[0]:null);
           if(p&&id==='sleight')document.querySelector('.fp-traps button').click();
           famUse(0,side);
           eq(item.charges,before-1,id+' spend once '+side);
@@ -96,8 +96,10 @@ module.exports=async function checkCards(page){
       on('bust','p',{lost:350});on('bust','p',{lost:350});eq(G.pPts,2650,'debt once');
       _rollD=()=>1;
       card=reset(['steady_hand'],t);G.pool[1].el=document.createElement('div');
-      famUse(0);eq(card.charges,t+1,'steady target');G.pool[1].el.onclick();
-      document.querySelector('.fk-die').click();eq(G.pool[1].val!==3,true,'steady face');eq(card.charges,t,'steady cost');
+      G.pool[1].el.style.cssText='width:44px;height:44px';document.body.append(G.pool[1].el);
+      famUse(0);eq(card.charges,t+1,'steady target');document.querySelector('.fp-seat[data-lane="1"]').click();
+      G.pool[1].el.remove();
+      eq(!!document.querySelector('.fk-die'),false,'no flick step');eq(G.pool[1].val!==3,true,'steady face');eq(card.charges,t,'steady cost');
       card=reset(['transmute'],t);
       const collide=()=>{
         for(const d of G.pool){d.el=document.createElement('div');d.el.style.cssText='width:44px;height:44px';document.body.append(d.el)}
@@ -177,15 +179,19 @@ module.exports=async function checkCards(page){
       if(c.id==='grogs_flask'){
         G.pool[1].val=4;eq(_flaskTargets().length,0,'keep scoring triples');G.pool[1].val=3;
       }
-      activateCard(c.id);eq(G.activeCardState.usedCards[c.id],c.maxUses-1,c.id+' spent');
+      const rollNow=handleRoll;
+      if(c.id==='gamblers_eye')handleRoll=()=>{G.eyeRolled=true;};
+      const target=c.id==='alchemists_chisel'?[G.pool[3],G.pool[1]]:c.id==='gamblers_eye'?[G.pool[0]]:c.id==='frozen_die'?G.pool[2]:null;
+      activateCard(c.id,target);handleRoll=rollNow;
+      eq(G.activeCardState.usedCards[c.id],c.maxUses-1,c.id+' spent');
       switch(c.id){
         case 'the_pyre':document.querySelector('.pyre-card').click();eq(G.activeCardState.pyreBonus,500,c.id);eq(G.pF[0].broken,true,'burnt');_countThrow('p',4);eq(G.pF[0].state.acc,undefined,'burnt passive');break;
         case 'frozen_die':eq(G.pool[2]._frozen,true,c.id);break;
         case 'grogs_flask':eq(trophyReads.at(-1)?.[1],'Rerolled 2 dice.',c.id);eq(G.pool[1].val!==3&&G.pool[3].val!==4,true,c.id);break;
         case 'second_wind':eq(G.activeCardState.secondWindActive,true,c.id);break;
         case 'loan':eq(G.pPts,4500,c.id);eq(G._loanRemaining,5,'note');break;
-        case 'gamblers_eye':eq(G.phase,'gamblers_eye',c.id);break;
-        case 'alchemists_chisel':eq(G.matchDice[4],'silver',c.id);break;
+        case 'gamblers_eye':eq(G.eyeRolled,true,c.id);eq(G.pool[0]._frozen,true,'held die');eq(G._geExclude[1],3,'fresh roll');break;
+        case 'alchemists_chisel':eq(G.matchDice[4],'silver',c.id);eq(G.pool[3].sel,true,'independent keep');break;
         case 'double_down':eq(G.turnPts,400,c.id);eq(trophyReads.at(-1)?.[1],'Kept 50 → 100. Rerolling all dice.',c.id);break;
         default:throw Error('untested '+c.id);
       }
@@ -227,7 +233,7 @@ module.exports=async function checkCards(page){
     reset(['honeytrap','stargazer','steady_hand'],2);
     G.pool[0].sel=G.pool[2].sel=true;
     famUse(0);famUse(1);G.pool[3].el=document.createElement('div');
-    famUse(2);G.pool[3].el.onclick();document.querySelector('.fk-die').click();
+    famUse(2,'p',G.pool[3]);
     eq(G._famHoneyVal,5,'honey survives single edit');
     eq(G._famPeekVals?.length,6,'forecast survives single edit');
     reset();G.oCards=['royal_seizure'];G.matchDice=['silver'];_npcTurnCards();eq(G.matchDice.length,1,'last die safe');
@@ -281,7 +287,7 @@ module.exports=async function checkCards(page){
     _dieChoice={hooks:[]};
     eq(hint(triple,2),'','card targeting takes priority');_cancelDieChoice();
     // Exercise both charges on the SAME die with the real match stream.
-    // A legitimate repeat must survive, and Silver keeps its weighted table.
+    // Only the current face is excluded. Silver keeps its weighted table.
     _matchRandom=draw;_rollD=roll;
     for(const mat of ['bone','silver']){
       let repeats=0;
@@ -293,7 +299,7 @@ module.exports=async function checkCards(page){
         let first;
         for(let i=0;i<2;i++){
           const choices=faces.filter(f=>f!==die.val),next=choices[Math.floor(_randomFloat(expected)*choices.length)];
-          famUse(0);die.el.onclick();document.querySelector('.fk-die').click();
+          famUse(0,'p',die);
           eq(hand.charges,1-i,'Steady Hand charges');
           eq(G._random.streams.playerDice.draws,i+1,'one fresh draw per reroll');
           eq(die.val,next,'Steady Hand result');

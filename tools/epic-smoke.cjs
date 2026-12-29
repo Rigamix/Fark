@@ -220,10 +220,11 @@ async function exercise(p){
   await choose([0]);
   await tap(locate('steady_hand'));
   await tap('#cardActions .cft-play');
-  await tap('.fk-die');
+  await tap('.fp-seat[data-lane="0"]');
+  assert.equal(await p.locator('.fk-die,.fp-choice').count(),0);
   await p.waitForFunction(()=>_playerCanAct('die'));await wait(400);
   // Steady Hand excludes the current face. The one stays marked
-  // even though this particular flick cannot land on it.
+  // even though this reroll cannot land on it.
   assert.notEqual(await p.evaluate(()=>G.pool[0].val),1);
   const restored=await brand();
   assert.equal(restored[0],'tithe');assert.equal(restored[1][0][0],1);

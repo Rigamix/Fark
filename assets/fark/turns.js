@@ -57,7 +57,7 @@ function canAct(action){
   const g=current();
   if(!accepts('p')||g._rollLocked||g._breakArmed||g._palmAnimating||g._bankedToWin||g._pyrePickerOpen)return false;
   switch(action){
-    case 'roll':return g.phase==='idle'||g.phase==='choosing'||(g.phase==='gamblers_eye'&&!!g._gamblersEyeActive);
+    case 'roll':return g.phase==='idle'||g.phase==='choosing';
     case 'bank':return g.phase==='idle'||g.phase==='choosing';
     case 'card':return g.phase==='idle'||g.phase==='choosing'||g.phase==='yielding';
     case 'die':return g.phase==='choosing';

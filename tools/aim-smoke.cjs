@@ -77,11 +77,13 @@ async function exercise(p,mode){
     await event('Start',x,y);
     await event('Move',x,line-10);
     await wait(220);
-    await target(3);
+    await clear();
     await pic('aim-lift');
     await event('End');
     await wait(350);
     await clear();
+    assert.equal(await p.locator('.fp-seat[data-picked=yes]').count(),0);
+    await pick(3);
     assert.equal(await p.locator('.fp-seat[data-picked=yes]').count(),1);
     const other=await p.evaluate(()=>G.pool.findIndex((d,i)=>i!==4&&d.val!==G.pool[3].val));
     await tap('.fp-seat:nth-child('+(other+1)+')');
@@ -108,7 +110,7 @@ async function exercise(p,mode){
     await target(2);
     await pic('aim-mouse');
     await p.mouse.up();
-    await tap('.fk-die');
+    assert.equal(await p.locator('.fk-die,.fp-choice').count(),0);
     await ready();
     await clear();
     assert.equal(await charges('steady_hand'),2);
@@ -147,10 +149,14 @@ async function exercise(p,mode){
     await wait(400);
     await pic('aim-eye');
     assert.deepEqual(await p.evaluate(()=>G.pool.filter(d=>d.sel).map(d=>d.lane)),[3,4]);
-    assert.equal(await p.locator('#selTotal').count(),0);
-    await tap('#btnRoll');
+    assert.equal(await p.locator('.fp-seat[data-picked=yes]').count(),0);
+    await pick(3);await pick(4);
+    assert.deepEqual(await p.evaluate(()=>G.pool.filter(d=>d.sel).map(d=>d.lane)),[3,4]);
+    await pic('aim-eye-picked');
+    await tap('.fp-fire');
     await ready();
     await pic('aim-eye-roll');
+    assert.deepEqual(await p.evaluate(()=>G.pool.filter(d=>d.sel).map(d=>d.lane)),[3,4]);
     assert.deepEqual(await p.evaluate(()=>G.pool.filter(d=>d._frozen).map(d=>d.lane)),[3,4]);
   }else if(mode==='small'){
     await drag('steady_hand',4);
@@ -161,6 +167,7 @@ async function exercise(p,mode){
     await pick(2);
     await onHand('transmute');
     await pic('aim-compact-tapped');
+    assert.equal(await p.locator('#selTotal.keep-hint').isVisible(),false);
     assert.equal(await p.locator('.fp-seat[data-picked=yes]').getAttribute('data-lane'),'2');
     await tap('[aria-label="Cancel Transmute"]');
     assert.equal(await charges('transmute'),2);
@@ -203,7 +210,7 @@ async function exercise(p,mode){
     await onHand('steady_hand');
     await target(0);
     await tap('#cardActions .cft-play');
-    await tap('.fk-die');
+    assert.equal(await p.locator('.fk-die,.fp-choice').count(),0);
     await ready();
     await clear();
     assert.equal(await charges('steady_hand'),2);
@@ -218,9 +225,12 @@ async function exercise(p,mode){
     await wait(320);
     await pick(4);
     await onHand('sacrifice');
-    await target(5);
-    await pic('aim-sac');
+    // This die scores on its own. Do not spend a destructive card on it by default.
+    await clear();
     await tap('#cardActions .cft-play');
+    assert.equal(await charges('sacrifice'),1);
+    await pic('aim-sac');
+    await tap('.fp-seat[data-lane="5"]');
     await wait(1100);
     await clear();
     assert.equal(await charges('sacrifice'),0);

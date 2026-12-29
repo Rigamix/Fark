@@ -41,8 +41,7 @@ async function exercise(p,mode){
   await ready();await spent();
   const v=await vals();assert.equal(v[0],v[1]);assert([2,3].includes(v[1]));
   await hand('steady_hand',0);
-  await tap('.fk-actions button');await spent(0);
-  await p.evaluate(()=>famUse(0,'p',G.pool[0]));await tap('.fk-die');
+  assert.equal(await p.locator('.fk-die,.fp-choice').count(),0);
   await ready();await spent();assert.notEqual((await vals())[0],3);
   await hand('newtons_cradle',1);await tap('.fp-arrow[aria-label="Flick left"]');
   await ready();await spent();assert.deepEqual((await vals()).slice(2),[3,4,5,1]);
