@@ -130,7 +130,8 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     if(!process.env.QUICK&&!process.env.HANDOFF){ // A fresh game for every fixture.
     for(const id of ['transmute','steady_hand','counterfeit','newtons_cradle','domino','magnet','lucky_dip','juggler','powder_keg','encore','sacrifice']){
       const out=await play(id,{more:[1,1,1,2,3,4,5],cap:id==='sacrifice'?2:8});
-      assert.equal(out.rolls,['powder_keg','encore'].includes(id)?2:1,id);
+      if(id==='domino')assert(out.cues.some(c=>c.id==='domino'),'Rival uses the topple');
+      else assert.equal(out.rolls,['powder_keg','encore'].includes(id)?2:1,id);
       if(id==='sacrifice')assert.equal(out.length,5);
       if(id==='counterfeit')assert(out.bank>=300);
       if(id==='transmute')assert(out.keeps[0].faces.filter(v=>v===2).length!==2);
@@ -153,8 +154,9 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.deepEqual(keg.marks,['tithe']);assert.equal(keg.coin,20);
     const miss=await play(null,{faces:[2,2,3,3,4,6],extra:['retort']});
     assert.equal(miss.pPts,700);
-    const behind=await play(null,{extra:['reprisal']});
-    assert.equal(behind.pPts,1075);assert.equal(behind.oPts,125);
+    const behind=await play(null,{extra:['reprisal'],oPts:2000,pPts:3000});
+    assert.equal(behind.pPts,3000);assert.equal(behind.charges[0],0);
+    assert([1000,3000].includes(behind.oPts-behind.bank),'Rival wins or loses half their bank before rolling');
     const theft=await play(null,{extra:['pickpocket']});
     assert.equal(theft.pPts,1050);assert.equal(theft.oPts,150);
     const jade=await play(null,{faces:[6,3,3,4,2,6],mat:['jade','bone','bone','bone','bone','bone'],extra:['bloom','cultivate']});

@@ -147,8 +147,8 @@ for(const c of rewards){
   }
   assert(used>0,c.id);
 }
-const stamped=run(3,'enchanted',873425);
-assert.deepEqual(stamped,run(3,'enchanted',873425));
+const stamped=run(5,'marked-enchanted',873425);
+assert.deepEqual(stamped,run(5,'marked-enchanted',873425));
 assert(stamped.nights.some(n=>n.markSpend>0&&n['cast.quicksilver']>0));
 for(const n of stamped.nights){
   assert((n.stakesLost||0)<=(n.stakes||0));

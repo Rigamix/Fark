@@ -101,11 +101,17 @@ for(const face of [.4999,.5]){
   const dice=row(1,4,3,5,6);dice[2]._fogged=true;dice[4].kept=dice[4].committed=true;
   assert.deepEqual(R.trail(dice,dice[1]),[dice[1]]);
   assert.deepEqual(R.trail(dice,dice[3],-1),[dice[3]]);
-  const plan=pick('domino',dice);
-  assert.deepEqual(plan.dice,[dice[1]]);
-  const work=[];
-  V.execute({card:{id:'domino'},dice:row(3,2,2,2)},{roll:()=>1,write:d=>work.push(d.lane),scores:d=>d.lane===0});
-  assert.deepEqual(work,[0,1]);
+  const right=pick('domino',dice);
+  assert.deepEqual(right.dice,[dice[0],dice[1],dice[3]]);
+  const left=pick('domino',dice,{cards:[{id:'domino',tier:3,charges:1}],roll:2});
+  assert.deepEqual(left.dice,[dice[3],dice[1],dice[0]]);
+  for(const plan of [right,left]){
+    const work=[];
+    V.execute(plan,{roll:()=>assert.fail('Domino must use a side face'),
+      tip:(d,dir)=>R.sideFace(d.val,dir===1?1:2),
+      write:(d,face,opts)=>{assert(opts.number);assert.notEqual(face,d.val);work.push(d.lane);}});
+    assert.deepEqual(work,plan.dice.map(d=>d.lane));
+  }
 }
 {
   const g=board();g._famPreserve={lane:1};

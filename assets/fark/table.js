@@ -333,5 +333,88 @@ const FarkTable=(()=>{
       }
     });
   }
-  return Object.freeze({start,snapshot,record,die,groups,transmute,turnModel,clear,unpin,ward,outcome});
+  // Both renderers read the adjoining face before painting any motion.
+  // A topple only changes the pose of an already thrown cube.
+  const axes=[[1,0,0],[0,1,0],[0,0,1]];
+  const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  function turnBasis(basis,axis,angle){
+    const length=Math.hypot(...axis);
+    if(length<.001)return basis;
+    const unit=axis.map(n=>n/length),cos=Math.cos(angle),sin=Math.sin(angle);
+    return basis.map(v=>{
+      const tangent=cross(unit,v),parallel=dot(unit,v)*(1-cos);
+      return v.map((n,i)=>n*cos+tangent[i]*sin+unit[i]*parallel);
+    });
+  }
+  function readTopple(d,dir){
+    const cube=d.el?._d3,dx=window.D3X,T=window.THREE;
+    const body=d.el&&dx?.ready&&!dx.fail&&dx._dieOfChip(d.el),phys=body?.phys;
+    const basis=cube?.cardPose||axes.map(v=>D3.rotv(v,cube?.pitch||0,cube?.yaw||0,cube?.spin||0,cube?.turn||0,0));
+    const cssNormals=Object.fromEntries(D3.PLACE.map(({img,n})=>[img+1,axes.map((_,i)=>dot(n,basis.map(v=>v[i])))]));
+    const sides=[1,2,3,4,5,6].filter(face=>face!==d.val&&face!==7-d.val);
+    let world=null,face=sides[0];
+    if(T&&phys?.q){
+      const pose=phys.q,worldNormals={};
+      for(const side of sides)worldNormals[side]=new T.Vector3(...dx.FACE[side][2]).applyQuaternion(pose);
+      for(const side of sides)if(dir*worldNormals[side].x<dir*worldNormals[face].x)face=side;
+      const end=new T.Quaternion().setFromUnitVectors(worldNormals[face],new T.Vector3(0,1,0)).multiply(pose);
+      world={from:pose.toArray(),to:end.toArray()};
+    }else if(cube){
+      for(const side of sides)if(dir*cssNormals[side][0]<dir*cssNormals[face][0])face=side;
+    }else face=FarkRules.sideFace(d.val,dir===1?0:3);
+    return {lane:d.lane,face,basis,axis:cross(cssNormals[face],cssNormals[d.val]),world};
+  }
+  function topple(dice,poses,dir,actor,done,restoring=false){
+    const scope=_activeTurn(G),quiet=restoring||_quietMotion(),entries=poses.map(p=>({pose:p,die:dice.find(d=>d.lane===p.lane)}));
+    const T=window.THREE,dx=window.D3X;
+    const stagger=108,span=245;
+    function paint(age){
+      for(const [i,entry] of entries.entries()){
+        const {pose,die}=entry;
+        const t=quiet?1:Math.min(1,(age-i*stagger)/span);
+        if(t<0||!die||entry.landed)continue;
+        const el=die.el,cube=el?._d3,body=el&&dx?.ready&&!dx.fail&&dx._dieOfChip(el);
+        const phys=body?.phys||dx?._matchRecovery?.get(el)?.phys;
+        const eased=t*t*(3-2*t);
+        const css=turnBasis(pose.basis,pose.axis,eased*Math.PI/2);
+        if(cube){cube.cardPose=css;D3.draw(cube);}
+        if(T&&phys){
+          if(!entry.from){
+            entry.from=pose.world?new T.Quaternion(...pose.world.from):phys.q.clone();
+            const normal=new T.Vector3(...dx.FACE[pose.face][2]).applyQuaternion(entry.from);
+            entry.to=pose.world?new T.Quaternion(...pose.world.to):
+              new T.Quaternion().setFromUnitVectors(normal,new T.Vector3(0,1,0)).multiply(entry.from);
+          }
+          phys.q.slerpQuaternions(entry.from,entry.to,eased);
+          entry.y??=phys.y;
+          phys.y=entry.y+.18*Math.sin(Math.PI*t);
+          if(body)body._foot=null;
+          dx._shDirty=true;
+        }
+        if(t<1)continue;
+        entry.landed=true;
+        die.val=pose.face;die.sel=false;die._dominoCss=css;
+        if(phys)phys.v=pose.face;
+        if(body)body.val=pose.face;
+        if(el){
+          _releaseHoney(el);
+          el._trueVal=pose.face;el._cardPose=css;
+          if(!phys&&el._resumePose&&pose.world)el._resumePose.splice(3,4,...pose.world.to);
+          el.classList.remove('selected','sel');
+          el.classList.toggle('die-wild',/^jade\d?$/.test(die.mat||'')&&pose.face===6);
+          if(cube)cube.result=pose.face;
+          else reDrawDieFace(die,{imprint:true,domino:true});
+          if(!restoring)FarkMarks.action(actor,'domino',[die],{next:entries[i+1]?.die,dir,interval:stagger,step:i});
+        }
+      }
+    }
+    if(quiet){paint(0);done();return;}
+    const duration=span+stagger*(entries.length-1);
+    _cues.play({duration,valid:()=>_turnCurrent(scope,false),paint,cleanup(reason){
+      if(!_turnCurrent(scope,false)||!['done','error'].includes(reason))return;
+      paint(duration);done();
+    }});
+  }
+  return Object.freeze({start,snapshot,record,die,groups,transmute,turnModel,readTopple,topple,clear,unpin,ward,outcome});
 })();

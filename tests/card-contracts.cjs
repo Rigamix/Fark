@@ -57,18 +57,21 @@ for(const tier of [1,2,3]){
     assert.equal(pay(flip,1200,0).net,2400);
     assert.equal(pay(flip,1200).net,[600,600,900][tier-1]);
     assert.equal(pay(fam('slow_cook',{acc:150}),400).net,550);
-    for(const id of ['pickpocket','reprisal']){
-      const c=fam(id),amt=id==='pickpocket'?[50,75,100][tier-1]:[250,350,500][tier-1];
-      const result=pay(c);
-      assert.equal(result.net,1000+amt,id);
-      assert.equal(result.patch[other+'Pts'],3400-amt);
-      assert.equal(pay(c,1000,1,{[other+'F']:[fam('retort')]}).net,1000+amt-[400,550,700][tier-1]);
-    }
+    const pick=fam('pickpocket'),take=[50,75,100][tier-1];
+    const stolen=pay(pick);
+    assert.equal(stolen.net,1000+take,'pickpocket');
+    assert.equal(stolen.patch[other+'Pts'],3400-take);
+    assert.equal(pay(pick,1000,1,{[other+'F']:[fam('retort')]}).net,1000+take-[400,550,700][tier-1]);
+    const reprisal=fam('reprisal');
+    assert.equal(pay(reprisal).net,1000,'Reprisal no longer takes points from the rival when banking');
+    assert.equal(pay(reprisal).patch[other+'Pts'],3400);
     const star=fam('falling_star'),threshold=[1500,1300,1150][tier-1],key=side==='p'?'_fExtraTurn':'_oExtraTurn';
     assert.equal(pay(star,threshold).patch[key],true);
     assert(!pay(star,threshold-1).patch[key]);
   }
 }
+for(const [points,stake] of [[0,0],[1,0],[2,1],[2001,1000],[11000,5500]])
+  assert.equal(X.FarkRules.reprisalStake(points),stake);
 // Ill Omen is a bet on the actual bank, after the toss and before the
 // victory check. Quoting a bank cannot settle the bet or count a Retort.
 for(const actor of ['p','o']){

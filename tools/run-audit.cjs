@@ -173,6 +173,12 @@ function match(s,rung,seal,pol,key,stat){
       d.val=v;d.ench=X._dealtEnchant(d.lane,side);
     }
     let pinch=false;
+    const reprisal=play('reprisal'),stake=R.reprisalStake(g[mine]);
+    if(reprisal&&stake&&g[theirs]-g[mine]>=1000&&(g[mine]+stake>=g[theirs]||t>=g.turnCap-1)){
+      reprisal.charges--;usedCard(reprisal.id);
+      g[mine]+=fx()<.5?stake:-stake;
+      if(g[mine]>=g.target)return;
+    }
     if(!p){
       const flip=play('double_or_nothing');
       if(flip&&g.pPts-g.oPts>=1000){usedCard(flip.id);flip.state.armed=true;flip.charges--}
@@ -329,6 +335,14 @@ function match(s,rung,seal,pol,key,stat){
         }else break;
       }
       let wagerBust=false;
+      const sideDraw=stream(id+'/side/'+roll),orientations=new WeakMap();
+      function tip(d,dir){
+        const previous=orientations.get(d);
+        const left=previous?.top===d.val?previous.left:R.sideFace(d.val,Math.floor(sideDraw()*4));
+        const up=dir===1?left:7-left;
+        orientations.set(d,{top:up,left:dir===1?7-d.val:d.val});
+        return up;
+      }
       function countThrow(){
         roll++;if(p){g._pLastRolls=roll;inc(stat,'rolls')}
         if(cook&&roll>=2)cook.state.acc+=api.power(cook);
@@ -344,8 +358,8 @@ function match(s,rung,seal,pol,key,stat){
           if(aimed&&V.loose(aimed))plan.dice=[aimed];
         }
         if(!plan)break;
-        const out=V.execute(plan,{roll:rd,other:redraw,draw:fx,face:die,collision:R.collision,write,remove:d=>remove(d,fog,snares),
-          scores:d=>price().some(k=>k.sel.includes(d)),evaluate:(dice,faces)=>{
+        const out=V.execute(plan,{roll:rd,other:redraw,draw:fx,face:die,collision:R.collision,write,tip,remove:d=>remove(d,fog,snares),
+          evaluate:(dice,faces)=>{
             const trio=visible().map(d=>{
               const i=dice.indexOf(d);return i<0?d:{...d,mat:d._originalMat||d.mat,val:faces[i]};
             });

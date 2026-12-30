@@ -122,7 +122,13 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
 }
 function resolve(plan,free,bank,context,done){
   const {card:c,dice}=plan;
-  const chain=(c.id==='domino'||c.id==='newtons_cradle')&&!_quietMotion();
+  if(c.id==='domino'){
+    cue(c);
+    const poses=dice.map(d=>FarkTable.readTopple(d,plan.dir));
+    FarkTable.topple(dice,poses,plan.dir,'o',()=>done({id:c.id,changed:dice}));
+    return true;
+  }
+  const chain=c.id==='newtons_cradle'&&!_quietMotion();
   if(c.id==='powder_keg'){
     G.oppDice=[...G._oppHeld||[],...G.oppDice].sort((a,b)=>a.lane-b.lane);
     G._oppHeld=[];G._oFirstRollKept=0;G._oTurnRollScored=0;
@@ -138,7 +144,7 @@ function resolve(plan,free,bank,context,done){
   if(c.id==='powder_keg'||c.id==='encore')clearFog(dice,true);
   const outcome=FarkRivals.execute(plan,{
     roll:_rollD,other:d=>rollFaceExclude(d._originalMat||d.mat,d.val,d),draw:()=>_matchRandom('effects'),face:_diceRandom,
-    collision:FarkRules.collision,write:(d,v,opts)=>set(d,v,opts,chain),scores:d=>_dieIsIcon(d)||legal(free).some(k=>k.sel.includes(d)),
+    collision:FarkRules.collision,write:(d,v,opts)=>set(d,v,opts,chain),
     evaluate:(trio,faces)=>{
       const trial=free.map(d=>{
         const i=trio.indexOf(d);

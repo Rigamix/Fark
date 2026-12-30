@@ -343,7 +343,7 @@ function plan(s,input,api,draw){
     if(patch._famBankCount===1&&api.dog){add('hair_of_the_dog',total);consumedDog=true;}
     if(powers&&materials.includes('corvus_ledger_d'))gold=5;
   }else if(powers&&materials.includes('corvus_ledger_d'))patch._oTithe=read('_oTithe')+5;
-  const pot=total,trailing=opp-own>=1000;
+  const pot=total;
   for(const id of rival){
     const e=api.npc(id)?.effect;
     if(e?.mechanic==='flat_bonus'&&e.amount>0){
@@ -366,7 +366,7 @@ function plan(s,input,api,draw){
         cues.push({id:c.id,side:actor,label:'ANOTHER TURN'});
       }
     }
-    const take=Math.min(Math.max(0,opp),c.id==='pickpocket'?power:c.id==='reprisal'&&trailing?Math.round(total*power):0);
+    const take=Math.min(Math.max(0,opp),c.id==='pickpocket'?power:0);
     if(take>0){opp-=take;saved(c.id,take,actor);retort(other);}
   }
   const prediction=omen(s,actor,total,api,own);

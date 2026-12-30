@@ -10,6 +10,12 @@ function trail(pool,start,step=1){
   for(let n=start.lane;at.has(n);n+=step)row.push(at.get(n));
   return row;
 }
+function sideFace(top,index){
+  return Array.from({length:6},(_,i)=>i+1).filter(face=>face!==top&&face!==7-top)[index];
+}
+function reprisalStake(points){
+  return Number.isFinite(points)?Math.max(0,Math.floor(points/2)):0;
+}
 function collision(a,b,draw){
   if(!a||!b||a===b||a.val===b.val)return null;
   const [receiver,source]=draw()<.5?[a,b]:[b,a];
@@ -419,6 +425,6 @@ function opening(keys,previous,saved,random){
 function bonePartner(keys,offer){
   return keys.find(k=>k!=='jade'&&!offer.includes(k));
 }
-return Object.freeze({trail,collision,opening,bonePartner,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerFaces,jadeGrowth,partners,leanings,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,edgePoints,selections,lesson,teach,breakPoints});
+return Object.freeze({trail,sideFace,reprisalStake,collision,opening,bonePartner,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerFaces,jadeGrowth,partners,leanings,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,edgePoints,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

@@ -2,7 +2,7 @@
 // the card. All random draws are part of the match, never part of painting.
 const FarkPlay=(()=>{
 'use strict';
-const aimed=new Set(['steady_hand','transmute','magnet','newtons_cradle','lucky_dip','domino','juggler','counterfeit']);
+const aimed=new Set(['steady_hand','transmute','magnet','newtons_cradle','lucky_dip','juggler','counterfeit']);
 const trapType={sleight:'_sleight',tar_pit:'_tar'};
 const rollable=()=>G.pool.filter(_freeForCard);
 const distinct=(a,b)=>a!==b&&a.val!==b.val;
@@ -34,6 +34,12 @@ function reason(c){
     if(G._famIllOmen)return 'BET PLACED';
     return G.oPts>0?'':'WAIT FOR YOUR RIVAL TO SCORE';
   }
+  if(id==='reprisal'){
+    if(!['choosing','idle'].includes(G.phase))return 'WAIT FOR YOUR TURN';
+    if(G.bestBank)return 'UNAVAILABLE IN HIGH ROLLER';
+    if(c.state?.reprisalTurn===G.turnNum)return 'ONE BET PER TURN';
+    return FarkRules.reprisalStake(G.pPts)?'':'BANK POINTS FIRST';
+  }
   if(G.phase!=='choosing')return 'ROLL FIRST';
   if(id==='dead_mans_wager')return G._deathMultiplier?'ALREADY ACTIVE':'';
   const n=targets(id).length;
@@ -43,7 +49,7 @@ function reason(c){
   return n?'':'NO LOOSE DICE';
 }
 function install(fx){
-  for(const id of [...aimed,'dead_mans_wager',...Object.keys(trapType)]){
+  for(const id of [...aimed,'domino','reprisal','dead_mans_wager',...Object.keys(trapType)]){
     fx[id]={reason,canUse(c,actor){
       if(actor==='o')return !!trapType[id]&&FarkRivals.target(G,id==='sleight'?'sleight':'tar')>=0;
       return !!G&&!reason(c);
@@ -56,11 +62,12 @@ function install(fx){
         plant(c.id,actor,lane);return true;
       }
       if(trapType[id])trap(c);
+      else if(id==='domino')domino(c);
+      else if(id==='reprisal')reprisal(c);
       else if(id==='dead_mans_wager')wager(c);
       else if(id==='transmute'||targets(id).includes(d)){
         if(id==='steady_hand')toss(c,[d]);
         else if(id==='magnet')toss(c,rollable().filter(o=>o.val===d.val),{focus:d});
-        else if(id==='domino')chain(c,d);
         else pick(c,d);
       }
       return false;
@@ -168,20 +175,46 @@ function toss(c,dice,opts={}){
   }
   reveal(0);
 }
-function chain(c,d){
-  const row=FarkRules.trail(G.pool,d);
-  if(!pay(c))return;
-  lock();
-  const scope=_activeTurn(G);
-  function next(i){
-    const die=row[i];
-    edit(die,_rollD(die));
-    const scores=_legalKeeps(rollable(),'p',G.turnPts).some(k=>k.sel?.includes(die));
-    FarkMarks.action('p',c.id,[die],{next:scores?row[i+1]:null,dir:1,interval:185,step:i});
-    if(!scores||!row[i+1])return settle();
-    _turnLater(scope,()=>next(i+1),_quietMotion()?0:185,false);
+function domino(c){
+  const p=panel('Domino Effect','Turn every loose die onto its side.',['Cancel']);
+  p.box.classList.add('fp-domino');
+  const sides=button('');sides.className='fp-domino-row';
+  sides.setAttribute('aria-label',c.tier>=3?'Swipe left or right to tip the dice':'Tip dice right');
+  p.body.append(sides);
+  for(const d of rollable().sort((a,b)=>a.lane-b.lane))face(sides,d);
+  if(c.tier>=3)p.actions.append(button('Tip left',()=>tip(-1)));
+  p.actions.append(button('Tip right',()=>tip(1)));
+  gesture(sides,x=>tip(c.tier>=3&&x<-12?-1:1));
+  function tip(dir){
+    if(!p.valid()||p.token.committed||!pay(c,p.token))return;
+    p.token.committed=true;
+    const dice=rollable().sort((a,b)=>dir*(a.lane-b.lane));
+    const poses=dice.map(d=>FarkTable.readTopple(d,dir));
+    G._dominoDraw={dir,poses};
+    _saveSettledHand('card-draw');
+    p.close(()=>applyDomino(dice,dir,poses));
   }
-  next(0);
+}
+function applyDomino(dice,dir,poses,restoring=false){
+  lock();
+  FarkTable.topple(dice,poses,dir,'p',()=>{
+    // Store the new faces even if the changed row turned into a bust.
+    _saveSettledHand('domino-settled');
+    delete G._dominoDraw;
+    settle();
+  },restoring);
+}
+function resumeDomino(){
+  const {dir,poses,applied}=G._dominoDraw||{},dice=rollable();
+  if(Math.abs(dir)!==1||!Array.isArray(poses)||!poses.length||
+     !poses.every(p=>dice.some(d=>d.lane===p?.lane)&&Number.isInteger(p.face)&&p.face>=1&&p.face<=6)){
+    delete G._dominoDraw;return false;
+  }
+  if(applied){
+    delete G._dominoDraw;
+    lock();settle();return true;
+  }
+  applyDomino(dice,dir,poses,true);return true;
 }
 function material(d,mat,exchange=false){
   const el=d.el,prev=d.mat;
@@ -850,6 +883,50 @@ function goldStake(lost=false){
   root.append(img);
   _cueAnimation(img,460,()=>img.remove());
 }
+function reprisal(c){
+  const stake=FarkRules.reprisalStake(G.pPts);
+  const p=panel('Reprisal','Double your stake or lose it.',['Cancel']);
+  const b=button('');b.className='fp-coin';b.setAttribute('aria-label','Bet '+stake.toLocaleString()+' points');
+  b.append(coinArt());p.body.append(b);
+  p.actions.append(button('Bet '+stake.toLocaleString(),commit));
+  gesture(b,commit);
+  function commit(){
+    if(!p.valid()||p.token.committed||!pay(c,p.token))return;
+    p.token.committed=true;
+    p.close(()=>flipReprisal(c,'p'));
+  }
+}
+function rivalReprisal(done){
+  const c=G.oF?.find(card=>card.id==='reprisal'&&!card.broken&&card.charges>0);
+  if(!c||G.bestBank||_cardBlocked('o')||!FarkRules.reprisalStake(G.oPts)||G.pPts-G.oPts<1000)return false;
+  if(G.oPts+FarkRules.reprisalStake(G.oPts)<G.pPts&&G.oTurns+2<G.turnCap)return false;
+  c.charges--;
+  _familyCue('o',c.id,G.oF.indexOf(c));
+  famRenderRow();
+  flipReprisal(c,'o',done);
+  return true;
+}
+function flipReprisal(c,actor,done){
+  const scope=_activeTurn(G),p=actor==='p',stake=FarkRules.reprisalStake(G[actor+'Pts']);
+  const won=_matchRandom('effects')<.5;
+  c.state.reprisalTurn=G.turnNum;
+  _applyFamilyScore(_planScoreChange(G,{kind:won?'gain':'loss',amount:stake,actor,from:actor,to:actor,source:c.id,reason:'coin'}));
+  const win=G[actor+'Pts']>=G.target;
+  if(p){
+    if(win)_saveTurnBoundary('won');
+    else if(G.phase==='idle')saveMatchState();
+    else _saveSettledHand();
+    G._rollLocked=true;setBtns(false,false);
+  }
+  _presentFlips(G,[{owner:actor,won,stake,total:won?stake:-stake,reprisal:true}],()=>{},null,undefined,()=>{
+    if(!_turnCurrent(scope,false))return;
+    if(win){_finishAfter(p,0);return;}
+    if(!p){done();return;}
+    G._rollLocked=false;
+    if(G.phase==='idle')setBtns(true,false);else refreshSelUI();
+    famRenderRow();
+  });
+}
 function coin(){
   const p=panel('Double or Nothing','Flick or tap the coin to bank.',['Back']);
   const b=button('');b.className='fp-coin';b.setAttribute('aria-label','Flip coin');
@@ -1291,5 +1368,5 @@ function paint(){
 }
 // The match layout already calls paint after resizing and measuring the
 // rows. A standalone listener here can run before the game script loads.
-return {install,targets,aimed,bonus,resumeWager,resumeDip,omen,paint,takeSnare,peekAgain,hold,offerGold,goldStake,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pick,material,clearCopy};
+return {install,targets,aimed,bonus,resumeWager,resumeDip,resumeDomino,omen,paint,takeSnare,peekAgain,hold,offerGold,goldStake,coin,rivalReprisal,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pick,material,clearCopy};
 })();

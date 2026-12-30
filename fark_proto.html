@@ -11301,10 +11301,10 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/table-sounds.js?v=3"></script>
 <script src="assets/fark/foley.js?v=25"></script>
 <script src="assets/fark/score.js?v=3"></script>
-<script src="assets/fark/rules.js?v=27"></script>
+<script src="assets/fark/rules.js?v=28"></script>
 <script src="assets/fark/regulars.js?v=23"></script>
 <script src="assets/fark/habits.js?v=5"></script>
-<script src="assets/fark/bank.js?v=13"></script>
+<script src="assets/fark/bank.js?v=14"></script>
 <script src="assets/fark/rescues.js?v=4"></script>
 <script src="assets/fark/turns.js?v=11"></script>
 <script src="assets/fark/aim.js?v=3"></script>
@@ -11333,11 +11333,11 @@ const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelecto
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=21"></script>
-<script src="assets/fark/rivals.js?v=9"></script>
-<script src="assets/fark/play.js?v=25"></script>
-<script src="assets/fark/opponent.js?v=14"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=16">
+<script src="assets/fark/table.js?v=22"></script>
+<script src="assets/fark/rivals.js?v=10"></script>
+<script src="assets/fark/play.js?v=26"></script>
+<script src="assets/fark/opponent.js?v=15"></script>
+<link rel="stylesheet" href="assets/fark/play.css?v=17">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
 <script src="assets/fark/opening.js?v=2"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
@@ -14993,8 +14993,9 @@ var FAM_CARDS=[
  {id:'lucky_dip',fam:'amber',kind:'active',name:'Lucky Dip',charges:[1,1,1],
   text:[...[5,1].map(face=>'Pick two dice. One becomes a '+face+' at random. The other rerolls.'),
     'Pick two dice. One becomes a 1. The other lands on 1 or 5.']},
- {id:'domino',fam:'vagabond',kind:'active',name:'Domino Effect',charges:[1,2,3],
-  text:Array(3).fill('Reroll a die. Each scoring result rerolls the next die to its right.')},
+ {id:'domino',fam:'vagabond',kind:'active',name:'Domino Effect',charges:[1,2,2],
+  text:['Tip every loose die to the right. Score the new faces.','Tip every loose die to the right. Score the new faces.',
+        'Tip every loose die left or right. Score the new faces.']},
  {id:'juggler',fam:'starstone',kind:'active',name:'The Juggler',charges:[1,2,3],
   text:Array(3).fill('Toss three dice. Keep the old faces or take all three new ones.')},
  {id:'counterfeit',fam:'jade',kind:'active',name:'The Counterfeit',charges:[1,1,1],p:[0,0,150],
@@ -15045,10 +15046,8 @@ var FAM_CARDS=[
   text:["Your rival loses 400 points if you bust or their card hits you.",
         "Your rival loses 550 points if you bust or their card hits you.",
         "Your rival loses 700 points if you bust or their card hits you."]},
- {id:'reprisal',fam:'silver',kind:'passive',name:'Reprisal',p:[0.25,0.35,0.50],
-  text:["When 1,000+ behind, steal an extra 25% of each bank from your rival.",
-        "When 1,000+ behind, steal an extra 35% of each bank from your rival.",
-        "When 1,000+ behind, steal an extra 50% of each bank from your rival."]},
+ {id:'reprisal',fam:'silver',kind:'active',name:'Reprisal',charges:[1,2,3],
+  text:Array(3).fill('Bet half your banked points. Flip to double the stake or lose it.')},
  /* P718: fair_trade RETIRED (Denis's ruling a). Its whole premise was the
     invisible dice reserve; For Keeps seats its prize directly now, so
     there is nothing left for it to lend. CFX.fair_trade stays dormant. */
@@ -15168,6 +15167,7 @@ function famUpgradeLabel(d,tier){
   if(d.charges?.[after]>d.charges?.[before])
     return 'Uses per match  '+d.charges[before]+' → '+d.charges[after];
   if(d.id==='dead_mans_wager')return 'One face  Double → Triple';
+  if(d.id==='domino'&&tier===3)return 'Tip right → Tip left or right';
   if(d.id==='preserve')return 'Next turn  0 → +'+d.p[after];
   if(d.id==='powder_keg')return 'Reroll bonus  0 → +'+d.p[after];
   if(d.id==='lucky_dip')return tier===2?'Guaranteed face  5 → 1':'Second die  Reroll → 1 or 5';
@@ -15177,7 +15177,6 @@ function famUpgradeLabel(d,tier){
   switch(d.id){
     case 'double_or_nothing':return 'Loss  1/'+Math.round(1/a)+' → 1/'+Math.round(1/b);
     case 'short_fuse':return 'Score  ×'+a+' → ×'+b;
-    case 'reprisal':return 'Steal  '+Math.round(a*100)+'% → '+Math.round(b*100)+'%';
     case 'ill_omen':return 'Under 500  '+a[0]+' → '+b[0]+' · Bust  '+a[0]*2+' → '+b[0]*2;
     case 'falling_star':return 'Bank needed  '+a+' → '+b;
     case 'pickpocket':return 'Steal  '+a+' → '+b;
@@ -15375,6 +15374,13 @@ function _famInit(){
 // Only family recipes are auto-dispatched by famFire. Flat card bonuses run later.
 var FAM_COMMIT_RECIPES=Object.freeze(Object.fromEntries(['short_fuse','bloom','vanguard_f','cultivate'].map(id=>[id,FarkRules.recipes[id]])));
 const _planCommitRecipe=FarkRules.plan;
+function _restoreReprisalCharges(){
+  for(const c of [...G.pF,...G.oF]){
+    // Old passive snapshots had zero charges and never recorded a cast.
+    if(c.id==='reprisal'&&!c.broken&&!c.charges&&c.state?.reprisalTurn==null)
+      c.charges=famDef(c.id).charges[(c.tier||1)-1];
+  }
+}
 function _runCommitRecipe(ev,extraFacts){
   if(!ev.mine)return Object.freeze({add:0,multiply:1,operations:Object.freeze([])});
   var id=ev.me.id,recipe=Object.prototype.hasOwnProperty.call(FAM_COMMIT_RECIPES,id)&&FAM_COMMIT_RECIPES[id];
@@ -16098,7 +16104,7 @@ function _clearBankFlip(){
   _bankScene=null;
   document.getElementById('screen-match')?.classList.remove('coin-reading','coin-answer');
 }
-function _presentFlips(match,flips,onReveal,answer,net){
+function _presentFlips(match,flips,onReveal,answer,net,onDone){
   const screen=document.getElementById('screen-match'),scene=_bankScene={match,hidden:true};
   screen.classList.add('coin-reading');
   const reduced=_quietMotion(),{reveal,hold}=FarkCues.coin(reduced);
@@ -16119,13 +16125,13 @@ function _presentFlips(match,flips,onReveal,answer,net){
       start(){
         el=document.createElement('div');el.className='bank-flip '+(result.won?'win':'loss')+(reduced?' reduced':'');
         el.style.setProperty('--coin-end',result.won?'1080deg':'1260deg');el.dataset.owner=result.owner;
-        var owner=document.createElement('small');owner.textContent=result.owner==='o'?((match.rung&&match.rung.name)||'Their')+' flip':'Your flip';el.appendChild(owner);
+        var owner=document.createElement('small');owner.textContent=result.reprisal?'Reprisal':result.owner==='o'?((match.rung&&match.rung.name)||'Their')+' flip':'Your flip';el.appendChild(owner);
         var stage=document.createElement('div');stage.className='bank-flip-stage';stage.setAttribute('aria-hidden','true');
         stage.innerHTML='<div class="bank-flip-shadow"></div><div class="bank-flip-coin"><img class="bank-flip-face" src="Art/Assets/Icons/optimized/coin_opt.webp" alt=""><img class="bank-flip-face bank-flip-back" src="Art/Assets/Icons/optimized/coin_02_opt.webp" alt=""></div>';el.appendChild(stage);
         outcome=document.createElement('div');outcome.className='bank-flip-result';outcome.setAttribute('aria-hidden','true');
-        var label=document.createElement('strong');label.textContent=result.won?'DOUBLED':result.tier===3?'A QUARTER LOST':'HALF LOST';
-        var amount=document.createElement('b');amount.textContent='+'+Math.max(0,Math.round(result.total)).toLocaleString();
-        var saved=document.createElement('span');saved.textContent=final&&answer&&net!==result.total?'on flip':'saved';amount.appendChild(saved);outcome.appendChild(label);outcome.appendChild(amount);el.appendChild(outcome);screen.appendChild(el);
+        var label=document.createElement('strong');label.textContent=result.won?'DOUBLED':result.reprisal?'STAKE LOST':result.tier===3?'A QUARTER LOST':'HALF LOST';
+        var amount=document.createElement('b');amount.textContent=result.reprisal?_bsSigned(result.total):'+'+Math.max(0,Math.round(result.total)).toLocaleString();
+        var saved=document.createElement('span');saved.textContent=result.reprisal?'':final&&answer&&net!==result.total?'on flip':'saved';amount.appendChild(saved);outcome.appendChild(label);outcome.appendChild(amount);el.appendChild(outcome);screen.appendChild(el);
         toss=stage.querySelector('.bank-flip-coin');
         shade=stage.querySelector('.bank-flip-shadow');
         if(!reduced)SFX.coinToss?.(result.owner==='o');
@@ -16164,6 +16170,7 @@ function _presentFlips(match,flips,onReveal,answer,net){
         if(!final||_bankScene!==scene)return;
         try{if(reason==='error')expose();}finally{_clearBankFlip();}
         if(G===match&&reason==='done')_updateCardGlints();
+        if(G===match&&(reason==='done'||reason==='error'))onDone?.();
       }
     });
   });
@@ -16224,12 +16231,8 @@ function famRenderRow(){
        Waters hushes a die's FAMILY, never a card. G._fSealIdx was never
        assigned by anything, so this only ever compared against undefined. */
     var spent=d.kind==='active'&&inst.charges<=0;
-    /* P825: PASSIVE LIVE-STATES read as armed - the same lift+warmth the
-       arm state already wears on this row. reprisal while the trailing
-       gate is open; ill_omen while the declaration is out (the rival's
-       declaration already marks THEIR card - this closes the asymmetry). */
-    var _live=(inst.id==='reprisal'&&G&&((G.oPts||0)-(G.pPts||0))>=1000)
-      ||(inst.id==='ill_omen'&&G&&!!G._famIllOmen)
+    /* Light a placed prediction or a lane trap until the turn consumes it. */
+    var _live=(inst.id==='ill_omen'&&G&&!!G._famIllOmen)
       ||(inst.id==='tar_pit'&&_lmLive('_tar').length)||(inst.id==='sleight'&&G&&(!!G._famSleight||_lmLive('_sleight').length));/* P830: the rival's armed sleight already shows - the player's now does too */
     var cls=(inst.broken?' broken':'')+(spent&&!inst.state.armed?' spent':'')+((inst.state.armed||_live)?' armed':'');
     slots.push(i);
@@ -16743,7 +16746,7 @@ function _rivalFamilyRule(d,tier,n,showUses=true){
   const pts=d.p?.[i],count=d.charges?.[i],uses=showUses&&count>1?' Up to '+count+' times.':'';
   switch(d.id){
     case 'retort':return `When ${n} busts or is hit by your card, you lose ${pts} points.`;
-    case 'reprisal':return `When ${n} is 1,000+ behind, they steal ${Math.round(pts*100)}% of each bank from you.`;
+    case 'reprisal':return `${n} can bet half their banked points on one coin flip.`+uses;
     case 'pickpocket':return `Each time ${n} banks, they steal up to ${pts} points from you.`;
     case 'falling_star':return `If ${n} banks ${pts}+ in one turn, they go again.`;
     case 'bloom':return `${n} scores +${pts} for a straight or triple using a Jade die.`;
@@ -16758,7 +16761,7 @@ function _rivalFamilyRule(d,tier,n,showUses=true){
     case 'encore':return `${n} can reroll all loose dice before a bust.`+uses;
     case 'magnet':return `${n} picks a number and rerolls every loose die showing it.`+uses;
     case 'newtons_cradle':return `${n} rerolls a line of loose dice. A gap or a kept die stops it.`+uses;
-    case 'domino':return `${n} rerolls a die. Each scorer rerolls the next die to its right.`+uses;
+    case 'domino':return `${n} tips every loose die ${i===2?'left or right':'to the right'}.`+uses;
     case 'lucky_dip':return i===2?`${n} picks two dice. One becomes a 1. The other lands on 1 or 5.`:`${n} picks two dice. One becomes a ${i?1:5} at random. The other rerolls.`+uses;
     case 'juggler':return `${n} rerolls three dice and chooses the old trio or the new one.`+uses;
     case 'counterfeit':return `${n} copies another die’s number${i?' and material':''} until rerolled.`+(i===2?' +'+d.p[i]+' this turn.':'')+uses;
@@ -16867,7 +16870,7 @@ function _cardFocusToggle(el,o){
     const direct=chosen&&({steady_hand:'Reroll die',transmute:'Pick second die',sacrifice:'Sacrifice die',frozen_die:'Hold die',preserve:'Save die',honeytrap:'Use pair'})[o.card.id];
     const action=document.createElement(why?'div':'button');
     action.className=why?'cft-wait':'cft-play';
-    action.textContent=why||direct||({frozen_die:'Pick a die',alchemists_chisel:'Pick two',gamblers_eye:'Pick holds',preserve:'Pick a die',honeytrap:'Pick a pair',stargazer:'Peek',transmute:'Pick two dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Choose a bet',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Start chain',lucky_dip:'Pick two',dead_mans_wager:'Risk it'}[o.card.id]||'Play card');
+    action.textContent=why||direct||({frozen_die:'Pick a die',alchemists_chisel:'Pick two',gamblers_eye:'Pick holds',preserve:'Pick a die',honeytrap:'Pick a pair',stargazer:'Peek',transmute:'Pick two dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Choose a bet',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Tip dice',reprisal:'Place bet',lucky_dip:'Pick two',dead_mans_wager:'Risk it'}[o.card.id]||'Play card');
     if(!why)action.onclick=function(e){
       e.stopPropagation();
       if(_cardFocusEl!==el||!_turnCurrent(scope,false)||!_famCanPlay(o.slot)||_playSource(o.slot)!==o.card||_whyPlay(o.slot))return;
@@ -16916,7 +16919,7 @@ function _cardFocusToggle(el,o){
 const _aimPrompts={
   sacrifice:'Tap a die to shatter',frozen_die:'Tap a die to hold',
   steady_hand:'Tap a die to reroll',magnet:'Tap a number to reroll',
-  newtons_cradle:'Pick a die to flick',domino:'Start the chain',
+  newtons_cradle:'Pick a die to flick',
   lucky_dip:'Pick two dice',juggler:'Pick three dice',counterfeit:'Pick the die to change',
   preserve:'Choose a kept 1 or 5',honeytrap:'Choose a pair'
 };
@@ -16987,7 +16990,8 @@ function famCardTap(i){
   if(_cancelDieChoice())return;
   if(FarkPlay.peekAgain(i))return;
   const card=G?.pF?.[i];
-  const opensDirectly=card?.id==='ill_omen'||['transmute','dead_mans_wager'].includes(card?.id)&&_playerCanAct('die');
+  const opensDirectly=['ill_omen','reprisal'].includes(card?.id)||
+    ['transmute','dead_mans_wager','domino'].includes(card?.id)&&_playerCanAct('die');
   if(opensDirectly&&_famCanPlay(i)&&!_famWhyNot(card)){
     _cardFocusClose();famUse(i,'p');return;
   }
@@ -17094,7 +17098,7 @@ function _foDeckTap(ci){
 }
 // Tap cards, aimed throws and automatic saves belong to the same hand.
 // Only tap effects run through CFX.use. Never open a player's picker for a rival.
-var NPC_FAM_READY={preserve:1,double_or_nothing:1,honeytrap:1,encore:1,sleight:1,stargazer:1,ill_omen:1,steady_hand:1,transmute:1,newtons_cradle:1,magnet:1,domino:1,juggler:1,lucky_dip:1,counterfeit:1,powder_keg:1,dead_mans_wager:1,sacrifice:1,tar_pit:1,last_chance:1,fools_gold_f:1};
+var NPC_FAM_READY={preserve:1,double_or_nothing:1,reprisal:1,honeytrap:1,encore:1,sleight:1,stargazer:1,ill_omen:1,steady_hand:1,transmute:1,newtons_cradle:1,magnet:1,domino:1,juggler:1,lucky_dip:1,counterfeit:1,powder_keg:1,dead_mans_wager:1,sacrifice:1,tar_pit:1,last_chance:1,fools_gold_f:1};
 function famUse(i,actor,target=null){
   /* P761: ONE ENTRY POINT, TWO ACTORS - Denis: "the same code bit with
      just the actor being different". 'p' is the default so every
@@ -18820,7 +18824,7 @@ function _effectBounds(el){
       const b=cube.die.getBoundingClientRect(),corners=[];
       if(b.width&&b.height){
         for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
-          const [u,v]=D3.rotv([x,y,z],cube.pitch,cube.yaw,cube.spin,cube.turn,cube.tilt);
+          const [u,v]=D3.posed([x,y,z],cube);
           corners.push({u:b.left+b.width*(1+u)/2,v:b.top+b.height*(1+v)/2});
         }
         hull=D3X._edgeOf(corners);
@@ -24009,6 +24013,8 @@ D3.readable=function(d,val){
   return D3X._inkOn(d.matKey,host?.classList?.contains('brand-spent')?null:host?._ench,val);
 };
 D3.setFace=function(d,val){
+  d.cardPose=null;
+  if(d.slot?.parentNode)delete d.slot.parentNode._cardPose;
   if(D3.readable(d,val))d.spin=D3.printSpin(d.spin);
   d.result=val;var fr=D3.FACE_ROT[val];
   d.phase='idle';d.pitch=fr[0]+(d.restTop?90:0);d.yaw=fr[1];d.h=0;D3.draw(d);
@@ -24023,6 +24029,12 @@ D3.rotv=function(n,pitch,yaw,spin,turn,tilt){
   var tl=(tilt!=null?tilt:D3.cfg.tilt);
   c=Math.cos(r(tl));s2=Math.sin(r(tl));var y3=y*c-z*s2,z3=y*s2+z*c;
   return[x,y3,z3];
+};
+D3.posed=function(v,d){
+  const pose=d.cardPose;
+  if(!pose)return D3.rotv(v,d.pitch,d.yaw,d.spin,d.turn,d.tilt);
+  const rotated=pose[0].map((_,i)=>v[0]*pose[0][i]+v[1]*pose[1][i]+v[2]*pose[2][i]);
+  return D3.rotv(rotated,0,0,0,0,d.tilt);
 };
 D3.draw=function(d){
   /* the 3D layer draws this die; its cube is hidden and every style write
@@ -24055,22 +24067,25 @@ D3.draw=function(d){
   var outline=ow?' drop-shadow('+ow+'px 0 0 '+oc+') drop-shadow(-'+ow+'px 0 0 '+oc+') drop-shadow(0 '+ow+'px 0 '+oc+') drop-shadow(0 -'+ow+'px 0 '+oc+')':'';
   if(d.die.style.filter)d.die.style.filter='';
   var tl=(d.tilt!=null?d.tilt:D3.cfg.tilt);
+  const pose=d.cardPose;
+  const transform=pose?'matrix3d('+pose.flatMap(v=>[...v,0]).concat([0,0,0,1]).join(',')+')':
+    (d.turn?'rotateY('+d.turn+'deg) ':'')+'rotateZ('+d.spin+'deg) rotateX('+d.pitch+'deg) rotateY('+d.yaw+'deg)';
   /* which visible face is the TOP (most lit) — it gets the concept
      treatment: brighter + a tiny glow; the others get the wash/ground */
   var _topF=null,_topDot=-9;
   if(d.group==='match'){
     d.faces.forEach(function(f){
-      var n=D3.rotv(f.n,d.pitch,d.yaw,d.spin,d.turn,d.tilt);
+      var n=D3.posed(f.n,d);
       if(n[2]<=0.01)return;
       var dot=n[0]*D3.LIGHT[0]+n[1]*D3.LIGHT[1]+n[2]*D3.LIGHT[2];
       if(dot>_topDot){_topDot=dot;_topF=f;}
     });
   }
   d.faces.forEach(function(f){
-    var n=D3.rotv(f.n,d.pitch,d.yaw,d.spin,d.turn,d.tilt);
+    var n=D3.posed(f.n,d);
     if(n[2]<=0.01){f.el.style.display='none';return;}
     f.el.style.display='block';
-    f.el.style.transform='rotateX('+tl+'deg)'+(d.turn?' rotateY('+d.turn+'deg)':'')+' rotateZ('+d.spin+'deg) rotateX('+d.pitch+'deg) rotateY('+d.yaw+'deg) '+f.place;
+    f.el.style.transform='rotateX('+tl+'deg) '+transform+' '+f.place;
     var dot=n[0]*D3.LIGHT[0]+n[1]*D3.LIGHT[1]+n[2]*D3.LIGHT[2];
     var isTop=(d.group==='match'&&f===_topF);
     f.el.style.filter=(d.tint?d.tint+' ':'')+'brightness('+((0.55+0.55*Math.max(0,dot))*(isTop?1.06:1)).toFixed(2)+')'+_dm+outline
@@ -24129,6 +24144,8 @@ D3.draw=function(d){
 };
 D3.roll=function(d,val,opts){
   opts=opts||{};
+  d.cardPose=null;
+  if(d.slot?.parentNode)delete d.slot.parentNode._cardPose;
   var now=performance.now(),cfg=D3.cfg,s=d.s;
   if(d.slot.parentNode?._mistLift&&(!d._d3xOwned||D3X.fail))FarkOpponent.lift(d.slot.parentNode);
   var r=function(a){return (Math.random()*2-1)*a;};
@@ -26781,6 +26798,7 @@ function _d3InitHost(div,tries){
   d.slot.style.left='50%';d.slot.style.top='50%';
   d.slot.style.margin=(-sz/2)+'px 0 0 '+(-sz/2)+'px';
   div._d3=d;
+  d.cardPose=div._cardPose||null;
   // A preview can already be on the WebGL stage while this fallback was
   // waiting for layout. In that case sync() ran before the CSS cube existed.
   if(_box&&window.D3X?.ready&&D3X.dice.some(x=>x.chip===_box))d._d3xOwned=true;
@@ -30065,7 +30083,7 @@ var D3X={
       }
       if(el._mistDrop||el._snareDrop)FarkOpponent.enter(el,1);
       if(el._mistLift)FarkOpponent.lift(el);
-      if(e.group==='match')D3.setFace(e,el._trueVal);
+      if(e.group==='match'&&!el._cardPose)D3.setFace(e,el._trueVal);
       else D3.draw(e);
     }
     if(fallback.length)D3.start();
@@ -30742,7 +30760,7 @@ var D3X={
         delete el._resumePose;
       }
       self._restoreMatchPose(restored);
-      if(restored.phys&&self._inkOn(mat,ench,val)){
+      if(restored.phys&&!el._cardPose&&self._inkOn(mat,ench,val)){
         const q=restored.phys.q;
         q.multiply(self._inkTurn(q,val));
       }
@@ -33371,7 +33389,7 @@ function _familyCue(actor,id,slot){
     newtons_cradle:'Rerolling the dice in its path.',
     magnet:'Matching faces roll again.',
     lucky_dip:tier===2?'A 1 and another 1 or 5.':'One die lands on '+(tier?1:5)+'. The other rolls.',
-    domino:'Each scorer tips the next die.',
+    domino:'The loose dice tip onto their sides.',
     counterfeit:pts?'Number and material copied. +'+pts+' this turn.':tier?'Number and material copied.':'Number copied.',
     ill_omen:foe?'Next turn, bank 500+ for +'+pts?.[1]+' or lose up to '+pts?.[0]+'.':
       'Below 500, you take up to '+pts?.[0]+'. Otherwise they gain '+pts?.[1]+'.'
@@ -36588,7 +36606,7 @@ function _settleBank(actor,base,rolls){
   const r=FarkBank.plan(G,input,_bankAPI(),()=>_matchRandom('effects'));
   scope.settled=true;
 
-  const lift=r.parts.filter(x=>x.saved&&x.amount>0&&['pickpocket','reprisal'].includes(x.source));
+  const lift=r.parts.filter(x=>x.saved&&x.amount>0&&x.source==='pickpocket');
   const taken=lift.reduce((sum,x)=>sum+x.amount,0);
   const intercept=r.parts.filter(x=>x.amount<0&&x.side&&x.side!==actor&&
     (['taxing_breath','thieves_luck'].includes(x.source)||['steal_pct','steal_low_bank'].includes(getNpcCard(x.source)?.effect?.mechanic)));
@@ -36662,7 +36680,7 @@ function _settleBank(actor,base,rolls){
         FarkMarks.play('sky',document.getElementById(p?'pScore':'oScore'),{silent:!star});
       }
       if(x.amount<0&&x.side!==actor&&!FarkMarks.bosses[x.source])SFX.transfer?.(getNpcCard(x.source)?.effect?.mechanic);
-      if(x.amount&&['pickpocket','reprisal','retort'].includes(x.source)){
+      if(x.amount&&['pickpocket','retort'].includes(x.source)){
         const owner=x.side||actor;
         const effect=x.source==='retort'?(owner==='o'?'You':'They')+' lose '+Math.abs(x.amount)+' points.':
           (owner==='o'?'They stole ':'You stole ')+Math.abs(x.amount)+(owner==='o'?' points from you.':' points.');
@@ -38229,7 +38247,8 @@ function runOppTurn(){
     }));
   }
 
-  if(left===0&&!reserved)finOpp(oppBank);else step();
+  function firstThrow(){if(left===0&&!reserved)finOpp(oppBank);else step();}
+  if(!FarkPlay.rivalReprisal(firstThrow))firstThrow();
   function finOpp(pts,rescue,busted=false){
     if(!_turnCurrent(_oppScope,false)||_oppScope.closing)return;
     _oppScope.closing=true;
@@ -38911,7 +38930,7 @@ function openMatchMenu(){
 // a start-of-turn tax, a rescue or a card to reconstruct a selection.
 const _handData=new Set(('pool kept matchDice matchOppDice pF oF activeCardState crowsLuckCtx _pCrowsCtx '+
   '_againstPlayer _pCuts _pStuck _pMist _pSnares bossState npcCardState _random _opening _oEnchArr _enchArr _cultArr _oCultArr _diceOut _laneMark _tradeSwaps '+
-  '_luckyDipDraw _famPeekVals _famIllOmen _oIllOmen _famTarPit _oTarPit _ovDie _castEnch _scoringTypes _heardHere _tellState _famPreserve _fairTrade '+
+  '_luckyDipDraw _dominoDraw _famPeekVals _famIllOmen _oIllOmen _famTarPit _oTarPit _ovDie _castEnch _scoringTypes _heardHere _tellState _famPreserve _fairTrade '+
   '_npcDeferredStartBonuses _pendingStartBonuses _breakPending _tabHeldPlayer _tabHeldOpp _oAbTypes _abTypes').split(' '));
 function _handField(k,v){
   if(_handData.has(k))return true;
@@ -38922,19 +38941,21 @@ function _saveSettledHand(reason){
   const pending=S?.pendingMatch,scope=G&&_activeTurn(G);
   // A committed wager or rescue has an answer before its presentation finishes.
   const cast=reason==='card-draw'&&window._transDie?.scope===scope&&window._transDie?.committed&&
-    (G?._wagerFace||G?._luckyDipDraw);
+    (G?._wagerFace||G?._luckyDipDraw||G?._dominoDraw);
+  const tipped=reason==='domino-settled'&&G?._dominoDraw;
   const rescue=reason==='fools-gold'&&G?._foolsGoldDraw;
   if(!pending||!G||G._endMatchFired||G._practice||G._rollLocked||_currentScreen!=='match'||
      pending.boundary?.next!=='ready'||scope?.actor!=='p'||scope.settled||scope.busting||scope.dead||scope.finished||
-     (G.phase!=='choosing'&&!rescue)||!G.pool.length||(!cast&&!rescue&&reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
+     (G.phase!=='choosing'&&!rescue&&!tipped)||!G.pool.length||(!cast&&!rescue&&!tipped&&reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
      (window._transDie&&!cast)||_famDrag||G.pool.some(d=>!d.el?.isConnected||d._shattered))return;
   try{
     const data=Object.fromEntries(Object.entries(G).filter(([k,v])=>_handField(k,v)));
-    if(rescue)data.phase='choosing';
+    if(rescue||tipped)data.phase='choosing';
+    if(tipped)data._dominoDraw={...data._dominoDraw,applied:true};
     const hosts=G.kept.map(k=>(k.dice||[]).map(d=>G.pool.indexOf(_keptHosts.get(d))));
     const poses=G.pool.map(d=>{
       const p=window.D3X?.dice?.find(m=>m.chip===d.el)?.phys||window.D3X?._matchRecovery?.get(d.el)?.phys;
-      if(!p)return null;
+      if(!p)return d.el?._resumePose||null;
       // Preserve the lane and toss angle when an epic has just changed the top face.
       const q=p.v&&p.v!==d.val?p.q.clone().multiply(D3X._relabel(p.v,d.val)):p.q;
       return [p.x,p.y,p.z,q.x,q.y,q.z,q.w];
@@ -38976,6 +38997,7 @@ function _restoreCharges(hand){
 function _restoreSettledHand(hand){
   const row=document.getElementById('playerDiceRow');
   for(const [k,v] of Object.entries(hand.data))if(_handField(k,v))G[k]=v;
+  _restoreReprisalCharges();
   // Older saves stored the successful wager as a boolean.
   if(G._deathDouble)G._deathMultiplier=2;
   delete G._deathDouble;
@@ -38991,6 +39013,7 @@ function _restoreSettledHand(hand){
   G.pool.forEach((d,i)=>{
     const el=d.el=mkDie(d.val,d.mat,null,true,d.ench);
     el._fromHand=true;el.classList.toggle('brand-spent',_brandSpent(d));
+    if(d._dominoCss)el._cardPose=d._dominoCss;
     const p=hand.poses?.[i];
     if(Array.isArray(p)&&p.length===7&&p.every(Number.isFinite))el._resumePose=p;
     el.classList.toggle('selected',!!d.sel&&!d.committed);
@@ -39010,6 +39033,7 @@ function _restoreSettledHand(hand){
   _dlgIdleFired=false;_dlgIdleHook();_dlgIdleArm();
   if(G._wagerFace&&FarkPlay.resumeWager())return;
   if(G._luckyDipDraw&&FarkPlay.resumeDip())return;
+  if(G._dominoDraw&&FarkPlay.resumeDomino())return;
   if(G._foolsGoldDraw){
     const card=famInst('fools_gold_f');
     if(card){_finishFoolsGold(card);return;}
@@ -40470,6 +40494,7 @@ function refundActiveCardUse(cardId){
 
 /* Helper: redraw die face dots from d.val */
 function reDrawDieFace(d,rollOptions){
+  if(!rollOptions?.domino)delete d._dominoCss;
   if(!d.el)return;
   /* P830: the true value is stamped FIRST, unconditionally. A rewrite in
      the pre-adoption window (rival deal loop: sleight, their peek, their
@@ -41414,6 +41439,7 @@ var _rdFam=params._resumeData.famState;
 if(_rdFam){
   if(Array.isArray(_rdFam.pF))G.pF=JSON.parse(JSON.stringify(_rdFam.pF));
   if(Array.isArray(_rdFam.oF))G.oF=JSON.parse(JSON.stringify(_rdFam.oF));
+  _restoreReprisalCharges();
   if(_rdFam.npcRev)G._npcRevealed=JSON.parse(JSON.stringify(_rdFam.npcRev));/* P675 */
   G._famPreserve=_rdFam.famPreserve?JSON.parse(JSON.stringify(_rdFam.famPreserve)):null;
   G._ftDead=Array.isArray(_rdFam.ftDead)?JSON.parse(JSON.stringify(_rdFam.ftDead)):null;
@@ -46802,7 +46828,7 @@ function _runBalanceSim(cfg){
       }
       if(cs.ids.falling_star&&turn>=cardP(cs,'falling_star'))out.extra=true;
       if(cs.ids.pickpocket&&b>0){var lift=cardP(cs,'pickpocket');out.oppDelta-=lift;b+=lift;}
-      if(cs.ids.reprisal&&(oppTotal-myTotal)>=1000&&b>0)out.oppDelta-=Math.round(b*cardP(cs,'reprisal'));
+
       out.banked=b;out.rolls=rolls;return out;
     }
     function bust(){

@@ -137,7 +137,7 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
         if(patron==='corvus'&&c.id==='counterfeit'&&rank<100)return;
         if(patron==='brutus'&&c.id==='newtons_cradle'&&dice.length<2)return;
         if(patron==='aldric'&&c.id==='magnet'&&dice.length<2)return;
-        if(patron==='grog'&&c.id==='domino'&&dice.length<2)return;
+        if(patron==='grog'&&c.id==='domino'&&spare.length<2)return;
         // Never burn the last throw correcting a made set. Save the
         // charge for the next time this customer is short of a bank.
         if(['Osgood','Twill','Remny','Ollis','Corbin'].includes(patron)&&!small&&
@@ -177,9 +177,9 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
         }
         break;
       case 'domino':
-        for(const d of spare){
-          const row=trail(pool,d,1);
-          if(row.length&&row.every(o=>spare.includes(o)))offer(33+row.length*6,row);
+        if(pool.length>=2&&bank+score<need&&(score<=200||urgent&&score<=350)){
+          const dir=c.tier>=3&&roll%2===0?-1:1;
+          offer(37+pool.length*5,pool.slice().sort((a,b)=>dir*(a.lane-b.lane)),dir);
         }
         break;
       case 'magnet':
@@ -232,7 +232,7 @@ function choose({cards,free,keep,score,bank=0,gap=0,need=Infinity,size=6,roll=1,
 }
 // A single target selection and a single payment. No fishing for an outcome
 // by previewing dice. For Juggler the only choice is old trio vs new trio.
-function execute(plan,{roll,other,draw,face,collision,write,scores,evaluate,remove}){
+function execute(plan,{roll,other,draw,face,collision,write,tip,evaluate,remove}){
   const {card,dice}=plan,[a,b]=dice,id=card.id;
   const result={id,changed:[]};
   function update(d,v,opts){
@@ -260,10 +260,8 @@ function execute(plan,{roll,other,draw,face,collision,write,scores,evaluate,remo
       break;
     }
     case 'domino':
-      for(const d of dice){
-        update(d,roll(d));
-        if(!scores(d))break;
-      }
+      if(!tip)return null;
+      for(const d of dice)update(d,tip(d,plan.dir||1),{number:true});
       break;
     case 'newtons_cradle':case 'magnet':
       for(const d of dice)update(d,roll(d));break;
