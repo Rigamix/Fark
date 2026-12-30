@@ -29,6 +29,11 @@ function reason(c){
     }
     return '';
   }
+  if(id==='ill_omen'){
+    if(!['choosing','idle'].includes(G.phase))return 'WAIT FOR YOUR TURN';
+    if(G._famIllOmen)return 'BET PLACED';
+    return G.oPts>0?'':'WAIT FOR YOUR RIVAL TO SCORE';
+  }
   if(G.phase!=='choosing')return 'ROLL FIRST';
   if(id==='dead_mans_wager')return G._deathMultiplier?'ALREADY ACTIVE':'';
   const n=targets(id).length;
@@ -382,14 +387,7 @@ function pick(c,first,slot=G.pF.indexOf(c)){
     if(stone)return activateCard(name,picked);
     if(pair)collide(c,first,d);
     if(name==='counterfeit')copy(c,first,d);
-    if(name==='lucky_dip'){
-      if(!pay(c))return;
-      lock();
-      const result=FarkRules.luckyDip(c.tier,picked[0],picked[1],()=>_matchRandom('effects'),_rollD);
-      FarkMarks.action('p',c.id,result.map(([die])=>die));
-      for(const [die,value] of result)edit(die,value);
-      settle();
-    }
+    if(name==='lucky_dip')dip(c,picked);
     if(name==='juggler')juggle(c,picked);
   }
   function accepts(d){
@@ -483,6 +481,75 @@ function pick(c,first,slot=G.pF.indexOf(c)){
   window.addEventListener('resize',cancel,{signal});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();},{signal});
 }
+function dip(c,picked,saved=null){
+  const p=panel('Lucky Dip','',['Cancel']);
+  p.box.classList.add('fp-dip');
+  const stage=document.createElement('div');stage.className='fp-dip-stage';p.body.append(stage);
+  const dice=document.createElement('div');dice.className='fp-dip-dice';dice.inert=true;stage.append(dice);
+  const cup=button('');cup.className='fp-cup';cup.setAttribute('aria-label','Shake cup');
+  const art=new Image();art.alt='';art.src='Art/Assets/Match/Commoner/Props/optimized/mug_empty_opt.webp';
+  cup.append(art);stage.append(cup);
+  p.helpEl.setAttribute('role','status');
+  p.actions.append(button('Shake cup',shake));
+  gesture(cup,shake);
+  if(saved)shake();
+  function shake(){
+    if(!p.valid()||p.token.committed||(!saved&&!pay(c,p.token)))return;
+    p.token.committed=true;
+    const result=saved||FarkRules.luckyDip(c.tier,picked[0],picked[1],()=>_matchRandom('effects'),_rollD);
+    if(!saved){
+      G._luckyDipDraw=result.map(([die,value])=>[die.lane,value]);
+      _saveSettledHand('card-draw');
+    }
+    lock();
+    cup.disabled=true;p.actions.inert=true;p.box.classList.add('shaking');
+    const ordered=result.slice().sort((a,b)=>a[0].lane-b[0].lane);
+    for(const [die,value] of ordered){
+      const shown=face(dice,{...die,val:value});
+      shown.classList.toggle('guaranteed',die===result[0][0]);
+    }
+    const quiet=saved||_quietMotion();
+    _turnLater(p.token.scope,()=>{
+      if(!p.valid())return;
+      p.box.classList.add('revealed');dice.inert=false;
+      p.helpEl.textContent=ordered.map(([die,value])=>'Die '+(die.lane+1)+': '+value).join(' · ');
+      _turnLater(p.token.scope,()=>p.close(()=>{
+        delete G._luckyDipDraw;
+        FarkMarks.action('p',c.id,result.map(([die])=>die));
+        for(const [die,value] of result)edit(die,value,!saved);
+        settle();
+      }),quiet?430:680,false);
+    },quiet?0:420,false);
+  }
+}
+function resumeDip(){
+  const saved=G._luckyDipDraw,c=G.pF.find(card=>card.id==='lucky_dip');
+  const result=Array.isArray(saved)&&saved.filter(Array.isArray).map(([lane,value])=>[G.pool.find(d=>d.lane===lane),value]);
+  if(!c||result?.length!==2||result[0][0]===result[1][0]||
+     !result.every(([die,v])=>die&&!die.committed&&!die._shattered&&Number.isInteger(v)&&v>=1&&v<=6)){
+    delete G._luckyDipDraw;return false;
+  }
+  dip(c,null,result);return true;
+}
+function omen(c){
+  const terms=FarkBank.omenTerms(famDef(c.id).p[c.tier-1]);
+  const p=panel('Ill Omen','A wrong call gives your rival '+terms.risk+' points.',['Cancel']);
+  const bets=document.createElement('div');bets.className='fp-omen-bets';p.body.append(bets);
+  for(const [mode,label] of [['under','Under 500'],['bust','They Bust']]){
+    const b=button('',()=>p.close(()=>{
+      if(!pay(c))return;
+      G._famIllOmen={tier:c.tier,mode};
+      _cardRead('p',c.id,mode==='bust'?'They Bust':'Under 500');
+      paint();
+      if(G.phase==='idle'&&S?.pendingMatch?.boundary?.next==='ready')saveMatchState();
+      else _saveSettledHand();
+    }));
+    b.dataset.bet=mode;
+    const title=document.createElement('strong');title.textContent=label;
+    const win=document.createElement('span');win.textContent='Steal up to '+terms[mode].toLocaleString();
+    b.append(title,win);bets.append(b);
+  }
+}
 function juggle(c,picked){
   if(!pay(c))return;
   const draw=picked.map(d=>_rollD(d));
@@ -540,17 +607,6 @@ function trap(c){
     return target;
   }
   gesture(drop,(x,y,e)=>{const dest=follow(e,x,y);follow(null);dest?.click();},follow);
-}
-function displayModel(d,slot,clean){
-  let model;
-  try{
-    model=FarkTable.turnModel(d,slot,d.ench,true);
-    if(model){
-      model.land(d.val);clean.push(model.dispose);
-      return model;
-    }
-  }catch{model?.dispose();slot.replaceChildren();}
-  face(slot,d);
 }
 // The preview, the animated cube and its flat fallback use the same face set.
 // A missing illustration falls back to BUST, never to a pip or the Break mark.
@@ -709,7 +765,7 @@ function wager(c,savedFace=0){
     const face=savedFace||1+Math.floor(_diceRandom()*6);
     if(!savedFace){
       G._wagerFace=face;
-      _saveSettledHand('wager');
+      _saveSettledHand('card-draw');
     }
     lock();
     p.die.el.disabled=true;p.actions.inert=true;
@@ -764,17 +820,40 @@ function pull(btns,slot,c){
   document.addEventListener('pointercancel',()=>{start?.drag?.remove();start=null;},{signal});
   return ()=>{start?.drag?.remove();ctl.abort();card?.classList.remove('fp-hungry');};
 }
+const coinFront='Art/Assets/Icons/optimized/coin_opt.webp';
+function coinArt(){
+  const img=new Image();img.alt='';img.src=coinFront;return img;
+}
 function offerGold(amount,onAccept,onDecline){
   const risk=Math.min(G.pPts,Math.max(0,amount));
-  const p=panel("Fool’s Gold",risk?'Bust again and lose '+risk.toLocaleString()+' banked points too.':'No banked points at risk.',['Bust',onDecline],['Reroll',onAccept]);
-  const gold=button('');gold.className='fp-bonus';gold.setAttribute('aria-label','Risk a reroll');
-  p.body.append(gold);displayModel({mat:'amber',val:1},gold,p.clean);
-  gesture(gold,()=>p.close(onAccept));
+  const offer='You busted. Reroll to save the turn.';
+  const warning=risk?' Bust again and lose '+risk.toLocaleString()+' from your bank.':' Your bank is safe.';
+  const p=panel('Fool’s Gold',offer+warning,['End turn',onDecline]);
+  p.box.classList.add('fp-gold');
+  const gold=button('');gold.className='fp-coin';gold.setAttribute('aria-label','Stake and reroll');
+  gold.append(coinArt());p.body.append(gold);
+  function stake(){
+    if(!p.valid()||p.token.committed)return;
+    p.token.committed=true;
+    p.close(onAccept);
+  }
+  p.actions.append(button('Reroll',stake));
+  gesture(gold,stake,(e,x,y)=>{gold.style.translate=e?Math.max(-20,Math.min(20,x/3))+'px '+Math.max(-44,Math.min(10,y/2))+'px':'';});
+}
+function goldStake(lost=false){
+  if(_quietMotion())return;
+  const root=document.getElementById('screen-match'),line=document.getElementById('throwLine');
+  const wood=root.getBoundingClientRect(),row=line.getBoundingClientRect();
+  if(!row.width||!wood.height)return;
+  const img=coinArt();img.className='fp-staked-coin'+(lost?' lost':'');
+  img.style.top=(row.top-wood.top+row.height*.14)+'px';
+  root.append(img);
+  _cueAnimation(img,460,()=>img.remove());
 }
 function coin(){
   const p=panel('Double or Nothing','Flick or tap the coin to bank.',['Back']);
   const b=button('');b.className='fp-coin';b.setAttribute('aria-label','Flip coin');
-  b.innerHTML='<img src="Art/Assets/Icons/optimized/coin_opt.webp" alt="">';p.body.append(b);
+  b.append(coinArt());p.body.append(b);
   gesture(b,()=>p.close(()=>handleBank(true)),(e,x,y)=>{b.style.translate=e?'0 '+Math.max(-52,Math.min(20,y/2))+'px':'';});
 }
 // The rival marks a numbered seat, not a physical die. A Vagabond swap can
@@ -989,8 +1068,11 @@ function paint(){
       const host=screen.querySelector(target);if(!host)continue;
       const old=host.querySelector('.fp-omen');
       if(!armed)old?.remove();
-      else if(!old){
-        const token=document.createElement('i');token.className='fp-omen';token.title='Ill Omen';host.append(token);
+      else {
+        const token=old||document.createElement('i');token.className='fp-omen';
+        token.title='Ill Omen · '+(armed.mode==='bust'?'They Bust':'Under 500');
+        token.dataset.bet=armed.mode==='bust'?'bust':'under';
+        if(!old)host.append(token);
         if(typeof armed==='object'&&!planted.has(armed)){
           planted.add(armed);FarkMarks.action(actor,'ill_omen',[],{target:token});
         }
@@ -1209,5 +1291,5 @@ function paint(){
 }
 // The match layout already calls paint after resizing and measuring the
 // rows. A standalone listener here can run before the game script loads.
-return {install,targets,aimed,bonus,resumeWager,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pick,material,clearCopy};
+return {install,targets,aimed,bonus,resumeWager,resumeDip,omen,paint,takeSnare,peekAgain,hold,offerGold,goldStake,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pick,material,clearCopy};
 })();

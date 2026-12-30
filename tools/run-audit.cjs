@@ -187,7 +187,9 @@ function match(s,rung,seal,pol,key,stat){
     if(p){
       inc(stat,'turns');
       const omen=play('ill_omen');
-      if(omen&&!g._famIllOmen&&g.oPts>0){g._famIllOmen={tier:omen.tier};omen.charges--}
+      if(omen&&!g._famIllOmen&&g.oPts>0){
+        g._famIllOmen={tier:omen.tier,mode:pol.omen==='bust'?'bust':'under'};omen.charges--;
+      }
       for(const e of g.special){
         const used=book.usedOnce[e.id]||0;
         if(e.mechanic==='reduce_first_roll'&&fx()<e.chance&&mats.length>5)pinch=true;
@@ -431,7 +433,7 @@ function match(s,rung,seal,pol,key,stat){
         if(!b)g[mine]-=Z.brassLoss(g[mine],mats,X.getDie);
         if(p){inc(stat,'bust');inc(stat,'lost',base);if(base>=1000)inc(stat,'lostThousand');if(hot)inc(stat,'hotLost')}
         else{g._oLastBank=0;inc(stat,'oppBust')}
-        return;
+        return true;
       }
       const value=k=>k.pts+k.ss;
       if(p){
@@ -603,15 +605,18 @@ function match(s,rung,seal,pol,key,stat){
       g._pTurnBanked=0;
       g._featMaxDeficit=Math.max(g._featMaxDeficit||0,g.oPts-g.pPts);
     }
-    g._endDeferred=false;turn(side);
-    const miss=B.omen(g,side,0,api);
-    if(miss){
+    g._endDeferred=false;
+    const busted=turn(side)===true;
+    const omen=B.omen(g,side,0,api,g[side+'Pts'],busted);
+    if(omen){
       const other=side==='p'?'o':'p';
-      g[miss.key]=null;
-      g[side+'Pts']-=miss.amount;
-      g[other+'Pts']+=miss.amount;
-      const reply=card(g[side+'F'],'retort');
-      if(miss.amount&&reply)g[other+'Pts']=Math.max(0,g[other+'Pts']-api.power(reply));
+      g[omen.key]=null;
+      g[side+'Pts']+=omen.hit?-omen.amount:omen.amount;
+      if(omen.hit&&omen.amount){
+        g[other+'Pts']+=omen.amount;
+        const reply=card(g[side+'F'],'retort');
+        if(reply)g[other+'Pts']=Math.max(0,g[other+'Pts']-api.power(reply));
+      }
     }
     if(side==='p'){g.pTurns++;g._oSleight=0}else{g.oTurns++;X._lmSpend('_sleight')}
     if(!g._endDeferred&&(g.pPts>=g.target||g.oPts>=g.target)){g.win=g.pPts>=g.target;return g}

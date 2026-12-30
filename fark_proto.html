@@ -11304,7 +11304,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/rules.js?v=27"></script>
 <script src="assets/fark/regulars.js?v=23"></script>
 <script src="assets/fark/habits.js?v=5"></script>
-<script src="assets/fark/bank.js?v=12"></script>
+<script src="assets/fark/bank.js?v=13"></script>
 <script src="assets/fark/rescues.js?v=4"></script>
 <script src="assets/fark/turns.js?v=11"></script>
 <script src="assets/fark/aim.js?v=3"></script>
@@ -11335,9 +11335,9 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=21"></script>
 <script src="assets/fark/rivals.js?v=9"></script>
-<script src="assets/fark/play.js?v=24"></script>
+<script src="assets/fark/play.js?v=25"></script>
 <script src="assets/fark/opponent.js?v=14"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=15">
+<link rel="stylesheet" href="assets/fark/play.css?v=16">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
 <script src="assets/fark/opening.js?v=2"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
@@ -15076,7 +15076,7 @@ var FAM_CARDS=[
         "See your next roll before you decide to bank.",
         "See your next roll before you decide to bank."]},
  {id:'ill_omen',fam:'starstone',kind:'active',name:'Ill Omen',charges:[1,1,1],p:[[600,150],[900,150],[1200,150]],
-  text:[600,900,1200].map(pts=>'If your rival banks under 500 next turn, steal up to '+pts+'. Otherwise they gain 150.')},
+  text:[600,900,1200].map(pts=>'Call Under 500 for up to '+pts+', or They Bust for double. A miss gives them 150.')},
  {id:'falling_star',fam:'starstone',kind:'passive',name:'Falling Star',p:[1500,1300,1150],
   text:["Bank 1500+ in one turn to go again.",
         "Bank 1300+ in one turn to go again.",
@@ -15178,7 +15178,7 @@ function famUpgradeLabel(d,tier){
     case 'double_or_nothing':return 'Loss  1/'+Math.round(1/a)+' → 1/'+Math.round(1/b);
     case 'short_fuse':return 'Score  ×'+a+' → ×'+b;
     case 'reprisal':return 'Steal  '+Math.round(a*100)+'% → '+Math.round(b*100)+'%';
-    case 'ill_omen':return 'Steal  '+a[0]+' → '+b[0]+(a[1]!==b[1]?' · Risk  '+a[1]+' → '+b[1]:'');
+    case 'ill_omen':return 'Under 500  '+a[0]+' → '+b[0]+' · Bust  '+a[0]*2+' → '+b[0]*2;
     case 'falling_star':return 'Bank needed  '+a+' → '+b;
     case 'pickpocket':return 'Steal  '+a+' → '+b;
     case 'retort':return 'Rival loses  '+a+' → '+b;
@@ -16867,7 +16867,7 @@ function _cardFocusToggle(el,o){
     const direct=chosen&&({steady_hand:'Reroll die',transmute:'Pick second die',sacrifice:'Sacrifice die',frozen_die:'Hold die',preserve:'Save die',honeytrap:'Use pair'})[o.card.id];
     const action=document.createElement(why?'div':'button');
     action.className=why?'cft-wait':'cft-play';
-    action.textContent=why||direct||({frozen_die:'Pick a die',alchemists_chisel:'Pick two',gamblers_eye:'Pick holds',preserve:'Pick a die',honeytrap:'Pick a pair',stargazer:'Peek',transmute:'Pick two dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Bet under 500',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Start chain',lucky_dip:'Pick two',dead_mans_wager:'Risk it'}[o.card.id]||'Play card');
+    action.textContent=why||direct||({frozen_die:'Pick a die',alchemists_chisel:'Pick two',gamblers_eye:'Pick holds',preserve:'Pick a die',honeytrap:'Pick a pair',stargazer:'Peek',transmute:'Pick two dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Choose a bet',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Start chain',lucky_dip:'Pick two',dead_mans_wager:'Risk it'}[o.card.id]||'Play card');
     if(!why)action.onclick=function(e){
       e.stopPropagation();
       if(_cardFocusEl!==el||!_turnCurrent(scope,false)||!_famCanPlay(o.slot)||_playSource(o.slot)!==o.card||_whyPlay(o.slot))return;
@@ -16987,7 +16987,8 @@ function famCardTap(i){
   if(_cancelDieChoice())return;
   if(FarkPlay.peekAgain(i))return;
   const card=G?.pF?.[i];
-  if((card?.id==='transmute'||card?.id==='dead_mans_wager')&&_famCanPlay(i)&&!_famWhyNot(card)&&_playerCanAct('die')){
+  const opensDirectly=card?.id==='ill_omen'||['transmute','dead_mans_wager'].includes(card?.id)&&_playerCanAct('die');
+  if(opensDirectly&&_famCanPlay(i)&&!_famWhyNot(card)){
     _cardFocusClose();famUse(i,'p');return;
   }
   if(!G||!G.pF||!G.pF[i])return;
@@ -16999,6 +17000,8 @@ function famCardTap(i){
                                             :'spent for this match'):'passive — always on');
   if(inst.id==='double_or_nothing'&&inst.state?.armed)
     sub=inst.charges>0?'Bet placed · 1 flip left':'Bet placed';
+  if(inst.id==='ill_omen'&&G._famIllOmen)
+    sub=G._famIllOmen.mode==='bust'?'They Bust':'Under 500';
   const _body=_handCardRule(inst,d);
   _cardFocusToggle(document.querySelector('#famRowP .fcv[data-slot="'+i+'"]'),{
     title:d.name.toUpperCase(),/* P673: the card's own pip carries the tier */
@@ -19473,35 +19476,42 @@ function famFoolsGold(free,accepted=false){
   const rolling=G.pool.filter(_throwable);
   if(!inst||inst.broken||inst.charges<=0||!rolling.length)return false;
   if(!accepted){
-    const amount=G.kept.reduce((n,k)=>n+(k.pts||0),0);
+    const amount=G.kept.reduce((n,k)=>n+(k.pts||0),0)+(G._turnBonusPot||0);
     const decline=()=>{if(!_tryBustSave(free))doBust();};
+    setStatusMsg('','');
     FarkPlay.offerGold(amount,()=>{if(!famFoolsGold(free,true))decline();},decline);
     return true;
   }
   inst.charges--;try{famRenderRow();}catch(e){}
   _familyCue('p',inst.id,G.pF.indexOf(inst));
   G.phase='rolling';setBtns(false,false);
-  _savedThrow('p','fools_gold_f',rolling,()=>{
-    FarkMarks.action('p','fools_gold_f',rolling);
-    rolling.forEach(d=>{
-      if(d.el)_dieReroll(d.el,D3X.BEAT_INK.reroll);
-      d.sel=false;d.el?.classList.remove('selected');
-    });
-    _cardThrow(rolling);
-    free=G.pool.filter(d=>!d.committed&&!d._shattered);
-    _afterRowSettle('#playerDiceRow',180,()=>{
-      if(anyScoring(free.map(d=>d.val),effectiveCards(),free.map(d=>d.mat),free)){
-        _cancelDieChoice();
-        free.forEach(d=>{if(d.el)d.el.onclick=()=>toggleDie(d);});
-        G.phase='choosing';refreshSelUI();return;
-      }
-      // One attempt per dead roll. Continue at the next rescue, never
-      // dispatch the deadRoll hook again and consume another charge.
-      inst.state.burn=true;
-      if(!_tryBustSave(free))doBust();
-    });
+  FarkPlay.goldStake();
+  FarkMarks.action('p','fools_gold_f',rolling);
+  rolling.forEach(d=>{
+    if(d.el)_dieReroll(d.el,D3X.BEAT_INK.reroll);
+    d.sel=false;d.el?.classList.remove('selected');
   });
+  _cardThrow(rolling);
+  G._foolsGoldDraw=true;
+  _saveSettledHand('fools-gold');
+  _finishFoolsGold(inst);
   return true;
+}
+function _finishFoolsGold(inst){
+  const scope=_activeTurn(G);
+  G.phase='rolling';setBtns(false,false);
+  _afterRowSettle('#playerDiceRow',180,()=>{
+    if(!_turnCurrent(scope,false)||!G._foolsGoldDraw)return;
+    delete G._foolsGoldDraw;
+    const free=G.pool.filter(d=>!d.committed&&!d._shattered);
+    if(anyScoring(free.map(d=>d.val),effectiveCards(),free.map(d=>d.mat),free)){
+      _cancelDieChoice();
+      free.forEach(d=>{if(d.el)d.el.onclick=()=>toggleDie(d);});
+      G.phase='choosing';refreshSelUI();_saveSettledHand();return;
+    }
+    inst.state.burn=true;
+    if(!_tryBustSave(free))doBust();
+  });
 }
 CFX.fools_gold_f={
   /* The failed reroll's burn belongs to that bust, not a later failure.
@@ -19531,6 +19541,7 @@ CFX.fools_gold_f={
       }
       if(outcome.actual<=0)return;
       famLog("FOOL'S GOLD BURNS "+outcome.actual+' MORE FROM YOUR BANK');
+      FarkPlay.goldStake(true);
       FarkMarks.play('debt',document.getElementById('pScore'));
       _famPop('-'+outcome.actual+" FOOL'S GOLD",'fools_gold_f');
       try{updHUD();}catch(e){}
@@ -19865,16 +19876,19 @@ CFX.honeytrap={
 };
 // Normal banks include the omen in their preview and final ledger. A
 // missed, intercepted or held bank still closes the bet on turn end.
-function _showOmen(actor,amount,hit){
+function _showOmen(actor,{amount,hit,mode}){
+  const bust=mode==='bust';
   const owner=actor==='p'?'o':'p',mine=owner==='p';
   FarkRegulars.used(G,owner,'ill_omen');
   FarkMarks.card(owner,'ill_omen',undefined,undefined,true);
   SFX.omen?.(hit?mine:!mine,amount);
   if(hit){
-    _cardRead(owner,'ill_omen',amount?(mine?'You took ':'They took ')+amount+' points.':'No points to steal.');
+    const take=amount?(mine?'You took ':'They took ')+amount.toLocaleString()+' points.':'No points to steal.';
+    _cardRead(owner,'ill_omen',bust?(mine?'They busted. ':'You busted. ')+take:take);
     if(amount)FarkMarks.respond?.(actor,'ill_omen',{flag:true});
   }else{
-    _cardRead(owner,'ill_omen',(mine?'They':'You')+' cleared 500. +'+amount+' points.');
+    _cardRead(owner,'ill_omen',bust?'Bust bet missed. +'+amount+' to '+(mine?'your rival.':'you.'):
+      (mine?'They':'You')+' cleared 500. +'+amount+' points.');
     FarkMarks.play('coin',document.getElementById(actor+'Score'),{silent:true});
   }
   FarkPlay.paint();
@@ -19883,7 +19897,7 @@ CFX.ill_omen={
   rivalTurn:function(ev){
     if(!ev.mine)return;
     const actor=ev.owner==='p'?'o':'p';
-    const outcome=FarkBank.omen(G,actor,ev.pts||0,_bankAPI());
+    const outcome=FarkBank.omen(G,actor,ev.pts||0,_bankAPI(),G[actor+'Pts'],!!ev.busted);
     if(!outcome)return;
     const {amount,hit,key}=outcome;
     G[key]=null;
@@ -19892,20 +19906,20 @@ CFX.ill_omen={
       G[ev.owner+'Pts']+=amount;
       if(amount&&ev.owner==='p')G._featOmenTrue=true;
     }
-    _showOmen(actor,amount,hit);
+_showOmen(actor,outcome);
     if(hit&&amount)famFire('cardHit',{actor,src:'ill_omen'});
     updHUD();
   },
   canUse:function(inst,actor){
     if(actor==='o')return !!(G&&G.pPts>0&&!G._oIllOmen);
-    return G&&G.phase!=='opp'&&G.oPts>0&&!G._famIllOmen;},
+    return !!G&&['choosing','idle'].includes(G.phase)&&G.oPts>0&&!G._famIllOmen;},
   use:function(inst,actor){
     if(actor==='o'){
       G._oIllOmen={tier:inst.tier};
       return true;
     }
-    G._famIllOmen={tier:inst.tier};
-    return true;
+    FarkPlay.omen(inst);
+    return false;
   }
 };
 CFX.tamper={
@@ -36628,7 +36642,7 @@ function _settleBank(actor,base,rolls){
       if(shown.has(id)||!FarkMarks.bosses[id])return;
       if(FarkMarks.signature(side||actor,id,{delay:Math.min(184,shown.size*97)}))shown.add(id);
     }
-    if(r.omen)_showOmen(actor,r.omen.amount,r.omen.hit);
+    if(r.omen)_showOmen(actor,r.omen);
     for(const x of r.parts){
       if(x.source==='double_or_nothing'||x.source==='ill_omen')continue;
       if(x.source==='bounty_board'){_updateBountyHUD();_showHandicapFlash('+'+x.amount+' BOUNTY!','','#c0a050');continue;}
@@ -37036,7 +37050,7 @@ function endPTurn(){
   G.phase='opp';G.turnPts=0;G.kept=[];G.numDice=6;G.turnNum++;
 
   // A regular bank has already settled the wager. A held score is unpaid.
-  famFire('rivalTurn',{actor:'o',pts:G._bankHeldNow?0:_pTurnPts});
+  famFire('rivalTurn',{actor:'o',pts:G._bankHeldNow?0:_pTurnPts,busted:!!_pScope.busting});
   G.pTurns=(G.pTurns||0)+1;
   if(G.oPts>=G.target){_finishAfter(false,700);return;}
   G._pLastRolls=G.turnRollCount||0;
@@ -37987,7 +38001,7 @@ function runOppTurn(){
         _outcomeWord(document.getElementById('bust-ov'),false,'o');
         _oppLater(()=>window.DLG?.trigger('OPP_BUST'),hold);
         _oppLater(function(){_oppAllDice().forEach(d=>{if(d.el){d.el.classList.add('opp-scatter');if(d.el._d3)D3.draw(d.el._d3);}});},_oppDelay(120));
-        _oppLater(function(){clearRow('oppDiceRow');finOpp(0);},hold);
+        _oppLater(function(){clearRow('oppDiceRow');finOpp(0,null,true);},hold);
       }
 
       /* Player-armed Quick Hands: swap opp's TWO highest scoring dice down
@@ -38216,7 +38230,7 @@ function runOppTurn(){
   }
 
   if(left===0&&!reserved)finOpp(oppBank);else step();
-  function finOpp(pts,rescue){
+  function finOpp(pts,rescue,busted=false){
     if(!_turnCurrent(_oppScope,false)||_oppScope.closing)return;
     _oppScope.closing=true;
     _lmSpend('_sleight');G._tarSeat=null;G._oSnuffLanes=[];G._oBrokenLanes=[];FarkPlay.paint();
@@ -38250,7 +38264,7 @@ function runOppTurn(){
       const bank=_settleBank('o',pts,oppRollNum);
       pts=bank?.total||0;
     }
-    famFire('rivalTurn',{actor:'p',pts:rescue?0:G._oLastBank||0});
+    famFire('rivalTurn',{actor:'p',pts:rescue||busted?0:G._oLastBank||0,busted:busted||!!rescue});
     updHUD();
     const reveal=!!G._lanternActive;
     if(reveal){
@@ -38897,7 +38911,7 @@ function openMatchMenu(){
 // a start-of-turn tax, a rescue or a card to reconstruct a selection.
 const _handData=new Set(('pool kept matchDice matchOppDice pF oF activeCardState crowsLuckCtx _pCrowsCtx '+
   '_againstPlayer _pCuts _pStuck _pMist _pSnares bossState npcCardState _random _opening _oEnchArr _enchArr _cultArr _oCultArr _diceOut _laneMark _tradeSwaps '+
-  '_famPeekVals _famIllOmen _oIllOmen _famTarPit _oTarPit _ovDie _castEnch _scoringTypes _heardHere _tellState _famPreserve _fairTrade '+
+  '_luckyDipDraw _famPeekVals _famIllOmen _oIllOmen _famTarPit _oTarPit _ovDie _castEnch _scoringTypes _heardHere _tellState _famPreserve _fairTrade '+
   '_npcDeferredStartBonuses _pendingStartBonuses _breakPending _tabHeldPlayer _tabHeldOpp _oAbTypes _abTypes').split(' '));
 function _handField(k,v){
   if(_handData.has(k))return true;
@@ -38906,14 +38920,17 @@ function _handField(k,v){
 }
 function _saveSettledHand(reason){
   const pending=S?.pendingMatch,scope=G&&_activeTurn(G);
-  // A paid card die already has an answer, even while it is in the air.
-  const cast=reason==='wager'&&window._transDie?.scope===scope&&window._transDie?.committed&&G?._wagerFace;
+  // A committed wager or rescue has an answer before its presentation finishes.
+  const cast=reason==='card-draw'&&window._transDie?.scope===scope&&window._transDie?.committed&&
+    (G?._wagerFace||G?._luckyDipDraw);
+  const rescue=reason==='fools-gold'&&G?._foolsGoldDraw;
   if(!pending||!G||G._endMatchFired||G._practice||G._rollLocked||_currentScreen!=='match'||
      pending.boundary?.next!=='ready'||scope?.actor!=='p'||scope.settled||scope.busting||scope.dead||scope.finished||
-     G.phase!=='choosing'||!G.pool.length||(!cast&&reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
+     (G.phase!=='choosing'&&!rescue)||!G.pool.length||(!cast&&!rescue&&reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
      (window._transDie&&!cast)||_famDrag||G.pool.some(d=>!d.el?.isConnected||d._shattered))return;
   try{
     const data=Object.fromEntries(Object.entries(G).filter(([k,v])=>_handField(k,v)));
+    if(rescue)data.phase='choosing';
     const hosts=G.kept.map(k=>(k.dice||[]).map(d=>G.pool.indexOf(_keptHosts.get(d))));
     const poses=G.pool.map(d=>{
       const p=window.D3X?.dice?.find(m=>m.chip===d.el)?.phys||window.D3X?._matchRecovery?.get(d.el)?.phys;
@@ -38992,6 +39009,12 @@ function _restoreSettledHand(hand){
   _layoutTable();_turnLater(scope,_layoutTable,360,false);_turnLater(scope,_layoutTable,1000,false);
   _dlgIdleFired=false;_dlgIdleHook();_dlgIdleArm();
   if(G._wagerFace&&FarkPlay.resumeWager())return;
+  if(G._luckyDipDraw&&FarkPlay.resumeDip())return;
+  if(G._foolsGoldDraw){
+    const card=famInst('fools_gold_f');
+    if(card){_finishFoolsGold(card);return;}
+    delete G._foolsGoldDraw;
+  }
   if(hand.reroll===true&&G.pool.some(d=>d.sel&&!d.committed)){
     // Wait for the saved dice to exist before a toss. Keep input closed on
     // the intermediate hand so no second press can race the continuation.

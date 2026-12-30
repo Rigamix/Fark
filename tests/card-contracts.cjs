@@ -83,6 +83,18 @@ for(const actor of ['p','o']){
     assert.equal(result.patch[key],null);
     assert.deepEqual(bet[key],{tier:1});
   }
+  for(const tier of [1,2,3]){
+    const bustBet={...bet,[key]:{tier,mode:'bust'},[actor+'Pts']:5000};
+    const under=bank(bustBet,50,actor);
+    assert.equal(under.omen.hit,false);
+    assert.equal(under.net,200);
+    assert.equal(under.patch[key],null);
+    const busted=X.FarkBank.omen(bustBet,actor,0,api,5000,true);
+    assert.equal(busted.hit,true);
+    assert.equal(busted.amount,[1200,1800,2400][tier-1]);
+    assert.equal(X.FarkBank.omen(bustBet,actor,0,api,725,true).amount,725);
+    assert.deepEqual(X.FarkBank.omen(bustBet,actor,0,api,5000,false),{key,mode:'bust',hit:false,amount:150});
+  }
   const c=id=>({id,tier:1,state:{armed:true}});
   const answer=bank({...bet,[actor+'F']:[c('retort')]},400,actor);
   assert.equal(answer.patch[rival+'Pts'],1200);

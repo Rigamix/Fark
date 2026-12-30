@@ -44,7 +44,13 @@ module.exports=async function checkCards(page){
         reset(['retort'],t,side);on('cardHit',side);
         eq(G[side==='p'?'oPts':'pPts'],3000-[400,550,700][t-1],'retort');
         for(const pts of [0,499,500,950]){
-          reset(['ill_omen'],t,side);famUse(0,side);on('rivalTurn',side,{pts});on('rivalTurn',side,{pts});
+          const omen=reset(['ill_omen'],t,side);famUse(0,side);
+          if(side==='p'){
+            eq(omen.charges,1,'opening omen is free');
+            document.querySelector('.fp-omen-bets [data-bet=under]').click();
+          }
+          eq(omen.charges,0,'prediction spends once');
+          on('rivalTurn',side,{pts});on('rivalTurn',side,{pts});
           const take=[600,900,1200][t-1],risk=150;
           eq(G[side+'Pts'],pts>=500?3000:3000+take,'omen');
           eq(G[side==='p'?'oPts':'pPts'],pts>=500?3000+risk:3000-take,'omen rival');
@@ -74,6 +80,17 @@ module.exports=async function checkCards(page){
           }
         }
       }
+      const omen=reset(['ill_omen'],t);
+      famUse(0);document.querySelector('.fp-choice .fk-actions button').click();
+      eq(omen.charges,1,'cancel omen');eq(!G._famIllOmen,true,'no prediction');
+      famUse(0);document.querySelector('[data-bet=bust]').click();
+      on('rivalTurn','p',{pts:0,busted:true});on('rivalTurn','p',{pts:0,busted:true});
+      eq(G.pPts,3000+[1200,1800,2400][t-1],'bust bet pays twice');
+      eq(G.oPts,3000-[1200,1800,2400][t-1],'bust bet actual transfer');
+      reset(['ill_omen'],t);famUse(0);document.querySelector('[data-bet=bust]').click();
+      on('rivalTurn','p',{pts:0});
+      eq(G.pPts,3000,'blank turn does not count as bust');
+      eq(G.oPts,3150,'wrong call pays rival');
       for(const id of ['powder_keg','encore']){
         const c=reset([id,'slow_cook'],t);
         G.pool[2].committed=true;G.pool[1]._frozen=true;G.pool[3].sel=true;
@@ -95,6 +112,21 @@ module.exports=async function checkCards(page){
       on('deadRoll','p',{free:G.pool});confirm();eq(card.state.burn,true,'debt armed');
       on('bust','p',{lost:350});on('bust','p',{lost:350});eq(G.pPts,2650,'debt once');
       _rollD=()=>1;
+      card=reset(['lucky_dip'],t);
+      for(const d of G.pool){d.el=document.createElement('div');d.el.style.cssText='width:44px;height:44px';document.body.append(d.el);}
+      let dips=0;
+      _matchRandom=()=>{dips++;return 0;};
+      famUse(0,'p',G.pool[0]);document.querySelector('.fp-seat[data-lane="2"]').click();
+      eq(dips,0,'looking at the cup draws nothing');eq(card.charges,1,'cup opening is free');
+      document.querySelector('.fp-dip .fk-actions button').click();
+      eq(dips,0,'cancel cup without a draw');eq(card.charges,1,'cancel cup without spending');
+      famUse(0,'p',G.pool[0]);document.querySelector('.fp-seat[data-lane="2"]').click();
+      confirm();
+      eq(dips,t===3?2:1,'lucky dip uses existing draws');eq(card.charges,0,'shake spends exactly once');
+      eq(G.pool[2].val,t===1?5:1,'dip guarantee');eq(G.pool[0].val,1,'other face');
+      eq(G.pool[1].val,3,'untargeted lane');eq(G.phase,'choosing','dip hands control back');
+      for(const d of G.pool)d.el.remove();
+      _matchRandom=()=>0;
       card=reset(['steady_hand'],t);G.pool[1].el=document.createElement('div');
       G.pool[1].el.style.cssText='width:44px;height:44px';document.body.append(G.pool[1].el);
       famUse(0);eq(card.charges,t+1,'steady target');document.querySelector('.fp-seat[data-lane="1"]').click();

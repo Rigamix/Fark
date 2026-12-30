@@ -74,12 +74,16 @@ function facts(keeps){
 }
 // A held or refused score is a blank turn. A paid bank is judged after
 // multipliers and before any saved-score transfer can decide the match.
-function omen(s,actor,banked,api,available=s[actor+'Pts']){
+function omenTerms([under,risk]){
+  return {under,bust:under*2,risk};
+}
+function omen(s,actor,banked,api,available=s[actor+'Pts'],busted=false){
   const key=actor==='p'?'_oIllOmen':'_famIllOmen',card=s[key];
   if(!card)return null;
-  const [limit,risk]=api.power({id:'ill_omen',tier:card.tier||1});
-  const hit=banked<500;
-  return {key,hit,amount:hit?Math.min(limit,Math.max(0,available)):risk};
+  const mode=card.mode==='bust'?'bust':'under';
+  const terms=omenTerms(api.power({id:'ill_omen',tier:card.tier||1}));
+  const hit=mode==='bust'?busted:banked<500;
+  return {key,mode,hit,amount:hit?Math.min(terms[mode],Math.max(0,available)):terms.risk};
 }
 function plan(s,input,api,draw){
   const {actor,base,rolls,keeps,first}=input, p=actor==='p', other=p?'o':'p';
@@ -430,6 +434,6 @@ function hotStreak(row,draw){
   }
   return changes;
 }
-return Object.freeze({plan,quote,wager,omen,facts,recipes,hotStreak});
+return Object.freeze({plan,quote,wager,omen,omenTerms,facts,recipes,hotStreak});
 })();
 if(typeof module!=='undefined')module.exports=FarkBank;
