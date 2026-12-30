@@ -92,10 +92,23 @@ for(const actor of ['p','o']){
   const little=bank({...bet,[actor+'Pts']:0},50,actor);
   assert.equal(little.net,0);
   assert.equal(little.patch[rival+'Pts'],1050);
-  assert.equal(bank({...bet,[actor==='p'?'_deathDouble':'_oDeathDouble']:true},250,actor).net,650);
+  for(const multiplier of [2,3]){
+    const boosted={...bet,[actor==='p'?'_deathMultiplier':'_oDeathMultiplier']:multiplier};
+    assert.equal(bank(boosted,250,actor).net,250*multiplier+150);
+    assert.equal(bank(boosted,250,rival).net,bank(bet,250,rival).net);
+  }
 }
 const dice=[{lane:0},{lane:1}];
-for(const tier of [1,2,3])for(let v=1;v<=6;v++)assert.equal(X.FarkRules.wagerWin(v,tier),v===1||v===5||v===3&&tier===3);
+for(const tier of [1,2,3]){
+  const faces=X.FarkRules.wagerFaces(tier);
+  assert.deepEqual([...faces].sort(),[0,0,0,2,tier===3?3:2,3]);
+  assert.equal(faces.reduce((n,v)=>n+v,0),tier===3?8:7);
+  for(let i=0;i<6;i++){
+    let draws=0;
+    const out=require('../assets/fark/rivals.js').execute({card:{id:'dead_mans_wager',tier},dice:[]},{face:()=>{draws++;return i/6;}});
+    assert.equal(draws,1);assert.equal(out.face,i+1);assert.equal(out.multiplier,faces[i]);
+  }
+}
 for(const d of live)for(let tier=2;tier<=X.famMaxTier(d);tier++){
   assert.ok(X.famUpgradeLabel(d,tier),d.id+' missing tier '+tier);
   assert.notEqual(X.famRuleText(d,tier)+' '+X.famUseLabel(d,tier),X.famRuleText(d,tier-1)+' '+X.famUseLabel(d,tier-1),d.id);

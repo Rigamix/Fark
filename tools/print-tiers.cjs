@@ -9,7 +9,7 @@ const base=new URL(process.argv[2]);
 assert.equal(base.protocol,'http:');
 assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname));
 (async()=>{
-  const browser=await chromium.launch({headless:true,...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})});
+  const browser=await chromium.launch({headless:true,args:['--disable-accelerated-2d-canvas','--mute-audio'],...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:{})});
   try{
     const page=await browser.newPage({serviceWorkers:'block'});
     await page.goto(new URL('fark_proto.html',base).href,{waitUntil:'load'});
@@ -32,7 +32,8 @@ assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname));
           const cv=document.createElement('canvas');
           const deal=!!FarkMarks.deals[id];
           cv.width=deal?480:420;cv.height=deal?684:600;
-          const ctx=cv.getContext('2d');
+          // Use the same software rasterizer on both reads of the loop seam.
+          const ctx=cv.getContext('2d',{willReadFrequently:true});
           function draw(t){
             if(!FarkMarks.face(ctx,id,t,false,tier))throw Error('Artwork unavailable for '+id);
             return cv.toDataURL('image/webp',deal ? .95 : .94);

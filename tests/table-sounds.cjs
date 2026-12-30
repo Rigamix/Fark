@@ -68,8 +68,8 @@ for(const id of ['domino','newtons_cradle']){
     assert.notEqual(beats[i][1],beats[i-1][1]);
   }
 }
-assert.deepEqual(audio.scene('dead_mans_wager',{value:4}),[]);
-assert.notEqual(audio.scene('dead_mans_wager',{value:1,won:true})[0][1],audio.scene('dead_mans_wager',{value:6})[0][1]);
+assert.notEqual(audio.scene('dead_mans_wager',{multiplier:2})[0][3],audio.scene('dead_mans_wager',{multiplier:3})[0][3]);
+assert.notEqual(audio.scene('dead_mans_wager',{multiplier:2})[0][1],audio.scene('dead_mans_wager',{multiplier:0})[0][1]);
 assert.notEqual(audio.scene('preserve')[0][1],audio.scene('preserve',{release:true})[0][1]);
 assert.notEqual(audio.scene('double_or_nothing')[0][1],audio.scene('double_or_nothing',{burn:true})[0][1]);
 // A pause revisits the same fraction. A dropped frame can pass multiple

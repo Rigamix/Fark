@@ -139,8 +139,12 @@ const pic=(page,name)=>process.env.SCREEN_DIR&&page.screenshot({path:require('no
     assert.equal(double.oPts,double.bank*2);
     const five=await play('dead_mans_wager',{faces:[1,1,1,2,3,4],more:[5]});
     assert.equal(five.oPts,five.bank*2);
-    const bust=await play('dead_mans_wager',{faces:[1,1,1,2,3,4],more:[6]});
-    assert.equal(bust.oPts,0);
+    const triple=await play('dead_mans_wager',{faces:[1,1,1,2,3,4],more:[3]});
+    assert.equal(triple.oPts,triple.bank*3);
+    for(const skull of [2,4,6]){
+      const bust=await play('dead_mans_wager',{faces:[1,1,1,2,3,4],more:[skull]});
+      assert.equal(bust.oPts,0);assert.equal(bust.keeps.length,0);
+    }
     }
     if(!process.env.HANDOFF){
     const keg=await play('powder_keg',{faces:[5,1,3,4,6,3],marks:[{t:'tithe',face:5}],

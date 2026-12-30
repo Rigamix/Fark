@@ -123,13 +123,13 @@ function match(s,rung,seal,pol,key,stat){
     const canUse=id=>p&&pol.act&&!blocked&&charges>0&&trophy?.id===id;
     const spend=()=>{charges--;inc(stat,'used.'+trophy.id)};
     if(p){
-      g._wardArmed=false;g._castEnch=[];g._qsUsed=[];g._deathDouble=false;
+      g._wardArmed=false;g._castEnch=[];g._qsUsed=[];g._deathMultiplier=0;
       if(g._loanRemaining>0){g._loanRemaining--;g.pPts=Math.max(0,g.pPts-200)}
       if(canUse('loan')&&(g.target-g.pPts<=2500||t>=g.turnCap-2||g.oPts>=g.target*.7)){
         spend();g.pPts+=1500;g._loanRemaining=5;
       }
     }
-    if(!p){g._oSleight=0;g._oSacPot=0;g._oWardArmed=false;g._oCastEnch=[];g._oQsUsed=[];g._oDeathDouble=false}
+    if(!p){g._oSleight=0;g._oSacPot=0;g._oWardArmed=false;g._oCastEnch=[];g._oQsUsed=[];g._oDeathMultiplier=0}
     const mats=p?g.matchDice:g.matchOppDice;
     const rd=d=>{const f=X._rollTable(d._originalMat||d.mat,d);return f[Math.floor(die()*f.length)]};
     const counter=who=>{const c=card(g[who+'F'],'retort'),k=who==='p'?'oPts':'pPts';if(c)g[k]=Math.max(0,g[k]-api.power(c))};
@@ -336,7 +336,7 @@ function match(s,rung,seal,pol,key,stat){
         const current=options[0],limit=rule('drill_order')&&roll>=tells.drill_order.maxRolls;
         const plan=V.choose({cards:list,patron:p||rung._bar?null:boss?X._bossKey(rung):P.identity(g),free:visible(),hidden:free.filter(d=>fog.includes(d.lane)),keep:current.sel,score:current.pts,bank:base,roll,capped:limit,
           gap:g[theirs]-g[mine],need:g.target-g[mine],size:mats.length,first:!kept.length,held:row.filter(d=>d.committed),turnsLeft:g.turnCap-t+1,
-          doubled:p?g._deathDouble:g._oDeathDouble,icon:X._dieIsIcon,trail:R.trail});
+          doubled:p?g._deathMultiplier:g._oDeathMultiplier,icon:X._dieIsIcon,trail:R.trail});
         if(plan&&p&&pol.target&&plan.card.id==='steady_hand'){
           const aimed=steadyTarget(visible(),current,true);
           if(aimed&&V.loose(aimed))plan.dice=[aimed];
@@ -368,8 +368,8 @@ function match(s,rung,seal,pol,key,stat){
             }
             snares.length=fog.length=0;countThrow();
           }
-          if(R.wagerWin(out.face,plan.card.tier))g[p?'_deathDouble':'_oDeathDouble']=true;
-          wagerBust=out.face===6;
+          if(out.multiplier)g[p?'_deathMultiplier':'_oDeathMultiplier']=out.multiplier;
+          wagerBust=out.multiplier===0;
           options=wagerBust?[]:price();
         }
       }
@@ -469,7 +469,7 @@ function match(s,rung,seal,pol,key,stat){
           if(g.bestBank&&t>=g.turnCap&&stake<=g.pPts&&g.oPts<=g.pPts)return false;
           const name=rung._bar?null:boss?X._bossKey(rung):P.identity(g),sel=(candidate||k).sel;
           const habit=name&&!view.held?X._habitChoice(name,{pot:stake,roll,left,target:g.target,
-            ...X.FarkHabits.readKeep(sel,held),doubled:g._oDeathDouble,
+            ...X.FarkHabits.readKeep(sel,held),doubled:g._oDeathMultiplier,
             turn:t,lastOwn:g._oLastBank||0,dare:name==='grog'?replay()():0,pair:new Set(sel.map(d=>d.val)).size<sel.length,
             final:t>=g.turnCap,urgent:g.pPts>=g.target*.85&&g.oPts<g.pPts,gap:g.oPts-g.pPts,
             lastPlayer:g._pTurnBanked||0,lastBust:t>1&&g._oLastBank===0,

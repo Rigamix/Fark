@@ -315,7 +315,9 @@ function luckyDip(tier,a,b,draw,roll){
   const [one,other]=draw()<.5?[b,a]:[a,b];
   return [[one,tier>=2?1:5],[other,tier>=3?(draw()<.5?1:5):roll(other)]];
 }
-function wagerWin(face,tier=1){return face===1||face===5||tier>=3&&face===3;}
+// Each entry is a physical face of the card die. Zero is a skull.
+const wagerBase=Object.freeze([2,0,3,0,2,0]),wagerTop=Object.freeze([2,0,3,0,3,0]);
+function wagerFaces(tier=1){return tier>=3?wagerTop:wagerBase;}
 // Grow on the triggering keep, exactly once per die. A preview never writes.
 function jadeGrowth(scored,wild,stored){
   const step=150,used=new Set(scored.map(d=>d.lane).filter(n=>Number.isInteger(n)&&n>=0));
@@ -417,6 +419,6 @@ function opening(keys,previous,saved,random){
 function bonePartner(keys,offer){
   return keys.find(k=>k!=='jade'&&!offer.includes(k));
 }
-return Object.freeze({trail,collision,opening,bonePartner,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerWin,jadeGrowth,partners,leanings,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,edgePoints,selections,lesson,teach,breakPoints});
+return Object.freeze({trail,collision,opening,bonePartner,restockCost,newStock,rollToll,dieTransfer,prizeDie,prizeSwaps,takePrize,wagerRisk,loseWager,purse,spoilsGold,hotReward,luckyDip,wagerFaces,jadeGrowth,partners,leanings,openingFriendsFor,markPartners,markPair,rewardNote,recipes,plan,keep,extras,relics,edgePoints,selections,lesson,teach,breakPoints});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkRules;

@@ -267,7 +267,9 @@ function execute(plan,{roll,other,draw,face,collision,write,scores,evaluate,remo
       break;
     case 'newtons_cradle':case 'magnet':
       for(const d of dice)update(d,roll(d));break;
-    case 'dead_mans_wager':result.face=1+Math.floor(face()*6);break;
+    case 'dead_mans_wager':
+      result.face=1+Math.floor(face()*6);
+      result.multiplier=rules.wagerFaces(card.tier)[result.face-1];break;
     case 'sacrifice':if(!remove(a))return null;break;
     case 'powder_keg':case 'encore':
       result.throw=true;

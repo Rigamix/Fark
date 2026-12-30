@@ -54,7 +54,7 @@ const FarkPrints=(()=>{
   function sheet(key){
     if(!sheets[key]&&typeof Image!=='undefined'){
       const img=sheets[key]=new Image();
-      img.src='assets/fark/tiers/'+key+'.webp?v=1';
+      img.src=key==='wager'?'assets/fark/signs/wager-die.webp':'assets/fark/tiers/'+key+'.webp?v=1';
     }
     return sheets[key];
   }
@@ -67,7 +67,8 @@ const FarkPrints=(()=>{
       return keys.map(sheet);
     }
     const keys=tier>1?['rims']:[];
-    if(kind==='steady')keys.push('grip');
+    if(kind==='death')keys.push('wager');
+    else if(kind==='steady')keys.push('grip');
     else if(kind==='riposte')keys.push('parry');
     else if(tier>1)keys.push(['change','fool','bloom','honey','honeycomb','steam','reclaim'].includes(kind)?'guild':'night');
     return keys.map(sheet);
@@ -396,16 +397,13 @@ const FarkPrints=(()=>{
         case 'death':{
           shade(0,32,21);
           if(master)sky();
-          const y=-12-6*s;
-          oval(c,0,y,19,17,cream,ink);
-          path(c,[[-10,y+10],[-10,y+21],[10,y+21],[10,y+10]],cream,ink,1.5,false);
-          for(const j of [-1,1]){
-            oval(c,j*8,y+1,5,6,ink,null,-.24*j);
-            stroke(c,[[j*4,y+16],[j*4,y+21]],ink,1.5);
-            if(rich)star(c,j*8,y+1,3+1.3*s,gold);
+          const die=sheet('wager'),size=rich?68:62;
+          if(die?.naturalWidth){
+            const h=size*die.naturalHeight/die.naturalWidth;
+            at(c,0,-5*s,-.08+.17*s,1+.04*s,()=>c.drawImage(die,-size/2,-h/2,size,h));
           }
-          path(c,[[0,y+6],[-2,y+11],[2,y+11]],ink);
-          stamp(c,19,0,22-6*s,25,.3+tau*r);break;
+          if(rich)for(const j of [-1,1])star(c,j*26,-16+6*j+4*s,3+1.3*s,gold);
+          break;
         }
         case 'pitch':{
           // The die sinks behind the curled front lip of the pool.

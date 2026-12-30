@@ -203,16 +203,24 @@ module.exports=async function checkCards(page){
     for(const d of G.pool)d.el.remove();
     eq(dead,4,'changing the last scoring die');
     const bonusRandom=_diceRandom;
-    for(const face of [1,2,3,4,5,6]){
-      const wager=reset(['dead_mans_wager']);G.turnPts=500;
-      _diceRandom=()=>(face-.5)/6;
+    reset(['dead_mans_wager']);G.phase='idle';
+    eq(_famWhyNot(G.pF[0]),'ROLL FIRST','wait for the ordinary roll');
+    G.phase='choosing';G.turnPts=0;
+    let draws=0;_diceRandom=()=>{draws++;return 0;};
+    famCardTap(0);document.querySelector('.fp-wager .fk-actions button:first-child').click();
+    eq(draws,0,'cancel without drawing');eq(G.pF[0].charges,1,'cancel without paying');
+    for(const tier of [1,2,3])for(const face of [1,2,3,4,5,6]){
+      const wager=reset(['dead_mans_wager'],tier),uses=wager.charges;G.turnPts=0;
+      const mult=FarkRules.wagerFaces(tier)[face-1],prior=dead;
+      draws=0;_diceRandom=()=>{draws++;return (face-.5)/6;};
+      eq(_famWhyNot(wager),'','no scoring selection required');
       famUse(0);confirm();
-      eq(wager.charges,0,'wager spends once');
-      eq(!!G._deathDouble,face===1||face===5,'only 1 and 5 double');
+      eq(draws,1,'draw once');eq(wager.charges,uses-1,'pay once');
+      eq(G._deathMultiplier||0,mult,'exact face reward');
+      eq(dead-prior,mult?0:1,'every skull busts');
+      if(mult&&uses>1)eq(_famWhyNot(wager),'ALREADY ACTIVE','no double spending');
     }
-    reset(['dead_mans_wager'],3);G.turnPts=500;_diceRandom=()=>.4;famUse(0);confirm();
-    eq(G._deathDouble,true,'tier III doubles on three');
-    _diceRandom=bonusRandom;eq(dead,5,'bonus six busts');
+    _diceRandom=bonusRandom;eq(dead,13,'nine skulls across three tiers');
     reset();G._oSleight=3;const oldFace=G.pool[2].val;
     G.pool[2].sel=true;G.turnPts=100;
     eq(_bankQuote().status,'trap','cannot promise points before Sleight');

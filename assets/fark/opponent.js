@@ -19,10 +19,6 @@ function take(c){
 function cue(c){
   famRenderRow();_familyCue('o',c.id,G.oF.indexOf(c));
 }
-function wagerText(){
-  const v=G._oWagerFace;
-  return v===6?'6 · They bust!':FarkRules.wagerWin(v,G._oWagerTier)?v+' · Their bank doubles this turn.':v+' · Their turn continues.';
-}
 function remove(d,id,source){
   if(id==='break'){
     if(!FarkRivals.fracture(G.oppDice,d,G._oBrokenLanes??=[]))return false;
@@ -47,7 +43,7 @@ function remove(d,id,source){
 }
 function clearSpent(){
   G._oCastEnch=[];G._oQsUsed=[];G._oWardArmed=G._oWardBoost=false;
-  G._oWagerFace=0;G._oDeathDouble=false;G._oSacPot=0;
+  G._oDeathMultiplier=0;G._oSacPot=0;
 }
 function move(free,keep,snares,done){
   if(_stillWaters('o'))return false;
@@ -98,7 +94,7 @@ function play({free,keep,score,bank,roll,context,capped,hidden=[],done}){
   if(_cardBlocked('o'))return false;
   const plan=FarkRivals.choose({cards:G.oF,patron:_playingStyle(),free,keep,score,bank,roll,capped,hidden,
     gap:G.pPts-G.oPts,need:G.target-G.oPts,size:G.matchOppDice.length,
-    doubled:G._oDeathDouble,turnsLeft:G.turnCap-G.oTurns,first:!G._oppHeld?.length,held:G._oppHeld,
+    doubled:G._oDeathMultiplier,turnsLeft:G.turnCap-G.oTurns,first:!G._oppHeld?.length,held:G._oppHeld,
     icon:_dieIsIcon,trail:FarkRules.trail});
   if(!plan||!take(plan.card))return false;
   if(plan.card.id==='transmute'||plan.card.id==='counterfeit'){
@@ -158,9 +154,13 @@ function resolve(plan,free,bank,context,done){
     SFX.roll(dice.length,true);
   }
   if(outcome.face){
-    G._oWagerFace=outcome.face;G._oWagerTier=c.tier;
-    if(FarkRules.wagerWin(outcome.face,c.tier))G._oDeathDouble=true;
-    FarkPlay.bonus('o',outcome.face,c.tier);
+    cue(c);
+    const duration=FarkPlay.bonus('o',outcome.face,c.tier);
+    _turnLater(_activeTurn(G),()=>{
+      G._oDeathMultiplier=outcome.multiplier;
+      done(outcome);
+    },duration,false);
+    return true;
   }
   if(c.id==='counterfeit'||c.id==='powder_keg')outcome.add=famDef(c.id).p[c.tier-1];
   if(c.id==='sacrifice'){
@@ -187,7 +187,7 @@ function resolve(plan,free,bank,context,done){
   if(c.id==='transmute')FarkMarks.action('o',c.id,[outcome.source,outcome.changed[0]]);
   else if(c.id==='juggler')FarkMarks.action('o',c.id,dice,{stay:!outcome.taken});
   else if(['steady_hand','magnet','lucky_dip'].includes(c.id))FarkMarks.action('o',c.id,outcome.changed);
-  _afterRowSettle('#oppDiceRow',outcome.face?720:200,()=>done(outcome));
+  _afterRowSettle('#oppDiceRow',200,()=>done(outcome));
   return true;
 }
 // Only these two hand cards can buy a redo after a miss. One attempt apiece,
@@ -328,5 +328,5 @@ function fog(restore=false){
   }
   FarkPlay.paint();
 }
-return {set,move,play,save,clearSpent,wagerText,remove,align,dim,fogHome,approach,enter,settleMist,lift,fog,clearFog};
+return {set,move,play,save,clearSpent,remove,align,dim,fogHome,approach,enter,settleMist,lift,fog,clearFog};
 })();

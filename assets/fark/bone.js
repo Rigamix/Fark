@@ -77,7 +77,12 @@ const FarkBone=(()=>{
     varying vec2 fkIsland;
   `;
   const contact=`
-    fkSide=normalize(normalMatrix*fkPlane);
+    #ifdef FK_WAGER
+      // Blend across the bevel on the close-up without rounding the flat paintings.
+      fkSide=normalize(normalMatrix*normal);
+    #else
+      fkSide=normalize(normalMatrix*fkPlane);
+    #endif
     fkPaper.xy=(mat3(modelViewMatrix)*position).xy/length(modelViewMatrix[0].xyz);
     // One continuous swivel for the whole die, including across a face seam.
     fkPaper.z=normalize(normalMatrix*vec3(.78,-.34,.52)).x;
@@ -125,7 +130,11 @@ const FarkBone=(()=>{
       +.43*dab((b+vec2(.072,.071))*vec2(1.,2.6),.096);
     float luma=dot(diffuseColor.rgb,vec3(.27,.60,.13));
     float tooth=.72+.28*smoothstep(.04,.5,luma);
-    float keyWash=smoothstep(.17,.67,dot(fkSide,vec3(-.42,.72,.55)));
+    #ifdef FK_WAGER
+      float keyWash=smoothstep(-.21,.86,dot(normalize(fkSide),vec3(-.33,.80,.48)));
+    #else
+      float keyWash=smoothstep(.17,.67,dot(fkSide,vec3(-.42,.72,.55)));
+    #endif
     float cover=inkFree*smoothstep(.003,.028,luma);
     vec3 body=diffuseColor.rgb*mix(vec3(.68,.605,.585),vec3(1.105,1.066,1.015),keyWash);
     // The far lower corner fills with colour as the painted material
@@ -319,6 +328,8 @@ const FarkBone=(()=>{
       // Tint the blank before adding ink so an ivory pip stays ivory.
       c.fillStyle=colour+'f7';c.fillRect(0,0,256,256);
     }
+    const closeup=wing?.carvedBone;
+    if(closeup)c.globalAlpha=.5;
     pigment(c,mat,rand);
     // Dry, tapered brush marks and worn corners stay attached to their face.
     for(let i=0;i<28;i++){
@@ -334,7 +345,9 @@ const FarkBone=(()=>{
       c.beginPath();c.moveTo(a-s,b);c.lineTo(a-s*.2,b-s*.46);c.lineTo(a+s,b-s*.19);
       c.lineTo(a+s*.4,b+s*.41);c.lineTo(a,b+s*.34);c.fill();
     }
-    for(let j=0;j<4;j++){
+    // The little edge hatches read as three disconnected rings on a large die.
+    if(closeup)c.globalAlpha=1;
+    else for(let j=0;j<4;j++){
       c.save();c.translate(128,128);c.rotate(Math.PI*.5*j);c.translate(-128,-128);
       for(let i=0;i<3;i++){
         const a=25+rand()*176,b=9+rand()*13,s=5+rand()*29;
@@ -347,7 +360,7 @@ const FarkBone=(()=>{
       c.restore();
     }
     // Keep flat dots inside the flatter part of the rounded face.
-    c.fillStyle=colour?'#4420240a':'#5336222c';c.fillRect(0,0,256,256);
+    c.fillStyle=closeup?'#f2bc6540':colour?'#4420240a':'#5336222c';c.fillRect(0,0,256,256);
     const faceInk=layout(P,value,!!wing);
     if(wing&&has){
       const [u,v,d]=faceInk.wing,print=wing.byValue?wing.byValue[value]:wing;

@@ -329,7 +329,8 @@ function plan(s,input,api,draw){
   for(const c of list)if(c.id==='slow_cook'&&c.state?.acc>0){
     add(c.id,c.state.acc);changes.push({card:c,state:{acc:0}});
   }
-  if(p?s._deathDouble:s._oDeathDouble)add('dead_mans_wager',total);
+  const multiplier=p?s._deathMultiplier:s._oDeathMultiplier;
+  if(multiplier>1)add('dead_mans_wager',total*(multiplier-1));
   const previous=seat('_prevBankAmt','_oPrevBankAmt');
   const powers=!api.rule('still_waters',actor);
   if(powers&&materials.includes('ambrose_weight')&&s[previous]>0&&total>s[previous])add('ambrose_weight',500);

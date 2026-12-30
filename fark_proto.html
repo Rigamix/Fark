@@ -11298,13 +11298,13 @@ body.reduced-motion .sheenTxt{display:none}
 
 <script src="assets/fark/offline.js?v=5"></script>
 <script src="assets/fark/glass.js?v=6"></script>
-<script src="assets/fark/table-sounds.js?v=2"></script>
+<script src="assets/fark/table-sounds.js?v=3"></script>
 <script src="assets/fark/foley.js?v=25"></script>
 <script src="assets/fark/score.js?v=3"></script>
-<script src="assets/fark/rules.js?v=26"></script>
+<script src="assets/fark/rules.js?v=27"></script>
 <script src="assets/fark/regulars.js?v=23"></script>
 <script src="assets/fark/habits.js?v=5"></script>
-<script src="assets/fark/bank.js?v=11"></script>
+<script src="assets/fark/bank.js?v=12"></script>
 <script src="assets/fark/rescues.js?v=4"></script>
 <script src="assets/fark/turns.js?v=11"></script>
 <script src="assets/fark/aim.js?v=3"></script>
@@ -11315,9 +11315,9 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/cues.js?v=2"></script>
 <script src="assets/fark/fracture.js?v=2"></script>
 <script src="assets/fark/gestures.js?v=1"></script>
-<script src="assets/fark/prints.js?v=14"></script>
+<script src="assets/fark/prints.js?v=15"></script>
 <script src="assets/fark/inlays.js?v=15"></script>
-<script src="assets/fark/card-motion.js?v=3"></script>
+<script src="assets/fark/card-motion.js?v=4"></script>
 <script src="assets/fark/marks.js?v=38"></script>
 <script>
 // A failed artwork request must never interrupt a keep, reroll or payment.
@@ -11333,11 +11333,11 @@ const _cues=FarkCues.create({paused:()=>document.hidden||!!document.querySelecto
 document.addEventListener('visibilitychange',()=>_cues.resetTime());
 function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;}
 </script>
-<script src="assets/fark/table.js?v=20"></script>
-<script src="assets/fark/rivals.js?v=8"></script>
-<script src="assets/fark/play.js?v=23"></script>
-<script src="assets/fark/opponent.js?v=13"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=14">
+<script src="assets/fark/table.js?v=21"></script>
+<script src="assets/fark/rivals.js?v=9"></script>
+<script src="assets/fark/play.js?v=24"></script>
+<script src="assets/fark/opponent.js?v=14"></script>
+<link rel="stylesheet" href="assets/fark/play.css?v=15">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
 <script src="assets/fark/opening.js?v=2"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
@@ -11355,7 +11355,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/props.js?v=7"></script>
 <script src="assets/fark/brands.js?v=8"></script>
 <script src="assets/models/dice/skins.js"></script>
-<script src="assets/fark/bone.js?v=15"></script>
+<script src="assets/fark/bone.js?v=16"></script>
 <script>
 /* ══ FK_ART — one place the asset paths live ═════════════════════════════
    Phase 5 of the visual-integrity plan.
@@ -15001,7 +15001,7 @@ var FAM_CARDS=[
   text:['Copy another die’s number. Keep your enchant.','Copy another die’s number and material until rerolled. Keep your enchant.',
         'Copy the number and material until rerolled. Keep your enchant. +150 this turn.']},
  {id:'dead_mans_wager',fam:'obsidian',kind:'active',name:'Dead Man’s Hand',charges:[1,2,2],
-  text:[1,2,3].map(t=>t===3?'Roll a bonus die. Any odd number doubles your bank. A 6 busts you.':'Roll a bonus die. A 1 or 5 doubles your bank. A 6 busts you.')},
+  text:[1,2,3].map(t=>'Double or triple this turn’s bank, or bust.'+(t===3?' More ×3 faces.':''))},
  {id:'tar_pit',fam:'amber',kind:'active',name:'Tar Pit',charges:[1,2,3],
   text:Array(3).fill('Stick one rival die to the table. It misses their next turn.')},
  {id:'royal_heist',fam:'vagabond',kind:'active',name:'The Heist',epic:true,unique:true,maxTier:1,charges:[1],
@@ -15167,7 +15167,7 @@ function famUpgradeLabel(d,tier){
   const before=tier-2,after=tier-1;
   if(d.charges?.[after]>d.charges?.[before])
     return 'Uses per match  '+d.charges[before]+' → '+d.charges[after];
-  if(d.id==='dead_mans_wager')return 'Winning faces  1, 5 → 1, 3, 5';
+  if(d.id==='dead_mans_wager')return 'One face  Double → Triple';
   if(d.id==='preserve')return 'Next turn  0 → +'+d.p[after];
   if(d.id==='powder_keg')return 'Reroll bonus  0 → +'+d.p[after];
   if(d.id==='lucky_dip')return tier===2?'Guaranteed face  5 → 1':'Second die  Reroll → 1 or 5';
@@ -16402,8 +16402,8 @@ function _bossTap(id){
   if(!el||performance.now()<el._ignoreClickUntil||_cancelDieChoice())return;
   _cardFocusToggle(el,{card,slot:id,title:card.name,body:_trophyRule(card),sub:n?n+(n===1?' use':' uses'):'Spent',col:'#edc777'});
 }
-function _famCanPlay(i){
-  if(window._transDie)return false;
+function _famCanPlay(i,owner){
+  if(window._transDie&&window._transDie!==owner)return false;
   if(typeof i==='string')return !!(G?.activeCardState?.usedCards[i]>0&&G.pCards.includes(i)&&_turns.canAct('card')&&!_bankScene&&!_vgDragState&&!_cardBlocked('p')&&!_diceRowInMotion('#playerDiceRow'));
   if(!_turns.canAct('card')||!G.pF?.[i]||G.pF[i].broken||_vgDragState)return false;
   if(_diceRowInMotion('#playerDiceRow')||_cardBlocked('p'))return false;
@@ -16762,7 +16762,7 @@ function _rivalFamilyRule(d,tier,n,showUses=true){
     case 'lucky_dip':return i===2?`${n} picks two dice. One becomes a 1. The other lands on 1 or 5.`:`${n} picks two dice. One becomes a ${i?1:5} at random. The other rerolls.`+uses;
     case 'juggler':return `${n} rerolls three dice and chooses the old trio or the new one.`+uses;
     case 'counterfeit':return `${n} copies another die’s number${i?' and material':''} until rerolled.`+(i===2?' +'+d.p[i]+' this turn.':'')+uses;
-    case 'dead_mans_wager':return `${n} rolls an extra die. ${i===2?'Any odd number':'A 1 or 5'} doubles their bank. A 6 busts them.`+uses;
+    case 'dead_mans_wager':return n+' risks a bust to bank double or triple.'+(i===2?' More ×3 faces.':'')+uses;
     case 'last_chance':return `If ${n} misses on the last die, it rolls again once.`+uses;
     case 'stargazer':return `${n} can peek at the next roll before deciding to bank.`+uses;
     case 'sleight':return `${n} marks one lane. Try to score that die next turn and it changes face.`+uses;
@@ -16976,6 +16976,7 @@ function _handCardRule(inst,d){
   if(d.id==='royal_ransom'&&S.run.gold>0)return 'Double your gold from '+S.run.gold+' to '+(2*S.run.gold)+'.';
   const normal=famRuleText(d,inst.tier);
   if(!G||G.phase!=='choosing'||_activeTurn(G)?.actor!=='p'||_cardBlocked('p'))return normal;
+  if(inst.id==='dead_mans_wager'&&G._deathMultiplier)return 'You bank '+(G._deathMultiplier===3?'triple':'double')+' this turn. You can still bust.';
   if(inst.id==='double_or_nothing'&&(inst.state?.armed||inst.charges>0)){
     const quote=!document.getElementById('btnBank').classList.contains('disabled')&&_wagerAmounts(_bankQuote(inst));
     if(quote)return 'Bank now for '+quote+'. A bust wastes the bet.';
@@ -16986,7 +16987,7 @@ function famCardTap(i){
   if(_cancelDieChoice())return;
   if(FarkPlay.peekAgain(i))return;
   const card=G?.pF?.[i];
-  if(card?.id==='transmute'&&_famCanPlay(i)&&!_famWhyNot(card)&&_playerCanAct('die')){
+  if((card?.id==='transmute'||card?.id==='dead_mans_wager')&&_famCanPlay(i)&&!_famWhyNot(card)&&_playerCanAct('die')){
     _cardFocusClose();famUse(i,'p');return;
   }
   if(!G||!G.pF||!G.pF[i])return;
@@ -19401,7 +19402,7 @@ function _cardThrow(dice){
    once rather than at nine call sites minus the ones someone misses. */
 function _clearTurnPot(){
   if(typeof G==='undefined'||!G)return;
-  G._turnBonusPot=0;G._sweepPot=0;G._deathDouble=false;
+  G._turnBonusPot=0;G._sweepPot=0;G._deathMultiplier=0;
   G._shatterTurnPot=0;G._preservePot=0;G._kegPot=0;
   G._sacPot=0;/* P854: sacrifice's slice, which cannot win a match */
 }
@@ -31847,7 +31848,7 @@ function _cardArtSrc(cid,tier){
   if(Object.hasOwn(FarkMarks.deals,cid))return 'assets/fark/faces/'+cid+'.webp?v=1';
   if(cid==='last_chance'||famDef(cid)?.epic)return 'assets/fark/faces/'+cid+(tier>1?'-'+tier:'')+'.webp'+(famDef(cid)?.epic?'?glass=1':'');
   if(Object.hasOwn(FarkMarks.bosses,cid))return 'assets/fark/faces/'+cid+'.webp?v=2';
-  if(Object.prototype.hasOwnProperty.call(FarkMarks.cards,cid))return 'assets/fark/faces/'+cid+(tier>1?'-'+tier:'')+'.webp?v='+(cid==='short_fuse'||cid==='transmute'?6:5);
+  if(Object.prototype.hasOwnProperty.call(FarkMarks.cards,cid))return 'assets/fark/faces/'+cid+(tier>1?'-'+tier:'')+'.webp?v='+(['short_fuse','transmute','dead_mans_wager'].includes(cid)?6:5);
   return Object.prototype.hasOwnProperty.call(_CARD_ART_FILES,cid)?_CARD_ART_FILES[cid]:'';}
 function _cardArtImg(cid){
   var src=_cardArtSrc(cid);if(!src||_cardArtMissing[cid])return '';
@@ -32796,7 +32797,10 @@ function _refreshTurnEffects(preview,enabled){
   if(v.quote&&receipt&&receipt.turn===G.turnNum&&G._pTurnBanked>0)parts.push(receipt.total===0?'Even':number(receipt.total)+(receipt.total<0?' lost':' banked'));
   const wager=enabled&&!parts.length&&_wagerAmounts(v.quote);
   if(wager)parts.push(wager);
-  if(v.extra>0&&v.quote?.exact&&!v.quote.blocked&&!v.quote.refused&&!v.quote.held)parts.push(number(v.extra)+' on bank');
+  // The Bank button already includes the multiplier. Keep its source visible even before a first keep.
+  if(G?._deathMultiplier&&turn?.actor==='p'&&!turn.settled&&G.phase==='choosing'&&!wager&&
+     (!G.turnPts||v.bank===G.turnPts*G._deathMultiplier))parts.push('×'+G._deathMultiplier+' on bank');
+  else if(v.extra>0&&v.quote?.exact&&!v.quote.blocked&&!v.quote.refused&&!v.quote.held)parts.push(number(v.extra)+' on bank');
   // The button shows the payment, the tally explains why it would vanish.
   // Never forecast a theft during a cast, a payout or the rival's turn.
   const warning=enabled&&v.quote?.exact&&G.phase==='choosing'&&!turn?.settled&&!turn?.closing&&!G._rollLocked&&
@@ -33339,7 +33343,6 @@ function _familyCue(actor,id,slot){
     steady_hand:foe?'They reroll one die to a different face.':'Rerolling the die you chose.',
     transmute:foe?'Two dice collide and copy one number.':'',
     juggler:foe?(G._oTookThree?'They take the new trio.':'They keep the old trio.'):'',
-    dead_mans_wager:foe?FarkOpponent.wagerText():'',
     tar_pit:foe?'Your die in lane '+(1+(G._againstPlayer?.find(m=>m.kind==='tar')?.lane??0))+' sits out next turn.':'',
     powder_keg:'All dice reroll, even kept dice.'+(pts?' +'+pts+' points.':''),
     last_chance:foe?'Their last die gets one more try.':'Your last die gets one more try.',
@@ -33359,7 +33362,7 @@ function _familyCue(actor,id,slot){
     ill_omen:foe?'Next turn, bank 500+ for +'+pts?.[1]+' or lose up to '+pts?.[0]+'.':
       'Below 500, you take up to '+pts?.[0]+'. Otherwise they gain '+pts?.[1]+'.'
   })[id];
-  _cardRead(actor,id,copy,id==='dead_mans_wager'&&!_quietMotion()?304:0);
+  _cardRead(actor,id,copy);
   if(actor==='p')Haptic.commit();
   _cardPress(actor,id,slot);
   _cues.later(0,()=>{
@@ -37553,7 +37556,7 @@ function runOppTurn(){
         if(patron&&!view.held){
           const kept=candidate?candidate.resolved.dice:G.oppDice.filter(d=>d.kept);
           const groups=candidate?FarkTable.groups(candidate.resolved,kept):G._bsOppCommits.at(-1)?.groups||[];
-          const read={...FarkHabits.readKeep(kept,G._oppHeld),doubled:G._oDeathDouble,
+          const read={...FarkHabits.readKeep(kept,G._oppHeld),doubled:G._oDeathMultiplier,
             pot:stake,roll:oppRollNum,left:diceLeft,target:G.target,
             final:(G.oTurns||0)+1>=G.turnCap,urgent:G.pPts>=G.target*.85&&G.oPts<G.pPts,
             gap:G.oPts-G.pPts,lastPlayer:G._bankHeldNow?0:G._pTurnBanked||0,lastBust:G.oTurns>0&&G._oLastBank===0,
@@ -37816,7 +37819,7 @@ function runOppTurn(){
               oppBank+=out.add;
               G._bsOppCommits.push({pts:out.add,dice:[],parts:[{name:famDef(out.id).name,pts:out.add}]});
             }
-            if(out.face===6){ticket.wagerBust=true;total=0;used=[];afterTrick();return;}
+            if(out.multiplier===0){ticket.wagerBust=true;total=0;used=[];afterTrick();return;}
             ({total,used}=_oppRescore());
             if(out.id==='quicksilver')decideCard();else tryTrick();
           }}))return;
@@ -38903,10 +38906,12 @@ function _handField(k,v){
 }
 function _saveSettledHand(reason){
   const pending=S?.pendingMatch,scope=G&&_activeTurn(G);
+  // A paid card die already has an answer, even while it is in the air.
+  const cast=reason==='wager'&&window._transDie?.scope===scope&&window._transDie?.committed&&G?._wagerFace;
   if(!pending||!G||G._endMatchFired||G._practice||G._rollLocked||_currentScreen!=='match'||
      pending.boundary?.next!=='ready'||scope?.actor!=='p'||scope.settled||scope.busting||scope.dead||scope.finished||
-     G.phase!=='choosing'||!G.pool.length||(reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
-     window._transDie||_famDrag||G.pool.some(d=>!d.el?.isConnected||d._shattered))return;
+     G.phase!=='choosing'||!G.pool.length||(!cast&&reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
+     (window._transDie&&!cast)||_famDrag||G.pool.some(d=>!d.el?.isConnected||d._shattered))return;
   try{
     const data=Object.fromEntries(Object.entries(G).filter(([k,v])=>_handField(k,v)));
     const hosts=G.kept.map(k=>(k.dice||[]).map(d=>G.pool.indexOf(_keptHosts.get(d))));
@@ -38954,6 +38959,9 @@ function _restoreCharges(hand){
 function _restoreSettledHand(hand){
   const row=document.getElementById('playerDiceRow');
   for(const [k,v] of Object.entries(hand.data))if(_handField(k,v))G[k]=v;
+  // Older saves stored the successful wager as a boolean.
+  if(G._deathDouble)G._deathMultiplier=2;
+  delete G._deathDouble;
   _restoreCharges(hand);
   delete G._readyTurn;G._randomSkipStart=false;G._endMatchFired=false;
   S.run.gold=hand.gold;S.run._hotdNext=!!hand.hotd;
@@ -38983,6 +38991,7 @@ function _restoreSettledHand(hand){
   if(G._famHoneyVal)_honeyMarks(G._famHoneyVal,false);
   _layoutTable();_turnLater(scope,_layoutTable,360,false);_turnLater(scope,_layoutTable,1000,false);
   _dlgIdleFired=false;_dlgIdleHook();_dlgIdleArm();
+  if(G._wagerFace&&FarkPlay.resumeWager())return;
   if(hand.reroll===true&&G.pool.some(d=>d.sel&&!d.committed)){
     // Wait for the saved dice to exist before a toss. Keep input closed on
     // the intermediate hand so no second press can race the continuation.

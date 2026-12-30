@@ -197,9 +197,7 @@ const FarkTableSounds=(()=>{
           (tile?.87:1.04)+i*.056]];
       }
       case 'dead_mans_wager':
-        if(o.won)return [[0,'bloom',.098,1.06]];
-        if(o.value===6)return [[0,'smelt',.113,.84]];
-        break;
+        return o.multiplier?[[0,'bloom',.098,o.multiplier===3?1.18:1.06]]:[[0,'smelt',.113,.84]];
       case 'juggler':if(o.stay)return [[.11,'feather',.07,.83],[.572,'pull',.062,.89]];break;
       case 'cultivate':
         if(o.paired)return [[.31,'bud',.086,.89]];

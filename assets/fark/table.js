@@ -35,22 +35,31 @@ const FarkTable=(()=>{
   }
   // Keep the same renderer, light rig, material and painted pips as the table.
   // Only draw while moving. The two small render targets are released on close.
-  function turnModel(d,slot,brand,small=false){
+  function turnModel(d,slot,brand,small=false,print=null){
     const dx=window.D3X,T=window.THREE;
     if(!dx?.ready||dx.fail||!T||dx.renderer.getContext().isContextLost())return;
     const r=dx.renderer,scene=new T.Scene(),cam=new T.OrthographicCamera(-.91,.91,.91,-.91,.1,20);
     cam.position.z=5;
     for(const light of dx.scene.children)if(light.isLight)scene.add(light.clone());
     const model=dx._mkDie(d.mat,brand);
+    if(print)model.userData.out?.scale.setScalar(1.031);
     // The ink shader paints its own lighting. Give just this copy a warm
     // key and cool reflected light as it turns, leaving the pips untouched.
     model.traverse(o=>{
-      if(o.isMesh&&o.material.userData.fkBrand)o.material.defines={...o.material.defines,FK_TRANSMUTE:1};
+      if(!o.isMesh||!o.material.userData.fkBrand)return;
+      const m=o.material;
+      m.defines={...m.defines,...(print?{FK_WAGER:1}:{FK_TRANSMUTE:1})};
+      if(print){
+        // All six marks are baked into this copy. Never alter the shared table die.
+        const sheet=dx._pipSheet(m.userData.fkSourceMap,d.mat,[1,2,3,4,5,6],print);
+        if(!sheet)throw new Error('Missing card die texture');
+        m.map=sheet;m.userData.fkBrand.value=-1;
+      }
     });
     scene.add(model);
     dx._focusDice.add(model);
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-    const stillSize=small?Math.min(192,Math.max(96,Math.round(slot.clientWidth*2))):
+    const stillSize=print?Math.min(512,Math.max(320,Math.round(slot.clientWidth*2.4))):small?Math.min(192,Math.max(96,Math.round(slot.clientWidth*2))):
       Math.min(512,Math.max(256,Math.round(slot.clientWidth*Math.min(2.5,devicePixelRatio))));
     canvas.width=canvas.height=stillSize;
     slot.appendChild(canvas);
@@ -70,10 +79,10 @@ const FarkTable=(()=>{
       if(canvas.height!==size)canvas.width=canvas.height=size;
       ctx.putImageData(pixels,0,0);
     }
-    const base=new T.Quaternion().setFromEuler(new T.Euler(.30,-.25,-.045));
+    const base=new T.Quaternion().setFromEuler(print?new T.Euler(.53,.74,-.05):new T.Euler(.30,-.25,-.045));
     const poses=Array.from({length:6},(_,i)=>{
       const v=i+1;
-      if(dx._inkOn(d.mat,brand,v))return base.clone().multiply(dx._isoQ(v,90,true));
+      if(print||dx._inkOn(d.mat,brand,v))return base.clone().multiply(dx._isoQ(v,90,true));
       return base.clone().multiply(dx._isoQ(v,0,false));
     });
     let rest=poses[d.val-1],frame;
@@ -97,17 +106,26 @@ const FarkTable=(()=>{
         frame=requestAnimationFrame(animate);
       }
     }
-    // One short rotation to the already rolled value, independent
-    // of match rolls. Keep the wager's extra die out of the six lanes.
-    const spin=new T.Quaternion(),axis=new T.Vector3(.81,.29,.37).normalize();
-    let phase=-1;
-    function tumble(amount,side){
-      const tick=Math.round(amount*19);
-      if(phase===tick)return;
+    // The visible side always carries the actual result. Ease through a full
+    // turn from the preview pose and finish almost square to the player.
+    const spin=new T.Quaternion(),axis=new T.Vector3(.88,.39,-.26).normalize();
+    let phase=-1,end,endFace;
+    function tumble(amount,side,face){
+      const tick=amount>=1?40:Math.floor(amount*40);
+      if(phase===tick&&face===endFace)return;
       phase=tick;
-      const a=(1-tick/19)*side;
-      model.quaternion.copy(spin.setFromAxisAngle(axis,a*(4.2+1.78*Math.abs(a)))).multiply(rest);
-      paint(true);
+      const u=tick/40;
+      if(face!==endFace){
+        endFace=face;
+        const upright=dx._isoQ(face,90,true);
+        // Counter the turn in the UV artwork so the winning face always
+        // lands upright, regardless of which side showed during the preview.
+        if(print?.quarterTurn===face)upright.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.PI/2));
+        end=new T.Quaternion().setFromEuler(new T.Euler(.155,-.13,-.024)).multiply(upright);
+      }
+      if(tick===40)model.quaternion.copy(end);
+      else model.quaternion.copy(rest).slerp(end,u).premultiply(spin.setFromAxisAngle(axis,side*u*Math.PI*2));
+      paint(tick!==40);
     }
     function dispose(){
       cancelAnimationFrame(frame);

@@ -30,7 +30,7 @@ function reason(c){
     return '';
   }
   if(G.phase!=='choosing')return 'ROLL FIRST';
-  if(id==='dead_mans_wager')return G._deathDouble?'ALREADY DOUBLED':!G.turnPts?'SELECT A SCORE FIRST':'';
+  if(id==='dead_mans_wager')return G._deathMultiplier?'ALREADY ACTIVE':'';
   const n=targets(id).length;
   if(id==='transmute'&&!n)return 'NEED TWO DIFFERENT NUMBERS';
   if(id==='juggler'&&n<3)return 'NEED THREE LOOSE DICE';
@@ -62,9 +62,9 @@ function install(fx){
     }};
   }
 }
-function pay(c){
+function pay(c,owner){
   const i=G.pF.indexOf(c);
-  if(i<0||!_famCanPlay(i)||!_turns.accepts('p')||reason(c))return false;
+  if(i<0||!_famCanPlay(i,owner)||!_turns.accepts('p')||reason(c))return false;
   c.charges--;
   famRenderRow();_familyCue('p',c.id,i);
   return true;
@@ -233,16 +233,16 @@ function panel(title,help,back,accept){
     if(!valid())return;
     _gbModalClose(true);fn?.();
   }
-  const escape=e=>{if(e.key==='Escape'&&back){e.preventDefault();e.stopPropagation();close(back[1]);}};
+  const escape=e=>{if(e.key==='Escape'&&back){e.preventDefault();e.stopPropagation();if(!token.committed)close(back[1]);}};
   document.addEventListener('keydown',escape,true);
   modal._disposePicker=()=>{
     if(window._transDie===token)window._transDie=null;
     for(const dispose of clean)dispose();
     document.removeEventListener('keydown',escape,true);
   };
-  if(back)actions.append(button(back[0],()=>close(back[1])));
+  if(back)actions.append(button(back[0],()=>{if(!token.committed)close(back[1]);}));
   if(accept)actions.append(button(accept[0],()=>close(accept[1])));
-  return {box,body,helpEl,actions,close,valid,clean};
+  return {box,body,helpEl,actions,close,valid,clean,token};
 }
 function face(parent,d){
   const span=document.createElement('span');span.className='fp-face';
@@ -552,61 +552,186 @@ function displayModel(d,slot,clean){
   }catch{model?.dispose();slot.replaceChildren();}
   face(slot,d);
 }
-function bonus(actor,v,tier=1){
-  const root=document.getElementById('screen-match'),r=root.getBoundingClientRect();
-  const far=actor==='o',sign=far?-1:1,quiet=_quietMotion();
-  const line=document.getElementById('throwLine').getBoundingClientRect();
-  // Roll in the open space across from the description. The bonus die
-  // can never be mistaken for another selectable seat.
-  const w=r.width,mid=(line.top+line.bottom)*.5-r.top;
-  const open=far?document.getElementById('famRowP'):document.getElementById('famRowO');
-  const edge=open?.getBoundingClientRect(),gap=far?(edge?.top||r.bottom)-r.top-mid:mid-(edge?.bottom||r.top)+r.top;
-  const x=far?.7:.5,y=mid-sign*Math.min(w*.255,Math.max(w*.18,gap*.62));
-  const el=document.createElement('div'),slot=document.createElement('div'),shadow=document.createElement('i');
-  el.className='fp-result';el.dataset.owner=actor;el.dataset.result=v;
-  el.setAttribute('aria-label','Bonus roll '+v);
-  el.style.cssText='left:'+(x*100)+'%;top:'+(y/r.height*100)+'%';
-  el.append(shadow,slot);root.append(el);
-  const tidy=[],model=displayModel({mat:'obsidian',val:v},slot,tidy);
-  const owner=_tableValid(),hit=quiet?0:304;
-  const group={};let touched=false;
-  _cues.play({duration:far?762:842,valid:owner,paint(t){
+// The preview, the animated cube and its flat fallback use the same face set.
+// A missing illustration falls back to BUST, never to a pip or the Break mark.
+// Lift just the pigments from the illustrated sheet. The continuous
+// bone ground, including all the worn edges, belongs to the die model.
+const wagerArt=typeof Image==='function'?new Image():null;
+if(wagerArt)wagerArt.src='assets/fark/signs/wager-bone.webp';
+let wagerInks;
+function wagerPrint(tier){
+  const faces=FarkRules.wagerFaces(tier),loaded=wagerArt?.naturalWidth>0;
+  function stamp(n,side=false){
+    const cv=document.createElement('canvas');cv.width=cv.height=192;
+    const x=cv.getContext('2d',{willReadFrequently:true});
+    if(side){x.translate(192,0);x.rotate(Math.PI/2);}
+    if(loaded){
+      const w=wagerArt.naturalWidth/2,h=wagerArt.naturalHeight/2;
+      const x0=n===3?w:0,y0=n?0:h;
+      x.drawImage(wagerArt,x0+.085*w,y0+.085*h,.84*w,.84*h,6,6,180,180);
+      // Key the original paper out along the green channel. Preserve
+      // dry brush skips and anti-aliased ink, with no light sticker edge.
+      const pixels=x.getImageData(0,0,192,192),p=pixels.data;
+      for(let i=0;i<p.length;i+=4){
+        const density=Math.max(0,Math.min(1,(156-p[i+1])/100));
+        p[i]=Math.min(n?91:171,p[i]);p[i+1]=Math.min(53,p[i+1]);p[i+2]=Math.min(38,p[i+2]);
+        p[i+3]*=density*density*(3-2*density);
+      }
+      x.putImageData(pixels,0,0);
+    }else{
+      x.fillStyle=n?'#361b10':'#91251b';x.textAlign='center';x.textBaseline='middle';
+      x.font='124px "JMH Beda", Georgia, serif';x.fillText(n?'×'+n:'Bust',96,96,175);
+    }
+    return cv;
+  }
+  const signs=wagerInks||{0:stamp(0),2:stamp(2),3:stamp(3),side:stamp(0,true)};
+  if(loaded)wagerInks=signs;
+  const straight=[null,...faces.map(n=>signs[n])];
+  // The left side of the preview uses the second UV island, whose up
+  // axis runs across the die. Rotate only this print, not the CSS fallback.
+  const byValue=straight.slice();byValue[2]=signs.side;
+  return {carvedBone:true,src:'wager-'+faces.join('')+(loaded?'':'-text'),byValue,quarterTurn:2,straight};
+}
+function wagerDie(tier,player){
+  const el=player?button(''):document.createElement('div');
+  el.className='fp-wager-die';el.dataset.owner=player?'p':'o';
+  const slot=document.createElement('div'),shadow=document.createElement('i');
+  el.append(shadow,slot);
+  if(player){
+    player.body.append(el);
+    el.setAttribute('aria-label','Roll Dead Man’s Hand');
+  }else{
+    const root=document.getElementById('screen-match'),r=root.getBoundingClientRect();
+    const line=document.getElementById('throwLine').getBoundingClientRect();
+    const mid=(line.top+line.bottom)*.5-r.top;
+    const edge=document.getElementById('famRowP')?.getBoundingClientRect();
+    const gap=(edge?.top||r.bottom)-r.top-mid;
+    el.style.top=(mid+Math.min(r.width*.32,Math.max(r.width*.22,gap*.55)))/r.height*100+'%';
+    root.append(el);
+  }
+  let model,print,flat,last,closed=false;
+  const faces=FarkRules.wagerFaces(tier);
+  function fallback(v){
+    if(!flat){
+      model?.dispose();model=null;
+      flat=document.createElement('span');flat.className='fp-face';
+      slot.replaceChildren(flat);
+    }
+    if(last===v)return;
+    last=v;
+    try{
+      const urls=FarkBone.cssFaces('bone',[1,2,3,4,5,6],D3X.PIP,D3X.MATCOL.bone,{...print,byValue:print.straight});
+      if(!print||!urls?.[v-1])throw new Error('No canvas');
+      const img=new Image();img.src=urls[v-1];img.alt='';
+      flat.replaceChildren(img);
+    }catch{flat.textContent=faces[v-1]?'×'+faces[v-1]:'Bust';}
+  }
+  try{
+    print=wagerPrint(tier);
+    model=FarkTable.turnModel({mat:'bone',val:3},slot,null,false,print);
+    model?.land(3);
+  }catch{model?.dispose();model=null;}
+  if(!model){
+    const art=new Image();art.className='fp-wager-art';art.alt='';
+    art.onerror=()=>{if(!closed&&slot.contains(art))fallback(3);};
+    art.src='assets/fark/signs/wager-die.webp';slot.replaceChildren(art);
+  }
+  function turn(u,side,v){
+    if(model&&window.D3X?.ready&&!D3X.fail){
+      try{model.tumble(u,side,v);return;}catch{}
+    }
+    fallback(u===1?v:1+Math.floor(u*6));
+  }
+  function dispose(){
+    if(closed)return;
+    closed=true;model?.dispose();el.remove();
+  }
+  if(player)player.clean.push(dispose);
+  return {el,slot,shadow,turn,dispose};
+}
+function bonus(actor,v,tier=1,player=null,resuming=false){
+  const far=actor==='o',die=player?.die||wagerDie(tier);
+  const {el,slot,shadow}=die,multiplier=FarkRules.wagerFaces(tier)[v-1];
+  const quiet=resuming||_quietMotion(),hit=quiet?0:470,rest=quiet?0:650,fade=quiet?0:160;
+  const duration=rest+1510+fade,valid=_tableValid();
+  const result=multiplier===3?'Triple':multiplier===2?'Double':'Bust!';
+  el.classList.add('fp-result');el.dataset.phase='rolling';
+  let touched=false,landed=false;
+  const stop=_cues.play({duration,valid,paint(t){
+    if(!landed){
+      const f=quiet?1:Math.min(1,t/hit);
+      const k=quiet?1:Math.min(1,Math.max(0,(t-hit)/(rest-hit)));
+      const bounce=4*k*(1-k),height=4*f*(1-f)*10+3.8*bounce;
+      const u=t>=rest?1:.932*(1-(1-f)**1.28)+.068*(1-(1-k)**2);
+      slot.style.transform='translateY('+(-height)+'%) rotate('+((far?-1:1)*(8*Math.sin(f*Math.PI)-3*bounce))+'deg) scale('+(1+height*.009)+')';
+      shadow.style.opacity=1-height*.036;
+      shadow.style.transform='scale('+(1-height*.018)+')';
+      die.turn(u,far?-1:1,v);
+    }
     if(!touched&&t>=hit){
       touched=true;
-      SFX.land(0,1,far,true,group,11,1);
-      FarkMarks.action(actor,'dead_mans_wager',[],{target:el,value:v,won:FarkRules.wagerWin(v,tier)});
+      el.dataset.outcome=multiplier?'win':'bust';
+      if(!resuming){
+        SFX.land(0,1,far,true,{},11,1);
+        FarkMarks.action(actor,'dead_mans_wager',[],{target:el,multiplier});
+      }
     }
-    if(quiet)return;
-    const f=Math.min(1,t/hit),k=Math.min(1,Math.max(0,(t-hit)/130));
-    const hop=4*f*(1-f),bounce=4*k*(1-k);
-    const tilt=1-f-.09*bounce;
-    const h=hop*24+7*bounce+21*(1-f);
-    el.style.opacity=Math.max(0,Math.min(t/55,1,((far?762:842)-t)/130));
-    slot.style.transform='translate('+(-sign*(1-f)*27)+'%,'+(-h)+'%) rotate('+(tilt*sign*-18)+'deg) scale('+(1+tilt*.18)+')';
-    shadow.style.opacity=.92-h*.015;
-    shadow.style.transform='translateX('+(-sign*(1-f)*52)+'%) scale('+(1-h*.008)+')';
-    model?.tumble(1-tilt,sign);
-  },cleanup(){for(const done of tidy)done();el.remove();}});
-  return hit;
+    if(!landed&&t>=rest){
+      landed=true;
+      el.dataset.phase='settled';el.dataset.result=multiplier;
+      el.setAttribute('aria-label',result);
+      if(player){
+        const note=player.helpEl;
+        note.dataset.outcome=el.dataset.outcome;
+        const headline=document.createElement('strong');headline.textContent=result;
+        note.replaceChildren(headline);
+      }else{
+        _cardRead('o','dead_mans_wager',multiplier?'They bank '+result.toLowerCase()+' this turn.':'A skull! They bust.');
+      }
+    }
+    if(fade&&duration-t<fade)(player?.box||el).style.opacity=(duration-t)/fade;
+  },cleanup(){if(far)die.dispose();}});
+  if(player)player.clean.push(stop);
+  return duration;
 }
-function wager(c){
-  const p=panel('Dead Man’s Hand',(c.tier>=3?'Any odd number':'1 or 5')+' doubles your bank. 6 busts you.',['Cancel'],['Roll',roll]);
-  const die=button('');die.className='fp-bonus';die.setAttribute('aria-label','Roll the bonus die');
-  p.body.append(die);
-  displayModel({mat:'obsidian',val:6},die,p.clean);
-  gesture(die,()=>p.close(roll));
+function wager(c,savedFace=0){
+  const p=panel('Dead Man’s Hand','',['Cancel']);
+  p.box.classList.add('fp-wager');
+  p.helpEl.setAttribute('role','status');
+  const tier=c.tier||1;
+  p.die=wagerDie(tier,p);
+  p.actions.append(button('Roll die',roll));
+  gesture(p.die.el,roll);
+  if(savedFace)roll();
   function roll(){
-    if(!pay(c))return;
-    const v=1+Math.floor(_diceRandom()*6);
+    if(!p.valid()||p.token.committed||(!savedFace&&!pay(c,p.token)))return;
+    p.token.committed=true;
+    const face=savedFace||1+Math.floor(_diceRandom()*6);
+    if(!savedFace){
+      G._wagerFace=face;
+      _saveSettledHand('wager');
+    }
     lock();
-    const delay=bonus('p',v,c.tier),won=FarkRules.wagerWin(v,c.tier);
-    _cardRead('p',c.id,won?v+' · Bank doubled this turn.':v===6?'6 · Bust!':v+' · Your turn continues.',delay);
-    _turnLater(_activeTurn(G),()=>{
-      if(v===6)return doBust();
-      if(won)G._deathDouble=true;
-      settle();
-    },_quietMotion()?240:820,false);
+    p.die.el.disabled=true;p.actions.inert=true;
+    p.box.classList.add('cast');
+    p.helpEl.replaceChildren();
+    const duration=bonus('p',face,tier,p,!!savedFace);
+    _turnLater(p.token.scope,()=>p.close(()=>{
+      delete G._wagerFace;
+      const multiplier=FarkRules.wagerFaces(tier)[face-1];
+      if(!multiplier)return doBust();
+      G._deathMultiplier=multiplier;
+      // No table die was rolled, targeted or deselected by this card.
+      G.phase='choosing';refreshSelUI();famRenderRow();_saveSettledHand();
+    }),duration,false);
   }
+}
+function resumeWager(){
+  const c=G.pF.find(card=>card.id==='dead_mans_wager');
+  if(!c||!Number.isInteger(G._wagerFace)||G._wagerFace<1||G._wagerFace>6){
+    delete G._wagerFace;return false;
+  }
+  wager(c,G._wagerFace);return true;
 }
 function pull(btns,slot,c){
   const ctl=new AbortController(),signal=ctl.signal,card=_liveCard('p',c.id,slot);
@@ -1084,5 +1209,5 @@ function paint(){
 }
 // The match layout already calls paint after resizing and measuring the
 // rows. A standalone listener here can run before the game script loads.
-return {install,targets,aimed,bonus,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pick,material,clearCopy};
+return {install,targets,aimed,bonus,resumeWager,paint,takeSnare,peekAgain,hold,offerGold,coin,rival,spring,linkPair,landed,landedAfterThrow,bump,impact,pick,material,clearCopy};
 })();
