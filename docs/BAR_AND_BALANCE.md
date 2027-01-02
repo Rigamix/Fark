@@ -1,5 +1,7 @@
 # At the bar and the eight tables
 
+See [Patron dares](DARES.md) for the wagers at the numbered tables, what each guest offers and how the rewards were tested.
+
 See the [December testing report](PLAYTEST_REPORT.md) for the latest comparisons of starting pairs, cards, banking, prices, boss hands and House Rules. The older measurements below describe earlier builds.
 
 ## New runs

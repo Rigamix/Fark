@@ -22,6 +22,25 @@ const cook=fam('slow_cook',0,{acc:150});
 const lift=fam('pickpocket',100);
 const pay=(s,amt,a=api,side='p',roll=1)=>Bank.plan(s,input(amt,side),a,()=>roll);
 const quoted=(s,amt,a=api)=>Bank.quote(s,input(amt),a);
+// Last-table prizes are part of this bank only. A multiplier, a coin
+// flip or a bonus drink cannot increase the amount the patron promised.
+{
+  const g=state({_dareBonus:600,_deathMultiplier:3});
+  const preview=quoted(g,700);
+  assert.equal(preview.amount,2700);
+  assert.equal(preview.parts.find(p=>p.source==='tavern_dare').amount,600);
+  assert.equal(pay(g,700).total,2700);
+  assert.equal(pay(g,700,api,'o').total,700);
+  assert.equal(pay(g,0).total,0);
+  assert.equal(pay(g,700,{...api,dog:true}).total,4800);
+  const side=state({_dareBonus:600,pF:[flip]});
+  assert.equal(quoted(side,700).min,950);
+  assert.equal(quoted(side,700).max,2000);
+  assert.equal(pay(side,700,api,'p',0).net,2000);
+  assert.equal(pay(side,700,api,'p',1).net,950);
+  const refused=pay(g,200,{...api,rule:id=>id==='last_call'});
+  assert.equal(refused.status,'refused');assert.equal(refused.net,0);
+}
 const reply={_finalAnswerUsed:true,pTurns:8,oTurns:8,turnCap:8};
 assert(quoted(state(reply),1150).wouldWin);
 assert(!quoted(state(reply),1100).wouldWin);

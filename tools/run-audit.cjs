@@ -103,6 +103,7 @@ function match(s,rung,seal,pol,key,stat){
     pF:X._famInit(),oF:X._famInitOpp(rung),npcCardState:{usedOnce:{},playerOnce:{}},growth:{p:[],o:[]}};
   g._cultArr=g.growth.p;g._oCultArr=g.growth.o;
   X._recordMatch?.(g);X.set(s,g);
+  pol.probe?.observeMatch?.(g,s.run,boss?X._bossKey(rung):P.identity(g),stat.toll||0);
   g.special=g.oCards.map(id=>({id,name:id,cap:X._useCap(id),...X.getNpcCard(id).effect}));
   for(const e of g.special)if(e.type==='start_bonus')g.oPts+=e.amount;
   const tamper=card(g.pF,'tamper');
@@ -495,6 +496,7 @@ function match(s,rung,seal,pol,key,stat){
       }
       if(p){
         k=options.sort((a,b)=>value(b)-value(a))[0];
+        pol.probe?.observeKeep?.(g,roll,visible(),stat.toll||0,free.length);
       }else{
         k=X._npcDecide(visible(),options[0].pts,base,{candidates:options,rung,patron:rung._bar?null:boss?X._bossKey(rung):P.identity(g),hotHand:mats.length,
           evTable:forecast(mats,g),bankFn:consider}).pick;
@@ -581,6 +583,7 @@ function match(s,rung,seal,pol,key,stat){
           stop=!scorePossible(next.map(d=>({...d,val:peek.get(d)})));
         }
         if(choice){
+          pol.probe?.observeBank?.(g,points,k.left,!!stop);
           inc(stat,'option.'+offer);if(!stop)inc(stat,'roll.'+offer);
           if(!k.left&&points>=2000){inc(stat,'largeSweep');if(!stop)inc(stat,'largePush')}
         }

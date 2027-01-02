@@ -78,6 +78,7 @@ function pay(c,owner){
   const i=G.pF.indexOf(c);
   if(i<0||!_famCanPlay(i,owner)||!_turns.accepts('p')||reason(c))return false;
   c.charges--;
+  globalThis.FarkDares?.played(G);
   famRenderRow();_familyCue('p',c.id,i);
   return true;
 }

@@ -3213,6 +3213,13 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
   #phoneShell{position:relative;height:96vh;width:auto;aspect-ratio:390/844;
     border-radius:28px;overflow:hidden;box-shadow:0 8px 40px rgba(0,0,0,.6);
     transform:translateZ(0);background:#0e0e0e}
+  /* A phone opened in portrait has no desktop frame. On rotation keep
+     the same play area and fixed overlays, without moving the live DOM. */
+  body:not(.phone-framed){
+    margin:auto;height:96vh;width:min(100vw,calc(96vh * 390 / 844));
+    height:96dvh;width:min(100vw,calc(96dvh * 390 / 844));
+    transform:translateZ(0);clip-path:inset(0 round 24px);
+  }
 }
 #screen-menu{background:#4a4a4a !important}
 #screen-menu::before,#screen-menu::after{display:none !important}
@@ -10524,6 +10531,13 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
   #screen-match:has(#tellBadge) #dlgBox .dlg-inner{padding-left:16.5cqw;padding-right:1.8cqw}
   #screen-match:has(#tellBadge) #dlgScroll{min-width:32cqw}
 }
+/* A landscape phone uses the portrait frame at less than half scale.
+   Keep the rule and its hit area inside the far hand's band. */
+@container (max-width:240px) {
+  #screen-match #tellBadge{min-height:21cqw;max-height:26cqw}
+  #screen-match #tellBadge .tb-title{display:none}
+  #screen-match #tellBadge .tb-val-inline{font-size:4.15cqw;line-height:1.05}
+}
 /* The two hands share the table with the lane signs and the total on
    short phones. Anchor the row above the player's fan so changes in
    the available flex space never put the total behind a card. */
@@ -11304,7 +11318,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/rules.js?v=28"></script>
 <script src="assets/fark/regulars.js?v=23"></script>
 <script src="assets/fark/habits.js?v=5"></script>
-<script src="assets/fark/bank.js?v=14"></script>
+<script src="assets/fark/bank.js?v=15"></script>
 <script src="assets/fark/rescues.js?v=4"></script>
 <script src="assets/fark/turns.js?v=11"></script>
 <script src="assets/fark/aim.js?v=3"></script>
@@ -11335,9 +11349,12 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 </script>
 <script src="assets/fark/table.js?v=22"></script>
 <script src="assets/fark/rivals.js?v=10"></script>
-<script src="assets/fark/play.js?v=26"></script>
+<script src="assets/fark/play.js?v=27"></script>
 <script src="assets/fark/heist.js?v=1"></script>
 <link rel="stylesheet" href="assets/fark/heist.css?v=1">
+<script src="assets/fark/dare-motion.js?v=1"></script>
+<link rel="stylesheet" href="assets/fark/dare-motion.css?v=1">
+<script src="assets/fark/dares.js?v=1"></script>
 <script src="assets/fark/opponent.js?v=15"></script>
 <link rel="stylesheet" href="assets/fark/play.css?v=17">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
@@ -12472,6 +12489,7 @@ function saveMatchState(next='ready'){
      match already recorded as a loss). */
   if(!G||!LO||G._practice||G._endMatchFired)return;
   S.pendingMatch={
+    dare:G._dare?{...G._dare}:null,
     tableDress:{seed:G._propSeed||0,id:G._propSet||null},
     tableLog:FarkTable.snapshot(G),openingDraws:G._opening?.draws,
     boundary:FarkTurns.snapshot(G,next),atomicTurn:true,
@@ -12863,6 +12881,7 @@ function showScreen(name, data) {
     FarkTable.clear();
     if(_currentScreen==='match'){
       SFX.hush?.();
+      if(typeof FarkDareMotion!=='undefined')FarkDareMotion.cleanup();
       if(window._transDie?.heist)_gbModalClose();
       _famDrag?.cancel();_cardFocusClose();_cancelDieChoice();
       for(const g of _famLaneGhosts())g.remove();
@@ -15795,6 +15814,8 @@ function _consumeRare(inst,replacement,holdReveal=false){
   // A prior app switch may have saved a hand from BEFORE this play.
   // Replace it atomically with the effect, even if the dice are still turning.
   if(inst.id==='royal_heist'&&S.pendingMatch)delete S.pendingMatch.heist;
+  globalThis.FarkDares?.played(G);
+  if(S.pendingMatch?.dare?.id==='clean'&&G._dare)S.pendingMatch.dare={...G._dare};
   if(S.pendingMatch?.hand)delete S.pendingMatch.hand;
   if(!_saveSettledHand('epic'))save();
   // Settle both hands before the result. Let the glass break only once
@@ -17138,6 +17159,7 @@ function famUse(i,actor,target=null){
   if(fx.use(inst,actor,target)){
     if(d.epic)return;
     inst.charges--;
+    if(actor==='p')globalThis.FarkDares?.played(G);
     /* Rebuild first: a source card from the old row is already detached. */
     famRenderRow();
     _familyCue(actor,inst.id,i);
@@ -19324,6 +19346,7 @@ function _famLaneRecords(){
     (G._famPeekVals||[]).forEach(function(p){
       if(p&&typeof p.lane==='number')out.push(p);});                            /* P922 */
     if(G._famPreserve&&typeof G._famPreserve.lane==='number')out.push(G._famPreserve);
+    if(typeof G._dare?.lane==='number')out.push(G._dare);
   }catch(e){}
   return out;
 }
@@ -19498,6 +19521,7 @@ function famFoolsGold(free,accepted=false){
     return true;
   }
   inst.charges--;try{famRenderRow();}catch(e){}
+  globalThis.FarkDares?.played(G);
   _familyCue('p',inst.id,G.pF.indexOf(inst));
   G.phase='rolling';setBtns(false,false);
   FarkPlay.goldStake();
@@ -32730,7 +32754,7 @@ const _bankAPI=()=>({
   card:getCard,npc:getNpcCard,cap:_useCap,rule:_ruleActive,bounty:_checkBounty,
   floor:_tellById('last_call')?.minBank||500,regular:S.run?.cards||[],dog:S.run?._hotdNext,
   power:c=>famDef(c.id)?.p?.[(c.tier||1)-1]||0,
-  name:id=>({rising_stakes:'Rising Stakes',bounty_board:'Bounty',steeped:'Steeped',
+  name:id=>({tavern_dare:'Tavern dare',rising_stakes:'Rising Stakes',bounty_board:'Bounty',steeped:'Steeped',
     tin_trio:'Tin Trio',slow_hand:'Slow Hand',mixed_metals:'Mixed Metals',silver_set:'Silver Tongue',
     hair_of_the_dog:'Hair of the Dog',ambrose_weight:'Ambrose’s Weight',starstone:'Starstone'})[id]||
     getNpcCard(id)?.name||_bsName(id)
@@ -33081,6 +33105,8 @@ function _placeTurnText(){
     const bottom=bubble.parentElement.getBoundingClientRect().top+bubble.offsetHeight;
     baseline=Math.max(baseline,bottom+gap+tall);
   }
+  const dare=document.querySelector('#dareStage[data-mode=offer] #dareSpeech, #dareStage[data-result=won] #darePrize');
+  if(!nearNotice&&dare?.offsetHeight)baseline=Math.max(baseline,dare.getBoundingClientRect().bottom+gap+tall);
   // Prefer the rival side for their messages. If very tight, place the
   // receipt below the line rather than shrinking and shifting their cards.
   if(!nearNotice&&baseline>limit){
@@ -34432,6 +34458,7 @@ function toggleDie(d){
 
 function startPTurn(){
   var _pScope=_beginTurn(G,'p');if(!_pScope)return;
+  G._dareBonus=0;
   G._keepSources=[];
   G._bustSavedThisTurn=false;G._turnScoreBase=G.pPts||0;G._bankFlipReceipt=null;G._bankHeldNow=false;G._chainCount=0;G._sweepPot=0;G._hotChain=0;
   const ready=G._readyTurn;delete G._readyTurn;
@@ -34724,6 +34751,7 @@ function startPTurn(){
      from". No-op while the panel is closed. */
   updHUD();
   /* Persist turn boundary so app restart can resume here */
+  globalThis.FarkDares?.start(G,!!ready);
   saveMatchState();
 }
 
@@ -34801,6 +34829,7 @@ function handleRoll(){
     // after a rescue, break or a spent hold already have their own owner.
     if(!_activeTurn(G)?.refilling&&!G._geExclude)_saveSettledHand('reroll');
     if(FarkPlay.spring(selDice))return;
+    globalThis.FarkDares?.press(G,selDice);
     const pts=_commitKeep(plan,cards),earned=_playerKeepRecord(plan,pts);
     _iconSel.forEach(function(d){_iconFire(d,'p');});
     if(_iconSel.length)FarkMarks.ripple();
@@ -35380,6 +35409,9 @@ function _afterRollImpl(){
   }
   if(G.pCards.includes('last_stand')&&free.length===1&&(freeV[0]===1||freeV[0]===5)){
     finalRollEffects(free);
+    if(G._dare?.stage==='rolling'){
+      globalThis.FarkDares?.beforePalm(G);globalThis.FarkDares?.landed(G,free);
+    }
     G.phase='rolling';setBtns(false,false);
     _afterRowSettle('#playerDiceRow',180,function(){
     const d=free[0];d.committed=true;_dsDirty();/* P686 */if(d.el){d.el.classList.add('committed');d.el.onclick=null;if(d.el._d3)D3.draw(d.el._d3);}
@@ -35399,6 +35431,7 @@ function _afterRollImpl(){
   else _afterRowSettle('#playerDiceRow',120,offerResults);
   function offerResults(){
     if(strikes.some(e=>e.kind==='recast')){refreshKeptTray();updHUD();}
+    globalThis.FarkDares?.beforePalm(G);
     // Check for a dead roll only after reactions and the palm have resolved.
     function offer(){
       if(!_turns.accepts('p')||_owner.settled||_owner.busting)return;
@@ -35420,6 +35453,11 @@ function _afterRollImpl(){
         refreshSelUI();
       }else if(live.some(d=>d.sel))refreshSelUI();
       else{_labelHand();updHUD();}
+      if(G._dare){
+        const prior=G._dareBonus;
+        globalThis.FarkDares?.landed(G,live,!_shatterPaidThisRoll||anyScoring(null,effectiveCards(),null,live));
+        if(G._dareBonus!==prior)updHUD();
+      }
       // Replace a throw in progress with its dealt faces before another
       // action can spend an enchant or select a different keep.
       _saveSettledHand('dealt');
@@ -35558,12 +35596,22 @@ function _rememberLabels(actor,draw,args){
 function _layoutTable(){
   const el=document.getElementById('screen-match');
   if(!el?.offsetWidth||!G||G._endMatchFired)return;
+  // The fallback cube has a fixed pixel size from the moment it was
+  // thrown. Fit it back to the same tappable lane after a rotation.
+  for(const die of el.querySelectorAll('#playerDiceRow .die,#oppDiceRow .die')){
+    const cube=die._d3;
+    if(cube?.size&&!cube._d3xOwned&&die.offsetWidth){
+      const size=Math.round(die.offsetWidth*D3X.MSCALE);
+      cube.slot.style.scale=size===cube.size?'':String(size/cube.size);
+    }
+  }
   if(_focusAim&&_cardFocusEl){
     _focusAim.clear();
     _focusAim=_aimAt(_cardFocusEl.dataset.cid,_cardFocusEl);
     if(_focusAim?.selected)_focusAim.show(_focusAim.selected);
   }
   _famRefloatGhosts();FarkPlay.paint();document.getElementById('matchProps')?._refit?.();
+  if(G._dare&&typeof FarkDareMotion!=='undefined')FarkDareMotion.layout();
   const item=_scoreLayouts.get(G);
   if(item&&_turnCurrent(item.scope,false)&&document.getElementById(item.actor==='p'?'selTotal':'oppTotal'))
     item.draw(...item.args);
@@ -35877,6 +35925,7 @@ function refreshSelUI(tap){
   const allFreeSelected=G.pool.filter(d=>!d.committed).every(d=>d.sel);
   const rem=G.pool.filter(d=>!d.sel&&!d.committed).length;
   setBtns(ok&&(rem>0||allFreeSelected),ok);
+  if(G._dare)globalThis.FarkDares?.preview(G,selD,ok&&G._canRollNow);
   if(ok){
     var hasDieBoost=_sr.effects&&_sr.effects.length>0;
     _openingRollStatus(selD,true);_renderSelTags(selD,pts,true,_sr,_scoreD);
@@ -36007,6 +36056,7 @@ function _resolveDeadRoll(free,beat=140){
   if(free.some(d=>d._fogged))free=free.filter(d=>!d._fogged);
   const scope=_activeTurn(G);
   if(!_turns.accepts('p')||scope.dead||scope.settled||scope.busting)return;
+  globalThis.FarkDares?.miss(G,free);
   const ticket=scope.dead={pool:G.pool,roll:G.turnRollCount};
   G.phase='rolling';setBtns(false,false);
   const valid=()=>scope.dead===ticket&&G.pool===ticket.pool&&G.turnRollCount===ticket.roll&&!scope.settled;
@@ -36631,6 +36681,7 @@ function _settleBank(actor,base,rolls){
   if(p&&taken>0)G._featSticky=(G._featSticky||0)+taken;
   for(const change of r.changes)Object.assign(change.card.state,change.state);
   const {total,status,flips}=r,credited=status==='banked',held=status==='held';
+  globalThis.FarkDares?.bank(G,actor,credited?total:0);
   // The table reacts to the result after holds, steals and counterattacks.
   // A high-table score only counts when it replaces the previous best.
   const reactionAmount=credited&&r.net>0?(G.bestBank?total:r.net):0;
@@ -37049,6 +37100,7 @@ function _handBackOrCap(){
 function endPTurn(){
   var _pScope=_activeTurn(G);
   if(!_pScope||_pScope.actor!=='p'||!_finishTurn(_pScope))return;
+  globalThis.FarkDares?.endTurn(G);
   G._oSleight=false;
   _famDrag?.cancel();_vgDragCancel();
   if(window._transDie)_gbModalClose();
@@ -38419,6 +38471,7 @@ function endMatch(win){
   if(!G||G._endMatchFired)return;
   if(!win&&_lastLaugh())return;
   G._endMatchFired=true;
+  if(typeof FarkDareMotion!=='undefined')FarkDareMotion.cleanup();
   /* P708: an omen still armed when the match ends judged nothing - the
      charge comes home. Self-guarding: the flag nulls right here. */
   try{
@@ -38939,7 +38992,7 @@ function openMatchMenu(){
 }
 // Keep a settled hand beside the last atomic turn boundary. Never replay a throw,
 // a start-of-turn tax, a rescue or a card to reconstruct a selection.
-const _handData=new Set(('pool kept matchDice matchOppDice pF oF activeCardState crowsLuckCtx _pCrowsCtx '+
+const _handData=new Set(('pool kept matchDice matchOppDice pF oF activeCardState crowsLuckCtx _pCrowsCtx _dare '+
   '_againstPlayer _pCuts _pStuck _pMist _pSnares bossState npcCardState _random _opening _oEnchArr _enchArr _cultArr _oCultArr _diceOut _laneMark _tradeSwaps '+
   '_luckyDipDraw _dominoDraw _npcRevealed _famPeekVals _famIllOmen _oIllOmen _famTarPit _oTarPit _ovDie _castEnch _scoringTypes _heardHere _tellState _famPreserve _fairTrade '+
   '_npcDeferredStartBonuses _pendingStartBonuses _breakPending _tabHeldPlayer _tabHeldOpp _oAbTypes _abTypes').split(' '));
@@ -39043,6 +39096,7 @@ function _restoreSettledHand(hand){
   if(G._famHoneyVal)_honeyMarks(G._famHoneyVal,false);
   _layoutTable();_turnLater(scope,_layoutTable,360,false);_turnLater(scope,_layoutTable,1000,false);
   _dlgIdleFired=false;_dlgIdleHook();_dlgIdleArm();
+  if(!hand.reroll)globalThis.FarkDares?.restore(G);
   if(S.pendingMatch?.heist&&typeof FarkHeist!=='undefined'&&FarkHeist.resume(S.pendingMatch.heist))return;
   if(G._wagerFace&&FarkPlay.resumeWager())return;
   if(G._luckyDipDraw&&FarkPlay.resumeDip())return;
@@ -39990,6 +40044,8 @@ const LEDGER_LINES={
       let avail=lines.filter((_,i)=>!this.usedLines[cat].includes(i));if(!avail.length){this.usedLines[cat]=[];avail=lines;}
       const idx=Math.floor(Math.random()*avail.length);const line=avail[idx];this.usedLines[cat].push(lines.indexOf(line));return line;},
     trigger(cat,amount=0){if(!this.oppKey)return;
+      if(typeof FarkDareMotion!=='undefined'&&FarkDareMotion.isShowing())return;
+      if((cat==='MATCH_START'||cat==='REMATCH_START')&&globalThis.FarkDares?.greeting(G))return;
       /* Redirect MATCH_START to REMATCH_START when replaying a beaten opponent */
       if(cat==='MATCH_START'&&typeof _loIsRematch!=='undefined'&&_loIsRematch){const data=OPP_DIALOGUE[this.oppKey];if(data&&data.REMATCH_START)cat='REMATCH_START';}
       const guest=!G?.rung?._bar&&!Ferrand.active&&FarkRegulars.identity(G);
@@ -40035,6 +40091,7 @@ const LEDGER_LINES={
         }});
     },
     say(text,cat='',amount=0){
+      if(typeof FarkDareMotion!=='undefined'&&FarkDareMotion.isShowing())return;
       const box=document.getElementById('dlgBox'),textEl=document.getElementById('dlgText'),img=document.getElementById('dlgImg');
       if(!box||!textEl)return;
       const key=this.portraitKey||this.oppKey.toLowerCase();
@@ -40459,6 +40516,7 @@ function _updateCardGlints(){
 }
 
 function markActiveCardUsed(cardId){
+  globalThis.FarkDares?.played(G);
   if(_isTrophy(cardId))G._featTrophy=(G._featTrophy||0)+1;
   G.activeCardState.usedCards[cardId]=Math.max(0,(G.activeCardState.usedCards[cardId]||0)-1);
   const chip=document.querySelector('.mcard-active[data-cid="'+cardId+'"]');
@@ -41314,6 +41372,7 @@ function initMatchScreen(data){
     if(npc.effect.type==='start_bonus'){G.pPts+=npc.effect.amount;G._pendingStartBonuses.push({cid:cid,name:npc.name,amount:npc.effect.amount,opp:false});}
   });
   /* ── Resume: overwrite fresh G with saved mid-match state ── */
+  const hand=_settledHand(params._resumeData);
   if(params._resumeData){
     var rd=params._resumeData;
     G._pendingStartBonuses=[];
@@ -41322,8 +41381,13 @@ function initMatchScreen(data){
        present so a snapshot written before this patch resumes unchanged
        rather than zeroing a player's purse. */
     try{if(S&&S.run){
-      if(typeof rd.runGoldAtTurnStart==='number')S.run.gold=rd.runGoldAtTurnStart;
-      if(rd.runHotdAtTurnStart!==undefined)S.run._hotdNext=!!rd.runHotdAtTurnStart;
+      // A dealt hand already paid its tolls and prizes. Only a replay
+      // from a turn boundary should rewind the purse and the next drink.
+      if(hand){S.run.gold=hand.gold;S.run._hotdNext=!!hand.hotd;}
+      else{
+        if(typeof rd.runGoldAtTurnStart==='number')S.run.gold=rd.runGoldAtTurnStart;
+        if(rd.runHotdAtTurnStart!==undefined)S.run._hotdNext=!!rd.runHotdAtTurnStart;
+      }
       save();
     }}catch(e){}
     if(G.bestBank)G.bestBank={p:rd.pPts,o:rd.oPts};
@@ -41540,6 +41604,7 @@ var _rdTs=params._resumeData._tradeSwaps;
   _applyTellAndSleeve();
   if(params._resumeData?.tellState)Object.assign(G._tellState||(G._tellState={}),params._resumeData.tellState);
   else document.getElementById('fsReveal')?.remove();
+  globalThis.FarkDares?.deal(G,params._resumeData);
   /* P607: the match-start rank greeting is gone with the rest of the ladder.
      This one fired on EVERY match once renown hit 40, so leaving it would
      have kept announcing a rank the game no longer shows anywhere. */
@@ -41721,7 +41786,6 @@ var _rdTs=params._resumeData._tradeSwaps;
   if(params._resumeData&&G&&G._isBoss){
     try{if(typeof _setMusicLayer==='function')_setMusicLayer('boss');}catch(e){}
   }
-  const hand=_settledHand(params._resumeData);
   if(hand){_restoreSettledHand(hand);return;}
   if(resumeNext==='won'||resumeNext==='lost'){
     G._rollLocked=true;
@@ -41731,11 +41795,13 @@ var _rdTs=params._resumeData._tradeSwaps;
   if(resumeNext==='yielding'){
     const scope=_beginTurn(G,'p');scope.settled=true;
     G._pTurnBankedTurn=G.turnNum;G.phase='yielding';
+    globalThis.FarkDares?.restore(G);
     setTurnMode(false);setBtns(false,false);updHUD();showYieldButton();return;
   }
   if(resumeNext==='opponent'||(!resumeNext&&Ferrand.active&&params._resumeData?.ferrandReply)){
     if(!resumeNext)G.pTurns=1;
     G.phase='opp';setTurnMode(true);setBtns(false,false);updHUD();
+    globalThis.FarkDares?.restore(G);
     setTimeout(()=>{if(G===_introMatch&&!G._endMatchFired)runOppTurn();},450);
     return;
   }
@@ -46462,7 +46528,11 @@ function _commitVagabondDrag(){
   /* P844: the floats follow their dice to the new seats - once now,
      once after the glide settles. */
   try{_famRefloatGhosts();}catch(e){}
-  setTimeout(function(){try{_famRefloatGhosts();FarkPlay.paint();}catch(e){}},350);
+  if(typeof FarkDareMotion!=='undefined')FarkDareMotion.layout();
+  setTimeout(function(){
+    try{_famRefloatGhosts();FarkPlay.paint();}catch(e){}
+    if(typeof FarkDareMotion!=='undefined')FarkDareMotion.layout();
+  },350);
   FarkMarks.play('stride',st.die,{follow:()=>st.die,duration:640,info:{direction:Math.sign(to-from)}});
   try{_haptic(20);}catch(e){}
   // Moving dice changes Vanguard, the Palm and the Vagabond's end bonus.

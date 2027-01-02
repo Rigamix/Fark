@@ -357,6 +357,11 @@ function plan(s,input,api,draw){
     changes.push({card:c,state:{armed:false}});own+=delta;add(c.id,delta);
     flips.push({owner:actor,won,base:pot,delta,total,tier:c.tier||1});
   }
+  // A last-table dare pays its promised flat amount, even with multipliers.
+  if(p&&s._dareBonus>0&&total>0){
+    own+=s._dareBonus;
+    add('tavern_dare',s._dareBonus);
+  }
   for(const c of list){
     const power=api.power(c);
     if(c.id==='falling_star'&&total>=power){
