@@ -31,10 +31,19 @@ const FarkProps=(()=>{
   const signatures=Object.freeze(Object.fromEntries(
     ['grog','mabel','finnick','corvus','brutus','aldric','whisper','ambrose']
       .map(id=>[id,'assets/fark/tables/'+id+'.webp'])));
+  // First clear row below the far objects and their shadows in each painting.
+  // Keep the same crop on the underlying image if the canvas is unavailable.
+  const clearRow={grog:.38,mabel:.35,finnick:.32,corvus:.30,brutus:.32,aldric:.32,whisper:.30,ambrose:.34};
+  function dressPlate(img,host,stake){
+    const crop=stake&&clearRow[host]||0;
+    img.dataset.host=host||'';
+    img.dataset.crop=String(crop);
+    img.style.height=crop?100/(1-crop)+'%':'';
+  }
   // The dice are sized by table width. Keep the FULL painted width at
   // that scale on every phone. Extra height belongs to the empty cloth
   // between the two still lifes and the quiet areas behind the controls.
-  function framing(aspect,ratio){
+  function framing(aspect,ratio,crop=0){
     // Pin the two place settings on either side of the roll. Compact
     // screens have less vacant tabletop between them. Where the board
     // is even shorter (wide window), crop only the outer margins.
@@ -42,8 +51,10 @@ const FarkProps=(()=>{
     const top=Math.min(.073,extra*.438+.025);
     const bottom=top+Math.max(-.15,Math.min(.095,extra*.30-.077));
     const start=Math.min(0,top),end=Math.max(1,(1+bottom)/k);
-    return [[0,start/k],[.044,(.044+top)/k],[.37,(.37+top)/k],
-      [.61,(.61+bottom)/k],[.92,(.92+bottom)/k],[1,end]];
+    // On dare tables extend only the empty tabletop up to the score rail.
+    // The player's place setting keeps its original scale and position.
+    const far=crop?[[crop,0]]:[[0,start/k],[.044,(.044+top)/k],[.37,(.37+top)/k]];
+    return [...far,[.61,(.61+bottom)/k],[.92,(.92+bottom)/k],[1,end]];
   }
   // The bar is already a full counter. Use the image directly. The extra
   // fit on later tables moves edge props out of the throw lanes. Keep the
@@ -61,11 +72,13 @@ const FarkProps=(()=>{
     try{
       const c=plate.getContext('2d');
       if(!c||c.isContextLost?.())return useSource();
-      if(prev&&prev.height===H&&prev.width===w&&prev.dataset.host===img.dataset.host)return prev;
+      const crop=img.dataset.crop||'0';
+      if(prev&&prev.height===H&&prev.width===w&&prev.dataset.host===img.dataset.host&&prev.dataset.crop===crop)return prev;
       plate.setAttribute('aria-hidden','true');plate.id='matchCloth';
       plate.dataset.host=img.dataset.host;
+      plate.dataset.crop=crop;
       plate.width=w;plate.height=H;
-      const points=framing(H/w,h/w);
+      const points=framing(H/w,h/w,Number(crop));
       for(let i=1;i<points.length;i++){
         const [y,v]=points[i-1], [end,stop]=points[i];
         const a=Math.round(v*H),b=Math.round(stop*H);
@@ -75,7 +88,7 @@ const FarkProps=(()=>{
         plate.addEventListener?.('contextrestored',()=>{
           if(img._fitted!==plate)return;
           plate.dataset.host='';
-          frameImage(img,img.getBoundingClientRect());
+          frameImage(img,plate.getBoundingClientRect());
         });
         img.after(plate);
       }
@@ -96,6 +109,9 @@ const FarkProps=(()=>{
     if(Object.hasOwn(signatures,boss))return {id:'boss_'+boss,placed:[]};
     if(!tpl)return {id:null,placed:[]};
     const H=100/ratio,placed=[],boxes=hands.boxes||[];
+    // Reserve the whole approach from the right of the fan down to the
+    // dice, including the extra coins on the second crossing.
+    const occupied=hands.stake?[[50,0,100,H/2],...boxes]:boxes;
     const gift=favours[hands.regular];
     const names=tpl.props.map(q=>q.n);
     const scene=pick(settings[tpl.name]||[[null,null]]);
@@ -124,7 +140,7 @@ const FarkProps=(()=>{
       const lip=rim(p.n);
       return p.y0>=z.min&&p.y1<=z.max&&p.x0>=-lip*p.w&&p.x1<=100+lip*p.w&&
         (side===1?p.x1<50-z.gap:p.x0>50+z.gap)&&
-        !boxes.some(([x,y,r,b])=>p.x0<r&&p.x1>x&&p.y0<b&&p.y1>y);
+        !occupied.some(([x,y,r,b])=>p.x0<r&&p.x1>x&&p.y0<b&&p.y1>y);
     }
     function plan(n){
       if(/^(bottle|jug)/.test(n))return [n,names.find(k=>/^mug/.test(k))||'mug01'];
@@ -229,6 +245,6 @@ const FarkProps=(()=>{
     placed.sort((a,b)=>a.depth-b.depth);
     return {id:tpl.name,placed};
   }
-  return Object.freeze({layout,signatures,favours,framing,frameImage});
+  return Object.freeze({layout,signatures,favours,framing,dressPlate,frameImage});
 })();
 if(typeof module!=='undefined')module.exports=FarkProps;

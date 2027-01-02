@@ -153,7 +153,7 @@ const FarkHearth=(()=>{
       const pw=canvas?plate.width:plate?.naturalWidth,ph=canvas?plate.height:plate?.naturalHeight;
       if(pw&&window._mLight?.on){
         const fit=window._mLight.bw/pw;
-        const sx=(pw-box.width/fit)/2,sy=(ph-box.height/fit)/2;
+        const sx=(pw-box.width/fit)/2,sy=(box.top-window._mLight.oy)/fit;
         for(let j=0;j<230;j+=2){
           const bend=heat*cl((165-j)/60)*sin(j/230*PI)*(1.67*sin(j*.13+t*.015)+.8*cos(j*.2+t*.009));
           w.drawImage(plate,sx,sy+(a+j*s)/fit,box.width/fit,2.1*s/fit,bend,j,390,2.1);

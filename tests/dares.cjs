@@ -79,7 +79,11 @@ function match(id,opts={}){
 }
 const fresh=match('round');
 const rnd=structuredClone(fresh._random);
+assert.equal(game.patron({...fresh,_dare:null}),'Grog');
+assert.equal(game.patron({...fresh,_isBoss:true,rung:{name:'FINNICK'}}),'Finnick');
+assert.equal(game.patron({...fresh,_isBoss:true,rung:{name:'ALDRIC'}}),null);
 for(const extra of [{_practice:true},{_isGauntlet:true},{rung:{name:'Grog',_bar:true}}]){
+  assert.equal(game.patron({...fresh,...extra}),null);
   assert.equal(game.plan({...fresh,...extra}),null);
 }
 ctx.Ferrand.active=true;

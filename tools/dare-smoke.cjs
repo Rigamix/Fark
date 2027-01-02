@@ -135,6 +135,27 @@ async function exercise(p) {
     }
   }
 
+  async function clearStake(title) {
+    const obstruction=await p.evaluate(()=>{
+      const table=document.querySelector('#screen-match').getBoundingClientRect();
+      const padding=table.width*.035;
+      const props=[...document.querySelectorAll('#matchProps img')];
+      for(const item of document.querySelectorAll('#darePurse img')){
+        const a=item.getBoundingClientRect();
+        for(const prop of props){
+          const b=prop.getBoundingClientRect();
+          if(Math.max(b.left-a.right,a.left-b.right,b.top-a.bottom,a.top-b.bottom)<padding)
+            return prop.src+' by '+item.className;
+        }
+      }
+      // The far props on the signature tables are part of the picture.
+      const img=document.querySelector('#matchPlate'),plate=document.querySelector('#matchCloth');
+      if(G._isBoss&&(!Number(img.dataset.crop)||plate&&plate.dataset.crop!==img.dataset.crop))
+        return 'uncleared '+img.dataset.host+' illustration';
+      return null;
+    });
+    assert.equal(obstruction,null,title+' stake overlaps table dressing: '+obstruction);
+  }
   async function offer(title,stage='offer') {
     const d=(await read()).dare;
     assert.equal(d?.stage,stage,title+' '+JSON.stringify(d));
@@ -162,6 +183,7 @@ async function exercise(p) {
       };
     });
     assert.deepEqual(visible,{coversDie:false,copyFits:true,coversStatus:false,artFits:true},title);
+    await clearStake(title);
     const copy=await bubble.innerText();
     assert(copy.trim().length>8,'missing terms');
     if(d.unit==='gold'&&d.id!=='purse')assert(copy.replaceAll(',','').includes(String(
@@ -482,6 +504,7 @@ async function exercise(p) {
             roll.bottom<=innerHeight+1,line.top>=0&&line.bottom<=innerHeight,
             document.getElementById('dareStage').dataset.bet];
         });
+        await clearStake('rotation '+width);
         await shot(p,'20-turned-'+width);
         assert.deepEqual(check,[6,true,true,true,'ready'],'rotation '+width);
         assert.deepEqual((await read()).dare,d);

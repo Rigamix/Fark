@@ -91,11 +91,19 @@ function line(d){
 function prizeInPoints(g){
   return S.run.tier===7||g._isBoss&&S.run.houseRule==='spend';
 }
+// Dress the table for the patron, before the invitation is drawn. A clear
+// spot must not give away a coming dare or change when the bet is settled.
+function patron(g){
+  if(!g||g._practice||g._isGauntlet||g.rung?._bar||Ferrand.active)return null;
+  const boss=g._isBoss?_bossKey(g.rung):'';
+  const who=boss?boss[0].toUpperCase()+boss.slice(1):FarkRegulars.identity(g);
+  return assignment(who)?who:null;
+}
 function plan(g){
-  if(!g||g._practice||g._isGauntlet||g.rung?._bar||Ferrand.active||!S.run||!g._random)return null;
-  const boss=g._isBoss?_bossKey(g.rung):'',who=boss?boss[0].toUpperCase()+boss.slice(1):FarkRegulars.identity(g);
+  const who=patron(g);
+  if(!who||!S.run||!g._random)return null;
   const id=assignment(who);
-  if(!id||opening(id)&&prizeInPoints(g))return null;
+  if(opening(id)&&prizeInPoints(g))return null;
   // Neither the invitation nor Nell's blind purse advances a match stream.
   const stream=_newRandomStream(_seedText(g._random.seed+':dare:'+who));
   if(_randomFloat(stream)>=chance(id))return null;
@@ -349,7 +357,7 @@ function played(g){
 function greeting(g){
   return g?._dare?.stage==='waiting'&&opening(g._dare.id);
 }
-return {assignment,sleeves,chance,price,points,line,plan,deal,start,restore,preview,press,beforePalm,miss,landed,bank,endTurn,played,greeting};
+return {assignment,patron,sleeves,chance,price,points,line,plan,deal,start,restore,preview,press,beforePalm,miss,landed,bank,endTurn,played,greeting};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=FarkDares;
 if(typeof window!=='undefined')window.FarkDares=FarkDares;

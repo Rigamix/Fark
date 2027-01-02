@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {layout,signatures,favours,framing,frameImage}=require('../assets/fark/props.js');
+const {layout,signatures,favours,framing,dressPlate,frameImage}=require('../assets/fark/props.js');
 // Test the width fit from a compact screen all the way to 21:9, and the
 // transition from a tall boss plate back to ordinary wood after a match.
 const draws=[];
@@ -59,6 +59,32 @@ assert.notEqual(frameImage(img,size),img);
 img.dataset.host='';
 assert.equal(frameImage(img,{width:390,height:844}),img);
 assert(img.attached.gone);assert.equal(img.style.visibility,'');
+// A change of mode can reuse the same boss and dimensions. Check actual
+// draws against the bottom of the illustrated objects, including shadows.
+for(const [boss,edge] of Object.entries({grog:.37,mabel:.34,finnick:.31,corvus:.29,brutus:.31,whisper:.29})){
+  for(const view of [size,{width:320,height:480},{width:393,height:915}]){
+    dressPlate(img,boss,false);draws.length=0;
+    frameImage(img,view);
+    const near=draws.slice(-2);
+    dressPlate(img,boss,true);draws.length=0;
+    const plate=frameImage(img,view);
+    assert(draws[0][2]>edge*img.naturalHeight,boss+' still shows its far setting');
+    assert.equal(draws[0][6],0);
+    assert.equal(draws[0][8],near[0][6],'no seam');
+    assert.deepEqual(draws.slice(-2),near,'keep the near setting intact');
+    assert(parseFloat(img.style.height)>=100/(1-edge),'also clear the underlying image');
+    draws.length=0;
+    assert.equal(frameImage(img,view),plate);
+    assert.equal(draws.length,0,'reuse the cropped painting');
+    dressPlate(img,boss,false);
+    frameImage(img,view);
+    assert.equal(draws[0][2],0,'restore full painting outside dare play');
+    assert.equal(img.style.height,'');
+  }
+}
+dressPlate(img,'',true);
+assert.equal(frameImage(img,size),img);
+assert.equal(img.style.height,'');
 delete global.document;
 const w={};
 vm.runInNewContext(fs.readFileSync('assets/prop_templates.js','utf8'),{window:w});
@@ -116,6 +142,10 @@ for(const regular of Object.keys(favours)){
     const hands={boxes,regular},seed=1231+scenes++;
     const {placed,id}=layout(templates,aspect,seed,null,'',ratio,null,hands);
     assert.deepEqual(placed,layout(templates,aspect,seed,id,'',ratio,null,hands).placed);
+    const clear=layout(templates,aspect,seed,id,'',ratio,null,{...hands,stake:true}).placed;
+    const near=p=>p.y0>H/2;
+    assert.deepEqual(clear.filter(near),placed.filter(near),'keep the personal place setting');
+    assert(clear.every(p=>near(p)||p.x1<=50),'the purse and coins need the far right');
     assert(placed.length<=4);
     for(const p of placed){
       assert(p.y1*ratio<=32.21||p.y0*ratio>=64.09);

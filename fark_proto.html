@@ -2380,6 +2380,7 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
 #screen-match img,#matchPlate,#matchCloth,#matchProps img,#screen-match .match-btn,#raceWrap,
 #screen-match .tokImg,#screen-match #turnNum,#tableMarks,#wardPin{image-rendering:auto;-webkit-font-smoothing:antialiased}
 #matchPlate,#matchCloth{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+#matchPlate[data-crop]:not([data-crop="0"]){top:auto;object-position:center bottom}
 /* Shade the single table painting. The light moves but can never replace
    the wood with a second full-screen bitmap or an opaque canvas. */
 #matchDark{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
@@ -11091,7 +11092,7 @@ body.reduced-motion .sheenTxt{display:none}
 <script src="assets/fark/aim.js?v=3"></script>
 <script src="assets/fark/rolls.js?v=4"></script>
 <script src="assets/fark/ink.js?v=4"></script>
-<script src="assets/fark/hearth.js?v=7"></script>
+<script src="assets/fark/hearth.js?v=8"></script>
 <script src="assets/fark/score-ink.js?v=8"></script>
 <script src="assets/fark/cues.js?v=2"></script>
 <script src="assets/fark/fracture.js?v=2"></script>
@@ -11123,7 +11124,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <link rel="stylesheet" href="assets/fark/speech.css?v=1">
 <script src="assets/fark/dare-motion.js?v=2"></script>
 <link rel="stylesheet" href="assets/fark/dare-motion.css?v=2">
-<script src="assets/fark/dares.js?v=1"></script>
+<script src="assets/fark/dares.js?v=2"></script>
 <script src="assets/fark/opponent.js?v=15"></script>
 <link rel="stylesheet" href="assets/fark/play.css?v=18">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
@@ -11140,7 +11141,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/focus.js?v=10"></script>
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
 <script src="assets/prop_templates.js"></script>
-<script src="assets/fark/props.js?v=7"></script>
+<script src="assets/fark/props.js?v=8"></script>
 <script src="assets/fark/brands.js?v=8"></script>
 <script src="assets/models/dice/skins.js"></script>
 <script src="assets/fark/bone.js?v=16"></script>
@@ -24009,8 +24010,11 @@ function _mLightCalc(tableRect){
   if(r.width<10||r.height<10){window._mLight={on:false};return;}
   const image=window._tblImg=FarkProps.frameImage(pl,r);
   const w=image.naturalWidth||image.width||1080,h=image.naturalHeight||image.height||2011;
-  var cs=Math.max(r.width/w,r.height/h),bw=w*cs,bh=h*cs;
-  window._mLight={on:true,bw:bw,bh:bh,ox:r.left+(r.width-bw)/2,oy:r.top+(r.height-bh)/2};
+  // The fitted cloth already starts on clear wood. The fallback painting
+  // is bottom-aligned and extends above the screen by its cropped portion.
+  const crop=image===pl?Number(pl.dataset.crop)||0:0;
+  var cs=Math.max(r.width/w,r.height/(1-crop)/h),bw=w*cs,bh=h*cs;
+  window._mLight={on:true,bw:bw,bh:bh,ox:r.left+(r.width-bw)/2,oy:r.top+(r.height-bh)*(crop?1:.5)};
 }
 window._tblImg=document.getElementById('matchPlate');
 function _candleF(t){t*=1.75;return 0.6*Math.sin(t*1.1)+0.3*Math.sin(t*2.3+2)+0.1*Math.sin(t*4.7);}
@@ -24446,12 +24450,13 @@ function _matchDress(isBoss){
   var pr=document.getElementById('matchProps');
   if(!pl||!pr)return;
   const boss=G.rung._bar?'innkeeper':isBoss&&_bossKey(G.rung);
+  const stake=!!globalThis.FarkDares?.patron(G);
   const wood=pl.dataset.wood||(pl.dataset.wood=pl.getAttribute('src'));
   const surface=boss==='innkeeper'?'assets/fark/tables/innkeeper.webp':(boss&&FarkProps.signatures[boss])||wood;
   // The cast shadow and heat shimmer sample the exact visible painting.
   window._tblImg=pl;
   pl.style.display='';
-  pl.dataset.host=boss||'';
+  FarkProps.dressPlate(pl,boss,stake);
   // WebKit can report a cached WebP complete before a canvas can draw it.
   // Keep the original visible until this particular table has decoded.
   const changed=pl.getAttribute('src')!==surface;
@@ -24459,7 +24464,7 @@ function _matchDress(isBoss){
     if(pl.getAttribute('src')!==surface||!pl.complete||!pl.naturalWidth)return;
     pl._decoding=false;_mLightCalc();_dsDirty();
   }
-  pl.onerror=()=>{pl._decoding=false;pl.dataset.host='';if(pl.getAttribute('src')!==wood)pl.src=wood;};
+  pl.onerror=()=>{pl._decoding=false;FarkProps.dressPlate(pl,'',false);if(pl.getAttribute('src')!==wood)pl.src=wood;};
   pl.onload=()=>{
     if(!pl.dataset.host){_mLightCalc();_dsDirty();return;}
     if(pl.decode)pl.decode().then(ready,()=>requestAnimationFrame(ready));
@@ -24587,7 +24592,7 @@ function _matchDress(isBoss){
     const visit=owner.rung?._visit;
     const controls=document.querySelector('#screen-match .controls');
     const reserved=controls?.offsetHeight?controls.offsetHeight*u:29;
-    return {boxes,controls:reserved,rail:railBottom,regular:!isBoss&&!Ferrand.active?FarkRegulars.setting(FarkRegulars.identity(owner),visit):null};
+    return {boxes,stake,controls:reserved,rail:railBottom,regular:!isBoss&&!Ferrand.active?FarkRegulars.setting(FarkRegulars.identity(owner),visit):null};
   }
   const refit=pr._refit=function(dealt=false){
     if(owner!==G||G?._endMatchFired)return;
@@ -40533,6 +40538,9 @@ function initMatchScreen(data){
       if(_pt){_pt.style.display='';_pt.textContent='POT '+_potAmt+'g';}
     }else if(_pt){_pt.style.display='none';}
   }catch(e){}
+  G._practice=!!params._practice;
+  G._isBoss=!!params.isBoss;
+  G._isGauntlet=!!params.isGauntlet;
   /* Per-boss background swap — apply boss-{name} modifier class to
      #screen-match so the ::before's background-image picks up that
      boss's custom art. Falls back to match.png if no override. */
@@ -40578,9 +40586,6 @@ function initMatchScreen(data){
     });
   }
   G._firstMatchFree=!!params._firstMatchFree;
-  G._practice=!!params._practice;
-  G._isBoss=!!params.isBoss;
-  G._isGauntlet=!!params.isGauntlet;
   G._handicap=params.handicap||null;
   G._sealRule=params.sealRule||null;
   /* Init active card uses */

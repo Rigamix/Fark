@@ -14,6 +14,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
     const errors=[];
     const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
       deviceScaleFactor:2,serviceWorkers:'block'});
+    await require('./mute-test-page.cjs')(p);
     p.on('pageerror',e=>errors.push(e.stack));
     p.on('console',e=>{
       if(fallback&&e.text()==='THREE.WebGLRenderer: Error creating WebGL context.')return;
@@ -44,6 +45,12 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       for(const n of lanes.slice(1))document.querySelector('.fp-seat[data-lane="'+n+'"]')?.click();
       if(id==='newtons_cradle')document.querySelector('[aria-label="Flick right"]')?.click();
       if(id==='juggler')document.querySelectorAll('.fp-choice .fk-actions button')[choice]?.click();
+      if(id==='lucky_dip')document.querySelector('.fp-dip .fk-actions button:last-child').click();
+      if(id==='domino'){
+        const expected=G.pool.map(d=>FarkTable.readTopple(d,1).face);
+        document.querySelector('.fp-domino .fk-actions button:last-child').click();
+        return expected;
+      }
     },{id,lanes,choice});
 
     const rows=[['transmute',[0,4]],['counterfeit',[3,0]],['magnet',[1]],['lucky_dip',[2,4]],
@@ -57,7 +64,12 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         });
         _rollD=()=>1;
       });
-      await step(160);await go(id,list,choice);
+      await step(160);
+      const expected=await go(id,list,choice);
+      if(id==='lucky_dip'){
+        assert(await read(()=>!!document.querySelector('.fp-dip.shaking')));
+        await step(1100); // Shake and reveal precede contact on the table.
+      }
       let visible=false;
       for(const time of [140,126,112]){
         await step(time);
@@ -76,7 +88,7 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
       // graphics recovery timeout. Still require a clean, playable table.
       if(id==='domino'){
         for(let i=0;i<10&&await read(()=>G.phase==='rolling');i++)await step(80);
-        assert(await read(()=>G.pool.every(d=>d.val===1)),'Domino must reach all six lanes');
+        assert.deepEqual(await read(()=>G.pool.map(d=>d.val)),expected,'Domino must reach all six lanes');
       }
       const report=await read(()=>({ph:G.phase,charges:G.pF[0]?.charges,
         dice:G.pool.map(d=>[d.val,window.D3X?._dieOfChip(d.el)?.phys?.v]),
@@ -101,9 +113,11 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
           if(!c)return null;
           const rgba=c.getContext('2d').getImageData(100,120,1,1).data;
           return {name:c.dataset.host,filled:rgba[0]>0&&rgba[3]===255,
+            clear:Number(img.dataset.crop)>0&&img.dataset.crop===c.dataset.crop,
             full:c.width===img.naturalWidth,shared:window._tblImg===c};
         });
-        assert.deepEqual(fit,{name:id,filled:true,full:true,shared:true},id+' at '+width);
+        const clear=!['aldric','ambrose'].includes(id);
+        assert.deepEqual(fit,{name:id,filled:true,clear,full:true,shared:true},id+' at '+width);
       }
       console.log(width+' × '+height+' – all eight paintings');
     }
