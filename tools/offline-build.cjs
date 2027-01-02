@@ -56,6 +56,7 @@ for (const file of ['assets/fark/offline.js','assets/fark/intro.js','assets/fark
   'assets/fark/opening.js','assets/fark/opening.css','assets/fark/inn/welcome.webp','assets/fark/inn/challenge.webp',
   'assets/fark/heist.js','assets/fark/heist.css','assets/fark/heist/lining.webp','assets/fark/heist/trinkets.webp',
   'assets/fark/dares.js','assets/fark/dare-motion.js','assets/fark/dare-motion.css',
+  'assets/fark/speech.js','assets/fark/speech.css',
   ...Object.values(require('../assets/fark/dares.js').sleeves),
   'Art/Assets/Match/Commoner/Props/optimized/pouch_opt.webp','Art/Assets/Match/Commoner/Props/optimized/pouch03_opt.webp',
   'Art/Assets/Icons/optimized/parchment_opt.webp',

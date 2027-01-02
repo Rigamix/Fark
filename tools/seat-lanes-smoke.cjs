@@ -315,10 +315,15 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
           const bounds=await p.evaluate(()=>{
             const rect=id=>document.getElementById(id).getBoundingClientRect();
             const body=rect('dlgScroll'),badge=rect('tellBadge'),row=rect('throwLine');
-            return {space:row.top-Math.max(body.bottom,badge.bottom),badge:body.left-badge.right,
+            // The words can now sit below the rule or beside it. Check
+            // the actual separation from both the rule and the whole fan.
+            const cards=Array.from(document.querySelectorAll('#famRowO .fcv'),c=>c.getBoundingClientRect());
+            return {space:row.top-Math.max(body.bottom,badge.bottom),
+              badge:Math.max(body.left-badge.right,body.top-badge.bottom),
+              cards:body.top-Math.max(...cards.map(c=>c.bottom)),
               score:body.top-rect('raceWrap').bottom,right:rect('screen-match').right-body.right};
           });
-          assert(bounds.space>=27&&bounds.badge>0&&bounds.score>=12&&bounds.right>=0,JSON.stringify(bounds));
+          assert(bounds.space>=27&&bounds.badge>0&&bounds.cards>0&&bounds.score>=12&&bounds.right>=0,JSON.stringify(bounds));
           await shot('compact-'+height);
         }
       }

@@ -240,7 +240,7 @@ const FarkRewards=(()=>{
     ov.appendChild(stage);ov.classList.add('trading');
     if(aside){
       const paper=stage.querySelector('.dlg-scroll'),text=paper.firstChild;
-      const stop=dlgBubbleWatch(paper,text,_bbSeed(text.textContent));
+      const stop=FarkSpeech.aside(paper,text);
       ctx.stop=()=>{stop?.();if(typeof SFX!=='undefined')SFX.hush?.();};
       if(typeof SFX!=='undefined')SFX.speak?.(owner(o),G,'PRIZE');
     }

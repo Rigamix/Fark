@@ -62,55 +62,13 @@ if(location.hash==='#from-tavern')document.documentElement.classList.add('from-t
 :root{
   --hud-h: 80px;                 /* HUD bar at top of screen */
   --controls-h: 80px;            /* match controls bar at bottom */
-  --activate-zone-h: 76px;       /* activation zone above controls */
-  /* P583: 100px -> 168px, so the zone clears the card row now that the cards
-     are 122px tall. Raised HERE and not on .activate-zone's own `bottom`,
-     because this var also feeds --dice-area-pad-bottom - the two are meant to
-     move together, and nudging only the zone would silently desync the space
-     reserved for it from where it actually sits. */
-  /* P597: 140 -> 80, and this var now positions the ZONE AND NOTHING ELSE.
-     It used to do double duty - .activate-zone's `bottom` (position) AND the
-     --dice-area-pad-bottom calc (the dice block's reservation) - which is why
-     P583's 100->140 bump to clear the card row ALSO lifted the dice 29.7px as a
-     side effect. Denis: "did you move the dice row higher? ... Move it down".
-     Lowering it to 80 spends clearance P583 over-bought: measured on the shipped
-     build, zone bottom to card top was 140px, far more than the lap it was
-     raised to cure. Dropping the zone 60px keeps ~80px of that and buys the
-     band the kept tray needs (below). */
-  /* P610: 80 -> 70. Buys the kept tray 10px more clearance to the drop target
-     at the tight end of Denis's band (710 was +6.12px after the dice came
-     down) and costs nothing else: since P597 this var no longer feeds the
-     dice reservation, so lowering the zone does not move the dice. Paid for
-     out of zone-to-card clearance, still 70px against the lap P583 cured. */
   --activate-zone-gap: 70px;
-  /* P597: the DICE BLOCK's reservation, split out of the var above. Same
-     number P583 found there (100), so the dice return to their pre-P583 height
-     rather than to a new invented one. */
-  /* P610: 100 -> 88. P597 restored the pre-P583 value and landed the dice at
-     44.16%% of viewport height at 740, about 10px above the line Denis marked
-     at 45.6%%. The response is flat and measured - 0.7436px of block travel
-     per 1px of reserve removed, the 2.9:1 .dice-spacer split - so 12px buys
-     8.9px, which is the gap. Not taken lower: the kept tray's clearance to
-     the drop target is spent out of the same band, and 88 keeps it positive
-     at every height in the 700-760 band Denis plays on. */
-  --dice-reserve-gap: 88px;
   /* P613: how far above the player's card row the invisible activation
      threshold sits. THE ONE KNOB for the whole gesture - see _cardThresholdY.
      cqw so it scales with the row it is measured from. The brief asks for
      this to be tuned by hand: raise it if cards fire by accident, lower it
      if the drag feels unresponsive. */
   --card-arm-lift: clamp(20px,6.5cqw,33px);
-  --dice-min-clearance: 36px;    /* mandatory min space between zones — also
-                                    reserves room for floating card-trigger
-                                    labels (e.g. "+200 BOWL") that appear
-                                    just below the dice when an active card
-                                    fires. Was 18px which was too tight to
-                                    fit those labels without overlap. */
-  /* P597: reads --dice-reserve-gap, not --activate-zone-gap. That one
-     substitution is the whole decoupling: the zone can now be positioned
-     without moving the dice, and vice versa. Verified by measurement, not by
-     reading - the zone's box moves 0.00px across every value of the reserve. */
-  --dice-area-pad-bottom: calc(var(--activate-zone-h) + var(--dice-reserve-gap) + var(--dice-min-clearance));
   /* Stable Y position (within #diceArea) for the tell-badge overlay.
      Above this band: opp dice + dialogue. Below: player area. Tell-badge
      is absolute-positioned at this Y so it NEVER shifts when player dice
@@ -123,15 +81,8 @@ if(location.hash==='#from-tavern')document.documentElement.classList.add('from-t
   --tell-badge-y: 260px;
   --tell-badge-h: 110px;
 }
-@media (max-height:700px){:root{--activate-zone-h: 50px;--activate-zone-gap: 50px;--dice-reserve-gap: 50px;/* P597: MANDATORY companion - without it short phones inherit the 100px default, pad goes 128 -> 178 and the dice LIFT 37px */--dice-min-clearance: 28px;--tell-badge-y: 200px;--tell-badge-h: 80px}}
-/* ≤580: keep activate-zone-h/gap same as ≤700 (the .activate-zone CSS
-   override only goes that far). Tell-badge reserved height drops to
-   60px because at SE1 viewport (320x568) the sum of fixed children
-   (opp dice + tell + score row + player dice + paddings) was exceeding
-   the available content area, forcing dice to overflow into the
-   activate-zone band. Reducing tell-badge-h frees ~24px of vertical
-   space — enough to keep dice cleanly above the activate zone. */
-@media (max-height:580px){:root{--dice-min-clearance: 22px;--tell-badge-y: 170px;--tell-badge-h: 60px}}
+@media (max-height:700px){:root{--activate-zone-gap:50px;--tell-badge-y:200px;--tell-badge-h:80px}}
+@media (max-height:580px){:root{--tell-badge-y:170px;--tell-badge-h:60px}}
 
 /* ════════════════════════════════════
    SCREEN WRAPPER
@@ -1873,7 +1824,10 @@ body:has(#screen-match.tip-open) :is(.peek-float,.honey-float){visibility:hidden
    would still leave the drop-shadows pointing up the screen, because a filter
    is applied before the element's own transform. Without it this row is built
    exactly like #famRowP, which is one shape to reason about instead of two. */
-#famRowO{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px + var(--bar-top) + 23cqw);/* P580: down, off the turn plate */
+#famRowO{position:absolute;left:50%;
+  /* Share the gap below the turn plate as usable height decreases.
+     The table container already excludes the top inset. */
+  top:calc(env(safe-area-inset-top,0px) + 8px + clamp(21.1cqw,14cqh - var(--fk-bottom)*.14,var(--bar-top) + 23cqw));
   /* Keep the far hand slightly foreshortened in a single plane. */
   transform:translateX(-50%) scaleY(.95);
   display:flex;gap:0.6cqw;z-index:40}
@@ -2401,79 +2355,6 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
 .d3selg i{position:absolute;inset:0;background:#ffd061;border-radius:3px}
 .d3selg2 i{background:#ffbf55;filter:blur(5px);opacity:.8}
 #potTag{display:none !important}
-#screen-match #dlgPortrait{display:none !important}
-/* The match bubble starts below the score flags, including the taller leader.
-   Keep it on the match surface so a table shake cannot drag the dialogue. */
-#screen-match .dlg-box{z-index:9500}
-#screen-match .dlg-inner{align-items:flex-start;padding-block:0;max-height:none}
-/* P649: THE FLAT PANEL IS GONE - background, border and radius all came off,
-   because the bubble is painted now (see dlgBubblePaint). What stays is the
-   BOX: this element's border box is the bubble's core, and the tail hangs
-   outside it, which is why .dlg-scroll keeps overflow:visible.
-   flex:0 1 auto rather than the base rule's flex:1 - the bubble has to hug
-   the text for the shrink-to-fit search to mean anything, and flex:1 made it
-   fill the row regardless. */
-/* The whole line can use the space below the crest. Natural width for a
-   short remark, full usable width before wrapping a longer one. */
-#screen-match #dlgBox .dlg-inner{box-sizing:border-box;padding:0 2.2cqw;min-width:0}
-#screen-match #dlgScroll{
-  background:none;border:0;border-radius:0;box-shadow:none;
-  /* The dialogue font sits high in its line box. Balance the ink inside
-     the parchment itself, independent of the tail above it. */
-  padding:4.55cqw 4.65cqw 3.5cqw;margin:0;display:block;
-  flex:none;box-sizing:border-box;width:max-content;max-width:100%;min-width:28cqw;
-  transform-origin:var(--tip-x,5cqw) var(--tip-y,-2.5cqw)
-}
-/* behind the text, and allowed out of the box: the tail lives out here.
-   P652: THE ISOLATION IS NOT HERE ANY MORE. P649 put it on the root so the
-   light layer would tint the parchment rather than the page - correct then,
-   and it would trap the drop shadow now, which has to multiply against the
-   TABLE. It lives on an inner <g> holding the parchment and the light; the
-   shadow is a sibling outside it. Two blend targets, two scopes. */
-#screen-match #dlgScroll svg.dlg-bubble{position:absolute;z-index:0;
-  pointer-events:none;overflow:visible}
-/* the flat drop-shadow the darkening layer replaces. Scoped off here rather
-   than deleted from .dlg-scroll, which #resDlg and the shop bubble share.
-   IT ALSO HAS TO GO FOR THE SHADOW TO WORK AT ALL: a filter on an ancestor
-   is a backdrop root, and backdrop-filter cannot see past one. */
-#screen-match #dlgScroll{filter:none}
-/* P660: the cast shadow is gone entirely - see the note in DLG_BUBBLE. */
-#screen-match #dlgScroll canvas{display:none}
-/* P651: BIGGER, AND THE THREE-LINE RULE STILL HOLDS - which needed both
-   halves of this, because they trade off. Measured across all 1075 lines at
-   the shipped 356px of text width:
-     3.4cqw as shipped        worst 3 lines, 0 of the 40 longest over
-     3.8cqw alone             worst 4,       1 over
-     4.2cqw alone             worst 4,       5 over
-   The face could not grow at all without breaking the guarantee Denis asked
-   for one message earlier - until the TRACKING came off. .dlg-text ships
-   letter-spacing:.3px and word-spacing:2px, and at ~16 words a line that is
-   ~35px spent on air; zeroing them buys back almost exactly one font step:
-     3.8cqw + no tracking     worst 3,       0 over
-     4.2cqw + no tracking     worst 4,       1 over
-   So 3.8cqw with the tracking off - a 12% larger face that also reads
-   tighter, with the guarantee intact. 4.2cqw is the next step and costs a
-   handful of four-line bubbles; that one is Denis's call, not a measurement.
-   SCOPED to the match: the base .dlg-text tracking is shared with #resDlg
-   and the shop's cant-afford bubble, which are not what he is reading. */
-/* P652: 0.2px of tracking back, and that is the WHOLE budget - measured at
-   3.8cqw across the 40 longest of 1075 lines, 0.2 holds three lines and 0.35
-   tips one to four. Word-spacing stays at 0; it was the expensive one.
-   AND THE INK IS A STEP BELOW THE ACCENT, per Denis's standing rule that text
-   should always be a little darker than the accent it is drawn from. This
-   prints in the speaker's own --patCol, so it is that colour mixed 78/22 with
-   a near-black brown: still recognisably theirs, but sitting under the accent
-   rather than glowing at it on parchment. color-mix because --patCol is a
-   different value per patron and there is nowhere to hand-darken 29 of them.
-   The plain declaration stays above as the fallback, so anything that does
-   not understand color-mix keeps today's colour rather than losing the rule. */
-/* P677: upright, to try - Denis: "use the non italic version ... just to
-   see if it works better". One property back if it does not. */
-#screen-match #dlgText{
-  font-family:var(--font-dlg);font-style:normal;font-weight:400;font-size:clamp(13px,3.8cqw,20px);
-  color:var(--patCol,#3a2812);color:color-mix(in srgb,var(--patCol,#3a2812) 78%,#14100a);
-  line-height:1.25;letter-spacing:.15px;word-spacing:0;text-wrap:balance
-}
 /* NPC kept dice: die-shaped RIM only in the patron's colour — no
    blurred halo (it read as a tinted shadow under the dice) */
 .die.oppkeep .d3selg i{background:#d94c3d}
@@ -2790,7 +2671,7 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
 #tokOImg .patron-face .npc-avatar-art{filter:brightness(1.08) saturate(1.22) contrast(1.05)}
 #screen-match #tokOImg>img,.reply-bust>img{image-rendering:auto}
 /* Match and result avatars share the ring. Results frame the whole bust below. */
-#tokOImg .npc-avatar-art,.res-dlg .dlg-portrait .npc-avatar-art{position:absolute;display:block;
+#tokOImg .npc-avatar-art{position:absolute;display:block;
   inset:0;width:100%;height:100%;max-width:none;max-height:none;
   object-fit:cover;object-position:var(--portrait-face-x,50%) var(--portrait-face-y,39%);
   transform:scale(var(--portrait-avatar-zoom,1.22));
@@ -3074,8 +2955,7 @@ body:has(:is(#bossPeekPanel.on,#gbSheet.on,#loStage)) #ptCards .curseVapour :is(
 /* 15, not 23: the 23 was clearing a bottom strip that lived at a fixed
    offset. The strip is placed off the dice now, and with the line lower the
    old padding walked the turn total into the controls. */
-#screen-match .kept-zone{padding-top:15cqw;padding-left:0}
-#screen-match .kept-zone{align-items:center}
+#screen-match .kept-zone{padding-top:var(--tally-gap,15cqw);padding-left:0;align-items:center}
 /* A flex gap cannot go negative, and it has to: the 3D die is drawn at 0.77
    of its DOM box, so touching boxes still leave a third of a die of air.
    Overlap the boxes instead - Denis wants a tight line. */
@@ -3739,25 +3619,11 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
 /* Mid-match panel is z:10200 — tooltip needs higher to clear it. */
 #mLoadout-ov .lo-mini-card.peeked .mcard-tooltip{z-index:10500;opacity:1!important;pointer-events:auto}
 
-/* ─── THE ACTIVATE ZONE IS GONE ───
-   P613 retired it behind display:none; P663 removed the element, its rules
-   and its three functions outright, because a feature switched off reads as
-   present to anyone scanning the file. There is no drop target: cards sit at
-   the bottom, nothing is above them, and an invisible threshold decides.
-   ITS RESERVED SPACE IS A DIFFERENT MATTER AND IS DELIBERATELY KEPT.
-   --activate-zone-h and --dice-reserve-gap now set where the dice block
-   sits, which Denis tuned to his mark in P610; reclaiming that 76px would
-   drop the dice ~56px and undo it. The names are historical - they reserve
-   room for the card row, not for a zone. */
+/* The old activation area is unused. The dice area now reserves the
+   actual space for speech and the near hand independently. */
 
 .activate-zone_retired{
   position:absolute;left:20%;right:20%;height:76px;
-  /* P583c: THE VAR NOW ACTUALLY SETS THIS. It was a literal 100px while
-     --activate-zone-gap - whose own comment reads "gap from controls top to
-     activate zone bottom" - fed only --dice-area-pad-bottom. So the space
-     RESERVED for the zone and the zone's POSITION were two independent numbers
-     that happened to agree at 100. Raising the var moved the reservation and
-     left the zone where it was, which is how this was caught. */
   bottom:calc(100% + var(--activate-zone-gap));
   display:flex;align-items:center;justify-content:center;
   background:transparent;
@@ -4119,12 +3985,11 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
 .dice-area{
   flex:1;min-height:0;display:flex;flex-direction:column;
   align-items:center;
-  /* Mandatory bottom padding reserves layout space for the .activate-zone
-     overlay (which is position:absolute over the player card bar) plus a
-     min clearance. This prevents player dice from drifting down into the
-     activation zone when the dice-spacer flex grows. Without this, on
-     short phones the dice landed on top of the chest icon. */
-  padding:62px 6px var(--dice-area-pad-bottom);
+  /* Keep the tuned 390px table proportions and scale both reserves
+     with its printed width, even with a short landscape viewport. */
+  --throw-pad:min(62px,16cqw);
+  --dice-area-pad-bottom:min(200px,51.3cqw);
+  padding:var(--throw-pad) 6px var(--dice-area-pad-bottom);
   position:relative;overflow:hidden;
 }
 .dice-spacer{flex:1;min-height:0}
@@ -4150,60 +4015,6 @@ html.fk3d #screen-match .die-wrap:has(.die.d3on.selected)::after{
   animation:deadAirIn 1.8s ease-out forwards;
 }
 @keyframes deadAirIn{0%{opacity:0}100%{opacity:1}}
-
-/* ─── DIALOGUE BOX ─── */
-.dlg-box{
-  position:absolute;
-  top:var(--speech-top,calc(env(safe-area-inset-top,0px) + 32cqw + 28px));
-  left:0;right:0;
-  z-index:90;display:flex;justify-content:center;
-  /* P682: .5s -> .34s, matching the scroll's scale - they were mismatched
-     durations on different elements, which is the scale-stops-then-
-     crossfade wonk Denis described */
-  pointer-events:none;opacity:0;transition:opacity .34s ease;
-  height:0;overflow:visible;padding:0;
-}
-
-/* P660: SCALES UP FROM THE SPEAKER'S SIDE. Denis: "scale up from the side of
-   the patron portrait rather than a fade". The origin is the bubble's own
-   top-left - the corner the tail is on - so it reads as coming out of them.
-   The opacity fade stays underneath; what changed is that something moves. */
-/* P682: .72 -> .55 so the motion carries the entrance; the dead `opacity
-   .3s` term went with it (nothing ever changes the scroll's own opacity) */
-#screen-match #dlgScroll{scale:.55;transition:scale .34s cubic-bezier(.2,1.3,.35,1)}
-#screen-match .dlg-box.show #dlgScroll{scale:1}
-.dlg-box.show{opacity:1}
-#screen-match .dlg-box.cut{transition-duration:.12s}
-#screen-match .dlg-box.cut #dlgScroll{scale:1;transition-duration:.12s}
-.dlg-inner{display:flex;align-items:center;gap:8px;padding:2px 4px;width:100%;max-width:100vw;justify-content:flex-start}
-.dlg-portrait{
-  /* Bumped 60→78 px (~30% larger) per player feedback. The 8px gap above
-     and reduced .dlg-inner side padding (8→4) buys back the space so the
-     parchment width doesn't shrink. */
-  width:78px;height:78px;border-radius:4px;image-rendering:auto;
-  border:none;box-shadow:none;
-  background:transparent;overflow:hidden;flex-shrink:0;
-  margin-left:2px;
-}
-.dlg-portrait img{width:100%;height:100%;image-rendering:auto;display:block}
-.dlg-scroll{
-  /* Wider parchment so 3-line dialogues with orphan words fit on 2.
-     Uses available viewport width minus portrait + paddings. Was 280px
-     fixed which forced wraps mid-sentence. Calc updated for larger
-     portrait: 78px portrait + 8px gap + ~14px margins ≈ 100px reserved. */
-  position:relative;flex:1;max-width:calc(100vw - 100px);padding:10px 22px;overflow:visible;
-  display:flex;align-items:center;justify-content:center;
-  /* Sharp dark-brown drop shadow so the parchment reads cleanly against
-     the wood background. Zero blur = crisp pixel-art edge. */
-  filter:drop-shadow(2px 4px 0 rgba(38,22,12,0.85));
-}
-.dlg-scroll canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0}
-.dlg-text{
-  position:relative;z-index:1;
-  font-family:'IM Fell English',serif;font-size:clamp(14px,3.6vw,16px);
-  color:#4a3828;line-height:1.25;letter-spacing:0.3px;word-spacing:2px;
-  text-align:center;text-wrap:balance;
-}
 
 /* ─── PLAYER DICE ROW ─── */
 .player-dice-row{
@@ -7066,9 +6877,6 @@ body::before,body::after{display:none!important}
   /* CONTINUE: text stays at the same readable size; the box grows via
      padding so the button feels like a proper primary action. */
   #btnContinue,#btnStore{padding:20px 56px;min-width:180px;font-size:18px}
-  /* Parchment dialog text — clamp(12,3.5vw,16) pins to 12px on 320w,
-     too small at arm's length. */
-  .res-dlg .dlg-text{font-size:15px;line-height:1.35}
 }
 .end-draft-cards{display:flex;gap:10px;justify-content:center;margin-bottom:8px}
 .end-draft-cards .draft-card-wrap{width:clamp(64px,20vw,90px);touch-action:none;user-select:none;-webkit-user-select:none}
@@ -7307,24 +7115,6 @@ body::before,body::after{display:none!important}
 .char-card.card-shake{animation:cardShake .35s ease-out}
 @keyframes cardShake{0%,100%{transform:translateX(0)}15%{transform:translateX(-6px)}30%{transform:translateX(5px)}45%{transform:translateX(-4px)}60%{transform:translateX(3px)}75%{transform:translateX(-1px)}}
 .char-card{overflow:visible}
-.cant-afford-bubble{
-  position:absolute;left:-14px;right:-14px;bottom:4px;
-  z-index:200;pointer-events:none;
-  opacity:0;animation:bubblePop .3s ease-out forwards;
-}
-.cant-afford-bubble .dlg-scroll{
-  position:relative;padding:6px 16px;display:flex;align-items:center;justify-content:center;
-}
-.cant-afford-bubble .dlg-scroll canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0}
-.cant-afford-bubble .dlg-text{
-  position:relative;z-index:1;
-  font-family:'IM Fell English',serif;font-size:clamp(14px,3.8vw,18px);
-  color:#4a3828;line-height:1.3;text-align:center;text-wrap:balance;
-}
-.cant-afford-bubble.fade-out{animation:bubbleFade .3s ease-in forwards}
-@keyframes bubblePop{0%{opacity:0;transform:translateY(4px) scale(.9)}100%{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes bubbleFade{0%{opacity:1}100%{opacity:0}}
-
 /* Portrait overflows the top of the panel */
 .portrait-wrap{
   width:110px;height:130px;
@@ -7573,18 +7363,8 @@ body::before,body::after{display:none!important}
   .bs-portrait{width:120px!important;height:120px!important}
   .boss-splash .hs-name{margin-top:6px!important;font-size:30px}
   /* Match screen — reposition elements for small screens */
-  /* Override only top padding — bottom is now driven by --dice-area-pad-bottom */
-  .dice-area{padding-top:2px}
   .loadout-fab{bottom:88px}
   .match-btn-yield{bottom:calc(100% + 50px);height:50px;left:20%;right:20%}
-  /* On short phones, push the player dice DOWN within the dice area so
-     they sit closer to the kept tray, but leave clearance above the
-     activate zone (chest icon) at the bottom. 3:2 puts them at ~60%
-     from top — uses the previously-empty band without colliding. */
-  /* Short phones: keep upper spacer flexible so opp dice + dialogue have
-     room to breathe. Bottom spacer 0 — dice sit at bottom against the
-     padding-bottom reservation. */
-  #diceArea{--sp-before:3;--sp-after:0}
   .match-btn-roll{width:clamp(120px,34vw,160px)}
   .match-btn-bank{flex:0 0 clamp(72px,22vw,100px)}
   .match-btn-flee{width:clamp(44px,12vw,56px)}
@@ -7603,10 +7383,9 @@ body::before,body::after{display:none!important}
   /* ── Compact card bars — reduce lift/spread ── */
   .card-bar.bot .mcard{margin-left:-28px}
   .card-bar.top .mcard{margin-left:-28px;--base-ty-top:-70%}
-  .card-bar.top{margin-top:14px}
-  .dlg-portrait{width:60px;height:60px}
-  .dlg-scroll{max-width:calc(100vw - 80px);padding:8px 22px}
-  .dlg-text{font-size:clamp(12px,3.2vw,14px)}
+  /* Only the legacy hand needs extra room. Its empty anchor must not
+     move the dice when a browser toolbar crosses the height breakpoint. */
+  .card-bar.top:has(.mcard){margin-top:14px}
   /* ── Compact controls ── */
   .controls{padding:6px 10px calc(10px + var(--fk-bottom))}
   .match-btn{min-height:44px}
@@ -9958,8 +9737,7 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
    "×1.0" inline pill that was hard to read mid-match. Now mirrors the
    tell-badge hierarchy: icon, big name, oversized multiplier, label —
    with a dark-brown drop shadow so it lifts off the wood background.
-   Lives in #diceArea between dlgBox and playerZone (same mount as
-   before — only the visual changed). */
+   Mounted in #diceArea above the throwing line. */
 .rs-mult-badge{
   font-family:var(--font-ui);
   color:rgba(220,180,120,1);letter-spacing:1.4px;
@@ -10021,13 +9799,8 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 @keyframes rsPop{0%{transform:scale(1.5);opacity:.6}100%{transform:scale(1);opacity:1}}
 @keyframes rsLost{0%{transform:scale(1.3);opacity:1}50%{transform:scale(.9);opacity:.5}100%{transform:scale(1);opacity:1}}
 
-/* ── Tells: per-patron passive-rule badge (medieval, sits beside player dice) ──
-   Lives as a flex CHILD of #diceArea (between dlgBox and the player-zone
-   spacer) so it sits in the natural empty space between NPC dice and
-   player dice. No more viewport-% positioning that overlaps either the
-   NPC dice (when % is too small) or the player score row (when % is
-   too big). Pointer-events:none keeps it click-through; z-index above
-   the splash bg (z:10000) so it stays visible during reveal. */
+/* Per-patron rule. In a match, #tellBadge sits by the opposing hand.
+   Speech measures the actual reminder after its wording has wrapped. */
 .tell-badge{
   /* ABSOLUTE positioning, anchored to viewport (position:fixed) so the
      badge stays put regardless of:
@@ -10381,10 +10154,6 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
 .turn-tally{display:flex;justify-content:center;align-items:baseline;gap:3.2cqw;min-height:7.2cqw;max-width:100%;}
 .turn-tally [role="button"]{pointer-events:auto;cursor:pointer}
 .turn-tally [role="button"]:focus-visible{outline:1px solid #e8b681;outline-offset:3px;border-radius:3px}
-/* Reserve space for the named hand even on a short phone. The points,
-   dice and controls keep the same anchors as dice are selected. */
-@media(max-height:740px){#screen-match .kept-zone{padding-top:13cqw}}
-
 #screen-match .turn-tally .kept-total{flex:none}
 .turn-tally:has(.turn-extra:not([hidden])) .kept-total{transform-origin:right center}
 .turn-tally .turn-extra{transform-origin:left center}
@@ -10526,25 +10295,38 @@ body.legend .top-bar .title .letter{animation:legendShimmer 4s ease-in-out infin
     width:14.5cqw;left:1cqw;flex-direction:column;gap:.3cqw}
   #screen-match #tellBadge .tb-title{display:none}
   #screen-match #tellBadge .tb-val-inline{font-size:clamp(11px,3.38cqw,15px);line-height:1.05;margin-left:0;letter-spacing:0}
-  #screen-match #dlgScroll{--compact-speech:1;padding:3.35cqw 4cqw 2.45cqw}
-  #screen-match #dlgText{font-size:clamp(12px,3.55cqw,16px);line-height:1.14;letter-spacing:0}
-  #screen-match:has(#tellBadge) #dlgBox .dlg-inner{padding-left:16.5cqw;padding-right:1.8cqw}
-  #screen-match:has(#tellBadge) #dlgScroll{min-width:32cqw}
 }
 /* A landscape phone uses the portrait frame at less than half scale.
    Keep the rule and its hit area inside the far hand's band. */
 @container (max-width:240px) {
+  /* In the letterboxed frame the 42px lane controls take up an
+     unusually large part of the table. Share the empty space below. */
+  #screen-match #diceArea{--dice-area-pad-bottom:35cqw}
   #screen-match #tellBadge{min-height:21cqw;max-height:26cqw}
   #screen-match #tellBadge .tb-title{display:none}
   #screen-match #tellBadge .tb-val-inline{font-size:4.15cqw;line-height:1.05}
 }
-/* The two hands share the table with the lane signs and the total on
-   short phones. Anchor the row above the player's fan so changes in
-   the available flex space never put the total behind a card. */
+/* Reserve room for speech even when silent. Let the spacer grow
+   only as far as the tally and the near fan allow. */
+#screen-match #diceArea {
+  --tally-gap:clamp(10cqw,30cqh - 45cqw,15cqw);
+  --near-hand:calc(15.25cqh + 22.6cqw + var(--tally-gap));
+}
+#screen-match #diceArea>.dice-spacer:has(~ #playerZone) {
+  /* Keep a clear line below the far fan and near half height on tall tables. */
+  --throw-line:clamp(50cqw,47cqh - 29cqw - env(safe-area-inset-top,0px),56cqw);
+  min-height:max(0px,min(var(--throw-line) - var(--throw-pad),100% + var(--dice-area-pad-bottom) - var(--near-hand)));
+}
 @container (min-aspect-ratio: 7/12) {
   #screen-match #playerZone{position:absolute;left:0;right:0;top:calc(100% - 15.25cqh - 32.6cqw)}
-  #screen-match .kept-zone{padding-top:10cqw}
-  #screen-match #famRowO{top:calc(env(safe-area-inset-top,0px) + 8px + 24cqw)}
+  #screen-match #diceArea{--tally-gap:10cqw;padding-block:0}
+  /* A little more space above the lane actions, independent of who
+     speaks. Recover the regular fan size as the table grows taller. */
+  #screen-match #famRowO .fcv{max-width:clamp(6.75cqh,16.7cqh - 14.2cqw,8.4cqh)}
+}
+@container (min-aspect-ratio: 2/3) {
+  #screen-match #playerZone{top:calc(100% - 15.25cqh - 31.45cqw)}
+  #screen-match #famRowO{top:calc(env(safe-area-inset-top,0px) + 8px + 20.35cqw)}
 }
 
 /* Shared reading surfaces */
@@ -10971,23 +10753,8 @@ body.reduced-motion .sheenTxt{display:none}
   <div class="dice-spacer" style="flex:var(--sp-after,0)"></div>
 </div>
 
-<!-- Dialogue box - P701: a DIRECT child of #screen-match, the #tellBadge
-     fix (~12905) applied to the bubble at last. The bust shake's transform
-     on #diceArea made #diceArea the containing block for this box, so the
-     bubble jumped by #diceArea's screen offset - an offset that varies
-     with whatever renders above the dice - and #diceArea's
-     overflow:hidden clipped it mid-shake. No ancestor, no hijack. -->
-<div class="dlg-box" id="dlgBox">
-  <div class="dlg-inner">
-    <div class="dlg-portrait" id="dlgPortrait">
-      <img id="dlgImg" src="" alt="">
-    </div>
-    <div class="dlg-scroll" id="dlgScroll">
-      <canvas id="dlgCanvas"></canvas>
-      <div class="dlg-text" id="dlgText">"Welcome to the table, stranger."</div>
-    </div>
-  </div>
-</div>
+<!-- Speech belongs to the table, outside the throwing area's shake. -->
+<div id="dlgBox" aria-hidden="true"></div>
 
 <!-- PLAYER CARD BAR (fanned, tucked under controls) -->
 <div class="card-bar bot" id="playerCards">
@@ -11352,11 +11119,13 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/play.js?v=27"></script>
 <script src="assets/fark/heist.js?v=1"></script>
 <link rel="stylesheet" href="assets/fark/heist.css?v=1">
-<script src="assets/fark/dare-motion.js?v=1"></script>
-<link rel="stylesheet" href="assets/fark/dare-motion.css?v=1">
+<script src="assets/fark/speech.js?v=1"></script>
+<link rel="stylesheet" href="assets/fark/speech.css?v=1">
+<script src="assets/fark/dare-motion.js?v=2"></script>
+<link rel="stylesheet" href="assets/fark/dare-motion.css?v=2">
 <script src="assets/fark/dares.js?v=1"></script>
 <script src="assets/fark/opponent.js?v=15"></script>
-<link rel="stylesheet" href="assets/fark/play.css?v=17">
+<link rel="stylesheet" href="assets/fark/play.css?v=18">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
 <script src="assets/fark/opening.js?v=2"></script>
 <script src="assets/fark/ferrand.js?v=2"></script>
@@ -11366,7 +11135,7 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <link rel="stylesheet" href="assets/fark/table.css?v=12">
 <link rel="stylesheet" href="assets/fark/rewards.css?v=10">
 <script src="assets/fark/reward-heads.js"></script>
-<script src="assets/fark/rewards.js?v=12"></script>
+<script src="assets/fark/rewards.js?v=13"></script>
 <link rel="stylesheet" href="assets/fark/focus.css?v=3">
 <script src="assets/fark/focus.js?v=10"></script>
 <script>const FK_SAVE_KEY=Ferrand.active?'fark.ferrand.v1':'gambit4_proto';</script>
@@ -13009,79 +12778,6 @@ function drawPixelPanel(canvas,bevelCol,faceCol,shadowCol,seed,wobbleFreq,openBo
   }
   ctx.putImageData(imgData,0,0);
 }
-function drawPixelScroll(canvas){
-  const W=canvas.width=canvas.offsetWidth*2,H=canvas.height=canvas.offsetHeight*2;
-  if(W<10||H<10)return;
-  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
-  const rand=mkRand(7771);
-  const marginH=Math.round(W*0.02);
-  const marginV=Math.round(H*0.06);
-  const parchLt=[195,175,140],parchDk=[155,135,100];
-  const edgeColor=[120,100,70];
-  const imgData=ctx.createImageData(W,H);const d=imgData.data;
-  function setP(x,y,r,g,b,a){
-    if(x<0||x>=W||y<0||y>=H)return;
-    const i=(y*W+x)*4;
-    d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=a!==undefined?a:255;
-  }
-  /* Wobble arrays for all 4 edges */
-  const wobbleL=new Int8Array(H),wobbleR=new Int8Array(H);
-  let wl=0,wr=0;
-  for(let y=0;y<H;y++){
-    if(rand()<0.08)wl+=(rand()<.5?1:-1);wl=Math.max(-3,Math.min(3,wl));wobbleL[y]=wl;
-    if(rand()<0.08)wr+=(rand()<.5?1:-1);wr=Math.max(-3,Math.min(3,wr));wobbleR[y]=wr;
-  }
-  const wobbleT=new Int8Array(W),wobbleB=new Int8Array(W);
-  let wt=0,wb=0;
-  for(let x=0;x<W;x++){
-    if(rand()<0.1)wt+=(rand()<.5?1:-1);wt=Math.max(-3,Math.min(3,wt));wobbleT[x]=wt;
-    if(rand()<0.1)wb+=(rand()<.5?1:-1);wb=Math.max(-3,Math.min(3,wb));wobbleB[x]=wb;
-  }
-  /* Rips on all 4 edges */
-  const rips=[];
-  for(let i=0;i<3;i++){const ry=Math.floor(rand()*H);const side=rand()<.5?'left':'right';rips.push({pos:ry,side,depth:2+Math.floor(rand()*4),span:3+Math.floor(rand()*5)});}
-  for(let i=0;i<2;i++){const rx=Math.floor(marginH+rand()*(W-2*marginH));const side=rand()<.5?'top':'bottom';rips.push({pos:rx,side,depth:2+Math.floor(rand()*3),span:4+Math.floor(rand()*6)});}
-  function isOutside(x,y){
-    const tEdge=marginV+wobbleT[x]||marginV;
-    const bEdge=H-marginV+((wobbleB[x])||0);
-    if(y<tEdge||y>=bEdge)return true;
-    const lEdge=marginH+(wobbleL[y]||0);
-    const rEdge=W-marginH+(wobbleR[y]||0);
-    if(x<lEdge||x>=rEdge)return true;
-    /* Check rips */
-    for(let i=0;i<rips.length;i++){const rp=rips[i];
-      if(rp.side==='left'||rp.side==='right'){
-        if(y>=rp.pos&&y<rp.pos+rp.span){const p=(y-rp.pos)/rp.span;const rd=Math.round(rp.depth*Math.sin(p*Math.PI));
-          if(rp.side==='left'&&x<lEdge+rd+2)return true;
-          if(rp.side==='right'&&x>rEdge-rd-2)return true;}
-      }else{
-        if(x>=rp.pos&&x<rp.pos+rp.span){const p=(x-rp.pos)/rp.span;const rd=Math.round(rp.depth*Math.sin(p*Math.PI));
-          if(rp.side==='top'&&y<tEdge+rd+2)return true;
-          if(rp.side==='bottom'&&y>bEdge-rd-2)return true;}
-      }
-    }
-    return false;
-  }
-  for(let y=0;y<H;y++){
-    for(let x=0;x<W;x++){
-      if(isOutside(x,y))continue;
-      const gy=y/H;const t=gy*.3;
-      const r=Math.round(parchLt[0]+(parchDk[0]-parchLt[0])*t);
-      const g=Math.round(parchLt[1]+(parchDk[1]-parchLt[1])*t);
-      const b=Math.round(parchLt[2]+(parchDk[2]-parchLt[2])*t);
-      setP(x,y,r,g,b);
-    }
-  }
-  /* Edge darkening pass */
-  for(let y=0;y<H;y++){for(let x=0;x<W;x++){
-    if(isOutside(x,y))continue;
-    if(!isOutside(x,y)&&(isOutside(x-1,y)||isOutside(x+1,y)||isOutside(x,y-1)||isOutside(x,y+1))){
-      setP(x,y,edgeColor[0],edgeColor[1],edgeColor[2]);
-    }
-  }}
-  ctx.putImageData(imgData,0,0);
-}
-
 /* ═══════ HAPTIC FEEDBACK ═══════
    Android Chrome/Firefox support navigator.vibrate(); iOS Safari silently
    ignores it. Gated by the "haptics" setting (default on — no-op on iOS
@@ -33078,7 +32774,6 @@ function _placeTurnText(){
   const showing=notice&&!notice.hidden;
   const nearNotice=showing&&!notice.classList.contains('foe');
   const tall=showing?notice.offsetHeight:Math.max(top.offsetHeight,bot.offsetHeight),gap=_STACK_GAP;
-  const speech=document.getElementById('dlgBox'),bubble=document.getElementById('dlgScroll');
   // Leave the rival's release arc empty even before the first score exists.
   // Short screens can put the explanation below that row instead.
   let limit=_rowTop-gap-(showing?_mw*.10:0);
@@ -33091,8 +32786,10 @@ function _placeTurnText(){
   if(hand)floor=Math.max(floor,hand.bottom);
   // Never write an effect across a lane action. When the strip can't
   // clear the controls, use the free space on our side of the line.
+  let laneAction=false;
   if(G?.phase==='choosing'&&!nearNotice){
     for(const pin of document.querySelectorAll('#screen-match .fp-pin:is(.wing,.preview)')){
+      laneAction=true;
       const head=pin.matches('.preview')?_mw*.052:0;
       limit=Math.min(limit,pin.getBoundingClientRect().top-head-gap);
     }
@@ -33101,15 +32798,17 @@ function _placeTurnText(){
   let baseline=Math.max(floor+tall+gap,Math.min(target,limit));
   // Reserve the full line through the toss. On a short phone the scoring
   // hint can sit closer to the dice without interrupting a spoken line.
-  if(!nearNotice&&speech?.classList.contains('show')&&bubble){
-    const bottom=bubble.parentElement.getBoundingClientRect().top+bubble.offsetHeight;
-    baseline=Math.max(baseline,bottom+gap+tall);
+  if(!nearNotice){
+    const table=document.getElementById('screen-match');
+    const paper=table.querySelector('#dareStage[data-mode=offer] .patron-paper,#dlgBox.show .patron-paper');
+    const prize=table.querySelector('#dareStage[data-result=won] #darePrize');
+    // Reserve the final box throughout the entrance, unaffected by scale.
+    if(paper?.offsetHeight)baseline=Math.max(baseline,table.getBoundingClientRect().top+paper.offsetTop+paper.offsetHeight+gap+tall);
+    if(prize?.offsetHeight)baseline=Math.max(baseline,prize.getBoundingClientRect().bottom+gap+tall);
   }
-  const dare=document.querySelector('#dareStage[data-mode=offer] #dareSpeech, #dareStage[data-result=won] #darePrize');
-  if(!nearNotice&&dare?.offsetHeight)baseline=Math.max(baseline,dare.getBoundingClientRect().bottom+gap+tall);
   // Prefer the rival side for their messages. If very tight, place the
   // receipt below the line rather than shrinking and shifting their cards.
-  if(!nearNotice&&baseline>limit){
+  if(!nearNotice&&(laneAction||baseline>limit)){
     const selected=document.querySelector('#screen-match .selTag');
     const choosing=G?.phase==='choosing';
     // A settled silhouette is stable. At 320px the throw line's outer
@@ -35621,12 +35320,20 @@ function _layoutTable(){
   let frame;
   function schedule(){
     cancelAnimationFrame(frame);
-    frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(_layoutTable);});
+    frame=requestAnimationFrame(()=>{
+      // A changed safe area can move the row without resizing the canvas.
+      // Re-anchor the existing pose before measuring labels and speech.
+      if (window.D3X?._matchOn && D3X.mount && G?.phase==='choosing') {
+        D3X._measureHomes();
+        D3X._shDirty=true;
+      }
+      frame=requestAnimationFrame(_layoutTable);
+    });
   }
   const match=document.getElementById('screen-match');
   if(match&&window.ResizeObserver){
     const observer=new ResizeObserver(schedule);
-    for(const el of [match,document.getElementById('famRowO'),document.getElementById('throwLine')])if(el)observer.observe(el);
+    for(const el of [match,...match.querySelectorAll('#famRowO,#diceArea,#throwLine')])observer.observe(el);
   }
   window.addEventListener('resize',schedule);
   window.visualViewport?.addEventListener('resize',schedule);
@@ -39375,281 +39082,6 @@ function exitMatch(){
 const OPP_DIALOGUE={
 };
 
-/* ═══════ TEXT JITTER (hand-made look) ═══════ */
-/* ═══════ PROCEDURAL DIALOGUE BUBBLE ═══════
-   From Denis's brief + speech_bubble_lab.html. The ten functions below are the
-   brief's code VERBATIM - every name was free in this file, so nothing is
-   renamed and nothing is paraphrased. That includes the three decisions its bug
-   list calls out as having been real bugs during the prototype build:
-     - the tail index WRAPS with modulo, never clamps
-     - the perimeter is walked clockwise in a y-down space, which makes
-       (-ty, tx) the INWARD normal: notches add it, the tail subtracts it
-     - the tail's tip is flagged non-sharp when curvature is on, or the curve
-       gets straightened back out through its own middle
-   Do not "tidy" any of those. */
-function mulberry32(seed) {
-  let s = seed >>> 0;
-  return function() {
-    s = (s + 0x6D2B79F5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function walkRoundedRect(x, y, w, h, r, spacing) {
-  r = Math.min(r, w / 2 - 2, h / 2 - 2);
-  const segs = [];
-  segs.push({ type: 'line', x1: x + r, y1: y, x2: x + w - r, y2: y });
-  segs.push({ type: 'arc', cx: x + w - r, cy: y + r, r, a1: -90, a2: 0 });
-  segs.push({ type: 'line', x1: x + w, y1: y + r, x2: x + w, y2: y + h - r });
-  segs.push({ type: 'arc', cx: x + w - r, cy: y + h - r, r, a1: 0, a2: 90 });
-  segs.push({ type: 'line', x1: x + w - r, y1: y + h, x2: x + r, y2: y + h });
-  segs.push({ type: 'arc', cx: x + r, cy: y + h - r, r, a1: 90, a2: 180 });
-  segs.push({ type: 'line', x1: x, y1: y + h - r, x2: x, y2: y + r });
-  segs.push({ type: 'arc', cx: x + r, cy: y + r, r, a1: 180, a2: 270 });
-  const points = [];
-  for (const seg of segs) {
-    if (seg.type === 'line') {
-      const len = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1);
-      const n = Math.max(1, Math.round(len / spacing));
-      for (let i = 0; i < n; i++) {
-        const t = i / n;
-        points.push([seg.x1 + (seg.x2 - seg.x1) * t, seg.y1 + (seg.y2 - seg.y1) * t]);
-      }
-    } else {
-      const arcLen = (Math.abs(seg.a2 - seg.a1) / 360) * 2 * Math.PI * seg.r;
-      const n = Math.max(2, Math.round(arcLen / spacing));
-      for (let i = 0; i < n; i++) {
-        const t = i / n;
-        const ang = ((seg.a1 + (seg.a2 - seg.a1) * t) * Math.PI) / 180;
-        points.push([seg.cx + Math.cos(ang) * seg.r, seg.cy + Math.sin(ang) * seg.r]);
-      }
-    }
-  }
-  return points;
-}
-function inwardNormalAt(points, i) {
-  const n = points.length;
-  const prev = points[(i - 1 + n) % n];
-  const next = points[(i + 1) % n];
-  const tx = next[0] - prev[0], ty = next[1] - prev[1];
-  const len = Math.hypot(tx, ty) || 1;
-  return [-ty / len, tx / len];
-}
-function jitterPoints(points, amount, rng, deformScale) {
-  const n = points.length;
-  const raw = points.map(function() { return (rng() * 2 - 1) * amount; });
-  const win = Math.max(0, Math.round(deformScale || 0));
-  const smoothed = raw.map(function(v, i) {
-    if (win === 0) return v;
-    let sum = 0, cnt = 0;
-    for (let k = -win; k <= win; k++) {
-      sum += raw[((i + k) % n + n) % n];
-      cnt++;
-    }
-    return sum / cnt;
-  });
-  return points.map(function(p, i) {
-    const norm = inwardNormalAt(points, i);
-    return [p[0] + norm[0] * smoothed[i], p[1] + norm[1] * smoothed[i]];
-  });
-}
-function addNotches(points, count, depth, width, rng, excludeIndex, excludeRadius) {
-  const n = points.length;
-  const chosen = new Set();
-  const isExcluded = function(idx) {
-    if (excludeIndex === undefined) return false;
-    let d = Math.abs(idx - excludeIndex);
-    d = Math.min(d, n - d);
-    return d <= excludeRadius;
-  };
-  for (let k = 0; k < count; k++) {
-    let idx, tries = 0;
-    do { idx = Math.floor(rng() * n); tries++; } while ((chosen.has(idx) || isExcluded(idx)) && tries < 40);
-    if (isExcluded(idx)) continue;
-    chosen.add(idx);
-  }
-  const notchSet = new Set(chosen);
-  const outPoints = [];
-  const outFlags = [];
-  for (let i = 0; i < n; i++) {
-    if (notchSet.has(i)) {
-      const p = points[i];
-      const prev = points[(i - 1 + n) % n];
-      const next = points[(i + 1) % n];
-      const tx = next[0] - prev[0], ty = next[1] - prev[1];
-      const tlen = Math.hypot(tx, ty) || 1;
-      const utx = tx / tlen, uty = ty / tlen;
-      const [nx, ny] = inwardNormalAt(points, i);
-      const d = depth * (0.75 + rng() * 0.5);
-      const w = width * (0.75 + rng() * 0.5);
-      const shoulderL = [p[0] - utx * w, p[1] - uty * w];
-      const tip = [p[0] + nx * d, p[1] + ny * d];
-      const shoulderR = [p[0] + utx * w, p[1] + uty * w];
-      outPoints.push(shoulderL, tip, shoulderR);
-      outFlags.push(true, true, true);
-    } else {
-      outPoints.push(points[i]);
-      outFlags.push(false);
-    }
-  }
-  return { points: outPoints, flags: outFlags };
-}
-function insertTail(points, flags, tailIndex, length, width, curvature, rng) {
-  const n = points.length;
-  tailIndex = ((tailIndex % n) + n) % n;
-  const base = points[tailIndex];
-  const [inx, iny] = inwardNormalAt(points, tailIndex);
-  const outx = -inx, outy = -iny;
-  const prev = points[(tailIndex - 1 + n) % n];
-  const next = points[(tailIndex + 1) % n];
-  let tanx = next[0] - prev[0], tany = next[1] - prev[1];
-  const tanLen = Math.hypot(tanx, tany) || 1;
-  tanx /= tanLen; tany /= tanLen;
-  const wobble = (rng() * 2 - 1) * (length * 0.18);
-  const spread = width;
-  const tipX = base[0] + outx * length + tanx * wobble;
-  const tipY = base[1] + outy * length + tany * wobble;
-  const leftAnchor = [base[0] - tanx * spread * 0.5, base[1] - tany * spread * 0.5];
-  const rightAnchor = [base[0] + tanx * spread * 0.5, base[1] + tany * spread * 0.5];
-  const newPoints = points.slice(0, tailIndex);
-  const newFlags = flags.slice(0, tailIndex);
-  if (curvature && curvature !== 0) {
-    const bowx = tanx * curvature, bowy = tany * curvature;
-    const leftMid = [(leftAnchor[0] + tipX) / 2 + bowx, (leftAnchor[1] + tipY) / 2 + bowy];
-    const rightMid = [(tipX + rightAnchor[0]) / 2 + bowx, (tipY + rightAnchor[1]) / 2 + bowy];
-    newPoints.push(leftAnchor, leftMid, [tipX, tipY], rightMid, rightAnchor);
-    newFlags.push(true, false, false, false, true);
-  } else {
-    newPoints.push(leftAnchor, [tipX, tipY], rightAnchor);
-    newFlags.push(true, true, true);
-  }
-  for (let i = tailIndex + 1; i < points.length; i++) {
-    newPoints.push(points[i]);
-    newFlags.push(flags[i]);
-  }
-  return { points: newPoints, flags: newFlags };
-}
-function applyTaperSkew(points, taperV, taperH, skew, w, h) {
-  const cx = points.reduce((s, p) => s + p[0], 0) / points.length;
-  const cy = points.reduce((s, p) => s + p[1], 0) / points.length;
-  return points.map(([x, y]) => {
-    const ty = h > 0 ? (y - cy) / (h / 2) : 0;
-    const tx = w > 0 ? (x - cx) / (w / 2) : 0;
-    let newX = cx + (x - cx) * (1 + taperV * ty * 0.01);
-    let newY = cy + (y - cy) * (1 + taperH * tx * 0.01);
-    newX += skew * ty;
-    return [newX, newY];
-  });
-}
-function orphanSafe(text) {
-  const lastSpace = text.lastIndexOf(' ');
-  if (lastSpace === -1) return text;
-  return text.slice(0, lastSpace) + '\u00A0' + text.slice(lastSpace + 1);
-}
-function pointsToPath(points, flags) {
-  const n = points.length;
-  let d = 'M ' + points[0][0].toFixed(2) + ' ' + points[0][1].toFixed(2) + ' ';
-  for (let i = 0; i < n; i++) {
-    const p1 = points[i];
-    const p2 = points[(i + 1) % n];
-    if (flags[i] || flags[(i + 1) % n]) {
-      d += 'L ' + p2[0].toFixed(2) + ' ' + p2[1].toFixed(2) + ' ';
-    } else {
-      const p0 = points[(i - 1 + n) % n];
-      const p3 = points[(i + 2) % n];
-      const c1x = p1[0] + (p2[0] - p0[0]) / 6;
-      const c1y = p1[1] + (p2[1] - p0[1]) / 6;
-      const c2x = p2[0] - (p3[0] - p1[0]) / 6;
-      const c2y = p2[1] - (p3[1] - p1[1]) / 6;
-      d += 'C ' + c1x.toFixed(2) + ' ' + c1y.toFixed(2) + ', ' + c2x.toFixed(2) + ' ' + c2y.toFixed(2) + ', ' + p2[0].toFixed(2) + ' ' + p2[1].toFixed(2) + ' ';
-    }
-  }
-  d += 'Z';
-  return d;
-}
-function buildBubblePoints(w, h, opts) {
-  const rng = mulberry32(opts.seed);
-  let points = walkRoundedRect(6, 6, w - 12, h - 12, opts.cornerRadius, 13);
-  points = jitterPoints(points, opts.jitter, rng, opts.deformScale);
-  function tail(points){
-    if(opts.tip){
-      // Keep the top edge intact where the tail will join it.
-      let best=Infinity,at=0;
-      points.forEach(([x,y],i)=>{
-        const d=(x-opts.tip[0]-opts.tailWidth*.42)**2+(y-6)**2;
-        if(d<best){best=d;at=i;}
-      });
-      return at;
-    }
-    if(!opts.tailLeft)return Math.floor(points.length*opts.tailPos)%points.length;
-    // Locate the left edge again after cutting the notches.
-    let best=Infinity,index=0;
-    points.forEach(([x,y],i)=>{const d=x*x+(y-h*.53)**2;if(d<best){best=d;index=i;}});
-    return index;
-  }
-  const rawTailIndex=tail(points);
-  const exclusionRadius = Math.max(1, Math.ceil((opts.tailWidth / 2 + opts.notchWidth + 8) / 13));
-  const notched = addNotches(points, opts.notchCount, opts.notchDepth, opts.notchWidth, rng, rawTailIndex, exclusionRadius);
-  const tailIndex=tail(notched.points);
-  if(opts.tip){
-    const body=applyTaperSkew(notched.points,opts.taperV,opts.taperH,opts.skew,w,h);
-    // Cut a clean opening between two points on the top edge. The foot
-    // leans slightly right of the pin, away from the speaker's avatar.
-    const x=opts.tip[0],s=opts.tailWidth;
-    const left=x-s*.17,right=x+s*.87;
-    const a=body.findIndex(p=>p[0]>=left),b=body.findIndex(p=>p[0]>=right);
-    if(a>0&&b>=a){
-      const edge=u=>{
-        const i=body.findIndex(p=>p[0]>=u),p=body[i-1],q=body[i];
-        return p[1]+(q[1]-p[1])*(u-p[0])/(q[0]-p[0]);
-      };
-      const ly=edge(left),ry=edge(right);
-      body.splice(a,b-a,[left,ly],opts.tip,[right,ry]);
-      notched.flags.splice(a,b-a,true,true,true);
-    }
-    return {points:body,flags:notched.flags};
-  }
-  const withTail = insertTail(notched.points, notched.flags, tailIndex, opts.tailLength, opts.tailWidth, opts.tailCurvature, rng);
-  const finalPoints = applyTaperSkew(withTail.points, opts.taperV, opts.taperH, opts.skew, w, h);
-  return { points: finalPoints, flags: withTail.flags };
-}
-
-/* THE BRIEF'S TUNED DEFAULTS, as one table so Denis can turn any of them.
-   A NOTE ON SCALE, stated rather than discovered later: these were tuned on a
-   prototype whose bubbles run to 560px wide. The match bubble is capped at 66%
-   of the shell, nearer 280px, and every value here is in absolute px - so the
-   notches, jitter and tail read proportionally LARGER in game than in the lab.
-   Shipped as tuned; this is the first thing to retune if it reads too busy. */
-var DLG_BUBBLE = {
-  jitter: 1, deformScale: 2,
-  notchCount: 3, notchDepth: 4, notchWidth: 3.5,
-  strokeW: 1.5, cornerRadius: 37,/* P706: outline 1px thinner, per Denis */
-  taperV: 0, taperH: -2, skew: -3,
-  grainScale: 3.1, grainFreq: 0.2, grainSmooth: 1.9,
-  tailLength: 21, tailWidth: 17, tailCurvature: -2, tailPos: 0.99,
-  lightAngle: 25, lightIntensity: 0.48, shadowIntensity: 0.22,
-  lightBalance: 35, lightBlend: 'overlay',
-  embossDepth: 0.25, embossHighlight: 0.5, embossShadow: 0.3,
-  /* the brief's corrected stops - beige and dark brown, NOT white and black */
-  lightStop: '#d9bd90', shadowStop: '#4a2f18', ink: '#1c140c',
-  /* P660: no cast shadow. P652 tried multiply and it could not reach the table
-     through two stacking contexts; P654 got there with backdrop-filter; Denis
-     then decided the bubble reads better with nothing under it. The knobs are
-     removed rather than zeroed - a switched-off feature is a thing the next
-     reader has to work out the state of. */
-  _noShadow: true
-};
-
-/* THE SEED IS THE LINE. mulberry32 exists so a shape reproduces; hashing the
-   text means a given line always wears the same bubble and a redraw at a new
-   size gets the same one back instead of reshuffling under the player. */
-function _bbSeed(str) {
-  var h = 2166136261 >>> 0;
-  for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-
 /* P655: NO ORPHAN WORD AT THE END OF A LINE. Denis's rule, and global - so
    this is one function applied at the funnels every surface's prose already
    passes through (_accG, _wnHtml, the two dialogue boxes) rather than a fix
@@ -39670,185 +39102,6 @@ function _noOrphan(html) {
     i = html.lastIndexOf(' ', i - 1);
   }
   return html;
-}
-
-/* SHRINK-TO-FIT, per the brief's bug list: not a flat cap. Measure the height
-   at the width CSS already allows - the minimum line count this text can have -
-   then binary-search downward for the NARROWEST width that still holds it, so a
-   two-line bubble is as tight as two lines can be rather than as wide as the
-   cap. Returns the width to pin the text at. */
-function _bbFitWidth(textEl) {
-  textEl.style.width = '';
-  textEl.style.whiteSpace = 'nowrap';
-  var natural = textEl.scrollWidth;
-  textEl.style.whiteSpace = '';
-  var maxW = textEl.clientWidth;
-  if (!(maxW > 0)) return 0;
-  /* P682: scrollWidth rounds a fractional width UP and clientWidth rounds
-     it DOWN, so a 190.4px line read as 191>190 and wrapped. One px of
-     slack ends the coin-flip for every short line. */
-  /* P706: scrollWidth rounds to NEAREST - it can be half a pixel SHORT
-     of the true line, and a pin that exact wraps the line it measured.
-     P682 put the slack on the comparison; it belongs on the width. */
-  if (natural <= maxW + 1) return natural + 1;
-  var minH = textEl.scrollHeight;
-  /* P660: 0.3 -> 0.12. The floor was the width wobble Denis is describing: at
-     the shipped 349px cap, lo started at 105px, so any line whose tightest
-     honest width was under that stopped at the floor and kept the slack as
-     side padding. Short two-line messages are exactly that case. */
-  var lo = Math.max(60, maxW * 0.12), hi = maxW;
-  for (var i = 0; i < 10 && hi - lo > 3; i++) {
-    var mid = (lo + hi) / 2;
-    textEl.style.width = mid + 'px';
-    if (textEl.scrollHeight <= minH) hi = mid; else lo = mid;
-  }
-  return hi;
-}
-
-/* PAINT THE BUBBLE BEHIND THE TEXT. The SVG is a sibling of #dlgText inside the
-   scroll, absolutely placed so the scroll's own border box is the bubble's CORE
-   and the tail hangs outside it - which is why .dlg-scroll keeps
-   overflow:visible.
-   SIZED FROM THE REAL BOUNDING BOX of the built points, tail included, wherever
-   the tail ended up. The brief's list calls a fixed margin here out as a bug it
-   already made once: the tail is a full 0-1 position around the perimeter, so
-   there is no side it can be assumed to be on. */
-function dlgBubblePaint(scrollEl, textEl, seed) {
-  if (!scrollEl || !textEl) return;
-  const match=scrollEl.id==='dlgScroll';
-  // Only the reward aside shrinks to the narrowest multi-line width.
-  var w = match?0:_bbFitWidth(textEl);
-  if (w > 0) textEl.style.width = Math.ceil(w) + 'px';
-  var coreW = Math.round(scrollEl.offsetWidth), coreH = Math.round(scrollEl.offsetHeight);
-  if (!(coreW > 20 && coreH > 20)) return;
-
-  const reply=scrollEl.closest('.lesson-aside');
-  var o=reply?{...DLG_BUBBLE,tailLeft:true,tailLength:15,tailWidth:14,cornerRadius:25,notchCount:2,notchDepth:2}:DLG_BUBBLE;
-  let tip;
-  const compact=match&&getComputedStyle(scrollEl).getPropertyValue('--compact-speech').trim()==='1';
-  if(match){
-    const host=document.getElementById('screen-match'),u=host.clientWidth/390;
-    tip=compact&&host.querySelector('#tellBadge')?[40*u,-9*u]:[54*u,-12*u];
-    o={...o,tailWidth:19*u,cornerRadius:21*u,skew:-1,notchDepth:2.6*u};
-    scrollEl.style.setProperty('--tip-x',tip[0]+'px');
-    scrollEl.style.setProperty('--tip-y',tip[1]+'px');
-  }
-  var built = buildBubblePoints(coreW, coreH, {
-    tip,
-    seed: seed, jitter: o.jitter, deformScale: o.deformScale,
-    notchCount: o.notchCount, notchDepth: o.notchDepth, notchWidth: o.notchWidth,
-    cornerRadius: o.cornerRadius, taperV: o.taperV, taperH: o.taperH, skew: o.skew,
-    tailLength: o.tailLength, tailWidth: o.tailWidth,
-    tailCurvature: o.tailCurvature, tailPos: o.tailPos, tailLeft:o.tailLeft });
-
-  var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  built.points.forEach(function(p) {
-    if (p[0] < minX) minX = p[0];
-    if (p[0] > maxX) maxX = p[0];
-    if (p[1] < minY) minY = p[1];
-    if (p[1] > maxY) maxY = p[1];
-  });
-  /* P660: back to stroke + 4. P652 added the shadow's offset here and P660
-     removed the shadow's knobs without removing this line, so Math.max of two
-     undefineds made the margin NaN - and every size derived from it, so the SVG
-     rendered with width="NaN" and disappeared entirely while the text stayed.
-     Grepping the identifiers after deleting them is the habit that catches
-     this; it was caught by the parchment vanishing from a screenshot instead. */
-  var margin = o.strokeW + 4;
-  var offX = margin - minX, offY = margin - minY;
-  var svgW = (maxX - minX) + margin * 2, svgH = (maxY - minY) + margin * 2;
-  var pathD = pointsToPath(built.points.map(function(p) { return [p[0] + offX, p[1] + offY]; }), built.flags);
-
-  var uid = (reply?'end':'b') + (seed >>> 0).toString(36);
-  var rad = o.lightAngle * Math.PI / 180;
-  var gx1 = (0.5 - Math.sin(rad) * 0.5).toFixed(3), gy1 = (0.5 - Math.cos(rad) * 0.5).toFixed(3);
-  var gx2 = (0.5 + Math.sin(rad) * 0.5).toFixed(3), gy2 = (0.5 + Math.cos(rad) * 0.5).toFixed(3);
-  var balLow = Math.max(0, o.lightBalance - 15), balHigh = Math.min(100, o.lightBalance + 15);
-
-  var svg = '<svg class="dlg-bubble" width="' + svgW.toFixed(1) + '" height="' + svgH.toFixed(1) + '"'
-    + ' viewBox="0 0 ' + svgW.toFixed(1) + ' ' + svgH.toFixed(1) + '" aria-hidden="true"'
-    + ' style="left:' + (-offX).toFixed(1) + 'px;top:' + (-offY).toFixed(1) + 'px">'
-    + '<defs>'
-      + '<pattern id="par-' + uid + '" patternUnits="userSpaceOnUse" width="500" height="155">'
-        + '<rect width="500" height="155" fill="#ead9b4"/>'
-        + '<image href="Art/Assets/optimized/parchment_texture_opt.webp" width="500" height="155"/>'
-      + '</pattern>'
-      + '<filter id="gr-' + uid + '" x="-20%" y="-20%" width="140%" height="140%">'
-        + '<feTurbulence type="fractalNoise" baseFrequency="' + o.grainFreq + '" numOctaves="2" seed="' + (seed % 9999) + '" result="noise"/>'
-        + (o.grainSmooth > 0 ? '<feGaussianBlur in="noise" stdDeviation="' + o.grainSmooth + '" result="noise"/>' : '')
-        + '<feDisplacementMap in="SourceGraphic" in2="noise" scale="' + o.grainScale + '" xChannelSelector="R" yChannelSelector="G"/>'
-      + '</filter>'
-      + '<linearGradient id="li-' + uid + '" x1="' + gx1 + '" y1="' + gy1 + '" x2="' + gx2 + '" y2="' + gy2 + '">'
-        + '<stop offset="0%" stop-color="' + o.lightStop + '" stop-opacity="' + o.lightIntensity + '"/>'
-        + '<stop offset="' + balLow + '%" stop-color="' + o.lightStop + '" stop-opacity="0"/>'
-        + '<stop offset="' + balHigh + '%" stop-color="' + o.shadowStop + '" stop-opacity="0"/>'
-        + '<stop offset="100%" stop-color="' + o.shadowStop + '" stop-opacity="' + o.shadowIntensity + '"/>'
-      + '</linearGradient>'
-    + '</defs>'
-    /* the parchment, then a SECOND copy of the same path carrying the light as
-       a blended tint - the brief is specific that the lighting is a layer over
-       the real texture, not baked into it. ISOLATED TOGETHER so the overlay
-       tints the paper and nothing further back. */
-    + '<g style="isolation:isolate">'
-    + '<path d="' + pathD + '" fill="url(#par-' + uid + ')" stroke="' + o.ink + '" stroke-width="' + o.strokeW + '" stroke-linejoin="round" stroke-linecap="round" filter="url(#gr-' + uid + ')"/>'
-    + '<path d="' + pathD + '" fill="url(#li-' + uid + ')" stroke="none" style="mix-blend-mode:' + o.lightBlend + '" filter="url(#gr-' + uid + ')"/>'
-    + '</g>'
-    + '</svg>';
-
-  var old = scrollEl.querySelector('svg.dlg-bubble');
-  if (old) old.remove();
-  /* P660: and any shadow left over from a build that had one */
-  var oldSh = scrollEl.querySelector('.dlg-bubble-shadow');
-  if (oldSh) oldSh.remove();
-  scrollEl.insertAdjacentHTML('afterbegin', svg);
-  if(scrollEl.id==='dlgScroll'){
-    const host=document.getElementById('screen-match'),bar=document.getElementById('raceWrap');
-    const speech=document.getElementById('dlgBox');
-    if(host&&bar&&speech){
-      const rect=bar.getBoundingClientRect(),style=getComputedStyle(bar);
-      const h=host.getBoundingClientRect(),badge=host.querySelector('#tellBadge');
-      // Reserve the lead animation's full height even at a tie. On short
-      // screens the rule already has its own column beside the parchment.
-      const grow=Math.max(0,parseFloat(style.getPropertyValue('--lead-s'))-1)||0;
-      // The flag grows around a point 35% down its own height. A
-      // shallow table needs the remaining room for the lane controls.
-      const shallow=compact&&getComputedStyle(scrollEl).getPropertyValue('--shallow-speech').trim()==='1';
-      const score=rect.bottom+rect.height*grow*(shallow?.66:1);
-      const floor=compact?score:Math.max(score,badge?.getBoundingClientRect().bottom||0);
-      speech.style.setProperty('--speech-top',Math.ceil(floor-h.top-tip[1]+5)+'px');
-    }
-  }
-  /* the emboss is on the TEXT, two offset shadows and not one drop shadow */
-  textEl.style.textShadow = (-o.embossDepth) + 'px ' + (-o.embossDepth) + 'px 0 rgba(217,189,144,' + o.embossHighlight + '),'
-    + o.embossDepth + 'px ' + o.embossDepth + 'px .4px rgba(74,47,24,' + o.embossShadow + ')';
-}
-
-/* One visible line owns its painter. A hidden/zero-size host can become measurable
-   later, and font or viewport changes must refit this SVG, not the hidden canvas. */
-function dlgBubbleWatch(scrollEl, textEl, seed) {
-  var stopped = false, ro = null, frame = 0;
-  function paint() {
-    if (stopped || !scrollEl || !textEl || !scrollEl.isConnected || !textEl.isConnected) return;
-    try {
-      dlgBubblePaint(scrollEl, textEl, seed);
-      if(scrollEl.id==='dlgScroll')_placeTurnText();
-    } catch(e) {}
-  }
-  paint();
-  frame = requestAnimationFrame(paint);
-  if (typeof ResizeObserver !== 'undefined' && scrollEl) {
-    ro = new ResizeObserver(paint); ro.observe(scrollEl);
-    if (scrollEl.parentElement) ro.observe(scrollEl.parentElement);
-    const badge=scrollEl.id==='dlgScroll'&&document.getElementById('tellBadge');
-    if(badge)ro.observe(badge);
-  }
-  window.addEventListener('resize', paint);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(paint);
-  return function() {
-    stopped = true; cancelAnimationFrame(frame);
-    if (ro) ro.disconnect();
-    window.removeEventListener('resize', paint);
-  };
 }
 
 function jitterText(text,scale){
@@ -40092,27 +39345,15 @@ const LEDGER_LINES={
     },
     say(text,cat='',amount=0){
       if(typeof FarkDareMotion!=='undefined'&&FarkDareMotion.isShowing())return;
-      const box=document.getElementById('dlgBox'),textEl=document.getElementById('dlgText'),img=document.getElementById('dlgImg');
-      if(!box||!textEl)return;
-      const key=this.portraitKey||this.oppKey.toLowerCase();
-      if(PORTRAITS[key])img.src=PORTRAITS[key];
-      const full=FarkRegulars.identity(G)==='Golgoth'?text:'\u201c'+text+'\u201d';
-      /* P649: the orphan guarantee goes on the JITTERED html, because that is
-         the string whose line breaks the browser decides - see _noOrphan. */
-      textEl.innerHTML=_noOrphan(jitterText(full));
-      textEl.style.width='';
-      box.classList.remove('hiding','cut');box.classList.add('show');this.active=true;
+      const box=document.getElementById('dlgBox');
+      if(!box)return;
+      this._bubbleStop?.();
+      box.classList.remove('cut');
+      box.removeAttribute('aria-hidden');
+      box.classList.add('show');
+      this.active=true;
       if(!_quietMotion())FarkRegulars.pose('talk');
-      /* P649: paint the procedural bubble behind the text. Seeded on the LINE,
-         so the same words always wear the same bubble and a resize redraw gets
-         it back rather than reshuffling. Runs after .show so the box has a
-         layout to measure. */
-      if(this._bubbleStop)this._bubbleStop();
-      this._bubbleStop=dlgBubbleWatch(document.getElementById('dlgScroll'),textEl,_bbSeed(text));
-      /* on <body>: the badge is mounted inside #screen-match and this box is
-         fixed, outside it, so there is no closer common ancestor */
-      try{document.body.classList.add('dlg-speaking');}catch(e){}
-      // The line's SVG watcher above owns its visible parchment redraws.
+      this._bubbleStop=FarkSpeech.say(box,text,FarkRegulars.identity(G)!=='Golgoth');
       const dur=FarkRegulars.identity(G)?Math.max(3800,Math.min(8000,text.length*82)):Math.max(5000,Math.min(9000,text.length*100));
       /* Mark the line's display window so trigger() can enforce the
          no-overlap + post-line buffer rule. */
@@ -40134,8 +39375,22 @@ const LEDGER_LINES={
         this._startGreeting=timeLine;
       }else timeLine();
     },
-    hide(){clearTimeout(this.hideTimer);if(this.active&&typeof SFX!=='undefined')SFX.hush?.();if(this.busyUntil===Infinity)this.busyUntil=0;this._startGreeting=null;this._speechSlot=null;FarkRegulars.hush();if(this._bubbleStop){this._bubbleStop();this._bubbleStop=null;}const box=document.getElementById('dlgBox');if(!box)return;box.classList.remove('show');box.classList.add('hiding');this.active=false;
-      try{document.body.classList.remove('dlg-speaking');_placeTurnText();}catch(e){}}
+    hide(){
+      clearTimeout(this.hideTimer);
+      if(this.active&&typeof SFX!=='undefined')SFX.hush?.();
+      if(this.busyUntil===Infinity)this.busyUntil=0;
+      this._startGreeting=null;
+      this._speechSlot=null;
+      FarkRegulars.hush();
+      this._bubbleStop?.();
+      this._bubbleStop=null;
+      this.active=false;
+      const box=document.getElementById('dlgBox');
+      if(!box)return;
+      box.classList.remove('show');
+      box.setAttribute('aria-hidden','true');
+      _placeTurnText();
+    }
   };
   /* ONE HOOK FOR ALL FOUR EVENTS. getLine is the single place a bark is
      chosen, so wrapping it reaches every call site at once and leaves the
@@ -41639,7 +40894,6 @@ var _rdTs=params._resumeData._tradeSwaps;
   }
   // Draw UI canvases — use ResizeObserver for reliable button rendering
   function _drawMatchUI(){
-    var dlgC=document.getElementById('dlgCanvas');if(dlgC)drawPixelScroll(dlgC);
     drawAllMatchBtns();
   }
   /* Use ResizeObserver to draw buttons when they first get dimensions */
@@ -46041,13 +45295,6 @@ function resetRun(){
    ═══════════════════════════════════════════════════════════ */
 /* ═══════ GOLD DISPLAY ═══════ */
 (function(){try{var S=JSON.parse(localStorage.getItem(FK_SAVE_KEY));if(S&&S.run&&S.run.gold!==undefined)document.getElementById('menuGold').textContent=S.run.gold;}catch(e){}})();
-
-/* ═══════════════════════════════════════
-   PIXEL RENDERERS — handled by shared drawPixelPanel/drawPixelScroll
-   ═══════════════════════════════════════ */
-
-
-
 
 
 

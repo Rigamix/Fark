@@ -50,6 +50,12 @@ The January audit replayed 460 seeded starts from the numbered tables with the `
 
 The audit also tried different rewards against the same wallets and shop stock before each first boss attempt. Before the seventh boss, 50 extra gold made a previously unaffordable purchase costing at least 300 gold possible in 48 of 310 shops. With 250 extra gold it was 169 of 310. The check includes a higher-ranked die, a matching stamp or an enchant for an empty slot. It leaves existing enchants alone.
 
+## Speech at the table
+
+Patron remarks and dares use the same paper in `assets/fark/speech.js`. The tip follows the rival’s pennant. The paper fits under the rule and the fanned cards, or alongside the rule in a short window. A purse, seal or card sits on the right. If the row is crowded, the prize can move up beside the rival’s hand. The printed marker follows its die, including after a lane swap.
+
+Give the speaker one line of plain text. The browser wraps the words in the game font and the outline is drawn around them. Dare amounts stay together. The layout also accounts for the actual dice, Reroll labels, phone insets and rotation. A quieter motion setting keeps the same resting positions. Speech never moves a die, consumes a roll or changes an offer.
+
 ## Repeating the checks
 
 - `node tests/dares.cjs` checks invitations, ownership, payout rules and recovery decisions.
@@ -57,3 +63,4 @@ The audit also tried different rewards against the same wallets and shop stock b
 - `node tools/dare-audit.cjs` enumerates ordinary rolls. `node tools/dare-audit.cjs 460 821381 _Local/dare-audit.json pressEnchants` repeats the numbered-table sample.
 - With Playwright available and the game served locally, run `node -r ./tools/quiet-browser.cjs tools/dare-smoke.cjs http://127.0.0.1:8080/fark_proto.html`. The suite uses a disposable muted Chromium profile. Set `NO_GL=1` for fallback dice. For a disconnected session, build with `node tools/offline-build.cjs .` and set `DARE_OFFLINE=1`. Never use a player profile for these fixtures.
 - `DARE_ONLY=regular,forge,mark,ferry,rotate` restricts the browser suite to a generated roster, target selection, repeat enchant, return crossing and rotation. Scripted rolls check behavior and are excluded from the frequency estimate.
+- `node -r ./tools/quiet-browser.cjs tools/speech-smoke.cjs http://127.0.0.1:8080/fark_proto.html` checks the outline, tail, text, prize, markers and controls against the live table. Set `NO_GL=1` for fallback dice or `SCREEN_DIR` to save reference frames and measurements.

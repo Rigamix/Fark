@@ -113,6 +113,13 @@ const url=process.argv[2]||'http://127.0.0.1:8080/fark_proto.html';
         const stage=p.locator('.reward-read');
         assert.equal(await stage.locator('.lesson-face').getAttribute('aria-label'),owner);
         assert(await stage.locator('.dlg-text').innerText());
+        const line=stage.locator('.lesson-aside .dlg-scroll');
+        assert.equal(await line.locator('svg.dlg-bubble').count(),1);
+        assert(await line.evaluate(el=>{
+          const {left,right,top}=el.getBoundingClientRect();
+          return top>=0&&left>=0&&right<=innerWidth&&el.scrollWidth<=el.clientWidth+5;
+        }),'reward aside must fit beside its speaker');
+        if(process.env.SCREEN_DIR)await p.screenshot({path:require('node:path').join(process.env.SCREEN_DIR,'speech-'+mode+'.png')});
         assert(!(await p.locator('#end-ov .win-banner').isVisible()));
         const art=await stage.locator('.take .fcv').boundingBox();
         const face=await stage.locator('.lesson-face').boundingBox();

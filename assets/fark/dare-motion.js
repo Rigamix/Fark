@@ -38,9 +38,7 @@ function cleanup() {
   if (!s) return;
   active = null;
   clearTimeout(s.expiry);
-  cancelAnimationFrame(s.frame);
-  s.resize?.disconnect();
-  window.removeEventListener('resize', s.queue);
+  s.stop?.();
   s.stage.remove();
   if (s.host.classList.contains('active')) _placeTurnText();
 }
@@ -49,27 +47,11 @@ function mount(host, view) {
   const bag = node(stage, 'div', '#darePurse');
   const arm = node(stage, 'div', '#dareArm');
   node(arm, 'img', '', sleeve(view.who));
-  const bubble = node(stage, 'div', '#dareSpeech');
-  const text = node(bubble, 'div', 'dare-line');
-  bubble.setAttribute('role', 'status');
-  bubble.setAttribute('aria-atomic', 'true');
-  const s = {host,stage,bag,arm,bubble,text,view,pins:[]};
+  const speech = FarkSpeech.create(stage,'dareSpeech');
+  speech.text.classList.add('dare-line');
+  const s = {host,stage,bag,arm,bubble:speech.paper,speech,view,pins:[]};
   active = s;
-  s.queue = () => {
-    if (active !== s || s.frame) return;
-    s.frame = requestAnimationFrame(() => {
-      s.frame = 0;
-      if (active === s) layout();
-    });
-  };
-  window.addEventListener('resize', s.queue);
-  if (typeof ResizeObserver !== 'undefined') {
-    s.resize = new ResizeObserver(s.queue);
-    for (const el of [host, ...host.querySelectorAll('#famRowO,#throwLine,#tellBadge')]) s.resize.observe(el);
-  }
-  document.fonts?.ready.then(() => {
-    if (active === s) { s.ink = ''; s.queue(); }
-  });
+  s.stop = FarkSpeech.observe(speech,host,layout);
   return s;
 }
 function prizeCard(s) {
@@ -104,17 +86,7 @@ function dress(s) {
 }
 function say(s, copy) {
   s.bubble.hidden = !copy;
-  if (!copy || s.copy === copy) return;
-  s.copy = copy;
-  s.ink = '';
-  const line = s.view.who === 'Golgoth' ? copy : '“' + copy + '”';
-  s.text.replaceChildren();
-  const parts = _noOrphan(line).split(/(\+?\b\d(?:,?\d)+\b(?:\s+(?:gold|points?)\b)?)/gi);
-  for (const [i,piece] of parts.entries()) {
-    if (i%2) {
-      node(s.text, 'strong', '').textContent = piece;
-    } else s.text.append(piece);
-  }
+  if (copy) FarkSpeech.write(s.speech,copy,{quoted:s.view.who!=='Golgoth',stakes:true});
 }
 function mark(s) {
   const v = s.view;
@@ -128,102 +100,53 @@ function mark(s) {
     const pin = s.pins[i] ||= {el:node(s.stage,'i','dare-pin')};
     pin.lane = lane;
     pin.el.dataset.lane = lane;
-    pin.visible = false;
   });
 }
 
-// Anchor to the painted table inside the phone shell. The shelf between
-// the far hand and the throw line is shallow on an SE and deep on a Max.
+// The paper and the purse share the same measured patch of table. Keep
+// the last grip during a toss so the hand can return to where it let go.
 function layout() {
   const s = active;
-  if (!s || !s.stage.isConnected) return;
-  const {host,stage,bubble} = s;
-  const bounds = host.getBoundingClientRect(), width = host.clientWidth;
-  if (!bounds.height || !bounds.width || !width) return;
-  const scale = width / bounds.width;
-  const y = n => (n - bounds.top) * scale;
-  const x = n => (n - bounds.left) * scale;
-  const w = s.w = Math.min(width,530);
-  const throwLine = host.querySelector('#throwLine')?.getBoundingClientRect();
-  const cards = Math.max(...[...host.querySelectorAll('#raceWrap,#famRowO .fcv,#oppCards .mcard')]
-    .map(el => y(el.getBoundingClientRect().bottom)),0);
-  const badge = host.querySelector('#tellBadge')?.getBoundingClientRect();
-  const shelf = Math.max(cards,badge ? y(badge.bottom) : 0);
-  const roof = badge && x(badge.right) > w*.25 ? shelf : cards;
-  const floor = y(throwLine?.top || bounds.top + bounds.height * .46);
-  const span = floor - roof;
-  const tight = span < w * .40;
-  const thin = span < w * .235;
-  const narrow = w < 280;
-  const smallFrame = width < 155;
-  // A phone rotated mid-match can lose the strip above the dice. The
-  // unused side of the table still has space for the purse and the line.
-  const wide = width > 520 && span < w*.135;
-  stage.classList.toggle('compact', tight);
-  stage.classList.toggle('thin', thin);
-  stage.classList.toggle('narrow', narrow);
-  const inset = Math.max(0,(width - w) / 2);
-  const left = Math.round(wide ? width*.68 : inset + w*.253);
-  const max = Math.round(wide ? width*.31 : w*.731);
-  if (!bubble.hidden) {
-    const stamp = [max,tight,thin,narrow,s.copy].join('|');
-    if (stamp !== s.ink) {
-      bubble.style.maxWidth = max + 'px';
-      dlgBubblePaint(bubble, s.text, _bbSeed('dare/' + s.copy));
-      s.ink = stamp;
-    }
-  }
-  const h = bubble.offsetHeight;
-  const centre = roof + Math.min(w*.249, span * .45);
-  const edge = Math.max(host.clientHeight*.45,host.clientHeight - h - 5);
-  // WebGL can scatter a die well above its nominal lane. Reserve the
-  // actual gap over each marked die before fitting the line of speech.
-  let bottom = floor - .024*w, base = bottom;
-  mark(s);
-  if (s.mode === 'offer' && (G?.phase === 'choosing' || s.pins.length)) for (const d of G.pool) {
-    const box = _effectBounds(d.el);
-    if (!box?.width) continue;
-    const pin = !d.committed && s.pins.find(p => p.lane === d.lane);
-    const above = y(box.top) - .093*w;
-    const edgePin = wide || above < (x(box.right) >= left ? roof + h + 2 : shelf + w*.09);
-    if (pin) {
-      pin.visible = true;
-      pin.el.classList.toggle('edge',edgePin);
-      pin.el.style.left = x(box.left + box.width/2) + 'px';
-      pin.el.style.top = (edgePin ? y(box.bottom) : y(box.top) - .01*w) + 'px';
-    }
-    if (y(box.top) < roof + .12*w) continue;
-    const limit = pin && !edgePin ? above : y(box.top) - .018*w;
-    if (x(box.right) >= left) bottom = Math.min(bottom,limit);
-    if (x(box.left) < left) base = Math.min(base,limit);
-  }
-  for (const pin of s.pins) pin.el.hidden = !pin.visible;
-  // Keep the knot in place while the speech disappears and the dice
-  // start rolling. A resize or a new offer can change the available gap.
-  const shape = width + '/' + host.clientHeight;
-  if (s.mode === 'offer' || s.shape !== shape) {
+  if (!s?.stage.isConnected) return;
+  const t = FarkSpeech.table(s.host);
+  if (!t) return;
+  const {w,h,floor,hand} = t;
+  const {stage} = s;
+  const shape = w+'/'+h;
+  const plan = s.mode === 'offer' ? FarkSpeech.fit(s.speech,t,s) : null;
+  if (plan || s.shape !== shape) {
     s.shape = shape;
-    const space = s.space = Math.min(w * .158, Math.max(w * .078,
-      Math.min((span - .055*w) * .68/s.ratio,(base - shelf)/(s.ratio+.25))));
-    s.x = wide ? width*.82 : inset + (thin ? .158 : .14)*w;
-    const rise = space * s.ratio * s.knot, drop = space*s.ratio - rise;
-    s.y = smallFrame ? host.clientHeight*.61 : wide ? edge - drop : Math.max(shelf + rise + .09*space,
-      Math.min(centre - (drop - rise)/2,base - drop - .1*space));
+    s.w = w;
+    const grip = plan?.prize || FarkSpeech.grip(t,s);
+    s.space = grip.size;
+    s.x = grip.x;
+    s.y = grip.y;
+    s.angle = -8;
+    stage.style.setProperty('--grip-x', s.x + 'px');
+    stage.style.setProperty('--grip-y', s.y + 'px');
+    stage.style.setProperty('--purse-width', s.space + 'px');
+    stage.style.setProperty('--paw-width', Math.max(w*.214,s.y*.306) + 'px');
+    stage.style.setProperty('--reach-angle', s.angle + 'deg');
   }
-  s.angle = 8;
-  const mid = Math.max(roof + h/2 + 2, Math.min(centre,bottom - h/2));
-  bubble.style.left = left + 'px';
-  bubble.style.top = Math.round(smallFrame ? host.clientHeight*.55 : wide ? edge : mid - h/2) + 'px';
   s.bag.hidden = s.mode === 'result' && s.quiet;
-  stage.style.setProperty('--grip-x', s.x + 'px');
-  stage.style.setProperty('--grip-y', s.y + 'px');
-  stage.style.setProperty('--purse-width', s.space + 'px');
-  stage.style.setProperty('--paw-width', Math.max(w*.214,s.y*.306) + 'px');
-  stage.style.setProperty('--reach-angle', s.angle + 'deg');
+  mark(s);
+  for (const pin of s.pins) {
+    const box = t.dice.find(d=>!d.committed && d.lane===pin.lane);
+    pin.el.hidden = !box;
+    if (!box) continue;
+    const center = (box.left+box.right)/2;
+    const bottom = Math.max(hand, t.badge?.bottom||0,
+      center-w*.03<plan.right ? plan.bottom : 0,
+      Math.abs(center-s.x)<s.space*.8 ? s.y+s.space*s.ratio*(1-s.knot) : 0);
+    const edge = t.occupied.has(pin.lane) || box.top-bottom<w*.09;
+    pin.el.classList.toggle('edge',edge);
+    pin.el.style.left = center+'px';
+    pin.el.style.top = (edge ? box.bottom : box.top-.01*w)+'px';
+  }
   if (s.label) {
     const pad = s.label.offsetWidth/2 + .04*w;
-    s.label.style.left = Math.min(width - pad, Math.max(s.x,pad)) + 'px';
-    s.label.style.top = (smallFrame ? s.y : wide ? edge + h/2 : centre) + 'px';
+    s.label.style.left = Math.min(w-pad, Math.max(s.x,pad)) + 'px';
+    s.label.style.top = Math.round(hand+Math.min(w*.16,(floor-hand)/2))+'px';
   }
 }
 
@@ -281,14 +204,6 @@ function reach(s, take = false, raise = false) {
       {transform:'rotate(131deg)',opacity:1}
     ],285,310+55*i));
   }
-}
-function ripple(s) {
-  if (s.quiet || s.bubble.hidden) return;
-  move(s.bubble,[
-    {opacity:0,transform:'scale(.76) translateY(-2%)'},
-    {opacity:1,transform:'scale(1.035)',offset:.6},
-    {opacity:1,transform:'scale(1)'}
-  ],265,85);
 }
 
 // A card charge returns to its actual slot. Gold leaves the board on the
@@ -367,7 +282,7 @@ function show(view,immediate=false) {
     settle(s);
     reach(s,false,s === last && view.stage === 'return');
   }
-  ripple(s);
+  if (!s.bubble.hidden) FarkSpeech.reveal(s.speech,85);
   _patronCue('push');
 }
 function hold(view) {
