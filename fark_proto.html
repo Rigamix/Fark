@@ -11336,6 +11336,8 @@ function _quietMotion(){return !!S?.settings?.reducedMotion||matchMedia('(prefer
 <script src="assets/fark/table.js?v=22"></script>
 <script src="assets/fark/rivals.js?v=10"></script>
 <script src="assets/fark/play.js?v=26"></script>
+<script src="assets/fark/heist.js?v=1"></script>
+<link rel="stylesheet" href="assets/fark/heist.css?v=1">
 <script src="assets/fark/opponent.js?v=15"></script>
 <link rel="stylesheet" href="assets/fark/play.css?v=17">
 <link rel="stylesheet" href="assets/fark/opening.css?v=1">
@@ -12861,6 +12863,7 @@ function showScreen(name, data) {
     FarkTable.clear();
     if(_currentScreen==='match'){
       SFX.hush?.();
+      if(window._transDie?.heist)_gbModalClose();
       _famDrag?.cancel();_cardFocusClose();_cancelDieChoice();
       for(const g of _famLaneGhosts())g.remove();
       window._pkGhosts=[];window._htMarks=[];
@@ -15006,7 +15009,7 @@ var FAM_CARDS=[
  {id:'tar_pit',fam:'amber',kind:'active',name:'Tar Pit',charges:[1,2,3],
   text:Array(3).fill('Stick one rival die to the table. It misses their next turn.')},
  {id:'royal_heist',fam:'vagabond',kind:'active',name:'The Heist',epic:true,unique:true,maxTier:1,charges:[1],
-  text:['Take the highest-tier revealed card you can use and don’t own. It replaces this card.']},
+  text:['Steal their best revealed card you don’t own. Get caught and lose The Heist.']},
  {id:'royal_ransom',fam:'amber',kind:'active',name:'King’s Ransom',epic:true,unique:true,maxTier:1,charges:[1],text:['Double the gold in your purse.']},
  {id:'second_sunrise',fam:'obsidian',kind:'active',name:'Second Sunrise',epic:true,unique:true,maxTier:1,charges:[1],text:['Recover one lost heart.']},
  {id:'divine_grace',fam:'starstone',kind:'active',name:'Divine Intervention',epic:true,unique:true,maxTier:1,charges:[1],
@@ -15761,16 +15764,20 @@ function _heistTarget(){
 }
 function _rareBlocked(id){
   if(!S.run.fcards?.some(c=>c.id===id)||G._practice||Ferrand.active)return 'Unavailable here.';
-  if(id==='royal_heist'&&!_heistTarget())return 'No new revealed card to steal.';
+  if(id==='royal_heist'){
+    if(typeof FarkHeist==='undefined')return 'The pocket couldn’t load.';
+    if(!['idle','choosing'].includes(G.phase)||!S.pendingMatch)return 'Wait for your turn.';
+    if(!_heistTarget())return 'No new revealed card to steal.';
+  }
   if(id==='second_sunrise'&&S.run.coins>=3)return 'Hearts already full.';
   if(id==='royal_ransom'&&!(S.run.gold>0))return 'You need gold to double.';
   if(id==='divine_grace'&&(G.phase!=='choosing'||G.pool.length!==6||
     G.pool.some(d=>d.committed||d._frozen||d._shattered)))return 'Roll all six dice first.';
   return '';
 }
-function _consumeRare(inst,replacement){
+function _consumeRare(inst,replacement,holdReveal=false){
   const slot=S.run.fcards.findIndex(c=>c.id===inst.id),index=G.pF.indexOf(inst);
-  if(slot<0||index<0)return false;
+  if(slot<0||index<0||(replacement&&!G.oF.includes(replacement)))return false;
   const swap=replacement?[{id:replacement.id,tier:replacement.tier}]:[];
   if(!replacement&&slot<S.run.trophyAt)S.run.trophyAt--;
   S.run.fcards.splice(slot,1,...swap);
@@ -15787,8 +15794,16 @@ function _consumeRare(inst,replacement){
   }
   // A prior app switch may have saved a hand from BEFORE this play.
   // Replace it atomically with the effect, even if the dice are still turning.
+  if(inst.id==='royal_heist'&&S.pendingMatch)delete S.pendingMatch.heist;
   if(S.pendingMatch?.hand)delete S.pendingMatch.hand;
   if(!_saveSettledHand('epic'))save();
+  // Settle both hands before the result. Let the glass break only once
+  // the pocket clears, so the flight is visible over the table.
+  if(holdReveal)return ()=>_revealRare(inst,replacement,index);
+  _revealRare(inst,replacement,index);
+  return true;
+}
+function _revealRare(inst,replacement,index){
   window.DLG?.action(850);
   let stolen;
   try{
@@ -15814,13 +15829,12 @@ function _consumeRare(inst,replacement){
   }
   if(inst.id==='last_laugh'||_quietMotion()&&inst.id!=='divine_grace')SFX.cardFire(inst.id,false,true);
   Haptic.commit();
-  return true;
 }
 function _playRare(inst){
   if(_rareBlocked(inst.id))return false;
-  const id=inst.id,victim=id==='royal_heist'?_heistTarget():null;
+  const id=inst.id;
+  if(id==='royal_heist')return FarkHeist.open(inst,_heistTarget());
   let copy;
-  if(victim)copy='Stole '+famDef(victim.id).name+' for the rest of the night.';
   if(id==='second_sunrise'){S.run.coins++;copy='One heart back. '+S.run.coins+' of 3.';}
   if(id==='royal_ransom'){
     const added=S.run.gold;S.run.gold+=added;
@@ -15838,10 +15852,7 @@ function _playRare(inst){
     }
     refreshSelUI();copy='Six ones. Choose what to keep.';
   }
-  if(_consumeRare(inst,victim)&&victim){
-    _patronCue('caught');
-    SFX.speak?.(FarkRegulars.identity(G)||_bossKey(G.rung),G,'HEIST');
-  }
+  _consumeRare(inst);
   _cardRead('p',id,copy,_quietMotion()?0:540);
   return true;
 }
@@ -16870,7 +16881,7 @@ function _cardFocusToggle(el,o){
     const direct=chosen&&({steady_hand:'Reroll die',transmute:'Pick second die',sacrifice:'Sacrifice die',frozen_die:'Hold die',preserve:'Save die',honeytrap:'Use pair'})[o.card.id];
     const action=document.createElement(why?'div':'button');
     action.className=why?'cft-wait':'cft-play';
-    action.textContent=why||direct||({frozen_die:'Pick a die',alchemists_chisel:'Pick two',gamblers_eye:'Pick holds',preserve:'Pick a die',honeytrap:'Pick a pair',stargazer:'Peek',transmute:'Pick two dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Choose a bet',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Tip dice',reprisal:'Place bet',lucky_dip:'Pick two',dead_mans_wager:'Risk it'}[o.card.id]||'Play card');
+    action.textContent=why||direct||({frozen_die:'Pick a die',alchemists_chisel:'Pick two',gamblers_eye:'Pick holds',preserve:'Pick a die',honeytrap:'Pick a pair',stargazer:'Peek',transmute:'Pick two dice',steady_hand:'Reroll one',double_or_nothing:'Place bet',sacrifice:'Pick a die',ill_omen:'Choose a bet',sleight:'Pick a lane',tar_pit:'Pick a lane',newtons_cradle:'Flick a die',magnet:'Pick a number',counterfeit:'Copy a die',juggler:'Pick three',domino:'Tip dice',reprisal:'Place bet',lucky_dip:'Pick two',dead_mans_wager:'Risk it',royal_heist:'Pickpocket'}[o.card.id]||'Play card');
     if(!why)action.onclick=function(e){
       e.stopPropagation();
       if(_cardFocusEl!==el||!_turnCurrent(scope,false)||!_famCanPlay(o.slot)||_playSource(o.slot)!==o.card||_whyPlay(o.slot))return;
@@ -16975,7 +16986,7 @@ function _wagerAmounts(q){
   return _bsSigned(q.min)+' or '+_bsSigned(q.max);
 }
 function _handCardRule(inst,d){
-  if(d.id==='royal_heist'&&_heistTarget())return 'Steal '+famDef(_heistTarget().id).name+' for the rest of the night.';
+  if(d.id==='royal_heist'&&_heistTarget())return 'Steal '+famDef(_heistTarget().id).name+' for the night. Get caught and lose The Heist.';
   if(d.id==='royal_ransom'&&S.run.gold>0)return 'Double your gold from '+S.run.gold+' to '+(2*S.run.gold)+'.';
   const normal=famRuleText(d,inst.tier);
   if(!G||G.phase!=='choosing'||_activeTurn(G)?.actor!=='p'||_cardBlocked('p'))return normal;
@@ -21572,7 +21583,7 @@ var _DLG_MOMENT={OPP_BUST:'bust',PLAYER_BUST:'yourBust',
 var DLG_IDLE_MS=9000;      /* long enough to read the board, short enough to land */
 function _dlgPlayerActing(){
   try{
-    if(typeof G==='undefined'||!G)return false;
+    if(typeof G==='undefined'||!G||window._transDie?.heist)return false;
     return G.phase==='idle'||G.phase==='choosing';
   }catch(e){return false;}
 }
@@ -38910,7 +38921,7 @@ function _winningHand(host){
   _tableTray(host.querySelector('.mm-tray'),S.run.dice.map(mat=>({mat})),S.run.dieEnch||[]);
 }
 function openMatchMenu(){
-  if(!G)return;
+  if(!G||window._transDie?.heist)return;
   SFX.hush?.();
   _famDrag?.cancel();_cardFocusClose();_cancelDieChoice();
   var tray=document.getElementById('matchMenuDice');
@@ -38930,7 +38941,7 @@ function openMatchMenu(){
 // a start-of-turn tax, a rescue or a card to reconstruct a selection.
 const _handData=new Set(('pool kept matchDice matchOppDice pF oF activeCardState crowsLuckCtx _pCrowsCtx '+
   '_againstPlayer _pCuts _pStuck _pMist _pSnares bossState npcCardState _random _opening _oEnchArr _enchArr _cultArr _oCultArr _diceOut _laneMark _tradeSwaps '+
-  '_luckyDipDraw _dominoDraw _famPeekVals _famIllOmen _oIllOmen _famTarPit _oTarPit _ovDie _castEnch _scoringTypes _heardHere _tellState _famPreserve _fairTrade '+
+  '_luckyDipDraw _dominoDraw _npcRevealed _famPeekVals _famIllOmen _oIllOmen _famTarPit _oTarPit _ovDie _castEnch _scoringTypes _heardHere _tellState _famPreserve _fairTrade '+
   '_npcDeferredStartBonuses _pendingStartBonuses _breakPending _tabHeldPlayer _tabHeldOpp _oAbTypes _abTypes').split(' '));
 function _handField(k,v){
   if(_handData.has(k))return true;
@@ -38943,11 +38954,12 @@ function _saveSettledHand(reason){
   const cast=reason==='card-draw'&&window._transDie?.scope===scope&&window._transDie?.committed&&
     (G?._wagerFace||G?._luckyDipDraw||G?._dominoDraw);
   const tipped=reason==='domino-settled'&&G?._dominoDraw;
+  const heist=reason==='epic'&&window._transDie?.heist&&window._transDie.scope===scope&&window._transDie.committed;
   const rescue=reason==='fools-gold'&&G?._foolsGoldDraw;
   if(!pending||!G||G._endMatchFired||G._practice||G._rollLocked||_currentScreen!=='match'||
      pending.boundary?.next!=='ready'||scope?.actor!=='p'||scope.settled||scope.busting||scope.dead||scope.finished||
      (G.phase!=='choosing'&&!rescue&&!tipped)||!G.pool.length||(!cast&&!rescue&&!tipped&&reason!=='epic'&&!_playerCanAct('die'))||G._breakArmed||G._pyrePickerOpen||
-     (window._transDie&&!cast)||_famDrag||G.pool.some(d=>!d.el?.isConnected||d._shattered))return;
+     (window._transDie&&!cast&&!heist)||_famDrag||G.pool.some(d=>!d.el?.isConnected||d._shattered))return;
   try{
     const data=Object.fromEntries(Object.entries(G).filter(([k,v])=>_handField(k,v)));
     if(rescue||tipped)data.phase='choosing';
@@ -39031,6 +39043,7 @@ function _restoreSettledHand(hand){
   if(G._famHoneyVal)_honeyMarks(G._famHoneyVal,false);
   _layoutTable();_turnLater(scope,_layoutTable,360,false);_turnLater(scope,_layoutTable,1000,false);
   _dlgIdleFired=false;_dlgIdleHook();_dlgIdleArm();
+  if(S.pendingMatch?.heist&&typeof FarkHeist!=='undefined'&&FarkHeist.resume(S.pendingMatch.heist))return;
   if(G._wagerFace&&FarkPlay.resumeWager())return;
   if(G._luckyDipDraw&&FarkPlay.resumeDip())return;
   if(G._dominoDraw&&FarkPlay.resumeDomino())return;
@@ -41620,6 +41633,7 @@ var _rdTs=params._resumeData._tradeSwaps;
     }
     G._pendingStartBonuses=[];
     startPTurn();
+    if(params._resumeData?.heist&&typeof FarkHeist!=='undefined'&&FarkHeist.resume(params._resumeData.heist))return;
     for(const b of opening)triggerCard(b.cid,'+'+b.amount.toLocaleString(),!b.opp);
     for(const id of passives)triggerCard(id,'',false,false,{times:new Map(),span:1050});
     const greet=DLG._startGreeting;

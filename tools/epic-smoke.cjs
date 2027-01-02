@@ -89,6 +89,22 @@ async function exercise(p){
   const play=async(id,quiet=false)=>{
     await tap(locate(id));await pic(id+'-before');
     await p.locator('#cardActions .cft-play').tap({timeout:3000});
+    if(id==='royal_heist'){
+      const board=p.locator('#heistPocket canvas');
+      await board.waitFor({state:'visible'});
+      await wait(225);
+      const rect=await board.boundingBox();
+      assert.equal(await p.evaluate(()=>S.run.fcards[0].id),id);
+      const route=require('./heist-path.cjs')(await p.evaluate(()=>window._transDie.pocket));
+      await pic(id+'-pocket');
+      for(const [i,point] of route.entries()){
+        await p.mouse.move(rect.x+rect.width*point.x/360,rect.y+rect.height*(point.y+40)/564);
+        if(!i)await p.mouse.down();
+      }
+      await p.mouse.up();
+      await p.waitForSelector('#heistPocket[data-result="stolen"]');
+      await pic(id+'-out');
+    }
     await glass(id,quiet);await spent(id);
     await wait(1100);await pic(id+'-after');
     assert.equal(await p.locator('.glass-release').count(),0);
@@ -286,6 +302,7 @@ async function exercise(p){
     args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--mute-audio','--autoplay-policy=no-user-gesture-required']});
   try{
     const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+    await require('./mute-test-page.cjs')(p);
     const errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     p.on('console',m=>{if(m.type()==='warning'&&/Glass animation|Card paint|Card contact|Hand save skipped/.test(m.text()))errors.push(m.text())});

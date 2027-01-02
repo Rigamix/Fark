@@ -54,6 +54,8 @@ for(const name of files.sort()) {
 }
 for (const file of ['assets/fark/offline.js','assets/fark/intro.js','assets/fark/bone.js','assets/vendor/three.min.js','assets/Audio/ambiance.mp3',
   'assets/fark/opening.js','assets/fark/opening.css','assets/fark/inn/welcome.webp','assets/fark/inn/challenge.webp',
+  'assets/fark/heist.js','assets/fark/heist.css','assets/fark/heist/lining.webp','assets/fark/heist/trinkets.webp',
+  'assets/fark/faces/royal_heist.webp','Art/Assets/Icons/optimized/coin_opt.webp',
   'assets/fark/inn/innkeeper.webp','assets/fark/tables/innkeeper.webp',
   'assets/fark/table-sounds.js','assets/Audio/small-hours.flac',
   'assets/Audio/soft-touch.flac','assets/Audio/turns.flac','assets/Audio/tavern-foley.mp3',
